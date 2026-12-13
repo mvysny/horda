@@ -1,0 +1,128 @@
+"""A real GNOME compositor without a screen, so the tests press real keys in real windows.
+
+Not GTK's Broadway: it garbles keys sent to a web page, see R_headless_keys.
+"""
+
+import os
+import subprocess
+import tempfile
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from gi.repository import Gio, GLib
+
+REMOTE = "org.gnome.Mutter.RemoteDesktop"
+
+# A bus that can start nothing: with the usual service folders, GNOME's portals and gvfs would come
+# up and leave mounts behind.
+_BUS = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>{address}</listen>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+"""
+
+# Linux key codes, which follow the keys' places on a US keyboard.
+_ROWS = {2: "1234567890-=", 16: "qwertyuiop[]", 30: "asdfghjkl;'`", 44: "zxcvbnm,./"}
+KEYS = {key: first + i for first, row in _ROWS.items() for i, key in enumerate(row)}
+KEYS |= {"Escape": 1, "Backspace": 14, "Enter": 28, "Ctrl": 29, "Shift": 42, "Alt": 56, " ": 57}
+KEYS |= {"Home": 102, "Up": 103, "Left": 105, "Right": 106, "End": 107, "Down": 108}
+
+
+class Desktop:
+    """Starts a D-Bus of its own and mutter on it, and points this process's GTK there."""
+
+    def __init__(self) -> None:
+        self._folder = tempfile.TemporaryDirectory(prefix="horda-")
+        runtime = Path(self._folder.name)
+        address = f"unix:path={runtime}/bus"
+        os.environ.update(
+            XDG_RUNTIME_DIR=str(runtime),
+            DBUS_SESSION_BUS_ADDRESS=address,
+            WAYLAND_DISPLAY="horda-test",
+            GDK_BACKEND="wayland",
+            GSK_RENDERER="cairo",
+            GSETTINGS_BACKEND="memory",
+            GTK_A11Y="none",
+        )
+        self._log = (runtime / "log").open("wb")
+        (runtime / "bus.conf").write_text(_BUS.format(address=address))
+        self._bus = self._start("dbus-daemon", "--nofork", f"--config-file={runtime}/bus.conf")
+        self._wait_for(runtime / "bus")
+        self._mutter = self._start(
+            "mutter", "--headless", "--wayland", "--no-x11",
+            "--wayland-display=horda-test", "--virtual-monitor=1400x950",
+        )  # fmt: skip
+        self._wait_for(runtime / "horda-test")
+        self._dbus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        session = self._call("/org/gnome/Mutter/RemoteDesktop", REMOTE, "CreateSession")
+        self._session = session.unpack()[0]
+        self._call(self._session, f"{REMOTE}.Session", "Start")
+        # The compositor has no keyboard until the first key, and without one no window is active.
+        self.press("Shift")
+
+    def stop(self) -> None:
+        for process in (self._mutter, self._bus):
+            process.terminate()
+            process.wait()
+        self._log.close()
+        self._folder.cleanup()
+
+    def press(self, combination: str) -> None:
+        """Presses keys together, as in "Alt+2"."""
+        keys = combination.split("+")
+        for key in keys:
+            self._key(key, True)
+        for key in reversed(keys):
+            self._key(key, False)
+
+    def type(self, text: str) -> None:
+        for char in text:
+            self.press(f"Shift+{char.lower()}" if char.isupper() else char)
+
+    def _key(self, key: str, down: bool) -> None:
+        pressed = GLib.Variant("(ub)", (KEYS[key], down))
+        self._call(self._session, f"{REMOTE}.Session", "NotifyKeyboardKeycode", pressed)
+
+    def _call(
+        self, path: str, interface: str, method: str, args: GLib.Variant | None = None
+    ) -> GLib.Variant:
+        # The compositor's socket is there a moment before its D-Bus name is.
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                return self._dbus.call_sync(
+                    REMOTE, path, interface, method, args, None, Gio.DBusCallFlags.NONE, 5000, None
+                )
+            except GLib.Error as e:
+                unknown = e.matches(Gio.dbus_error_quark(), Gio.DBusError.SERVICE_UNKNOWN)
+                if not unknown or time.monotonic() > deadline:
+                    raise
+                time.sleep(0.05)
+
+    def _start(self, *command: str) -> subprocess.Popen[bytes]:
+        return subprocess.Popen(command, stdout=self._log, stderr=self._log)
+
+    def _wait_for(self, path: Path) -> None:
+        deadline = time.monotonic() + 10
+        while not path.exists():
+            if time.monotonic() > deadline:
+                log = Path(self._folder.name, "log").read_text(errors="replace")
+                raise TimeoutError(f"{path.name} didn't come up:\n{log}")
+            time.sleep(0.05)
+
+
+def wait_until(condition: Callable[[], object], seconds: float = 5) -> None:
+    """Runs GTK's main loop until the condition holds; fails if it never does."""
+    deadline = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < deadline, "waited in vain"
+        if not GLib.MainContext.default().iteration(False):
+            time.sleep(0.005)

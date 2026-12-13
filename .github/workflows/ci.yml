@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    # Fedora, because its packages are what Horda runs on.
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+    # Before the checkout, which makes a real git repository only if it finds git.
+    - name: Install Fedora's packages
+      run: >
+        dnf -y install --setopt=install_weak_deps=False
+        python3-gobject gtk4 libadwaita
+        python3-pytest python3-mypy ruff mutter dbus-daemon
+        git-core findutils diffutils fish
+
+    - uses: actions/checkout@v7
+
+    - name: Trust the checkout, which belongs to another user than the container's
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+    - run: bin/check

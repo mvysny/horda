@@ -1,0 +1,6 @@
+#!/bin/bash
+# Stands in for ssh: every "VM" is a home folder under $FAKE_VMS, and the command really runs there.
+while [ "$1" != "--" ]; do shift; done
+home="$FAKE_VMS/$2"
+[ -d "$home" ] || { echo "ssh: Could not resolve hostname $2" >&2; exit 255; }
+HOME="$home" exec bash -c "$3"

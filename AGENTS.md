@@ -1,0 +1,71 @@
+# Horda — AGENTS.md
+
+## What this is
+
+Horda opens your projects as tabs of one window, whichever virtual machine they live in. It is for
+working with AI coding agents safely: code, build tools and agents stay inside the VMs, so a rogue
+build script or a misled agent can't reach the rest of your computer. Horda owns the window, the
+list of projects and the connections; ssh, code-server and tmux do the rest.
+
+## Promises
+
+- **The host stays out of reach.** Nothing a VM sends can run code on the host or reach another VM through Horda.
+- **It opens tabs and never looks inside them.** No agent chat, no diff viewer, no file tree: those are programs in the VM that a tab shows.
+- **Readable before it runs.** A small Python program run from its checkout, on Fedora's packages alone, with no build step.
+
+## Design docs
+
+| File | Owns | Loaded |
+|---|---|---|
+| `README.md` | the pitch, the setup Horda expects, install, how to run | — |
+| `AGENTS.md` (this) | promises, invariants, the module map, conventions, commands | every turn |
+| `design/decisions.md` | why this and not that — `D_` entries, FAQ-shaped | lazy |
+| `design/research.md` | what WebKit, GTK and the compositor actually do — `R_` entries, each claim with provenance | lazy |
+| `design/ideas/` | what comes next, one file per idea, deleted on graduation | transient |
+| doc comments | what one symbol does and why it is shaped so | at the symbol |
+
+Every fact lives in exactly one of these; the others link to it.
+
+## Invariants
+
+- **Whatever comes from a VM is untrusted.** It is shown as plain text, never as markup, and never becomes part of a command.
+- **Nothing waits on GTK's main loop.** A VM that is off takes seconds to fail; ask it through `ssh.ask`, which answers later.
+- **GTK and Adw are imported only after `horda.ui`.** That package picks their versions, and the first import decides.
+
+## Module map
+
+- `bin/` — `horda` starts the app from its checkout, `check` is the gate.
+- `horda/` — what needs no window: the config, the projects in a VM, running commands over ssh.
+- `horda/ui/` — the window and its tabs.
+- `tests/` — pytest; `desktop.py` is the headless compositor, `bin/ssh` turns folders into VMs.
+
+## Conventions
+
+- **Python 3.11+, GTK 4, libadwaita, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
+- **Type hints everywhere in `horda/`, checked by `mypy --strict`.** PyGObject has no type information, so GTK calls are covered by the window tests instead.
+- **Tests drive the real window with real keys;** only the VMs are stand-ins. No mocks.
+- **`@dataclass(frozen=True)` for data,** plain functions where no state is kept.
+- **Docs and examples use invented VMs** such as `web` and `phone`, never anybody's own setup.
+- **Errors are loud, and shown where the user looks:** in the window, saying which VM.
+
+## Commands
+
+- `bin/check` — the gate: pytest, mypy, ruff, the doc tripwires; CI runs it on Fedora (`.github/workflows/ci.yml`).
+- `python3 -m pytest tests/test_window.py -k typing` — only the tests whose name matches.
+- `ruff format . bin/horda` — format the code.
+- `bin/horda` — run it; needs a display and `~/.config/horda/config.toml`.
+
+## Skills this project follows
+
+- **Component-oriented:** self-sufficient widgets that fetch their own data, no MVC layers, and nothing outside `horda/ui/` knows a widget; the `cop` skill has the rules.
+- **An idea is one file under `design/ideas/`,** deleted once its lasting facts are in the table above; the `ideas-folder` skill.
+
+## Maintenance of this file
+
+Loaded every turn; cap 34 KB. Over it, in this order:
+delete what has no home — status, history, class lists, what the code already says; trim
+each line to its fact plus one clause and send the explanation home — why →
+`design/decisions.md`, how in one symbol → its doc comment, what upstream does →
+`design/research.md`; only then a module's own `AGENTS.md`, peripheral modules first, never the
+core. Never paraphrase a lazy entry into a line here. `design/verify_design_tripwires.sh` checks
+the cap and the cites.

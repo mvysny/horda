@@ -1,0 +1,36 @@
+# Decisions
+
+Why this project is the way it is and not otherwise — FAQ-shaped: each entry is a question and
+its current answer. Rewrite the answer when it changes; delete the entry when nobody asks any
+more. An entry is earned by what it would cost to reverse — half the code base — or by research
+the next person would otherwise redo (cited as its `R_`). Not an entry: windows → panels
+"because that's the trend", this red over that red, `get_foo` over `is_foo?`, the testing library,
+the CI host, a version bump — a comment at the site of the choice, or nothing; nothing about
+`design/` itself. Cite by slug, `D_<slug>`, never by position; `grep '^## D_' design/decisions.md`
+is the index. An entry is as long as its question needs: every road not taken keeps all of its
+losing reasons. When you have written an entry, re-read it against the one above for consistency,
+and open the doc comments it touches and delete what they already say.
+
+---
+
+## D_own_launcher — Why a launcher of our own rather than an agent app or a browser window per VM?
+
+Whatever connects to every VM at once is the one place where a taken-over VM could reach the others
+or the host, so it has to be small enough to read. Tabs over ssh are little code, and the hard parts
+exist already: code-server is the IDE, tmux keeps agents alive, ssh connects. Why not an agent app
+such as Orca: it does far more than open projects (chat, diffs, worktrees, an editor), it is young
+and releases daily, and its docs don't say what a taken-over VM could do through it. Why not a
+browser window per VM: the browser keeps shortcuts such as Ctrl+W for itself unless an extension
+takes them back, and something else would still have to start the VM, forward the port and find the
+project, so the launcher would be needed anyway.
+
+## D_python — Why Python rather than JavaScript, Vala, Kotlin or Ruby?
+
+The program is mostly glue between ssh, the VMs and GTK, so a high-level language fits, and the host
+should need nothing beyond its distribution's packages. PyGObject is GNOME's own binding, Fedora
+packages it, and a script needs no build step, so what runs on the host is what was read. Why not
+JavaScript (GJS): packaged and well supported too, but types would need TypeScript and with it a
+build step. Why not Vala: made for GTK, but a niche language that needs a compiler and development
+packages, and one mistake can crash the whole app. Why not Kotlin: its GTK binding comes from Maven
+Central rather than the distribution, and the host would need a JDK. Why not Ruby: its binding works
+for GTK but is little used with WebKit, and it crashed on a failed page load (`R_webkit_bindings`).

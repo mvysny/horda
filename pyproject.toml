@@ -1,0 +1,24 @@
+# No [project] table: Horda is run from its checkout and everything it needs is a Fedora package,
+# see README.md. This file only configures the tools.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+# PyGObject's own, about asyncio, which Horda does not use.
+filterwarnings = ["ignore::DeprecationWarning:gi.*"]
+
+[tool.mypy]
+strict = true
+files = ["horda"]
+# PyGObject ships no type information, so every GTK class is Any to mypy.
+disallow_subclassing_any = false
+
+[[tool.mypy.overrides]]
+module = "gi.*"
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
