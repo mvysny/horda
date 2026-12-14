@@ -118,11 +118,15 @@ as they change by the week.
 - `pgrep` can't match the environment. `ps -p` takes several processes in one argument, apart by commas or spaces but not newlines, and `--sort=start_time` lists the oldest first. **[verified 2026-12-14, procps-ng 4.0.4]**
 - Among 111 processes, one `grep -l` over every `/proc/*/environ` takes 5 ms, a `grep` for each process 100 ms. **[verified 2026-12-14, GNU grep]**
 
-## R_terminal_keys — Which Alt keys do bash, fish and Claude Code take?
+## R_terminal_keys — Which Alt keys do bash, fish, Claude Code and nano take?
 
 - bash takes Alt with B, C, D, F, G, L, N, P, R, T, U, X or Y, Alt+0 to Alt+9 as a count for the next command, and Alt+Left and Alt+Right, a word back and on. Shift changes nothing: Shift+Alt+B is Alt+B. It leaves Alt with A, E, H, I, J, K, M, O, Q, S, V, W and Z. **[verified 2026-12-14, bash 5.3.9, `bind -p` with Ubuntu's `/etc/inputrc`]**
 - fish takes Alt with B, C, D, E, F, H, L, O, P, S, T, U, V, W or Y, with the arrows, and with `.`, `/`, `<`, `>`, `#`, Enter, Backspace and Delete. Alt+P adds a pager to the end of the command line; Alt+Left and Alt+Right on an empty line go back and on through the folders it was in. It leaves Alt with A, G, I, J, K, M, N, Q, R, X, Z and the digits. **[verified 2026-12-14, fish 4.2.1, `fish --no-config -i -c bind`]**
 - Claude Code takes Alt+P for the model picker, Alt+T for extended thinking and Alt+O for fast mode; Alt+B, Alt+F, Alt+D and Alt+Y edit its prompt, and Alt+Up and Alt+Down move through its diff panel and its agents view. It takes no Alt with a digit and no Ctrl+Alt. A user's `~/.claude/keybindings.json` can move each of them. **[docs, code.claude.com/docs/en/keybindings and /interactive-mode, 2026-12-14]**
+- None of the three takes Alt+Page Up, Alt+Page Down, Alt+Home or Alt+End, with Shift or without. **[verified 2026-12-14, bash 5.3.9 and fish 4.2.1, as above; docs for Claude Code, as above]**
+- nano takes Alt with nearly every letter, and Alt+0, Alt+Home, Alt+Page Up and Alt+Page Down: Alt+W finds the next match, Alt+C shows where the cursor is. Its help says each can be typed as Esc and then the key as well. **[verified 2026-12-14, nano 8.7.1, its help screen]**
+- bash takes Esc and then T, 300 ms later, as Alt+T. fish doesn't: it takes that Esc as Esc alone. **[verified 2026-12-14, bash 5.3.9, fish 4.2.1]**
+- fzf's shell keys, once sourced, take Alt+C: it changes into a folder that fzf picks. **[src, fzf 0.75.0, shell/key-bindings.bash]**
 - tmux without a config takes Ctrl+B as its prefix and, outside it, only the mouse wheel on the status line. **[verified 2026-12-14, tmux 3.6]**
 
 ## R_tmux — What does tmux do with its sessions, its clients and their terminals?

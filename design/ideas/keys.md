@@ -1,47 +1,39 @@
 # Horda's keys, re-thought
 
-Alt+1 to Alt+9 for the folders and the terminals, the tabs one goes between all day, and a key of
-its own for Projects. Horda takes Alt+1 to Alt+9 already, from code-server's editors and from bash's
-count (`R_code_server_keys`, `R_terminal_keys`), so counting from the first tab after Projects takes
-nothing new from the tabs. In the code, `_switch` in `horda/ui/window.py` would add one to the place.
+Every key below was checked in code-server, bash, fish, Claude Code and nano, as Horda's keys
+reach none of them, and against GNOME, which keeps its own from every window (`R_code_server_keys`,
+`R_terminal_keys`, `R_gnome_keys`). In bash and nano a key Horda takes can still be typed as Esc and
+then the key; in fish and Claude Code it can't.
 
-Every key below was checked in code-server, bash, fish and Claude Code, as Horda's keys reach none of
-them, and against GNOME, which keeps its own from every window (`R_gnome_keys`).
+## Decided
 
-## `Q_projects_key`: which key shows Projects
+| Keys | What they do | What they take |
+|---|---|---|
+| Alt+1 to Alt+9 | the first to the ninth tab after Projects | code-server's editors by place, bash's count; as today |
+| Alt+0, Alt+Home | Projects | code-server's last editor and a list's first item; bash's count; nano's end of paragraph and top of the screen |
+| Alt+Page Up, Alt+Page Down | the tab before or after | code-server's scrolling by a page without moving the cursor; nano's anchors |
+| Shift+Alt+Page Up, Shift+Alt+Page Down | move the tab one place | nothing anywhere |
+| Alt+T | a terminal, as today | Claude Code's extended thinking, bash's and fish's transpose words, nano's cut to the end, code-server's Terminal menu: all rare, and Horda's terminal stands in for code-server's |
 
-| Key | code-server | bash | fish | Claude Code | |
-|---|---|---|---|---|---|
-| **Alt+0** | the last editor of the group | a count | — | — | Leaning to it: one more of the family Horda takes anyway, by the key's place as Alt+1 is, and Projects is the tab before 1. But in GNOME Console and `Adw.TabView` Alt+0 is the tenth tab. |
-| Alt+P | Find: keep the case | search the history back | add a pager | **the model picker** | No: it is the agent's own key, and fish's and bash's. |
-| Alt+Home | a list's first item | — | — | — | Browsers' key for the home page. Needs Fn on many laptops; could be a second key beside Alt+0. |
-| Alt+Q, Alt+J, Alt+A, Alt+I, Alt+M | — | — | — | — | Free everywhere, and none of them means Projects. |
+Shift+Alt+Left and Right go back to code-server, which shrinks and expands the selection with them.
+They read as code-server's Ctrl+Page Up and Down, its editor before or after, one level up.
 
-## Holes: what no tab and no GNOME takes
+## Open
 
-- **Alt+A, Alt+I, Alt+J, Alt+M, Alt+Q,** and Alt+K, which code-server takes only in its
-  keyboard-shortcuts editor. Six or seven keys, no more: a **leader key** (terminal-tabs.md) is the
-  way to more of them.
-- **Shift+Alt+Page Up, Page Down, Home and End.**
-- Ctrl+Shift+Q and Ctrl+Shift+W, which code-server leaves. *Untested* what a terminal tab loses with
-  them; Ctrl+Shift+U, the third, is probably the input method's Unicode entry.
-- Not holes, though code-server leaves them: Shift+Alt with a letter (bash reads it as Alt with the
-  letter), Alt+B, D, O, U, X and Y (bash, fish or Claude Code), Ctrl+Alt with a letter (bash takes
-  several, GNOME takes T).
+- `Q_switch_keys`: drop Alt+Left and Right? Alt+Page Up and Down do it now, and they take bash's word
+  back and on, fish's token back and on and its folder history, the same in code-server's own
+  terminal, and Alt+Right of its Quick Open, which opens in the background.
+- `Q_code_key`: a key that shows the folder's code-server again, after its tab was closed: from a
+  terminal, the folder it started in, the one in its title? **Alt+C** takes code-server's Find:
+  match case, bash's and fish's capitalize, nano's cursor position, and fzf's Alt+C, which changes
+  into a folder fzf picks and which Horda's own search copies. **Alt+I**, for IDE, takes only nano's
+  auto indent.
+- `Q_close_key`: **Alt+W** closes the tab. It takes code-server's Find: whole word, fish's whatis,
+  and nano's find next, a key nano users press often. A slip from Ctrl+W, code-server's close of an
+  editor, closes the whole tab; a terminal's tab ends its tmux session, and asks first only if
+  something other than the shell runs. Ask always, for a terminal?
+- A **leader key** isn't needed for these three. If one is, later: Alt+A is free in all but nano,
+  where it sets the mark.
 
-## What the keys of today cost
-
-- `Q_terminal_key`: **Alt+T**, a terminal, takes Claude Code's extended thinking, bash's and fish's
-  transpose words, and code-server's Terminal menu. Ctrl+Shift+T is code-server's "reopen closed
-  editor", Ctrl+Alt+T is GNOME's terminal on Ubuntu. Keep it, as the meaning is worth the loss? Or
-  Ctrl+Shift+Alt+T, which code-server and GNOME leave, *untested* in a terminal.
-- `Q_move_tab_keys`: **Shift+Alt+Left and Right**, moving a tab, take code-server's shrink and expand
-  selection, in every editor. Shift+Alt+Page Up and Page Down are free everywhere. Ctrl+Shift+Page Up
-  and Down, which browsers move a tab with, stay code-server's: it moves an editor with them.
-- `Q_switch_keys`: **Alt+Left and Right**, the tab before or after, take bash's word back and on
-  (Ctrl+Left and Right still do it), fish's token back and on and its folder history, the same in
-  code-server's own terminal, and Alt+Right of its Quick Open, which opens in the background. Ctrl+Page
-  Up and Down, the browsers' keys, are code-server's next and previous editor.
-- **Ctrl+0**, zoom back to 100 %, takes code-server's "focus the side bar". Ctrl+= and Ctrl+- take
-  nothing.
-- **Alt+1 to Alt+9** take code-server's editors by place and bash's count. Worth it.
+Free everywhere but nano, for whatever comes: Alt+A, Alt+I, Alt+J, Alt+M, Alt+Q, and Alt+K, which
+code-server takes only in its keyboard-shortcuts editor.
