@@ -20,7 +20,7 @@ list of projects and the connections; ssh, code-server and tmux do the rest.
 | `README.md` | the pitch, the setup Horda expects, install, how to run | — |
 | `AGENTS.md` (this) | promises, invariants, the module map, conventions, commands | every turn |
 | `design/decisions.md` | why this and not that — `D_` entries, FAQ-shaped | lazy |
-| `design/research.md` | what WebKit, GTK and the compositor actually do — `R_` entries, each claim with provenance | lazy |
+| `design/research.md` | what WebKit, GTK, ssh, virsh and fzf actually do — `R_` entries, each claim with provenance | lazy |
 | `design/ideas/` | what comes next, one file per idea, deleted on graduation | transient |
 | doc comments | what one symbol does and why it is shaped so | at the symbol |
 
@@ -29,31 +29,34 @@ Every fact lives in exactly one of these; the others link to it.
 ## Invariants
 
 - **Whatever comes from a VM is untrusted.** It is shown as plain text, never as markup, and never becomes part of a command.
-- **Nothing waits on GTK's main loop.** A VM that is off takes seconds to fail; ask it through `ssh.ask`, which answers later.
-- **GTK and Adw are imported only after `horda.ui`.** That package picks their versions, and the first import decides.
+- **Commands name a box only as `boxes.at` accepted it, and a VM only by its UUID.** Any other name would need quoting for a shell that may be bash or fish.
+- **Horda never accepts an ssh key.** ssh refuses an unknown one, and the window says how the user accepts it. See `D_strict_host_keys`.
+- **Nothing waits on GTK's main loop.** A VM that is off takes seconds to fail; run programs through `process.ask`, which answers later.
+- **GTK, Adw and WebKit are imported only after `horda.ui`.** That package picks their versions, and the first import decides.
 
 ## Module map
 
 - `bin/` — `horda` starts the app from its checkout, `check` is the gate.
-- `horda/` — what needs no window: the config, the projects in a VM, running commands over ssh.
+- `horda/` — what needs no window: the boxes and their VMs, the folders in a VM, the way to its code-server, running programs here and over ssh, the saved state.
 - `horda/ui/` — the window and its tabs.
-- `tests/` — pytest; `desktop.py` is the headless compositor, `bin/ssh` turns folders into VMs.
+- `tests/` — pytest; `desktop.py` is the headless compositor, `bin/` has the `ssh` and `virsh` that turn folders into boxes and VMs, `code_server.py` is what listens in one.
 
 ## Conventions
 
-- **Python 3.11+, GTK 4, libadwaita, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
+- **Python 3.11+, GTK 4, libadwaita, WebKitGTK, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
+- **Linux everywhere,** on the host, the boxes and the VMs: GNU tools and `/proc` are there, and nothing is done for macOS or Windows.
 - **Type hints everywhere in `horda/`, checked by `mypy --strict`.** PyGObject has no type information, so GTK calls are covered by the window tests instead.
-- **Tests drive the real window with real keys;** only the VMs are stand-ins. No mocks.
+- **Tests drive the real window with real keys;** only the boxes and VMs are stand-ins. No mocks.
 - **`@dataclass(frozen=True)` for data,** plain functions where no state is kept.
-- **Docs and examples use invented VMs** such as `web` and `phone`, never anybody's own setup.
-- **Errors are loud, and shown where the user looks:** in the window, saying which VM.
+- **Docs and examples use invented names,** the VMs `web` and `phone` on the box `tower`, never anybody's own setup.
+- **Errors are loud, and shown where the user looks:** in the window, saying which box or VM.
 
 ## Commands
 
 - `bin/check` — the gate: pytest, mypy, ruff, the doc tripwires; CI runs it on Fedora (`.github/workflows/ci.yml`).
 - `python3 -m pytest tests/test_window.py -k typing` — only the tests whose name matches.
 - `ruff format . bin/horda` — format the code.
-- `bin/horda` — run it; needs a display and `~/.config/horda/config.toml`.
+- `bin/horda` — run it; needs a display.
 
 ## Skills this project follows
 

@@ -1,67 +1,127 @@
 """The first tab."""
 
-from functools import partial
+from collections.abc import Callable
+from pathlib import Path
 
 from gi.repository import Adw, Gtk
 
-from horda import projects, ssh
-from horda.config import VM
-from horda.projects import Project
-
-
-class ProjectRow(Adw.ActionRow):
-    """One project: its name, its VM and where it is."""
-
-    def __init__(self, project: Project) -> None:
-        # Without use_markup=False, a folder called "<b>" in a VM would be read as markup.
-        super().__init__(use_markup=False)
-        self.project = project
-        self.set_title(project.name)
-        self.set_subtitle(f"{project.vm.name} · {project.path}")
+from horda import boxes, state
+from horda.boxes import Box
+from horda.folders import Folder
+from horda.ui.box_group import BoxGroup
+from horda.ui.folder_list import FolderList
 
 
 class ProjectsTab(Gtk.Box):
-    """The projects of every VM in one list, narrowed down by typing. Asks the VMs by itself."""
+    """The boxes and their VMs; as soon as something is typed, the matching folders instead.
 
-    def __init__(self, vms: list[VM]) -> None:
+    `on_open` gets the folder the user picked. Keeps the boxes the user adds in the file at
+    `state_path`; raises StateError if that file is unusable.
+    """
+
+    def __init__(self, state_path: Path, on_open: Callable[[Folder], None]) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         for side in ("top", "bottom", "start", "end"):
             getattr(self, f"set_margin_{side}")(24)
+        self._state_path = state_path
+        self._added = state.load(state_path)
+        self._groups: list[BoxGroup] = []
 
-        self._search = Gtk.SearchEntry(placeholder_text="Project name")
-        self._list = Gtk.ListBox(css_classes=["boxed-list"], valign=Gtk.Align.START)
-        self._search.connect("search-changed", lambda _: self._list.invalidate_filter())
-        self._list.set_filter_func(lambda row: row.project.matches(self._search.get_text()))
-        self._list.set_sort_func(_by_name)
-        self._empty = Gtk.Label(label="Looking for projects…", margin_top=24, margin_bottom=24)
-        self._list.set_placeholder(self._empty)
-        self._problems = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self._search = Gtk.SearchEntry(placeholder_text="Type to find a folder in a running VM")
+        self._search.connect("search-changed", lambda _: self._typed())
+        self._search.connect("activate", lambda _: self._open_best())
+        self._search.connect("stop-search", lambda _: self._search.set_text(""))  # Escape
+        # Also while a button has the focus, such as the Start that was just clicked.
+        self._search.set_key_capture_widget(self)
+        self._problems = Gtk.Label(wrap=True, xalign=0, visible=False, css_classes=["error"])
+        self._folders = FolderList(self._open)
+        self._on_open = on_open
 
+        self._boxes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
+        self._new_box = Adw.EntryRow(
+            title="Add a box: the hostname of a machine with VMs", show_apply_button=True
+        )
+        self._new_box.connect("apply", lambda _: self._add_box())
+        self._new_box_problem = Gtk.Label(
+            wrap=True, xalign=0, visible=False, margin_top=6, css_classes=["error"]
+        )
+        add = Adw.PreferencesGroup()
+        add.add(self._new_box)
+        add.add(self._new_box_problem)
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
+        page.append(self._boxes)
+        page.append(add)
+
+        self._pages = Gtk.Stack(vexpand=True)
+        self._pages.add_named(Gtk.ScrolledWindow(child=page), "boxes")
+        self._pages.add_named(Gtk.ScrolledWindow(child=self._folders), "folders")
         self.append(self._search)
         self.append(self._problems)
-        self.append(Gtk.ScrolledWindow(child=self._list, vexpand=True))
+        self.append(self._pages)
 
         # Also when coming back from another tab: typing always goes to the search.
         self.connect("map", lambda _: self._search.grab_focus())
 
-        self._unanswered = len(vms)
-        for vm in vms:
-            ssh.ask(vm, projects.LIST_COMMAND, partial(self._show, vm))
+        for box in [boxes.LOCAL] * boxes.has_virsh() + self._added:
+            self._show_box(box)
 
-    def _show(self, vm: VM, answer: ssh.Answer) -> None:
-        for project in projects.parse(vm, answer.output):
-            self._list.append(ProjectRow(project))
-        if answer.error is not None:
-            problem = Gtk.Label(label=f"{vm.name}: {answer.error}", wrap=True, xalign=0)
-            problem.add_css_class("error")
-            self._problems.append(problem)
-        self._unanswered -= 1
-        if self._unanswered == 0:
-            self._empty.set_label("No such project")
+    def _show_box(self, box: Box) -> None:
+        group = BoxGroup(box, self._folders_changed, self._remove_box)
+        self._groups.append(group)
+        self._boxes.append(group)
 
+    def _add_box(self) -> None:
+        problem = ""
+        try:
+            box = boxes.at(self._new_box.get_text())
+            if box in self._added:
+                raise ValueError(f"{box.name} is in the list already")
+            state.save(self._state_path, [*self._added, box])
+        except (ValueError, OSError) as e:
+            problem = str(e)
+        else:
+            self._added.append(box)
+            self._show_box(box)
+            self._new_box.set_text("")
+            self._search.grab_focus()
+        self._new_box_problem.set_label(problem)
+        self._new_box_problem.set_visible(bool(problem))
 
-def _by_name(a: ProjectRow, b: ProjectRow) -> int:
-    ours, theirs = (
-        (row.project.name.casefold(), row.project.vm.name, row.project.path) for row in (a, b)
-    )
-    return (ours > theirs) - (ours < theirs)
+    def _remove_box(self, group: BoxGroup) -> None:
+        left = [box for box in self._added if box != group.box]
+        state.save(self._state_path, left)
+        self._added = left
+        self._groups.remove(group)
+        self._boxes.remove(group)
+        self._search.grab_focus()
+        self._folders_changed()
+
+    def _typed(self) -> None:
+        typed = self._search.get_text().strip()
+        if typed and self._pages.get_visible_child_name() == "boxes":
+            # There may be new folders since the last time.
+            for group in self._groups:
+                group.refresh()
+        self._folders.set_typed(typed)
+        self._pages.set_visible_child_name("folders" if typed else "boxes")
+        self._show_problems()
+
+    def _open_best(self) -> None:
+        self._typed()  # "search-changed" comes a moment late, and Enter may be faster
+        self._folders.open_best()
+
+    def _open(self, folder: Folder) -> None:
+        self._search.set_text("")
+        self._on_open(folder)
+
+    def _folders_changed(self) -> None:
+        listings = {vm: found for group in self._groups for vm, found in group.listings.items()}
+        self._folders.set_listings(listings)
+        self._show_problems()
+
+    def _show_problems(self) -> None:
+        """Next to the matches, what may be missing from them; the boxes say it themselves."""
+        problems = [problem for group in self._groups for problem in group.problems]
+        self._problems.set_label("\n".join(problems))
+        searching = self._pages.get_visible_child_name() == "folders"
+        self._problems.set_visible(searching and bool(problems))

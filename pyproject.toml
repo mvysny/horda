@@ -14,7 +14,7 @@ files = ["horda"]
 disallow_subclassing_any = false
 
 [[tool.mypy.overrides]]
-module = "gi.*"
+module = ["gi.*", "yaml"]
 ignore_missing_imports = true
 
 [tool.ruff]

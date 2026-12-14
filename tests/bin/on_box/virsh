@@ -1,0 +1,26 @@
+#!/bin/bash
+# Stands in for virsh on the box $FAKE_BOX, a folder with a folder per VM; see `boxes` in
+# conftest.py. Prints what virsh 12.6 prints, its blank last line too.
+cd "$FAKE_BOXES/${FAKE_BOX:-local}" || exit 1
+[ ! -e broken ] || { printf '\nerror: failed to connect to the <hypervisor>\n' >&2; exit 1; }
+shopt -s nullglob
+vm_with() { for vm in */; do [ "$(cat "$vm/uuid")" != "$1" ] || echo "$vm"; done; }
+case "$*" in
+  "list --all --uuid --name")
+    for vm in */; do echo "$(cat "$vm/uuid") ${vm%/}"; done
+    echo ;;
+  "list --inactive --uuid") grep -lx off */state | while read -r f; do cat "${f%state}uuid"; done; echo ;;
+  "list --state-running --uuid") grep -lx running */state | while read -r f; do cat "${f%state}uuid"; done; echo ;;
+  "start "*)
+    vm="$(vm_with "$2")"
+    [ ! -e "$vm/cannot-start" ] || { printf '\nerror: Failed to start domain\n' >&2; exit 1; }
+    echo running > "$vm/state" ;;
+  "domifaddr "*" --source lease")
+    vm="$(vm_with "$2")"
+    echo " Name       MAC address          Protocol     Address"
+    echo "-------------------------------------------------------------------------------"
+    [ ! -s "$vm/address" ] || echo " vnet0      52:54:00:aa:bb:cc    ipv4         $(cat "$vm/address")/24"
+    echo ;;
+  "domifaddr "*) echo ;;
+  *) echo "the fake virsh doesn't know: $*" >&2; exit 1 ;;
+esac

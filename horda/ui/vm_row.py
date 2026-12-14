@@ -1,0 +1,121 @@
+"""One VM in its box's list."""
+
+from collections.abc import Callable
+from functools import partial
+
+from gi.repository import Adw, GLib, Gtk
+
+from horda import boxes, folders, process, ssh
+from horda.boxes import VM, State
+
+RETRY_SECONDS = 2
+"""How soon to ask again a VM that didn't answer; each further time waits twice as long."""
+MOST_RETRY_SECONDS = 60
+
+
+class VMRow(Adw.ActionRow):
+    """What the VM is doing, and a button to start it. While it runs, the row knows its folders.
+
+    `on_folders` is called whenever `listing` or `problem` changed.
+    """
+
+    def __init__(self, vm: VM, on_folders: Callable[[], None]) -> None:
+        # Without use_markup=False, a VM called "<b>" would be read as markup.
+        # Selectable, because it may say what to type in a terminal.
+        super().__init__(use_markup=False, subtitle_selectable=True)
+        self.vm = vm
+        self.listing: bytes | None = None
+        """What folders.LIST_COMMAND printed, or None as long as the VM hasn't answered."""
+        self.problem: str | None = None
+        """Why the VM didn't answer, if it didn't."""
+        self._on_folders = on_folders
+        self._asking = False
+        self._retry_seconds = RETRY_SECONDS
+        self._start = Gtk.Button(label="Start", valign=Gtk.Align.CENTER)
+        self._start.connect("clicked", lambda _: self._start_vm())
+        self.add_suffix(self._start)
+        self._describe()
+        self.refresh()
+
+    def update(self, vm: VM) -> None:
+        """Takes the same VM in its present state."""
+        if vm == self.vm:
+            return
+        self.vm = vm
+        self._start.set_sensitive(True)
+        self.listing = self.problem = None
+        self._retry_seconds = RETRY_SECONDS
+        self._changed()
+        self.refresh()
+
+    def refresh(self) -> None:
+        """Asks a running VM for its folders; the old ones stay until it answers."""
+        if self.vm.state is not State.RUNNING or self._asking:
+            return
+        self._asking = True
+        ssh.locate(self.vm, self._located, self._failed)
+
+    def _located(self, address: str) -> None:
+        command = ssh.in_vm(self.vm, address, folders.LIST_COMMAND)
+        process.ask(command, partial(self._got_folders, address))
+
+    def _got_folders(self, address: str, answer: process.Answer) -> None:
+        # A folder that find may not read makes it fail, and still it lists all the others.
+        if answer.error is not None and not answer.output:
+            self._failed(ssh.advice_for_vm(self.vm, address, answer.error))
+            return
+        self._asking = False
+        if self.vm.state is State.RUNNING:
+            self._retry_seconds = RETRY_SECONDS
+            changed = answer.output != self.listing or self.problem is not None
+            self.listing, self.problem = answer.output, None
+            if changed:
+                self._changed()
+
+    def _failed(self, problem: str) -> None:
+        """Tries again later: a VM that was just started needs a while until ssh answers."""
+        self._asking = False
+        if self.vm.state is not State.RUNNING:
+            return
+        self.listing, self.problem = None, problem
+        self._changed()
+        GLib.timeout_add_seconds(self._retry_seconds, self._retry)
+        self._retry_seconds = min(self._retry_seconds * 2, MOST_RETRY_SECONDS)
+
+    def _retry(self) -> bool:
+        window = self.get_root()
+        # Unless the VM is gone from the list, or the window was closed.
+        if window is not None and window.get_realized() and self.problem is not None:
+            self.refresh()
+        return False  # once; the next failure asks for another time
+
+    def _start_vm(self) -> None:
+        # The button goes away with the focus in it, and then typing wouldn't reach the search.
+        self.grab_focus()
+        self._start.set_sensitive(False)
+        self.set_subtitle("starting…")
+        process.ask(ssh.on_box(self.vm.box, boxes.start_command(self.vm)), self._started)
+
+    def _started(self, answer: process.Answer) -> None:
+        # If it worked, the box's next report says so, and update() is called.
+        if answer.error is not None:
+            self._start.set_sensitive(True)
+            self.set_subtitle(f"didn't start: {answer.error}")
+
+    def _changed(self) -> None:
+        self._describe()
+        self._on_folders()
+
+    def _describe(self) -> None:
+        self.set_title(self.vm.name)
+        self._start.set_visible(self.vm.state is State.OFF)
+        about = self.vm.state.value
+        if self.vm.state is State.RUNNING:
+            if self.problem is not None:
+                about += f" · no folders yet: {self.problem}"
+            elif self.listing is None:
+                about += " · looking for folders…"
+            else:
+                count = self.listing.count(b"\0")
+                about += f" · {count} folder{'s' * (count != 1)}"
+        self.set_subtitle(about)

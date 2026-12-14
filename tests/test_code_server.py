@@ -1,0 +1,71 @@
+import pytest
+
+from horda.boxes import LOCAL, VM, State
+from horda.code_server import Settings, local_port, parse_settings
+
+
+def settings(*lines: str) -> Settings:
+    return parse_settings("\n".join(["/home/dev", *lines]).encode())
+
+
+@pytest.mark.parametrize(
+    ("bind", "host", "port"),
+    [
+        ("bind-addr: 127.0.0.1:8080", "127.0.0.1", 8080),
+        ("bind-addr: 0.0.0.0:5000", "127.0.0.1", 5000),
+        ("bind-addr: '[::]:5000'", "[::1]", 5000),
+        ("bind-addr: localhost:5000", "localhost", 5000),
+        ("bind-addr: 10.0.0.7", "10.0.0.7", 80),
+        ("bind-addr: 127.0.0.1:8080\nport: 5000", "127.0.0.1", 5000),
+        ("auth: password", "localhost", 8080),
+    ],
+)
+def test_finds_where_it_listens(bind, host, port):
+    found = settings(bind)
+    assert (found.host, found.port) == (host, port)
+
+
+@pytest.mark.parametrize(
+    ("lines", "password"),
+    [
+        ("auth: password\npassword: 0123", "0123"),
+        ("password: 'it''s # this'", "it's # this"),
+        ("auth: none\npassword: x", None),
+        ("password: x\nhashed-password: $argon2i$x", None),
+        ("auth: password", None),
+    ],
+)
+def test_finds_the_password(lines, password):
+    assert settings(lines).password == password
+
+
+@pytest.mark.parametrize(
+    ("lines", "complaint"),
+    [
+        ("", "not a list of settings"),
+        ("password: 'secret", "not a list of settings"),
+        ("[" * 5000, "not a list of settings"),
+        ("socket: /run/x", "needs a bind-addr"),
+        ("cert: true", "set it to false"),
+        ("bind-addr: 127.0.0.1:99999", "no address and port"),
+        ("bind-addr: 127.0.0.1:22:127.0.0.1", "no address and port"),
+        ("bind-addr: evil.example:80", "no address and port"),
+        ("port: 0", "no address and port"),
+        ("port: [1]", "no address and port"),
+    ],
+)
+def test_explains_settings_it_can_not_use(lines, complaint):
+    with pytest.raises(ValueError, match=complaint) as error:
+        settings(lines)
+    assert "secret" not in str(error.value)
+
+
+def test_never_shows_the_password_by_accident():
+    assert "secret" not in repr(settings("password: secret"))
+
+
+def test_a_vm_keeps_its_port():
+    vms = [VM(LOCAL, f"{i:08}-0000-0000-0000-000000000000", "web", State.RUNNING) for i in (1, 2)]
+    ports = [local_port(vm) for vm in vms]
+    assert ports == [local_port(vm) for vm in vms]
+    assert all(20000 <= port < 32000 for port in ports)

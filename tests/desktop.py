@@ -45,6 +45,7 @@ class Desktop:
         address = f"unix:path={runtime}/bus"
         os.environ.update(
             XDG_RUNTIME_DIR=str(runtime),
+            XDG_CACHE_HOME=str(runtime / "cache"),
             DBUS_SESSION_BUS_ADDRESS=address,
             WAYLAND_DISPLAY="horda-test",
             GDK_BACKEND="wayland",

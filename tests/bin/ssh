@@ -1,6 +1,33 @@
 #!/bin/bash
-# Stands in for ssh: every "VM" is a home folder under $FAKE_VMS, and the command really runs there.
-while [ "$1" != "--" ]; do shift; done
-home="$FAKE_VMS/$2"
-[ -d "$home" ] || { echo "ssh: Could not resolve hostname $2" >&2; exit 255; }
-HOME="$home" exec bash -c "$3"
+# Stands in for ssh. A box is a folder under $FAKE_BOXES, a VM is a folder in its box; the command
+# really runs, with the VM's home as its home.
+address="" box="" forward=""
+while [ "$1" != "--" ]; do
+  case "$1" in
+    HostName=*) address="${1#HostName=}" ;;
+    ProxyCommand=*) box="${1##* }" ;;
+    -L) forward="$2" ;;
+  esac
+  shift
+done
+host="$2"
+if [ -z "$address" ]; then
+  [ -d "$FAKE_BOXES/$host" ] || { echo "ssh: Could not resolve hostname $host" >&2; exit 255; }
+  FAKE_BOX="$host" PATH="$PATH_ON_BOX" exec bash -c "$3"
+fi
+# Found by its address, as by the real ssh; the host is only what ~/.ssh/config may call it.
+for vm in "$FAKE_BOXES/${box:-local}"/*/; do
+  if [ "$(cat "$vm/address")" = "$address" ] && [ -d "$vm/home" ]; then
+    if [ -e "$vm/unknown-key" ]; then
+      echo "No ED25519 host key is known for $host and you have requested strict checking." >&2
+      echo "Host key verification failed." >&2
+      exit 255
+    fi
+    export HOME="${vm%/}/home"
+    [ -n "$forward" ] || exec bash -c "$3"
+    echo $$ > "$vm/forwarding"
+    exec python3 "$(dirname "$(readlink -f "$0")")/forward.py" "$forward" bash -c "$3"
+  fi
+done
+echo "ssh: connect to host $address port 22: Connection refused" >&2
+exit 255

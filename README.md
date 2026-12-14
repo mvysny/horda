@@ -5,48 +5,78 @@ working with AI coding agents safely: code, build tools and agents stay inside t
 build script or a misled agent can't reach the rest of your computer. Horda owns the window, the
 list of projects and the connections; ssh, code-server and tmux do the rest.
 
-**Today** it lists the projects of all your VMs and finds one by part of its name. Opening them as
-tabs comes next, see `design/ideas/`.
+**Today** it shows your VMs and how busy the machines are that run them, starts a VM, finds a folder
+in any running VM as you type, and opens it in that VM's code-server, in a tab. Terminals come next,
+see `design/ideas/`.
 
 ## The setup it expects
 
-**Your computer,** the host: Linux with GNOME, Python 3.11 or newer, and `ssh`. No development tools
-and no agents; those live in the VMs.
+Linux everywhere: there is no support for macOS or Windows.
+
+**Your computer,** the host, where Horda runs: GNOME, Python 3.11 or newer, `ssh` and `fzf`. No
+development tools and no agents; those live in the VMs.
+
+**ssh has to know every box and every VM already.** Horda never accepts a new key by itself. When ssh
+refuses one, Horda shows the command that connects there in a terminal, where you can compare the key
+and accept it, once.
+
+**Each box,** which is a machine that has VMs. Your computer is one if it has `virsh`; any other is
+added in Horda by its hostname. A box needs:
+
+- an ssh server that lets you in without asking for a password, unless the box is your computer,
+- `virsh`, allowed to manage the VMs without a password: usually that means being in the group
+  `libvirt`. Horda shows what `virsh list --all` shows. If your VMs are missing there, put
+  `uri_default = "qemu:///system"` into `~/.config/libvirt/libvirt.conf` on the box,
+- [virtui](https://github.com/mvysny/virtui), running. It gives each VM the memory it needs and takes
+  back what it doesn't; Horda starts VMs and leaves their memory to virtui.
 
 **Each VM:**
 
-- an ssh server that lets you in with a key, without asking for a password,
-- your projects as git repositories under `~/work`, at most three folders deep,
-- for what comes next: code-server, for reading and editing code, and tmux, so that agents and
-  terminals survive a closed window.
+- an ssh server that lets you in from your computer with a key, without asking for a password. Horda
+  connects through the VM's box, so only the box has to reach the VM,
+- [code-server](https://github.com/coder/code-server), running as a service of the user that ssh logs
+  in as. Horda reads its address and its password from `~/.config/code-server/config.yaml` and logs
+  you in. Keep `auth: password`: other users of your computer can reach the forwarded port too. Keep
+  `cert: false`, as ssh encrypts already,
+- for what comes next: tmux, so that agents and terminals survive a closed window.
+
+A VM doesn't need fzf: it only lists its folders, and Horda searches the lists of all VMs at once.
 
 How many VMs, and what goes into which, is up to you: one per customer, per kind of work, or per
 project. The less a VM holds, the less an accident in it can cost.
 
 ## Install
 
-On the host, from Fedora's own packages:
+On your computer, from Fedora's own packages:
 
 ```
-sudo dnf install python3-gobject gtk4 libadwaita openssh-clients
+sudo dnf install python3-gobject gtk4 libadwaita webkitgtk6.0 python3-pyyaml openssh-clients fzf
 ```
 
-Get a checkout of this repository, and list your VMs in `~/.config/horda/config.toml`:
-
-```toml
-[[vm]]
-name = "web"
-ssh = "dev@web-vm"
-
-[[vm]]
-name = "phone"     # without ssh, the name is also the host to connect to
-```
-
-Anything from `~/.ssh/config` works as `ssh`. Then start it:
+Get a checkout of this repository and start it:
 
 ```
 bin/horda
 ```
+
+There is no config file. Horda remembers the boxes you add in `~/.local/state/horda/state.json`.
+What ssh should know about a box or a VM goes into `~/.ssh/config`, where a VM goes by its name in
+`virsh`. If your user is called differently in the VM `web`, for example:
+
+```
+Host web
+    User dev
+```
+
+## Use
+
+- **Type** to find a folder in any running VM. It matches the way fzf's Alt+C does: `wshop` finds
+  `work/shop`. Hidden folders and `node_modules` are left out. Escape goes back to the boxes.
+- **Enter** opens the first match, a click any other one. Alt+1 to Alt+9 and Alt+arrows change the
+  tab; all other keys go to code-server.
+- **A link** in code-server opens in your normal browser. A download is refused: use `scp`.
+- **Start** a VM with its button. Its folders can be found as soon as it answers.
+- **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.
 
 **Read an update before you run it.** Horda runs on the host and can reach every VM, so it is the one
 program an attacker in a VM would like to change: `git fetch`, then
@@ -60,5 +90,9 @@ bin/check
 ```
 
 `bin/check` runs the tests, the type checker, the linter and the doc checks; CI runs the same. The
-tests need no VM and no screen: they open the real window on a headless GNOME compositor and press
-real keys.
+tests need no VM, no `virsh` and no screen: they open the real window on a headless GNOME compositor
+and press real keys.
+
+## License
+
+MIT, see `LICENSE`.

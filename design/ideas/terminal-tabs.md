@@ -1,6 +1,6 @@
 # Terminal tabs, and what they make possible
 
-After `code-server-tabs.md`.
+The next step.
 
 - **A terminal tab** runs `ssh` into a tmux session per project, so closing the tab, or Horda, only
   cuts the connection and the agent works on. Needs `vte291-gtk4`, packaged in Fedora.

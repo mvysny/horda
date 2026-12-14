@@ -34,3 +34,36 @@ build step. Why not Vala: made for GTK, but a niche language that needs a compil
 packages, and one mistake can crash the whole app. Why not Kotlin: its GTK binding comes from Maven
 Central rather than the distribution, and the host would need a JDK. Why not Ruby: its binding works
 for GTK but is little used with WebKit, and it crashed on a failed page load (`R_webkit_bindings`).
+
+## D_virsh_over_ssh — Why run `virsh` on the box over ssh rather than use libvirt's own remote access?
+
+A box needs nothing but what it has anyway, an ssh server and `virsh`, and the same commands work on
+the computer Horda runs on, without the ssh. One connection per box stays open and prints a report
+every two seconds, because the CPU and the memory of the box have to come from its `/proc` in any
+case. Why not `virsh -c qemu+ssh://tower/system`: `virsh` would have to be installed where Horda runs
+too, only to reach a box that has it, and the CPU and memory would still need an ssh of their own.
+Why not libvirt's Python binding: Fedora packages it and it reports changes by itself, but its calls
+wait for the answer, so a box that is gone would freeze the window unless every call moved to a
+thread. The price is reading text: Horda asks only for lists of UUIDs and names, whose format is
+fixed, see `R_virsh_lists`.
+
+## D_strict_host_keys — Why does Horda refuse a VM whose key ssh doesn't know, rather than trust it the first time?
+
+Trusting the first key would be convenient for a new VM, but the first connection is the one that
+nobody has checked: a taken-over VM on the same network could answer in the new one's place, and from
+then on Horda would hold its key for the right one. Whether a key is the right one is for the user to
+say, and ssh already has a way to ask. So Horda passes `StrictHostKeyChecking=yes`, even where
+`~/.ssh/config` is laxer, and when ssh refuses, it shows the command to run in a terminal. The key is
+kept under the VM's name and its box's, such as `web.tower`, not under an address: every box hands out
+the same `192.168.122.x`, and tomorrow another VM may have it.
+
+## D_code_server_password — Why does Horda log in with the password from code-server's own settings?
+
+The forwarded port is open to every user of the host, so code-server has to ask for something. Horda
+can log in to the VM anyway and read `config.yaml`, so the user needn't type or store the password a
+second time, and after a change there is nothing to update. Horda keeps it in memory only and sends it
+only after its own ssh has the port; if another program has it, ssh fails first. Why not
+`auth: none`: any user of the host could then edit code in the VM. Why not let code-server's page ask:
+it still does if only the password's hash is in the file, but otherwise it is one question per VM and
+start for nothing. Why doesn't Horda start code-server: as a service in the VM it outlives the window,
+and the VM's owner decides its version and settings.

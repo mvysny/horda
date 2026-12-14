@@ -18,7 +18,7 @@ jobs:
     - name: Install Fedora's packages
       run: >
         dnf -y install --setopt=install_weak_deps=False
-        python3-gobject gtk4 libadwaita
+        python3-gobject gtk4 libadwaita webkitgtk6.0 python3-pyyaml openssh-clients fzf
         python3-pytest python3-mypy ruff mutter dbus-daemon
         git-core findutils diffutils fish
 

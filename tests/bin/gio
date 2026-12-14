@@ -1,0 +1,3 @@
+#!/bin/bash
+# Stands in for `gio open <address>`, which would start the normal browser.
+echo "$*" >> "$FAKE_BOXES/opened"

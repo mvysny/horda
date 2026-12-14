@@ -1,6 +1,7 @@
 # Research
 
-What the things Horda stands on actually do: WebKitGTK, GTK and its compositor, code-server. About
+What the things Horda stands on actually do: WebKitGTK, GTK and its compositor, code-server, ssh,
+virsh, fzf. About
 them, never about us; a choice goes to `decisions.md`. One claim per bullet, each with where it
 comes from: **[docs]**, **[src]**, **[verified <date>, <version>]** or **[unverified]**. Cite by
 slug, `R_<slug>`. Checked against Fedora 45.
@@ -14,6 +15,10 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - A key controller on the window in the capture phase gets every key before the page does. **[verified 2026-12-13, same]**
 - After `grab_focus()` on the web view, the page's cursor is where it was before the tab was left. **[verified 2026-12-13, same]**
 - `?folder=<path>` in the address opens that folder. **[verified 2026-12-13, same]**
+- Posting the password to `/login?folder=<path>` logs in and goes on to that folder. Only wrong passwords count against the limit of 2 a minute. **[verified 2026-12-13, same; src]**
+- After the connection was cut and came back on the same port, the page goes on with the same session, and what is typed is saved. **[verified 2026-12-13, same]**
+- For a link, VS Code opens an empty window and sets its address afterwards; if no window opens, it complains. **[verified 2026-12-13, same]**
+- A request from a page of another origin is refused, so the page of one VM can't use the code-server of another. **[src]**
 - Speed on a real screen, the clipboard, and panels of extensions: **[unverified]**
 
 ## R_webkit_bindings — Do the language bindings cope with WebKit's errors?
@@ -26,3 +31,23 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - `mutter --headless --wayland` takes key codes through D-Bus, `org.gnome.Mutter.RemoteDesktop`, and GTK and WebKit see ordinary key presses. **[verified 2026-12-13, mutter 51.2]**
 - It has no keyboard until the first key arrives, and until then no window becomes active. **[verified 2026-12-13, same]**
 - GTK's Broadway backend garbles keys sent to a web page: typed text lands in the wrong order and shortcuts are lost. **[verified 2026-12-13, GTK 4.24.2]**
+
+## R_virsh_lists — What does `virsh` print when it lists VMs and addresses?
+
+- `virsh list --all --uuid --name` prints a UUID, a space and the name per VM, then an empty line. **[verified 2026-12-13, libvirt 12.6.0, its test driver]**
+- `--inactive` and `--state-running` narrow the list down; with `--uuid` alone there is nothing to translate in it, unlike the state in the usual table. **[verified 2026-12-13, same]**
+- If it can't reach libvirt it prints an empty line and `error:` lines to stderr, and exits with 1. **[verified 2026-12-13, same]**
+- `virsh domifaddr` prints a table with addresses like `192.168.122.3/24`. `--source lease` knows only addresses that libvirt gave out, `--source arp` any that the box has seen, with `/0`. **[verified 2026-09-21, in the virtui project]**
+
+## R_ssh_jump — How does ssh reach a VM through its box?
+
+- `-J tower` starts a second ssh for `tower` and passes neither `BatchMode` nor `ConnectTimeout` on to it, so that one may still ask for a password. **[verified 2026-12-13, OpenSSH 10.6p1]**
+- The same through `ProxyCommand=ssh … -W '[%h]:%p' -- tower` works with fish as the login shell on both, and `%h` is the `HostName` given with `-o`. **[verified 2026-12-13, same]**
+- With `HostKeyAlias`, ssh looks up the key under that name and not under the address, and refuses a machine there that has another key. **[verified 2026-12-13, same]**
+- With `LogLevel=ERROR` the greeting that the other side can send before the login isn't printed, but a refused key or login still is. **[verified 2026-12-13, same]**
+
+## R_fzf_filter — Can fzf search without its screen?
+
+- `fzf --filter=<typed>` reads the lines, prints the matches, best first, and exits with 1 if there are none. **[verified 2026-12-13, fzf 0.75.0]**
+- 200,000 folders, 6 MB, take 0.06 to 0.07 seconds. **[verified 2026-12-13, same]**
+- `--nth=2..` with `--delimiter` keeps the first field out of the search and still prints it. **[verified 2026-12-13, same]**
