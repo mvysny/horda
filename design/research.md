@@ -23,6 +23,20 @@ as they change by the week.
 - A request from a page of another origin is refused, so the page of one VM can't use the code-server of another. **[src]**
 - Speed on a real screen, the clipboard, and panels of extensions: **[unverified]**
 
+## R_code_server_keys — Which keys does code-server take, and which does it leave alone?
+
+- "Preferences: Open Default Keyboard Shortcuts (JSON)" lists its keys as a browser page has them, 1,157 on Linux, those of its built-in extensions too. A new file is Ctrl+Alt+N as well as Ctrl+N, as a browser would keep Ctrl+N. **[verified 2026-12-14, code-server 4.150.0 (VS Code 1.150.0) in Chromium]**
+- Alt+1 to Alt+9 show the first to the ninth editor of the group, and Alt+0 the last, wherever the focus is. **[verified 2026-12-14, same]**
+- Alt+F, Alt+E, Alt+S, Alt+V, Alt+G, Alt+R, Alt+T and Alt+H open its menus, File to Help, also when the menu is the compact ☰; in the editor, Alt+R switches Find to a regex instead. **[verified 2026-12-14, same]**
+- In the editor, Alt+C, Alt+W, Alt+R, Alt+L and Alt+P switch Find's options: case, whole word, regex, in the selection, keep the case. The search view takes Alt+C, Alt+W, Alt+R and Alt+P too, the terminal's find the first three. **[verified 2026-12-14, same]**
+- Alt+Z switches word wrap, wherever the focus is. Shift+Alt+Left and Shift+Alt+Right shrink and expand the selection in the editor, Shift+Alt+Up and Down add a cursor. **[verified 2026-12-14, same]**
+- Alt+B, Alt+D, Alt+I, Alt+J, Alt+M, Alt+O, Alt+Q, Alt+U, Alt+X and Alt+Y do nothing; Alt+A, Alt+K and Alt+N only in the accessibility help, the keyboard-shortcuts editor and the chat. **[verified 2026-12-14, same]**
+- Alt+Home and Alt+End are taken only in a list that has the focus, for its first and last item, and in a notebook's REPL. Shift+Alt+Page Up, Page Down, Home and End do nothing. **[verified 2026-12-14, same]**
+- Of Shift+Alt with a letter, it takes D, F, H, I and O; with a digit, 0, 1 and 9. Of Ctrl+Shift with a letter, it leaves only Q, U and W. Of Ctrl+Alt with a letter, it takes B, N and O everywhere, C, F, G, I, R, V and Y in some places, and leaves the rest. **[verified 2026-12-14, same]**
+- Ctrl+0 moves the focus to the side bar, wherever it is; Ctrl+= and Ctrl+- it leaves to the browser, which zooms with them. **[verified 2026-12-14, same]**
+- In its own terminal, Alt with a letter goes to the shell and opens no menu: `terminal.integrated.allowMnemonics` is false by default. **[src: VS Code 1.150.0, `workbench.js`]**
+- Whether the menus' letters change with the display language: **[unverified]**
+
 ## R_webkit_new_windows — What becomes of the windows that a page opens?
 
 - WebKit emits `create` only during a key press or a click, but then for every `window.open()`: three in one `keydown` handler made three windows. **[verified 2026-12-14, WebKitGTK 2.54.3]**
@@ -104,6 +118,13 @@ as they change by the week.
 - `pgrep` can't match the environment. `ps -p` takes several processes in one argument, apart by commas or spaces but not newlines, and `--sort=start_time` lists the oldest first. **[verified 2026-12-14, procps-ng 4.0.4]**
 - Among 111 processes, one `grep -l` over every `/proc/*/environ` takes 5 ms, a `grep` for each process 100 ms. **[verified 2026-12-14, GNU grep]**
 
+## R_terminal_keys — Which Alt keys do bash, fish and Claude Code take?
+
+- bash takes Alt with B, C, D, F, G, L, N, P, R, T, U, X or Y, Alt+0 to Alt+9 as a count for the next command, and Alt+Left and Alt+Right, a word back and on. Shift changes nothing: Shift+Alt+B is Alt+B. It leaves Alt with A, E, H, I, J, K, M, O, Q, S, V, W and Z. **[verified 2026-12-14, bash 5.3.9, `bind -p` with Ubuntu's `/etc/inputrc`]**
+- fish takes Alt with B, C, D, E, F, H, L, O, P, S, T, U, V, W or Y, with the arrows, and with `.`, `/`, `<`, `>`, `#`, Enter, Backspace and Delete. Alt+P adds a pager to the end of the command line; Alt+Left and Alt+Right on an empty line go back and on through the folders it was in. It leaves Alt with A, G, I, J, K, M, N, Q, R, X, Z and the digits. **[verified 2026-12-14, fish 4.2.1, `fish --no-config -i -c bind`]**
+- Claude Code takes Alt+P for the model picker, Alt+T for extended thinking and Alt+O for fast mode; Alt+B, Alt+F, Alt+D and Alt+Y edit its prompt, and Alt+Up and Alt+Down move through its diff panel and its agents view. It takes no Alt with a digit and no Ctrl+Alt. A user's `~/.claude/keybindings.json` can move each of them. **[docs, code.claude.com/docs/en/keybindings and /interactive-mode, 2026-12-14]**
+- tmux without a config takes Ctrl+B as its prefix and, outside it, only the mouse wheel on the status line. **[verified 2026-12-14, tmux 3.6]**
+
 ## R_tmux — What does tmux do with its sessions, its clients and their terminals?
 
 - `attach-session` ends with 0 when the session ends, as its shell exits or `kill-session` or `kill-server` ends it, and also when the client is detached, from inside or by `detach-client`. It says which on its way out: `[exited]`, `[server exited]`, `[detached (from session x)]`. **[verified 2026-12-14, tmux 3.6 and 3.8]**
@@ -159,6 +180,11 @@ as they change by the week.
 - `Icon` may be an absolute path, and GIO makes a file icon of it, which GNOME Shell loads as SVG by its suffix. **[docs: desktop entry spec; src: GLib `gio/gdesktopappinfo.c`, gnome-shell `src/st/st-icon-theme.c`]**
 - GIO splits `Exec` by a shell's quoting: a path in double quotes, with `"`, `` ` ``, `$` and `\` escaped by a backslash, stays one word. **[docs: desktop entry spec; verified 2026-12-14, Ubuntu 26.04's GLib]**
 - GIO refuses an entry whose `Exec` names a program it can't find, and looks for it before it replaces the field codes: a `%` in the path, which the spec says to double, makes the entry unusable either way. **[src: GLib, `gio/gdesktopappinfo.c`; verified 2026-12-14, same]**
+
+## R_gnome_keys — Which keys does GNOME keep from the windows?
+
+- Its defaults take Alt+Tab, Alt with the key above Tab, Alt+Escape, Alt+Space, Alt+F2, Alt+F4 to Alt+F8, Alt+F10 and Alt+Print. **[verified 2026-12-14, gnome-shell 50.1 on Ubuntu 26.04, `GSETTINGS_BACKEND=memory gsettings list-recursively`]**
+- And Ctrl+Alt with the arrows, Tab, Escape, Delete, T or F1 to F12, and Ctrl+Shift+Alt with the arrows or R. Alt with a letter or a digit, also with Shift, is left to the windows. **[verified 2026-12-14, same]**
 
 ## R_headless_keys — How can a test press keys without a screen?
 

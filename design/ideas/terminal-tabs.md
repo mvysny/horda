@@ -12,8 +12,7 @@ Next:
 - **Reviewing a diff:** lazygit in a terminal tab, or a review tool in the VM shown as a web tab. Not a
   viewer of our own: Horda never looks inside its tabs.
 - **A leader key** for the rare actions, with a small popup that lists the keys.
-- `Q_terminal_key`: Alt+T takes bash's and fish's own Alt+T (transpose words) in a terminal tab.
-  Ctrl+Shift+T is code-server's "reopen closed editor", Ctrl+Alt+T is Ubuntu's own terminal.
+- Which key opens a terminal: `Q_terminal_key` in keys.md.
 
 ## Further out
 
