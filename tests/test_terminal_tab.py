@@ -72,6 +72,27 @@ def test_opens_a_shell_in_the_folder_right_after_the_tab(boxes, open_window, des
     ]
 
 
+def test_the_shells_end_closes_its_tab_whatever_tmux_is_told(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    # The user's own: a session's end moves its terminal to another session.
+    (vm / "home/.tmux.conf").write_text("set -g detach-on-destroy off\n")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    desktop.press("Alt+t")
+    wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
+    enter(desktop, "exit")
+    wait_until(lambda: len(tab_order(window)) == 3)
+    # The other terminal still shows its own session, and nothing else does.
+    sessions = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
+    assert len(sessions) == 1
+    assert boxes.tmux_in(vm, "list-clients", "-F", "#{session_name}").split() == sessions
+
+
 def test_a_terminal_from_a_terminal_starts_where_its_shell_is(
     boxes, open_window, desktop, code_server
 ):
@@ -363,6 +384,7 @@ def test_closing_horda_leaves_the_session(boxes, open_window, desktop, code_serv
     assert session.startswith("horda-")
     assert boxes.tmux_in(vm, "show-options", "-v", "-t", session, "status") == "off\n"
     assert boxes.tmux_in(vm, "show-options", "-v", "-t", session, "mouse") == "on\n"
+    assert boxes.tmux_in(vm, "show-options", "-v", "-t", session, "detach-on-destroy") == "on\n"
     window.destroy()
     wait_until(lambda: boxes.tmux_in(vm, "list-clients") == "")
     assert runs(shell)

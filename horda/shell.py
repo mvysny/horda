@@ -124,14 +124,16 @@ def attach(target: str) -> str:
     ends with 0 once the session ended. Or with DETACHED, GONE or TMUX_FAILED.
 
     Without tmux's status bar, as the tab bar lists the sessions, and with the mouse on: the wheel
-    scrolls back through what the session showed (R_tmux_scrolling).
+    scrolls back through what the session showed (R_tmux_scrolling). And detached once the session
+    ends, whatever the user's config says: else tmux would show another session, which another tab
+    shows already (R_tmux).
     """
     return "; ".join(
         [
             _target(target),
             f'tmux has-session -t "$t" 2>/dev/null || exit {GONE}',
             'tmux attach-session -t "$t" ";" set status off ";" set mouse on'
-            f" || exit {TMUX_FAILED}",
+            f' ";" set detach-on-destroy on || exit {TMUX_FAILED}',
             # The client ends with 0 also when something detached it, from here or elsewhere.
             f'if tmux has-session -t "$t" 2>/dev/null; then exit {DETACHED}; fi',
             "exit 0",
