@@ -1,6 +1,7 @@
 """A folder, opened in the code-server of its VM."""
 
 import html
+import posixpath
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -91,7 +92,8 @@ class CodeTab(Gtk.Box):
         shown = parse_qs(query).get("folder", [""])[0]
         if settings is None or not shown.startswith("/"):
             return self.folder.path  # no folder, or a workspace's file
-        shown, home = shown.rstrip("/") or "/", settings.home.rstrip("/")
+        # Without doubled slashes, which `query` makes after a home that ends with one.
+        shown, home = posixpath.normpath(shown), posixpath.normpath(settings.home).rstrip("/")
         return "" if shown == home else shown.removeprefix(f"{home}/")
 
     def warn(self, problem: str) -> None:

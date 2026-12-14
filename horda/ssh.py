@@ -22,6 +22,10 @@ _SSH = [
     "-o", "ServerAliveInterval=5",
     # Only errors: the other side's greeting could pose as one, with advice of its own.
     "-o", "LogLevel=ERROR",
+    # Nor ssh's own commands after a ~ that starts a line, in a terminal: in text pasted from the VM
+    # they would be the VM's, ~. ends the connection, and ~C! runs a command here (R_ssh_escape).
+    "-o", "EscapeChar=none",
+    "-o", "PermitLocalCommand=no",
 ]  # fmt: skip
 
 # Nor a terminal, whatever ~/.ssh/config says, as it would end each line with a carriage return.

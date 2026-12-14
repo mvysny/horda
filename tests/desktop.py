@@ -33,8 +33,10 @@ _BUS = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuratio
 _ROWS = {2: "1234567890-=", 16: "qwertyuiop[]", 30: "asdfghjkl;'`", 44: "zxcvbnm,./"}
 KEYS = {key: first + i for first, row in _ROWS.items() for i, key in enumerate(row)}
 KEYS |= {"Escape": 1, "Backspace": 14, "Tab": 15, "Enter": 28, "Ctrl": 29, "Shift": 42, "Alt": 56}
-KEYS |= {" ": 57, "Home": 102, "Up": 103, "PageUp": 104, "Left": 105, "Right": 106, "End": 107}
-KEYS |= {"Down": 108, "PageDown": 109}
+KEYS |= {"\\": 43, " ": 57, "Home": 102, "Up": 103, "PageUp": 104, "Left": 105, "Right": 106}
+KEYS |= {"End": 107, "Down": 108, "PageDown": 109}
+# What Shift makes of a key on a US keyboard.
+_SHIFTED = dict(zip('~!@#$%^&*()_+{}|:"<>?', "`1234567890-=[]\\;',./", strict=True))
 _LEFT_BUTTON = 0x110  # BTN_LEFT, from linux/input-event-codes.h
 
 
@@ -99,7 +101,12 @@ class Desktop:
 
     def type(self, text: str) -> None:
         for char in text:
-            self.press(f"Shift+{char.lower()}" if char.isupper() else char)
+            if char.isupper():
+                self.press(f"Shift+{char.lower()}")
+            elif char in _SHIFTED:
+                self.press(f"Shift+{_SHIFTED[char]}")
+            else:
+                self.press(char)
 
     def click(self) -> None:
         """Clicks about the middle of the screen, where the page of a tab is.

@@ -52,6 +52,54 @@ def test_a_terminal_logs_in_to_the_vm(boxes, real_ssh, open_window, desktop, cod
     wait_until(lambda: len(tab_order(window)) == 2, 10)
 
 
+def test_a_terminal_starts_in_the_folder_also_if_the_home_ends_with_a_slash(
+    boxes, real_ssh, open_window, desktop, code_server
+):
+    """As the passwd file may say it, and then the page's address has two slashes after it."""
+    vm = boxes.vm("local", "web", "work/shop")
+    real_ssh.vm(vm, home=f"{vm}/home/")
+    code_server(vm)
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home//work/shop:", 10)
+    desktop.press("Alt+t")
+    wait_until(lambda: terminal(window).strip(), 10)
+    desktop.type("pwd")
+    desktop.press("Enter")
+    at = f"^{re.escape(str(vm / 'home/work/shop'))}$"
+    wait_until(lambda: re.search(at, terminal(window), re.MULTILINE), 10)
+
+
+def test_a_tilde_is_no_command_to_ssh(boxes, real_ssh, open_window, desktop, code_server, tmp_path):
+    """At the start of a line, ssh would take `~C` as its own command line, which can run a command
+    here, and `~.` as the end of the connection: in text pasted from the VM, the VM's commands."""
+    vm = boxes.vm("local", "web", "work/shop")
+    real_ssh.vm(vm)
+    real_ssh.config("Host *\n  EnableEscapeCommandline yes\n  PermitLocalCommand yes\n")
+    code_server(vm)
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    desktop.press("Alt+t")
+    wait_until(lambda: terminal(window).strip(), 10)
+    here = tmp_path / "ran-here"
+    # By its path: Horda's PATH here has only the stand-ins.
+    desktop.type(f"~C!/usr/bin/touch {here}")
+    desktop.press("Enter")
+    desktop.type("echo one''1")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^one1$", terminal(window), re.MULTILINE), 10)
+    assert not here.exists()
+    # Taken back with Backspace: Ctrl+C, typed ahead of the shell, garbles the keys around it.
+    desktop.type("~.")
+    desktop.press("Backspace")
+    desktop.press("Backspace")
+    desktop.type("echo two''2")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^two2$", terminal(window), re.MULTILINE), 10)
+    assert "The connection to web ended." not in labels(window)
+
+
 def test_a_lost_connection_comes_back(boxes, real_ssh, open_window, desktop, code_server):
     vm = boxes.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)

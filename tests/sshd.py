@@ -71,7 +71,7 @@ class RealSsh:
     def vm(
         self,
         vm: Path,
-        home: Path | None = None,
+        home: str | None = None,
         known: bool = True,
         lets_in: bool = True,
         greeting: str = "",
@@ -84,7 +84,7 @@ class RealSsh:
         if host != "local" and host not in self._sshds:
             self.box(host)
         key_name = vm.name if host == "local" else f"{vm.name}.{host}"
-        environment = {"HOME": str(home or vm / "home")}
+        environment = {"HOME": home or str(vm / "home")}
         self._listen(key_name, vm.name, environment, known, lets_in, greeting)
         (vm / "address").write_text(_THIS_COMPUTER)
 

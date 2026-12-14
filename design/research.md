@@ -79,6 +79,9 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - `spawn_async` gives the program `TERM=xterm-256color`, `COLORTERM=truecolor` and `VTE_VERSION`, and the rest of the app's environment. **[verified 2026-12-14, same]**
 - Unless told otherwise it keeps 512 lines to scroll back through, and its font is `monospace` at 10 points. **[verified 2026-12-14, same]**
 - `set_font_scale()` multiplies the font's size, and each cell grows with it. **[verified 2026-12-14, same]**
+- `reset(False, False)` turns off what a program switched on, as DECRQM (`CSI ? Pm $ p`) answers: the cursor shows again, the mouse (1000, 1006) and the cursor keys' application mode go off. **[verified 2026-12-14, same]**
+- It keeps the screen of its own that a program switched to with `CSI ? 1049 h`, though DECRQM says 1049 is off. `CSI ? 1049 l` goes back to the normal screen, to where the cursor was before; on the normal screen it changes nothing. `47` and `1047` go back too, but keep the column of the program's cursor. **[verified 2026-12-14, same]**
+- `feed()` takes the text in a moment later, on the main loop; `reset()` acts at once. **[verified 2026-12-14, same]**
 
 ## R_shell_folder — How can a program find out where a shell in another terminal is?
 
@@ -120,6 +123,13 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - `ssh -F none -S <socket> -O forward -L <forward> -- <any>` adds a port to a connection that was started with `-M -S <socket>`, also one with `ClearAllForwardings=yes`. It ends with 0 once ssh listens there, and with 255 and `Port forwarding failed` if the port is taken. **[verified 2026-12-14, same]**
 - A master that is killed leaves its control socket behind. **[verified 2026-12-14, same]**
 - `RemoteCommand` in the config breaks a command given on the command line, and `RequestTTY force` gives a terminal without one here, which ends each line with a carriage return; `-o RemoteCommand=none` and `-T` on the command line win over both. **[verified 2026-12-14, same]**
+
+## R_ssh_escape — What does ssh make of a `~` in what it gets to send?
+
+- With a terminal, a `~` right after a newline is ssh's own: `~.` ends the connection, `~C` opens ssh's command line. **[docs, ssh(1); verified 2026-12-14, OpenSSH 10.6p1]**
+- With `EnableEscapeCommandline` and `PermitLocalCommand` in the config, `!` on that command line runs a command on this computer, through `/bin/sh` and Horda's PATH. **[verified 2026-12-14, same]**
+- The newline that ends a line of the command line is read there, so the next `~` doesn't start a line for ssh. **[verified 2026-12-14, same]**
+- `-o EscapeChar=none` passes every `~` on as it is. **[verified 2026-12-14, same]**
 
 ## R_fzf_filter — Can fzf search without its screen?
 

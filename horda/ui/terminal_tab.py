@@ -77,6 +77,12 @@ class TerminalTab(Gtk.Box):
         self._attempt += 1
         attempt = self._attempt
         self._banner.set_revealed(False)
+        # As new, but for what an earlier connection left to read: its editor may have left a screen
+        # of its own, a hidden cursor and the mouse sent to it. The reset keeps that screen, so this
+        # sends what the editor would on its way out (R_vte). Taken in by the time the address is
+        # there, and `_start` looks where the cursor is.
+        self._terminal.reset(False, False)
+        self._terminal.feed(b"\x1b[?1049l")
 
         def located(address: str) -> None:
             if attempt == self._attempt:
@@ -99,7 +105,7 @@ class TerminalTab(Gtk.Box):
             else:
                 self._pid = pid
 
-        # Below what an earlier connection left, if any. Horda's own text, never the VM's.
+        # Below what an earlier connection left, if anything. Horda's own text, never the VM's.
         if self._terminal.get_cursor_position()[0] > 0:
             self._terminal.feed(b"\r\n")
         self.mark = shell.new_mark()

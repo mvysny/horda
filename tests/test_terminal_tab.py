@@ -170,6 +170,26 @@ def test_says_when_ssh_fails_and_connects_again(boxes, open_window, desktop, cod
     assert "Host key verification failed." in terminal(window)
 
 
+def test_connects_again_to_a_terminal_as_it_was_before_the_lost_connection(
+    boxes, open_window, desktop, code_server
+):
+    """An editor's screen of its own, its hidden cursor and its mouse go with the connection."""
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "echo before")
+    wait_until(lambda: "\nbefore\n" in terminal(window))
+    enter(desktop, r"printf '\e[?1049h\e[?25l\e[?1000h%s\n' edit''ing; exit 255")
+    wait_until(lambda: "The connection to web ended." in labels(window))
+    assert "before" not in terminal(window)
+    button(window, "Connect again").activate()
+    wait_until(lambda: prompted(window))
+    assert "\nbefore\n" in terminal(window)
+    assert "editing" not in terminal(window)
+
+
 def test_closing_the_tab_ends_the_shell(boxes, open_window, desktop, code_server):
     vm = boxes.vm("local", "web", "work/shop")
     code_server(vm)
@@ -240,6 +260,8 @@ def test_keys_that_move_the_focus_elsewhere_stay_in_the_terminal(
     for keys in ("Tab", "Shift+Tab", "Ctrl+Tab", "Ctrl+Shift+Tab"):
         desktop.press(keys)
     desktop.press("Ctrl+c")  # whatever bash made of them
+    # Typed ahead of the shell, which may still be completing, Ctrl+C garbles the keys around it.
+    wait_until(lambda: "^C" in terminal(window) and prompted(window))
     enter(desktop, "echo still here")
     wait_until(lambda: "\nstill here\n" in terminal(window))
     assert window.get_focus() == shell
