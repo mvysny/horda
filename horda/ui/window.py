@@ -127,6 +127,8 @@ class Window(Adw.ApplicationWindow):
         held &= Gtk.accelerator_get_default_mod_mask()
         if held == Gdk.ModifierType.ALT_MASK:
             return self._switch(key, code)
+        if held == Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SHIFT_MASK:
+            return self._move_tab(key)
         if held & ~Gdk.ModifierType.SHIFT_MASK == Gdk.ModifierType.CONTROL_MASK:
             return self._zoom_keys(key, code)
         return False
@@ -145,6 +147,18 @@ class Window(Adw.ApplicationWindow):
             nth = DIGIT_KEYS.index(code)
             if nth < self._tabs.get_n_pages():
                 self._tabs.set_selected_page(self._tabs.get_nth_page(nth))
+        else:
+            return False
+        return True
+
+    def _move_tab(self, key: int) -> bool:
+        """Shift+Alt+Left and Shift+Alt+Right move the tab that is shown one place over, as
+        dragging it does. Projects stays first, as it is pinned. See R_adw_tab_drag."""
+        shown = self._tabs.get_selected_page()
+        if key == Gdk.KEY_Left:
+            self._tabs.reorder_backward(shown)
+        elif key == Gdk.KEY_Right:
+            self._tabs.reorder_forward(shown)
         else:
             return False
         return True

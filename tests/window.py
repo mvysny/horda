@@ -6,7 +6,7 @@ from pathlib import Path
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk, WebKit  # isort: skip - after horda.ui, which picks the versions
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, WebKit  # isort: skip - after horda.ui, which picks the versions
 
 
 def widgets(parent: Gtk.Widget) -> Iterator[Gtk.Widget]:
@@ -56,6 +56,36 @@ def tabs(window: Window) -> dict[str, str | None]:
     view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
     pages = [view.get_nth_page(i) for i in range(view.get_n_pages())]
     return {page.get_title(): colour(page.get_icon()) for page in pages if not page.get_pinned()}
+
+
+def drag_tab(
+    window: Window, desktop: Desktop, title: str, onto: str | None = None, down: float = 0
+) -> None:
+    """Drags the tab of this title with the pointer onto the place of another one, or this far
+    down, and drops it."""
+    # Where the pointer is in the window, as the test can't know where the window is on the screen.
+    seen: list[tuple[float, float]] = []
+    pointer = Gtk.EventControllerMotion(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+    pointer.connect("motion", lambda _, x, y: seen.append((x, y)))
+    window.add_controller(pointer)
+    desktop.point()
+    window.remove_controller(pointer)
+    start = _tab(window, title).compute_bounds(window)[1].get_center()
+    end = start if onto is None else _tab(window, onto).compute_bounds(window)[1].get_center()
+    desktop.move(start.x - seen[-1][0], start.y - seen[-1][1], 1)
+    desktop.button(True)
+    desktop.move(end.x - start.x, down, 10)
+    desktop.button(False)
+
+
+def _tab(window: Window, title: str) -> Gtk.Widget:
+    """The tab of this title in the tab bar."""
+    bar = next(w for w in widgets(window) if isinstance(w, Adw.TabBar))
+    label = next(w for w in widgets(bar) if isinstance(w, Gtk.Label) and w.get_label() == title)
+    tab = label
+    while GObject.type_name(tab.__gtype__) != "AdwTab":
+        tab = tab.get_parent()
+    return tab
 
 
 def dots(window: Window) -> dict[str, str | None]:

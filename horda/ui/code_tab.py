@@ -110,12 +110,15 @@ class CodeTab(Gtk.Box):
         self._listen()
 
     def _close(self) -> None:
-        """The tab or the window was closed."""
+        """The tab or the window was closed, or the tab is dragged out of the tab bar; once it is
+        back, it loads its page anew. See R_adw_tab_drag."""
         if self._stop is not None:
             self._stop()
             self._stop = None
+        self._loaded = False
         # Python may hold the web view for a long time yet, and the page would go on running.
         self._web.terminate_web_process()
+        self._say(f"Connecting to {self.folder.vm.label}…")
 
     def _page_ended(self, why: WebKit.WebProcessTerminationReason) -> None:
         # Horda ends it itself while there is no connection, and when the tab closes.

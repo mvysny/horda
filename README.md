@@ -91,6 +91,8 @@ Host web
 - **A colour** per VM, as a dot on its tabs, says at a glance in which VM a tab is. A new VM gets
   the colour that the fewest others have; the dot in front of its name changes it or takes it away.
 - **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.
+- **Move a tab** by dragging it along the tab bar, or with the keys below. Projects stays first. A
+  tab dragged out of the bar comes back where it is dropped, and loads its page anew.
 - **Close a tab** with its `×`.
 
 ### Keys
@@ -99,6 +101,7 @@ Host web
 |---|---|---|
 | Alt+1 to Alt+9 | any tab | show the first to the ninth tab; Alt+1 is always Projects |
 | Alt+Left, Alt+Right | any tab | show the tab before or after, up to the first or the last |
+| Shift+Alt+Left, Shift+Alt+Right | a folder's tab | move the tab one place back or on; never before Projects |
 | Ctrl+= or Ctrl++, Ctrl+- | any tab | zoom every code-server page in or out, as a browser does; Projects stays as it is |
 | Ctrl+0 | any tab | zooms the pages back to 100 % |
 | letters | Projects | go into the search, also while a button has the focus |
