@@ -124,6 +124,13 @@ def page(window: Window) -> str:
     return next((w.get_title() for w in widgets(window) if isinstance(w, WebKit.WebView)), "")
 
 
+def zoom(window: Window) -> float:
+    """How far the page that is shown is zoomed, as the page itself sees it: it is narrower."""
+    web = next(w for w in widgets(window) if isinstance(w, WebKit.WebView))
+    width = int(_ask_pages(window, "return innerWidth")[0])
+    return round(web.get_width() / width, 2) if width else 0  # 0 until the page is laid out
+
+
 def terminal(window: Window) -> str:
     """What the terminal that is shown shows."""
     shown = (w for w in widgets(window) if isinstance(w, Vte.Terminal))

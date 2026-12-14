@@ -124,7 +124,7 @@ def test_copies_and_pastes_with_ctrl_shift(boxes, open_window, desktop, code_ser
     wait_until(lambda: prompted(window))
     enter(desktop, "echo copied")
     wait_until(lambda: "\ncopied\n" in terminal(window))
-    next(w for w in widgets(window) if isinstance(w, Vte.Terminal)).select_all()
+    shown_terminal(window).select_all()
     desktop.press("Ctrl+Shift+c")
     clipboard = Gdk.Display.get_default().get_clipboard()
     wait_until(lambda: "copied" in clipboard_text(clipboard))
@@ -138,6 +138,10 @@ def test_copies_and_pastes_with_ctrl_shift(boxes, open_window, desktop, code_ser
     wait_until(lambda: terminal(window).rstrip().endswith("echo pasted"))
     desktop.press("Enter")
     wait_until(lambda: "\npasted\n" in terminal(window))
+
+
+def shown_terminal(window: Window) -> Vte.Terminal:
+    return next(w for w in widgets(window) if isinstance(w, Vte.Terminal))
 
 
 def clipboard_text(clipboard: Gdk.Clipboard) -> str:
@@ -170,3 +174,23 @@ def test_keys_that_move_the_focus_elsewhere_stay_in_the_terminal(
     enter(desktop, "echo still here")
     wait_until(lambda: "\nstill here\n" in terminal(window))
     assert window.get_focus() == shell
+
+
+def test_a_terminal_zooms_with_the_pages(boxes, open_window, desktop, code_server):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Ctrl+=")
+    # A new terminal starts at the zoom.
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = shown_terminal(window)
+    assert shell.get_font_scale() == 1.1
+    height = shell.get_char_height()
+    desktop.press("Ctrl+=")
+    wait_until(lambda: shell.get_font_scale() == 1.2 and shell.get_char_height() > height)
+    # A key in another tab zooms it too.
+    desktop.press("Alt+2")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.press("Ctrl+0")
+    wait_until(lambda: shell.get_font_scale() == 1)

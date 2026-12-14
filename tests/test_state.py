@@ -1,7 +1,17 @@
 import pytest
 
 from horda.boxes import at
-from horda.state import StateError, colours, load, ports, save, save_colours, save_ports
+from horda.state import (
+    StateError,
+    colours,
+    load,
+    ports,
+    save,
+    save_colours,
+    save_ports,
+    save_zoom,
+    zoom,
+)
 
 
 def test_remembers_the_boxes_in_order(tmp_path):
@@ -12,23 +22,31 @@ def test_remembers_the_boxes_in_order(tmp_path):
     assert [file.name for file in path.parent.iterdir()] == ["state.json"]
 
 
-def test_remembers_the_ports_the_colours_and_the_boxes_apart(tmp_path):
+def test_remembers_the_ports_the_colours_the_zoom_and_the_boxes_apart(tmp_path):
     path = tmp_path / "state.json"
-    assert (ports(path), colours(path)) == ({}, {})
+    assert (ports(path), colours(path), zoom(path)) == ({}, {}, 1)
     save_ports(path, {"0-web": 20001})
     save_colours(path, {"0-web": "#3584e4"})
+    save_zoom(path, 1.33)
     save(path, [at("tower")])
     save_ports(path, {"0-web": 20001, "0-phone@tower": 20002})
     save_colours(path, {"0-web": "#3584e4", "0-phone@tower": None})
     assert load(path) == [at("tower")]
     assert ports(path) == {"0-web": 20001, "0-phone@tower": 20002}
     assert colours(path) == {"0-web": "#3584e4", "0-phone@tower": None}
+    assert zoom(path) == 1.33
 
 
-def test_reads_the_first_version_which_had_no_ports_nor_colours(tmp_path):
+def test_reads_the_first_version_which_had_no_ports_colours_nor_zoom(tmp_path):
     path = tmp_path / "state.json"
     path.write_text('{"boxes": ["tower"]}')
-    assert (load(path), ports(path), colours(path)) == ([at("tower")], {}, {})
+    assert (load(path), ports(path), colours(path), zoom(path)) == ([at("tower")], {}, {}, 1)
+
+
+def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
+    path = tmp_path / "state.json"
+    path.write_text('{"boxes": [], "zoom": 2}')
+    assert zoom(path) == 2
 
 
 @pytest.mark.parametrize(
@@ -46,6 +64,12 @@ def test_reads_the_first_version_which_had_no_ports_nor_colours(tmp_path):
         '{"boxes": [], "colours": {"0-web": "red"}}',
         '{"boxes": [], "colours": {"0-web": "#3584E4"}}',
         '{"boxes": [], "colours": {"0-web": 3}}',
+        '{"boxes": [], "zoom": "1.1"}',
+        '{"boxes": [], "zoom": true}',
+        '{"boxes": [], "zoom": 0}',
+        '{"boxes": [], "zoom": -1.1}',
+        '{"boxes": [], "zoom": NaN}',
+        '{"boxes": [], "zoom": Infinity}',
     ],
 )
 def test_says_which_file_is_broken(tmp_path, text):

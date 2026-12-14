@@ -71,6 +71,15 @@ class Desktop:
         # The compositor has no keyboard until the first key, and without one no window is active.
         self.press("Shift")
 
+    def set_up_gtk(self) -> None:
+        """Tells GTK what GNOME's settings daemon would: the font's DPI. Once GTK is imported.
+
+        Without it, every web page but the first is zoomed to infinity. See R_webkit_zoom.
+        """
+        from gi.repository import Gtk  # isort: skip - after horda.ui, which picks the versions
+
+        Gtk.Settings.get_default().set_property("gtk-xft-dpi", 96 * 1024)
+
     def stop(self) -> None:
         for process in (self._mutter, self._bus):
             process.terminate()

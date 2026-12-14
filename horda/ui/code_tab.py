@@ -64,6 +64,10 @@ class CodeTab(Gtk.Box):
         self.connect("realize", lambda _: self._listen())
         self.connect("unrealize", lambda _: self._close())
 
+    def zoom(self, level: float) -> None:
+        """Zooms the page, 1 for 100 %: text, pictures and layout, as Ctrl+= in a browser."""
+        self._web.set_zoom_level(level)
+
     def warn(self, problem: str) -> None:
         """Says something above the page until the user closes it."""
         self._banner.set_title(problem)

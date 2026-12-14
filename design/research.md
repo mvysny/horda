@@ -34,6 +34,14 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - A link with `download` starts a download, and the page's own load goes on unharmed. **[verified 2026-12-14, WebKitGTK 2.54.3]**
 - An address the page goes to whose answer is `Content-Disposition: attachment` starts a download too, and then the page's load fails with `PolicyError.FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE`, "Frame load interrupted". The page that was there stays and goes on working. **[verified 2026-12-14, same]**
 
+## R_webkit_zoom — What does WebKit's zoom do to a page, and what else scales it?
+
+- `set_zoom_level()` zooms as a browser does: the page's `devicePixelRatio` becomes the zoom, and its `innerWidth` shrinks by it. **[verified 2026-12-14, WebKitGTK 2.54.3]**
+- The zoom holds for every page the view loads, also one set before the first, and after the page crashed and a new web process took over. **[verified 2026-12-14, same]**
+- WebKitGTK scales every page by the font's DPI over 96, as GTK's `gtk-xft-dpi` gives it. `get_zoom_level()` is the page's zoom divided by that, and `set_zoom_level()` multiplies by it. **[src: `WebKitWebViewBase.cpp` `refreshInternalScaling` and `WebKitWebView.cpp`, WebKit main]**
+- Without `gtk-xft-dpi`, which GNOME's settings daemon sets and `mutter --headless` doesn't, every web view after the first in the process has a zoom of NaN. Its page has a `devicePixelRatio` of Infinity and an `innerWidth` of 0, and `set_zoom_level()` changes nothing. Setting `gtk-xft-dpi` to 96 × 1024 before the first view fixes it. **[verified 2026-12-14, WebKitGTK 2.54.3, mutter 51.2]**
+- mutter's virtual monitor is 0 × 0 mm, so a DPI taken from the screen would be infinite. Whether that is where WebKit's Infinity comes from: **[unverified]**
+
 ## R_webkit_sandbox — When does WebKit put a page in bubblewrap, and what if bubblewrap can't run?
 
 - Outside Flatpak and Snap, a page's process starts in `bwrap`, behind an `xdg-dbus-proxy` that starts in `bwrap` too. **[src: `UIProcess/Launcher/glib/ProcessLauncherGLib.cpp`, webkitgtk-2.54.3]**
@@ -69,6 +77,7 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - `child-exited` gives the status as waitpid() does: `exit 255` is 65280, an end by SIGTERM is 15. **[verified 2026-12-14, same]**
 - `spawn_async` gives the program `TERM=xterm-256color`, `COLORTERM=truecolor` and `VTE_VERSION`, and the rest of the app's environment. **[verified 2026-12-14, same]**
 - Unless told otherwise it keeps 512 lines to scroll back through, and its font is `monospace` at 10 points. **[verified 2026-12-14, same]**
+- `set_font_scale()` multiplies the font's size, and each cell grows with it. **[verified 2026-12-14, same]**
 
 ## R_headless_keys — How can a test press keys without a screen?
 

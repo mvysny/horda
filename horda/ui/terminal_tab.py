@@ -55,6 +55,10 @@ class TerminalTab(Gtk.Box):
         self.connect("realize", lambda _: self._connect())
         self.connect("unrealize", lambda _: self._close())
 
+    def zoom(self, level: float) -> None:
+        """Scales the font, 1 for 100 %, as a code tab zooms its page."""
+        self._terminal.set_font_scale(level)
+
     def _connect(self) -> None:
         self._attempt += 1
         attempt = self._attempt

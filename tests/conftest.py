@@ -17,6 +17,8 @@ from horda.ui.window import Window  # noqa: E402
 
 from gi.repository import Adw  # noqa: E402  # isort: skip - after horda.ui, which picks the versions
 
+_desktop.set_up_gtk()
+
 
 def pytest_unconfigure() -> None:
     _desktop.stop()

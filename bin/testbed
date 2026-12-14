@@ -74,6 +74,7 @@ def run(steps: list[tuple[str, str]], desktop: Desktop, folder: Path) -> None:
 
     from gi.repository import Adw  # isort: skip - after horda.ui, which picks the versions
 
+    desktop.set_up_gtk()
     app = Adw.Application(application_id="local.HordaTestbed")
     app.register()
     state_path = folder / "state" / "state.json"

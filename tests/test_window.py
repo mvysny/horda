@@ -33,6 +33,7 @@ from tests.window import (
     searched,
     tabs,
     widgets,
+    zoom,
 )
 
 from gi.repository import Adw, Gdk, Gtk  # isort: skip - after horda.ui, which picks the versions
@@ -509,6 +510,55 @@ def test_says_when_it_can_not_keep_a_colour(boxes, open_window, state_path):
         lambda: "Its colour is gone once Horda ends: [Errno 21]" in rows(window).get("web", "")
     )
     assert dots(window) == {"web": PALETTE[0]}
+
+
+def test_ctrl_plus_and_minus_zoom_every_page_and_the_zoom_is_kept(
+    boxes, open_window, desktop, code_server, state_path
+):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("local", "phone", "work/camera"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:" and zoom(window) == 1)
+    desktop.press("Ctrl+=")
+    wait_until(lambda: zoom(window) == 1.1)
+    assert "Zoom 110 %" in labels(window)
+    # Ctrl++ is Ctrl+Shift+= on a US keyboard.
+    desktop.press("Ctrl+Shift+=")
+    wait_until(lambda: zoom(window) == 1.2)
+    # A new tab starts at it, also of another VM.
+    desktop.press("Alt+1")
+    open_folder(window, desktop, "camera")
+    wait_until(lambda: page(window) == "/home/work/camera:" and zoom(window) == 1.2, 10)
+    # A key in one tab zooms the others.
+    desktop.press("Ctrl+-")
+    wait_until(lambda: zoom(window) == 1.1)
+    desktop.press("Alt+2")
+    wait_until(lambda: page(window).startswith("/home/work/shop:") and zoom(window) == 1.1)
+    # The pages never saw the keys that zoom, only Shift on its own: they would write ^= or ^-.
+    assert page(window) == "/home/work/shop:^Shift"
+    desktop.press("Alt+3")
+    wait_until(lambda: page(window) == "/home/work/camera:")
+    for _ in range(9):
+        desktop.press("Ctrl+-")
+    wait_until(lambda: zoom(window) == 0.5)
+    desktop.press("Ctrl+0")
+    wait_until(lambda: zoom(window) == 1)
+    desktop.press("Ctrl+=")
+    wait_until(lambda: zoom(window) == 1.1)
+    assert state.zoom(state_path) == 1.1
+    window.destroy()
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:" and zoom(window) == 1.1)
+
+
+def test_says_when_it_can_not_keep_the_zoom(boxes, open_window, desktop, state_path):
+    # Where the file is written before it replaces the old one.
+    state_path.with_suffix(".new").mkdir(parents=True)
+    window = open_window()
+    desktop.press("Ctrl+=")
+    wait_until(lambda: "Zoom 110 %, gone once Horda ends: [Errno 21]" in labels(window))
 
 
 def test_says_when_code_server_does_not_run(boxes, open_window, desktop, code_server):
