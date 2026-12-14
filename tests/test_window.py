@@ -22,6 +22,7 @@ from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 from tests.window import (
     button,
+    click,
     colour_dialog,
     dots,
     drag_tab,
@@ -33,6 +34,7 @@ from tests.window import (
     row,
     rows,
     searched,
+    tab,
     tabs,
     widgets,
     zoom,
@@ -250,7 +252,7 @@ def test_a_recent_folder_starts_its_vm_and_its_tab_waits_until_it_booted(
     desktop.press("Tab")
     desktop.press("Enter")
     wait_until(lambda: "booting up" in labels(window))
-    assert [title for title, _ in tabs(window)] == ["shop · web"]
+    assert titles(window) == ["~/work/shop · web"]
     (web / "address").write_text(address)
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
 
@@ -477,6 +479,11 @@ def open_tabs(window: Window, desktop: Desktop, *names: str) -> None:
         wait_until(lambda: "web" in rows(window))
 
 
+def titles(window: Window) -> list[str]:
+    """Of the folders' and terminals' tabs, in their order."""
+    return [title for title, _ in tabs(window)]
+
+
 def test_shift_alt_arrows_move_the_tab_but_never_before_projects(
     boxes, open_window, desktop, code_server
 ):
@@ -486,16 +493,16 @@ def test_shift_alt_arrows_move_the_tab_but_never_before_projects(
     desktop.press("Alt+3")
     wait_until(lambda: page(window) == "/home/work/api:")
     desktop.press("Shift+Alt+Left")
-    wait_until(lambda: [title for title, _ in tabs(window)] == ["api · web", "shop · web"])
+    wait_until(lambda: titles(window) == ["~/work/api · web", "~/work/shop · web"])
     desktop.press("Shift+Alt+Left")
     desktop.press("Alt+1")
     wait_until(lambda: "web" in rows(window))
     desktop.press("Shift+Alt+Right")
     desktop.press("Alt+2")
     wait_until(lambda: page(window) == "/home/work/api:")
-    assert [title for title, _ in tabs(window)] == ["api · web", "shop · web"]
+    assert titles(window) == ["~/work/api · web", "~/work/shop · web"]
     desktop.press("Shift+Alt+Right")
-    wait_until(lambda: [title for title, _ in tabs(window)] == ["shop · web", "api · web"])
+    wait_until(lambda: titles(window) == ["~/work/shop · web", "~/work/api · web"])
     # The tab that moved is still shown, and its page has the keys.
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/api:x")
@@ -505,34 +512,77 @@ def test_the_pointer_drags_a_tab_to_another_place(boxes, open_window, desktop, c
     code_server(boxes.vm("local", "web", "work/shop", "work/api", "work/docs"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api", "docs")
-    drag_tab(window, desktop, "shop · web", "docs · web")
+    drag_tab(window, desktop, "~/work/shop · web", "~/work/docs · web")
     wait_until(
-        lambda: [title for title, _ in tabs(window)] == ["api · web", "docs · web", "shop · web"]
+        lambda: titles(window) == ["~/work/api · web", "~/work/docs · web", "~/work/shop · web"]
     )
-    drag_tab(window, desktop, "docs · web", "api · web")
+    drag_tab(window, desktop, "~/work/docs · web", "~/work/api · web")
     wait_until(
-        lambda: [title for title, _ in tabs(window)] == ["docs · web", "api · web", "shop · web"]
+        lambda: titles(window) == ["~/work/docs · web", "~/work/api · web", "~/work/shop · web"]
     )
     # The tab that was dragged is shown, and its page has the keys.
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/docs:x")
+    # Onto Projects, it goes right after it: Projects stays first.
+    drag_tab(window, desktop, "~/work/shop · web", "Projects")
+    wait_until(
+        lambda: titles(window) == ["~/work/shop · web", "~/work/docs · web", "~/work/api · web"]
+    )
 
 
-def test_a_tab_dragged_out_of_the_bar_comes_back_with_its_page(
+def test_a_tab_dropped_off_the_tabs_stays_where_it_was_with_its_page(
     boxes, open_window, desktop, code_server
 ):
     code_server(boxes.vm("local", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+2")
-    wait_until(lambda: page(window) == "/home/work/shop:")
-    # Dropped onto the page, it goes last. Its page ended while it was out, and the other tab kept
-    # the VM connected all along: the page loads anew all the same.
-    drag_tab(window, desktop, "shop · web", down=300)
-    wait_until(lambda: [title for title, _ in tabs(window)] == ["api · web", "shop · web"])
-    wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
+    drag_tab(window, desktop, "~/work/shop · web", down=300)
+    # A page loaded anew would have lost the x.
+    desktop.type("y")
+    wait_until(lambda: page(window) == "/home/work/shop:xy")
+    assert titles(window) == ["~/work/shop · web", "~/work/api · web"]
+
+
+def test_a_click_shows_a_tab_and_its_x_or_the_middle_button_closes_one(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api", "work/docs"))
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api", "docs")
+    click(window, desktop, tab(window, "~/work/api · web"))
+    wait_until(lambda: page(window) == "/home/work/api:")
+    desktop.type("x")
+    wait_until(lambda: page(window) == "/home/work/api:x")
+    shop = tab(window, "~/work/shop · web")
+    click(window, desktop, next(w for w in widgets(shop) if isinstance(w, Gtk.Button)))
+    wait_until(lambda: titles(window) == ["~/work/api · web", "~/work/docs · web"])
+    click(window, desktop, tab(window, "~/work/docs · web"), middle=True)
+    wait_until(lambda: titles(window) == ["~/work/api · web"])
+    # The tab that was shown still is, and its page still has the keys.
+    desktop.type("y")
+    wait_until(lambda: page(window) == "/home/work/api:xy")
+
+
+def test_the_tabs_follow_horda_in_the_title_bar_and_wrap_onto_more_rows(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api", "work/docs"))
+    window = open_window()
+    window.set_default_size(600, 500)
+    wait_until(lambda: window.get_width() == 600)
+    open_tabs(window, desktop, "shop", "api", "docs")
+    shown = [tab(window, title) for title in ["Projects", *titles(window)]]
+    places = [shown_tab.compute_bounds(window)[1] for shown_tab in shown]
+    name = next(w for w in widgets(window) if isinstance(w, Gtk.Label) and w.get_label() == "Horda")
+    assert name.compute_bounds(window)[1].get_x() < places[0].get_x()
+    assert len({place.get_y() for place in places}) > 1
+    assert all(place.get_x() + place.get_width() <= 600 for place in places)
+    # Each as wide as its title needs, and no wider.
+    for shown_tab, place in zip(shown, places, strict=True):
+        assert place.get_width() == shown_tab.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
 
 
 def test_other_keys_that_change_tabs_elsewhere_go_to_the_page(
@@ -634,7 +684,10 @@ def test_each_vm_has_a_colour_of_its_own_on_its_tabs(
         desktop.press("Alt+1")
         open_folder(window, desktop, f"{name}-app")
         wait_until(lambda name=name: page(window) == f"/home/work/{name}-app:", 10)
-    assert tabs(window) == [("web-app · web", PALETTE[1]), ("phone-app · phone", PALETTE[0])]
+    assert tabs(window) == [
+        ("~/work/web-app · web", PALETTE[1]),
+        ("~/work/phone-app · phone", PALETTE[0]),
+    ]
     assert sorted(state.colours(state_path).values()) == sorted(PALETTE[:2])
 
 
@@ -648,28 +701,30 @@ def test_the_user_changes_the_colour_of_a_vm_or_takes_it_away(
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    assert tabs(window) == [("shop · web", PALETTE[0])]
+    assert tabs(window) == [("~/work/shop · web", PALETTE[0])]
     desktop.press("Alt+1")
     wait_until(lambda: "web" in rows(window))
     pick_colour(window, desktop, "web", "No colour")
-    wait_until(lambda: tabs(window) == [("shop · web", None)] and dots(window) == {"web": None})
+    wait_until(
+        lambda: tabs(window) == [("~/work/shop · web", None)] and dots(window) == {"web": None}
+    )
     pick_colour(window, desktop, "web", "Pick a colour automatically")
-    wait_until(lambda: tabs(window) == [("shop · web", PALETTE[0])])
+    wait_until(lambda: tabs(window) == [("~/work/shop · web", PALETTE[0])])
     pick_colour(window, desktop, "web", "Pick a colour automatically")
-    wait_until(lambda: tabs(window) == [("shop · web", PALETTE[1])])
+    wait_until(lambda: tabs(window) == [("~/work/shop · web", PALETTE[1])])
     # Escape leaves the colour as it was.
     pick_colour(window, desktop, "web", "Choose a colour…")
     dialog = colour_dialog()
     desktop.press("Escape")
     wait_until(lambda: not dialog.get_visible())
-    assert tabs(window) == [("shop · web", PALETTE[1])]
+    assert tabs(window) == [("~/work/shop · web", PALETTE[1])]
     pick_colour(window, desktop, "web", "Choose a colour…")
     dialog = colour_dialog()
     chosen = Gdk.RGBA()
     chosen.parse("#123456")
     dialog.set_rgba(chosen)
     dialog.response(Gtk.ResponseType.OK)
-    wait_until(lambda: tabs(window) == [("shop · web", "#123456")])
+    wait_until(lambda: tabs(window) == [("~/work/shop · web", "#123456")])
     assert dots(window) == {"web": "#123456"}
 
 

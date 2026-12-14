@@ -125,8 +125,7 @@ class CodeTab(Gtk.Box):
         self._listen()
 
     def _close(self) -> None:
-        """The tab or the window was closed, or the tab is dragged out of the tab bar; once it is
-        back, it loads its page anew. See R_adw_tab_drag."""
+        """The tab or the window was closed."""
         if self._stop is not None:
             self._stop()
             self._stop = None

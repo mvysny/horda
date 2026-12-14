@@ -17,6 +17,7 @@ from horda.ui.dot import dot
 from horda.ui.projects_tab import ProjectsTab
 from horda.ui.terminal_tab import TerminalTab
 from horda.ui.theme_picker import ThemePicker
+from horda.ui.title_bar import TitleBar
 
 DIGIT_KEYS = range(10, 19)
 """The keys 1 to 9 by their place, whatever the layout: Linux's key codes plus 8, as in X."""
@@ -32,10 +33,10 @@ ZOOMS = (0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.2, 1.33, 1.5, 1.7, 2.0, 2.4, 3.0)
 
 
 class Window(Adw.ApplicationWindow):
-    """A tab bar that starts with the projects, or what is wrong if the saved state is unusable.
+    """Tabs in the title bar, the projects first; or what is wrong if the saved state is unusable.
 
     A folder's tab, and a terminal's, has the colour of its VM. Every page and every terminal is
-    zoomed as far as the others, and every terminal has the theme that the header bar picks.
+    zoomed as far as the others, and every terminal has the theme that the title bar picks.
     """
 
     def __init__(self, app: Adw.Application, state_path: Path) -> None:
@@ -46,7 +47,7 @@ class Window(Adw.ApplicationWindow):
         # _pressed has those Horda wants. See R_gtk_keys.
         self._tabs = Adw.TabView(shortcuts=Adw.TabViewShortcuts.NONE)
         frame = Adw.ToolbarView()
-        header = Adw.HeaderBar()
+        header = TitleBar(self._tabs)
         frame.add_top_bar(header)
         self.set_content(frame)
         try:
@@ -64,7 +65,6 @@ class Window(Adw.ApplicationWindow):
         page = self._tabs.append_pinned(projects)
         page.set_title("Projects")
         page.set_icon(Gio.ThemedIcon.new("view-list-symbolic"))
-        frame.add_top_bar(Adw.TabBar(view=self._tabs, autohide=False))
         self._toasts = Adw.ToastOverlay(child=self._tabs)
         self._toast: Adw.Toast | None = None
         frame.set_content(self._toasts)
@@ -116,7 +116,7 @@ class Window(Adw.ApplicationWindow):
         if problem is not None:
             tab.warn(problem)
         page = self._tabs.append(tab)
-        page.set_title(f"{folder.name} · {vm.name}")
+        page.set_title(f"~/{folder.path} · {vm.name}")
         page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · ~/{folder.path}"))
         self._paint(vm)
         self._tabs.set_selected_page(page)
@@ -189,7 +189,7 @@ class Window(Adw.ApplicationWindow):
         else:
             page = self._tabs.insert(terminal, position)
         vm, where = terminal.vm, terminal.where
-        page.set_title(f"{where.rsplit('/', 1)[-1] or '/'} · {vm.name}")
+        page.set_title(f"{where} · {vm.name}")
         page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · {where}"))
         self._paint(vm)
         return page
@@ -227,7 +227,7 @@ class Window(Adw.ApplicationWindow):
 
     def _move_tab(self, key: int) -> bool:
         """Shift+Alt+Left and Shift+Alt+Right move the tab that is shown one place over, as
-        dragging it does. Projects stays first, as it is pinned. See R_adw_tab_drag."""
+        dragging it does. Projects stays first, as it is pinned. See R_adw_tab_bar."""
         shown = self._tabs.get_selected_page()
         if key == Gdk.KEY_Left:
             self._tabs.reorder_backward(shown)

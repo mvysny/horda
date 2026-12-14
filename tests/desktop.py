@@ -39,6 +39,7 @@ KEYS |= {"End": 107, "Down": 108, "PageDown": 109}
 # What Shift makes of a key on a US keyboard.
 _SHIFTED = dict(zip('~!@#$%^&*()_+{}|:"<>?', "`1234567890-=[]\\;',./", strict=True))
 _LEFT_BUTTON = 0x110  # BTN_LEFT, from linux/input-event-codes.h
+_MIDDLE_BUTTON = 0x112  # BTN_MIDDLE
 
 
 class Desktop:
@@ -157,9 +158,10 @@ class Desktop:
         later = time.monotonic() + 0.3
         wait_until(lambda: time.monotonic() > later)
 
-    def button(self, down: bool) -> None:
-        """Presses the left button, or lets it go."""
-        self._remote("NotifyPointerButton", GLib.Variant("(ib)", (_LEFT_BUTTON, down)))
+    def button(self, down: bool, middle: bool = False) -> None:
+        """Presses the left button, or the middle one, or lets it go."""
+        button = _MIDDLE_BUTTON if middle else _LEFT_BUTTON
+        self._remote("NotifyPointerButton", GLib.Variant("(ib)", (button, down)))
 
     def _move(self, x: float, y: float) -> None:
         self._remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (x, y)))

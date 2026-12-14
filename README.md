@@ -139,10 +139,11 @@ Host web
 - **A colour** per VM, as a dot on its tabs, says at a glance in which VM a tab is. A new VM gets
   the colour that the fewest others have; the dot in front of its name changes it or takes it away.
 - **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.
-- **Move a tab** by dragging it along the tab bar, or with the keys below. Projects stays first. A
-  tab dragged out of the bar comes back where it is dropped, and loads its page anew; a terminal
-  connects to its session again.
-- **Close a tab** with its `×`.
+- **The tabs** are in the title bar, after Horda's name, each titled with its folder and VM, such
+  as `~/work/shop · web`. They wrap onto more rows when they don't fit, so every one stays in
+  sight; the window's buttons stay beside the first row.
+- **Move a tab** by dragging it onto another one, or with the keys below. Projects stays first.
+- **Close a tab** with its `×`, or click it with the middle button.
 
 ### Keys
 

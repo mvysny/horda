@@ -1,12 +1,14 @@
 """What a test sees in the window, and how it gets to a folder."""
 
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
+from horda.ui.title_bar import TitleBar
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 
-from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Vte, WebKit  # isort: skip - after horda.ui, which picks the versions
+from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gtk, Vte, WebKit  # isort: skip - after horda.ui, which picks the versions
 
 
 def widgets(parent: Gtk.Widget) -> Iterator[Gtk.Widget]:
@@ -63,24 +65,28 @@ def drag_tab(
 ) -> None:
     """Drags the tab of this title with the pointer onto the place of another one, or this far
     down, and drops it."""
-    start = _tab(window, title).compute_bounds(window)[1].get_center()
-    end = start if onto is None else _tab(window, onto).compute_bounds(window)[1].get_center()
-    _point_at(window, desktop, start.x, start.y)
+    start = _point_at(window, desktop, tab(window, title))
     desktop.button(True)
-    desktop.move(end.x - start.x, down, 10)
+    # As a hand does: GTK starts no drag in the first 100 ms of a press. See R_gtk_drag.
+    held = time.monotonic() + 0.2
+    wait_until(lambda: time.monotonic() > held)
+    end = start if onto is None else _centre(window, tab(window, onto))
+    # A first step starts the drag; the rest go to the tab it is dropped on.
+    x, y = end.x - start.x, down
+    desktop.move(x / 10, y / 10, 1)
+    desktop.move(x * 9 / 10, y * 9 / 10, 9)
     desktop.button(False)
 
 
-def click(window: Window, desktop: Desktop, widget: Gtk.Widget) -> None:
-    """Clicks the middle of the widget with the pointer."""
-    middle = widget.compute_bounds(window)[1].get_center()
-    _point_at(window, desktop, middle.x, middle.y)
-    desktop.button(True)
-    desktop.button(False)
+def click(window: Window, desktop: Desktop, widget: Gtk.Widget, middle: bool = False) -> None:
+    """Clicks the middle of the widget with the pointer, with the left button or the middle one."""
+    _point_at(window, desktop, widget)
+    desktop.button(True, middle)
+    desktop.button(False, middle)
 
 
-def _point_at(window: Window, desktop: Desktop, x: float, y: float) -> None:
-    """Moves the pointer there in the window."""
+def _point_at(window: Window, desktop: Desktop, widget: Gtk.Widget) -> Graphene.Point:
+    """Moves the pointer to the middle of the widget, and says where that is in the window."""
     # Where the pointer is in the window, as the test can't know where the window is on the screen.
     seen: list[tuple[float, float]] = []
     pointer = Gtk.EventControllerMotion(propagation_phase=Gtk.PropagationPhase.CAPTURE)
@@ -88,17 +94,28 @@ def _point_at(window: Window, desktop: Desktop, x: float, y: float) -> None:
     window.add_controller(pointer)
     desktop.point()
     window.remove_controller(pointer)
-    desktop.move(x - seen[-1][0], y - seen[-1][1], 1)
+    centre = _centre(window, widget)
+    desktop.move(centre.x - seen[-1][0], centre.y - seen[-1][1], 1)
+    return centre
 
 
-def _tab(window: Window, title: str) -> Gtk.Widget:
-    """The tab of this title in the tab bar."""
-    bar = next(w for w in widgets(window) if isinstance(w, Adw.TabBar))
-    label = next(w for w in widgets(bar) if isinstance(w, Gtk.Label) and w.get_label() == title)
-    tab = label
-    while GObject.type_name(tab.__gtype__) != "AdwTab":
-        tab = tab.get_parent()
-    return tab
+def _centre(window: Window, widget: Gtk.Widget) -> Graphene.Point:
+    """Where the middle of the widget is in the window. Only once the window has laid it out: a
+    tab that just moved or closed has a new place only after the main loop ran, as while the
+    pointer moved."""
+    return widget.compute_bounds(window)[1].get_center()
+
+
+def tab(window: Window, title: str) -> Gtk.Widget:
+    """The tab of this title in the title bar. Projects shows only its icon, and its title as the
+    tooltip."""
+    bar = next(w for w in widgets(window) if isinstance(w, TitleBar))
+    for found in widgets(bar):
+        if found.get_accessible_role() == Gtk.AccessibleRole.TAB:
+            label = next((w for w in widgets(found) if isinstance(w, Gtk.Label)), None)
+            if title == (found.get_tooltip_text() if label is None else label.get_label()):
+                return found
+    raise AssertionError(f"no tab {title!r}")
 
 
 def dots(window: Window) -> dict[str, str | None]:

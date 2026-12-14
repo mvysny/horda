@@ -237,3 +237,25 @@ language.
 The VM says which of its folders are projects, so a VM could call all of them projects and put them
 above another VM's matches. Naming its folders after what the user types does as much already, and
 it still can't show a folder as another VM's.
+
+## D_title_bar — Why are the tabs in the title bar, wrapped onto more rows, rather than in `Adw.TabBar` below it?
+
+The tabs are what Horda's window is for. Under a header bar that holds only Horda's name and the
+window's buttons, a row of tabs takes a header bar's height off every page for nothing; so the
+title bar is Horda's name, the tabs, and the window's buttons (`title_bar.TitleBar`).
+
+Every tab stays in sight: each is as wide as its title, and they wrap onto more rows when they
+don't fit. A title can then name the whole folder, `~/work/acme/api · web`, where the folder's own
+name would give `api · web` to every `api`. The window's buttons stay beside the first row, so they
+don't move when the tabs wrap.
+
+Why not `Adw.TabBar`: it keeps its tabs on one row and scrolls them (`R_adw_tab_bar`), so a tab
+that doesn't fit is out of sight, which wrapping is there to prevent. It takes action widgets at
+its ends, and so could hold the window's buttons, but it doesn't wrap.
+
+The price is a tab bar of Horda's own: the click, the drag onto another tab, the `×` and the middle
+button, and the look of a tab, which follows a flat button in a header bar; and none of
+`Adw.TabBar`'s animations. A tab dropped off the tabs stays where it was. `Adw.TabBar` took a tab
+dragged out of the bar out of its view until it was dropped, so that its page loaded anew and its
+terminal connected again (`R_adw_tab_bar`); that is gone too. And many tabs take rows off the page,
+where scrolled they would take one.

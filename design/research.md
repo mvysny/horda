@@ -119,13 +119,25 @@ as they change by the week.
 
 - `PrepareForSleep` on `org.freedesktop.login1.Manager`, object `/org/freedesktop/login1`, from `org.freedesktop.login1` on the system bus: with true before the suspend, with false once the computer woke up. **[docs, org.freedesktop.login1(5)]**
 
-## R_adw_tab_drag — What does `Adw.TabBar` do with a tab that is dragged?
+## R_adw_tab_bar — What do `Adw.TabBar` and `Adw.TabView` do with tabs that don't fit, or that move?
 
+- `Adw.TabBar` shows its tabs on one row, and scrolls them when they don't fit, which `is-overflowing` tells. None of its properties wraps them onto more rows. **[docs; verified 2026-12-14, libadwaita 1.10.0, its properties]**
 - Dragged along the bar, a tab moves there, with no code of the app's. **[verified 2026-12-14, libadwaita 1.10.0, mutter 51.2]**
 - `TabView.reorder_backward()` and `reorder_forward()` move a page one place, never past a pinned one, and a pinned one never past the unpinned ones. **[docs; verified 2026-12-14, libadwaita 1.10.0]**
+- `TabView.reorder_page()` of an unpinned page to a place among the pinned ones is a programmer error. **[docs]**
 - Dragged well out of the bar, a tab leaves the `TabView` until it is dropped: its child is unmapped and unrealized, and realized again when it is back. 30 px down from a bar 40 px high is not far enough; 300 px is. **[verified 2026-12-14, libadwaita 1.10.0, mutter 51.2]**
 - Dropped on the bar, it goes where it was dropped; elsewhere in the window, last. **[verified 2026-12-14, same]**
 - Dropped outside the window, the `TabView` emits `create-window`. Without a handler, libadwaita logs "AdwTabView::create-window handler must not return NULL" and puts the tab back where it was. **[verified 2026-12-14, same]**
+
+## R_gtk_drag — How do clicks and drags reach widgets of an app's own in a title bar?
+
+- `Adw.WrapBox` lays its children out as words in a line of text: each as wide as it would like, and on the next line when it doesn't fit. **[docs, since libadwaita 1.7; verified 2026-12-14, libadwaita 1.10.0]**
+- A `Gtk.DragSource` starts a drag only if the pointer moves past the threshold at least 100 ms after the press: a quicker drag drags nothing. **[src: GTK 4.24.2, `gtk/gtkdragsource.c`, `MIN_TIME_TO_DND`; verified 2026-12-14, GTK 4.24.2, mutter 51.2]**
+- Within one program, a `Gdk.ContentProvider.new_for_value()` of a GObject reaches a `Gtk.DropTarget` for its type as that very object, also through mutter's drag and drop. **[verified 2026-12-14, same]**
+- A `Gtk.GestureClick` that claims a press cancels the gestures of the widgets inside, so a `Gtk.Button` there never clicks. **[verified 2026-12-14, GTK 4.24.2]**
+- Grouped with it by `Gtk.Gesture.group()`, a `Gtk.DragSource` on the same widget still drags after the claim. **[docs; verified 2026-12-14, same]**
+- Right after a `TabView` moves or closes a page, a widget's `compute_bounds()` gives its place before the change; the new one comes once the main loop has laid the window out again. **[verified 2026-12-14, same]**
+- `Gtk.WindowHandle` moves the window when dragged, and maximizes it on a double click, as a title bar does. `Gtk.WindowControls` shows the buttons that the desktop puts on its side, and `empty` tells when there are none. **[docs]**
 
 ## R_gnome_app_icon — Where does GNOME take a window's icon from?
 
