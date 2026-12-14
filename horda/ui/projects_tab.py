@@ -7,6 +7,7 @@ from gi.repository import Adw, Gdk, Gtk
 
 from horda import boxes, state
 from horda.boxes import Box
+from horda.colours import Colours
 from horda.folders import Folder
 from horda.ui.box_group import BoxGroup
 from horda.ui.folder_list import FolderList
@@ -19,11 +20,14 @@ class ProjectsTab(Gtk.Box):
     `state_path`; raises StateError if that file is unusable.
     """
 
-    def __init__(self, state_path: Path, on_open: Callable[[Folder], None]) -> None:
+    def __init__(
+        self, state_path: Path, colours: Colours, on_open: Callable[[Folder], None]
+    ) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         for side in ("top", "bottom", "start", "end"):
             getattr(self, f"set_margin_{side}")(24)
         self._state_path = state_path
+        self._colours = colours
         self._added = state.load(state_path)
         self._groups: list[BoxGroup] = []
 
@@ -76,7 +80,7 @@ class ProjectsTab(Gtk.Box):
             self._show_box(box)
 
     def _show_box(self, box: Box) -> None:
-        group = BoxGroup(box, self._folders_changed, self._remove_box)
+        group = BoxGroup(box, self._colours, self._folders_changed, self._remove_box)
         self._groups.append(group)
         self._boxes.append(group)
         self._folders_changed()  # its folders are to come

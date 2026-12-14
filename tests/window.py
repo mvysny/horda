@@ -6,7 +6,7 @@ from pathlib import Path
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 
-from gi.repository import Adw, Gio, GLib, Gtk, Vte, WebKit  # isort: skip - after horda.ui, which picks the versions
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Vte, WebKit  # isort: skip - after horda.ui, which picks the versions
 
 
 def widgets(parent: Gtk.Widget) -> Iterator[Gtk.Widget]:
@@ -45,10 +45,78 @@ def row(window: Window, title: str) -> Adw.ActionRow:
     )
 
 
-def button(window: Window, name: str) -> Gtk.Button:
+def button(window: Window, name: str) -> Gtk.Button | Gtk.MenuButton:
     """A visible button with this label or tooltip."""
-    buttons = (w for w in widgets(window) if isinstance(w, Gtk.Button))
+    buttons = (w for w in widgets(window) if isinstance(w, Gtk.Button | Gtk.MenuButton))
     return next(b for b in buttons if name in (b.get_label() or b.get_tooltip_text() or ""))
+
+
+def tabs(window: Window) -> dict[str, str | None]:
+    """The tabs of folders and terminals by title, with the colour of each one's dot."""
+    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
+    pages = [view.get_nth_page(i) for i in range(view.get_n_pages())]
+    return {page.get_title(): colour(page.get_icon()) for page in pages if not page.get_pinned()}
+
+
+def dots(window: Window) -> dict[str, str | None]:
+    """The VMs by name, with the colour of each one's dot."""
+    shown = (w for w in widgets(window) if isinstance(w, Adw.ActionRow))
+    return {
+        row.get_title(): colour(menu.get_child().get_paintable())
+        for row in shown
+        for menu in widgets(row)
+        if isinstance(menu, Gtk.MenuButton)
+    }
+
+
+def colour(dot: object) -> str | None:
+    """`#rrggbb` in the middle of a dot; None if there is nothing there, as in a ring."""
+    if not isinstance(dot, Gdk.Texture):
+        return None
+    downloader = Gdk.TextureDownloader.new(dot)
+    downloader.set_format(Gdk.MemoryFormat.R8G8B8A8)
+    pixels, stride = downloader.download_bytes()
+    middle = dot.get_height() // 2 * stride + dot.get_width() // 2 * 4
+    red, green, blue, alpha = pixels.get_data()[middle : middle + 4]
+    return f"#{red:02x}{green:02x}{blue:02x}" if alpha else None
+
+
+def pick_colour(window: Window, desktop: Desktop, vm: str, item: str) -> None:
+    """Picks an item of the VM's colour menu, with the keys."""
+    wait_until(window.is_active)  # takes the keys again after a dialog
+    menu = button(window, f"The colour of {vm}'s tabs")
+    menu.grab_focus()
+    desktop.press("Enter")
+
+    def focused() -> str:
+        focus = window.get_focus()
+        return focus.get_property("text") if focus.get_ancestor(Gtk.PopoverMenu) else ""
+
+    wait_until(focused)
+    for _ in range(3):
+        if focused() == item:
+            desktop.press("Enter")
+            wait_until(lambda: not menu.get_popover().get_visible())
+            # Until the compositor has heard that the menu is gone, the next key would go there.
+            window.get_display().sync()
+            return
+        before = focused()
+        desktop.press("Down")
+        wait_until(lambda before=before: focused() != before)
+    raise AssertionError(f"no {item} in the menu")
+
+
+def colour_dialog() -> Gtk.ColorChooserDialog:
+    """The one that is open."""
+    shown: list[Gtk.ColorChooserDialog] = []
+
+    def find() -> bool:
+        windows = Gtk.Window.list_toplevels()
+        shown[:] = [w for w in windows if isinstance(w, Gtk.ColorChooserDialog) and w.is_active()]
+        return bool(shown)
+
+    wait_until(find)
+    return shown[0]
 
 
 def page(window: Window) -> str:
@@ -67,7 +135,7 @@ def prompted(window: Window) -> bool:
     return terminal(window).rstrip().endswith(("$", "#"))
 
 
-def tabs(window: Window) -> list[str]:
+def tab_order(window: Window) -> list[str]:
     """The titles of the tabs in their order, the one that is shown in brackets."""
     view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
     shown = view.get_selected_page()

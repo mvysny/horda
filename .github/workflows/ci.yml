@@ -13,6 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     # Fedora, because its packages are what Horda runs on.
     container: registry.fedoraproject.org/fedora:45
+    # Pages without WebKit's sandbox, as in the gate in podman: here WebKit would try it, fail, and
+    # abort the tests at the first page. See R_webkit_sandbox.
+    env:
+      WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
     steps:
     # Before the checkout, which makes a real git repository only if it finds git.
     - name: Install Fedora's packages

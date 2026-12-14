@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from horda.colours import PALETTE
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 from tests.window import (
@@ -9,9 +10,11 @@ from tests.window import (
     labels,
     open_folder,
     page,
+    pick_colour,
     prompted,
     rows,
     searched,
+    tab_order,
     tabs,
     terminal,
     widgets,
@@ -40,22 +43,34 @@ def test_opens_a_shell_in_the_vm_right_after_the_tab(boxes, open_window, desktop
     wait_until(lambda: page(window) == "/home/work/api:")
     desktop.press("Alt+2")
     desktop.press("Alt+t")
-    wait_until(lambda: tabs(window) == ["Projects", "shop · web", "[~ · web]", "api · web"])
+    wait_until(lambda: tab_order(window) == ["Projects", "shop · web", "[~ · web]", "api · web"])
     # In the home folder, and the terminal has the keyboard.
     wait_until(lambda: prompted(window))
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{vm / 'home'}\n" in terminal(window))
     # Another one from there goes after it, and the shell's end closes it.
     desktop.press("Alt+t")
-    wait_until(lambda: tabs(window)[3] == "[~ · web]" and prompted(window))
+    wait_until(lambda: tab_order(window)[3] == "[~ · web]" and prompted(window))
     enter(desktop, "exit")
-    wait_until(lambda: len(tabs(window)) == 4)
-    assert [title.strip("[]") for title in tabs(window)] == [
+    wait_until(lambda: len(tab_order(window)) == 4)
+    assert [title.strip("[]") for title in tab_order(window)] == [
         "Projects",
         "shop · web",
         "~ · web",
         "api · web",
     ]
+
+
+def test_a_terminal_has_the_colour_of_its_vm(boxes, open_window, desktop, code_server):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: tabs(window) == {"shop · web": PALETTE[0], "~ · web": PALETTE[0]})
+    desktop.press("Alt+1")
+    wait_until(lambda: "web" in rows(window))
+    pick_colour(window, desktop, "web", "No colour")
+    wait_until(lambda: tabs(window) == {"shop · web": None, "~ · web": None})
 
 
 def test_the_projects_open_no_terminal(boxes, open_window, desktop):
@@ -66,7 +81,7 @@ def test_the_projects_open_no_terminal(boxes, open_window, desktop):
     desktop.type("shop")
     wait_until(lambda: "shop" in rows(window))
     assert searched(window) == "shop"
-    assert tabs(window) == ["[Projects]"]
+    assert tab_order(window) == ["[Projects]"]
 
 
 def test_says_when_ssh_fails_and_connects_again(boxes, open_window, desktop, code_server):

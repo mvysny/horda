@@ -7,9 +7,11 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, WebKit
 from horda import state
 from horda.boxes import VM
 from horda.code_server import CodeServer, local_port
+from horda.colours import Colours
 from horda.folders import Folder
 from horda.state import StateError
 from horda.ui.code_tab import CodeTab, browser_session
+from horda.ui.dot import dot
 from horda.ui.projects_tab import ProjectsTab
 from horda.ui.terminal_tab import TerminalTab
 
@@ -18,7 +20,10 @@ DIGIT_KEYS = range(10, 19)
 
 
 class Window(Adw.ApplicationWindow):
-    """A tab bar that starts with the projects, or what is wrong if the saved state is unusable."""
+    """A tab bar that starts with the projects, or what is wrong if the saved state is unusable.
+
+    A folder's tab, and a terminal's, has the colour of its VM.
+    """
 
     def __init__(self, app: Adw.Application, state_path: Path) -> None:
         super().__init__(application=app, title="Horda", default_width=1280, default_height=800)
@@ -31,7 +36,8 @@ class Window(Adw.ApplicationWindow):
         frame.add_top_bar(Adw.HeaderBar())
         self.set_content(frame)
         try:
-            projects = ProjectsTab(state_path, self._open)
+            self._colours = Colours(state_path, self._paint)
+            projects = ProjectsTab(state_path, self._colours, self._open)
         except StateError as e:
             # Never start without the boxes: adding one would then overwrite the file.
             problem = GLib.markup_escape_text(f"{e}\nRepair the file or delete it.")
@@ -77,7 +83,16 @@ class Window(Adw.ApplicationWindow):
         page = self._tabs.append(tab)
         page.set_title(f"{folder.name} · {vm.name}")
         page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · ~/{folder.path}"))
+        self._paint(vm)
         self._tabs.set_selected_page(page)
+
+    def _paint(self, vm: VM) -> None:
+        """Gives the VM's tabs its colour, as a dot in front of the title."""
+        colour = self._colours.of(vm)
+        for page in self._tabs.get_pages():
+            shows = _vm_of(page.get_child())
+            if shows is not None and shows.id == vm.id:
+                page.set_icon(None if colour is None else dot(colour))
 
     def _port(self, vm: VM) -> tuple[int, str | None]:
         """The VM's port, as it got it the first time, see local_port; and if it can't be kept,
@@ -98,17 +113,13 @@ class Window(Adw.ApplicationWindow):
     def _open_terminal(self) -> None:
         """In the VM of the tab that is shown, right after it. Not from the projects: no VM."""
         shown = self._tabs.get_selected_page()
-        tab = shown.get_child()
-        if isinstance(tab, CodeTab):
-            vm = tab.folder.vm
-        elif isinstance(tab, TerminalTab):
-            vm = tab.vm
-        else:
+        vm = _vm_of(shown.get_child())
+        if vm is None:
             return
         page = self._tabs.insert(TerminalTab(vm), self._tabs.get_page_position(shown) + 1)
         page.set_title(f"~ · {vm.name}")
-        page.set_icon(Gio.ThemedIcon.new("utilities-terminal-symbolic"))
         page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · ~"))
+        self._paint(vm)
         self._tabs.set_selected_page(page)
 
     def _pressed(self, key: int, code: int, held: Gdk.ModifierType) -> bool:
@@ -132,3 +143,13 @@ class Window(Adw.ApplicationWindow):
         else:
             return False
         return True
+
+
+def _vm_of(tab: Gtk.Widget) -> VM | None:
+    """The VM whose folder or shell a tab shows; None for the projects."""
+    if isinstance(tab, CodeTab):
+        vm: VM = tab.folder.vm
+        return vm
+    if isinstance(tab, TerminalTab):
+        return tab.vm
+    return None

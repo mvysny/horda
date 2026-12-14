@@ -65,10 +65,11 @@ Get a checkout of this repository and start it:
 bin/horda
 ```
 
-There is no config file. Horda remembers the boxes you add, and the port on your computer it gave
-each VM, in `~/.local/state/horda/state.json`. What ssh should know about a box or a VM goes into
-`~/.ssh/config`, where a VM goes by its name in `virsh`; Horda leaves out its port forwards,
-`RemoteCommand` and `RequestTTY`. If your user is called differently in the VM `web`, for example:
+There is no config file. Horda remembers the boxes you add, and the port on your computer and the
+colour it gave each VM, in `~/.local/state/horda/state.json`. What ssh should know about a box or a
+VM goes into `~/.ssh/config`, where a VM goes by its name in `virsh`; Horda leaves out its port
+forwards, `RemoteCommand` and `RequestTTY`. If your user is called differently in the VM `web`, for
+example:
 
 ```
 Host web
@@ -79,15 +80,34 @@ Host web
 
 - **Type** to find a folder in any running VM. It matches the way fzf's Alt+C does: `wshop` finds
   `work/shop`, also through a link to a folder. Hidden folders and `node_modules` are left out.
-  Escape goes back to the boxes.
-- **Enter** opens the first match once all running VMs have answered, a click any other one. Alt+1
-  to Alt+9 and Alt+arrows change the tab; all other keys go to code-server.
-- **Alt+T** opens a terminal right after the tab you are in, logged in to the same VM, in your home
-  folder there. It closes when its shell ends, and closing it, or Horda, ends the shell and what
-  runs in it. Ctrl+Shift+C and Ctrl+Shift+V copy and paste.
+  Click a match to open it, or use the keys below.
+- **A terminal** opens with Alt+T, right after the tab you are in, logged in to the same VM, in your
+  home folder there. It closes when its shell ends, and closing it, or Horda, ends the shell and
+  what runs in it.
 - **A link** in code-server opens in your normal browser. A download is refused: use `scp`.
 - **Start** a VM with its button. Its folders can be found as soon as it answers.
+- **A colour** per VM, as a dot on its tabs, says at a glance in which VM a tab is. A new VM gets
+  the colour that the fewest others have; the dot in front of its name changes it or takes it away.
 - **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.
+- **Close a tab** with its `×`.
+
+### Keys
+
+| Keys | Where | What they do |
+|---|---|---|
+| Alt+1 to Alt+9 | any tab | show the first to the ninth tab; Alt+1 is always Projects |
+| Alt+Left, Alt+Right | any tab | show the tab before or after, up to the first or the last |
+| letters | Projects | go into the search, also while a button has the focus |
+| Enter | the search | opens the first match, once all running VMs have answered |
+| Tab, then Up and Down | the search | go to the matches and through them; Enter opens one |
+| Escape | Projects | empties the search and goes back to the boxes |
+| Alt+T | a folder or a terminal | opens a terminal in the same VM, right after the tab |
+| Ctrl+Shift+C, Ctrl+Shift+V | a terminal | copy and paste |
+
+Horda takes these keys and no others. Every other key goes to the page or the terminal in the tab,
+so Ctrl+Tab, Ctrl+Page Up, Ctrl+Page Down and Ctrl+W belong to code-server or the shell, and neither
+gets the ones above. Alt+1 to Alt+9 go by the key's place on the keyboard, not by what it types: on
+a French or Czech keyboard they need no Shift.
 
 **Read an update before you run it.** Horda runs on the host and can reach every VM, so it is the one
 program an attacker in a VM would like to change: `git fetch`, then

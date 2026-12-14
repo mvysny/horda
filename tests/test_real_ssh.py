@@ -13,7 +13,7 @@ import pytest
 from horda.boxes import VM, State, at
 from horda.code_server import local_port
 from tests.desktop import wait_until
-from tests.window import labels, open_folder, page, rows, tabs, terminal
+from tests.window import labels, open_folder, page, rows, tab_order, terminal
 
 
 @pytest.mark.parametrize("box", ["local", "tower"])
@@ -44,7 +44,7 @@ def test_a_terminal_logs_in_to_the_vm(boxes, real_ssh, open_window, desktop, cod
     wait_until(lambda: re.search(r"^horda$", terminal(window), re.MULTILINE), 10)
     desktop.type("exit")
     desktop.press("Enter")
-    wait_until(lambda: len(tabs(window)) == 2, 10)
+    wait_until(lambda: len(tab_order(window)) == 2, 10)
 
 
 def test_a_lost_connection_comes_back(boxes, real_ssh, open_window, desktop, code_server):

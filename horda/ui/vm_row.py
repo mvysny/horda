@@ -3,10 +3,13 @@
 from collections.abc import Callable
 from functools import partial
 
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from horda import boxes, folders, process, ssh
 from horda.boxes import VM, State
+from horda.colours import Colours
+from horda.state import StateError
+from horda.ui.dot import dot, ring
 
 RETRY_SECONDS = 2
 """How soon to ask again a VM that didn't answer; each further time waits twice as long."""
@@ -14,12 +17,13 @@ MOST_RETRY_SECONDS = 60
 
 
 class VMRow(Adw.ActionRow):
-    """What the VM is doing, and a button to start it. While it runs, the row knows its folders.
+    """What the VM is doing, a button to start it, and its colour, which the user may change.
+    While it runs, the row knows its folders.
 
     `on_folders` is called whenever `listing` or `problem` changed.
     """
 
-    def __init__(self, vm: VM, on_folders: Callable[[], None]) -> None:
+    def __init__(self, vm: VM, colours: Colours, on_folders: Callable[[], None]) -> None:
         # Without use_markup=False, a VM called "<b>" would be read as markup.
         # Selectable, because it may say what to type in a terminal.
         super().__init__(use_markup=False, subtitle_selectable=True)
@@ -37,6 +41,36 @@ class VMRow(Adw.ActionRow):
         self._start = Gtk.Button(label="Start", valign=Gtk.Align.CENTER)
         self._start.connect("clicked", lambda _: self._start_vm())
         self.add_suffix(self._start)
+
+        self._colours = colours
+        self._colour_problem: str | None = None
+        menu = Gio.Menu()
+        menu.append("Pick a colour automatically", "colour.another")
+        menu.append("Choose a colour…", "colour.choose")
+        menu.append("No colour", "colour.none")
+        # A text, not markup.
+        tooltip = f"The colour of {vm.name}'s tabs"
+        self._dot = Gtk.Image(pixel_size=16)
+        self._colour = Gtk.MenuButton(
+            child=self._dot,
+            menu_model=menu,
+            tooltip_text=tooltip,
+            valign=Gtk.Align.CENTER,
+            css_classes=["flat"],
+        )
+        actions = Gio.SimpleActionGroup()
+        for name, act in (
+            ("another", lambda: self._set_colour(colours.another(self.vm))),
+            ("choose", self._choose_colour),
+            ("none", lambda: self._set_colour(None)),
+        ):
+            action = Gio.SimpleAction(name=name)
+            action.connect("activate", lambda *_, act=act: act())
+            actions.add_action(action)
+        self._colour.insert_action_group("colour", actions)
+        self.add_prefix(self._colour)
+        self._keep_colour(lambda: colours.give(vm))
+
         self._describe()
         self.refresh()
 
@@ -119,6 +153,38 @@ class VMRow(Adw.ActionRow):
         elif not self._start.get_sensitive():
             self._just_started = True
 
+    def _choose_colour(self) -> None:
+        dialog = Gtk.ColorDialog(title=f"The colour of {self.vm.label}'s tabs", with_alpha=False)
+        initial = None
+        if (colour := self._colours.of(self.vm)) is not None:
+            initial = Gdk.RGBA()
+            initial.parse(colour)
+        dialog.choose_rgba(self.get_root(), initial, None, self._chosen)
+
+    def _chosen(self, dialog: Gtk.ColorDialog, result: Gio.AsyncResult) -> None:
+        try:
+            rgba = dialog.choose_rgba_finish(result)
+        except GLib.Error as e:
+            if e.matches(Gtk.DialogError.quark(), Gtk.DialogError.DISMISSED):
+                return  # the user changed their mind
+            raise
+        channels = (rgba.red, rgba.green, rgba.blue)
+        self._set_colour("#" + "".join(f"{round(channel * 255):02x}" for channel in channels))
+
+    def _set_colour(self, colour: str | None) -> None:
+        self._keep_colour(lambda: self._colours.set(self.vm, colour))
+        self._describe()
+
+    def _keep_colour(self, change: Callable[[], None]) -> None:
+        """Makes the change and shows the colour; and if it can't be kept, says why."""
+        try:
+            change()
+            self._colour_problem = None
+        except (StateError, OSError) as e:
+            self._colour_problem = str(e)
+        colour = self._colours.of(self.vm)
+        self._dot.set_from_paintable(ring() if colour is None else dot(colour))
+
     def _changed(self) -> None:
         self._describe()
         self._on_folders()
@@ -139,4 +205,6 @@ class VMRow(Adw.ActionRow):
                 about += " · looking for folders…"
             if self.problem is not None:
                 about += f": {self.problem}"
+        if self._colour_problem is not None:
+            about += f"\nIts colour is gone once Horda ends: {self._colour_problem}"
         self.set_subtitle(about)
