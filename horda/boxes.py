@@ -57,6 +57,14 @@ class VM:
     def label(self) -> str:
         return self.name if self.box.host is None else f"{self.name} on {self.box.host}"
 
+    @property
+    def id(self) -> str:
+        """Tells it from any other VM, also from a copy on another box, which keeps the UUID.
+
+        Fit for a file name: a host has no `/` and doesn't start with a dot.
+        """
+        return self.uuid if self.box.host is None else f"{self.uuid}@{self.box.host}"
+
 
 # Prints a report every two seconds until nobody reads it: `echo` fails then, which ends the loop.
 # The state comes from two more lists rather than from virsh's table, whose words are translated.

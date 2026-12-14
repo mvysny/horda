@@ -21,6 +21,14 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - A request from a page of another origin is refused, so the page of one VM can't use the code-server of another. **[src]**
 - Speed on a real screen, the clipboard, and panels of extensions: **[unverified]**
 
+## R_webkit_new_windows — What becomes of the windows that a page opens?
+
+- WebKit emits `create` only during a key press or a click, but then for every `window.open()`: three in one `keydown` handler made three windows. **[verified 2026-12-14, WebKitGTK 2.54.3]**
+- If the handler of `create` returns no view, the page's `window.open()` gets `null`. **[verified 2026-12-14, same]**
+- A view that `create` got and that no widget holds stays usable after `try_close()`: the page can go on giving it addresses, and each is a navigation to decide. **[verified 2026-12-14, same]**
+- After `run_dispose()` on that view, `closed` is true for the page that opened it. **[verified 2026-12-14, same]**
+- `terminate_web_process()` ends the page at once and emits `web-process-terminated` with `TERMINATED_BY_API`. **[docs]**
+
 ## R_webkit_bindings — Do the language bindings cope with WebKit's errors?
 
 - Python: a `load-failed` handler gets the address and the message, and the app goes on. **[verified 2026-12-13, PyGObject 3.58.1]**
@@ -30,6 +38,7 @@ slug, `R_<slug>`. Checked against Fedora 45.
 
 - `mutter --headless --wayland` takes key codes through D-Bus, `org.gnome.Mutter.RemoteDesktop`, and GTK and WebKit see ordinary key presses. **[verified 2026-12-13, mutter 51.2]**
 - It has no keyboard until the first key arrives, and until then no window becomes active. **[verified 2026-12-13, same]**
+- It moves the pointer only by `NotifyPointerMotionRelative`, sped up as a mouse's would be, and a click that comes before the window has taken in the moves goes nowhere. **[verified 2026-12-14, mutter 51.2]**
 - GTK's Broadway backend garbles keys sent to a web page: typed text lands in the wrong order and shortcuts are lost. **[verified 2026-12-13, GTK 4.24.2]**
 
 ## R_virsh_lists — What does `virsh` print when it lists VMs and addresses?

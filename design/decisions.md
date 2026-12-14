@@ -62,7 +62,14 @@ the same `192.168.122.x`, and tomorrow another VM may have it.
 The forwarded port is open to every user of the host, so code-server has to ask for something. Horda
 can log in to the VM anyway and read `config.yaml`, so the user needn't type or store the password a
 second time, and after a change there is nothing to update. Horda keeps it in memory only and sends it
-only after its own ssh has the port; if another program has it, ssh fails first. Why not
+only while its own ssh has the port; if another program has it, ssh fails first. The page's cookie
+opens code-server as the password does, so the page, too, runs only while ssh has the port: when the
+connection drops, the tab ends the page, and once ssh is back it loads it anew and logs in again. That
+costs the page its place, though VS Code opens its files again, and it leaves a moment: ssh's end
+frees the port a little before Horda hears of it, and a request of the page in that moment reaches
+whatever took the port. Why not keep the port instead: a listener of Horda's own that passes
+connections on to a socket that only its ssh serves would leave no such moment, and the page would go
+on where it was, but it is more code on the host, which has to stay small enough to read. Why not
 `auth: none`: any user of the host could then edit code in the VM. Why not let code-server's page ask:
 it still does if only the password's hash is in the file, but otherwise it is one question per VM and
 start for nothing. Why doesn't Horda start code-server: as a service in the VM it outlives the window,

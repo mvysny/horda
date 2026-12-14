@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+from pathlib import Path
 
 from gi.repository import GLib
 
@@ -51,6 +52,29 @@ def test_stopped_means_silent():
     process.ask(["sleep", "0.2"], done.append)
     wait_until(lambda: done)
     assert (lines, ends) == (["one"], [])
+
+
+def test_stops_a_program_that_prints_without_end(tmp_path):
+    """As a VM could: Horda asks the running ones by itself, so nobody has to open anything."""
+    answers, lines, ends = [], [], []
+    endless = [f"echo $$ > {tmp_path}/{name}; exec cat /dev/zero" for name in ("ask", "follow")]
+    process.ask(["sh", "-c", endless[0]], answers.append, most=2**20)
+    process.follow(["sh", "-c", endless[1]], lines.append, ends.append, most=2**20)
+    wait_until(lambda: answers and ends)
+    assert answers == [process.Answer(b"", "sh printed more than 1 MiB, so Horda stopped it")]
+    assert (lines, ends) == ([], ["sh printed a line of more than 1 MiB, so Horda stopped it"])
+    for name in ("ask", "follow"):
+        wait_until(
+            lambda name=name: not Path("/proc", (tmp_path / name).read_text().strip()).exists()
+        )
+
+
+def test_keeps_the_end_of_what_a_program_says():
+    answers = []
+    says = "import sys; sys.stderr.write('x' * 1_000_000 + ' why'); sys.exit(1)"
+    process.ask([sys.executable, "-c", says], answers.append)
+    wait_until(lambda: answers)
+    assert answers[0].error.endswith("x why") and len(answers[0].error) <= 65536
 
 
 def test_this_computer_reports_until_nobody_listens():

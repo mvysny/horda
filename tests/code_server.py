@@ -5,11 +5,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-# The title says what a test wants to know. `l` opens a link the way VS Code does, an empty window
-# first; `d` downloads a file.
+# The title says what a test wants to know. The page keeps asking its server, as code-server's does.
+# `l` or a click opens a link the way VS Code does, an empty window first. Then it tries for more,
+# with a second window and a second address for the first one, and adds to the title whether that
+# one is still there. `d` downloads a file.
 PAGE = """<!doctype html><title>{title}</title><script>
+setInterval(() => fetch("/alive").catch(() => {{}}), 100);
+function link() {{
+  const w = open(); w.location.href = "https://example.com/docs?a=1&b";
+  try {{ open().location.href = "https://example.com/second-window"; }} catch {{}}
+  setTimeout(() => {{ try {{ w.location.href = "https://example.com/again"; }} catch {{}} }}, 200);
+  setTimeout(() => document.title += w.closed ? "closed" : "open", 500);
+}}
+addEventListener("mousedown", link);
 addEventListener("keydown", event => {{
-  if (event.key == "l") {{ const w = open(); w.location.href = "https://example.com/docs?a=1&b"; }}
+  if (event.key == "l") link();
   else if (event.key == "d") {{
     const a = document.createElement("a"); a.href = "/file"; a.download = "evil.sh"; a.click();
   }}
@@ -29,6 +39,8 @@ class CodeServer:
                 url = urlsplit(handler.path)
                 if url.path == "/file":
                     handler.answer(200, "a file", ("Content-Disposition", "attachment"))
+                elif url.path == "/alive":
+                    handler.answer(200, "")
                 elif password is not None and handler.headers["Cookie"] != "session=yes":
                     handler.answer(200, PAGE.format(title="asks for the password"))
                 else:

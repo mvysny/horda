@@ -30,7 +30,7 @@ def test_opens_a_folder(boxes, real_ssh, open_window, desktop, code_server, box)
 def test_a_lost_connection_comes_back(boxes, real_ssh, open_window, desktop, code_server):
     vm = boxes.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
-    code_server(vm)
+    server = code_server(vm)
     window = open_window("tower")
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
@@ -38,8 +38,9 @@ def test_a_lost_connection_comes_back(boxes, real_ssh, open_window, desktop, cod
     wait_until(lambda: page(window) == "/home/work/shop:x")
     real_ssh.cut("web.tower")
     wait_until(lambda: "Trying again" in labels(window))
-    wait_until(lambda: "Trying again" not in labels(window), 15)
-    assert page(window) == "/home/work/shop:x"
+    # The page was ended while ssh was down, and comes back as a new one.
+    wait_until(lambda: page(window) == "/home/work/shop:", 15)
+    assert server.logins == 2
 
 
 def test_the_advice_for_an_unknown_key_repairs_it(boxes, real_ssh, open_window):

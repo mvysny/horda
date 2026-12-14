@@ -49,11 +49,11 @@ class Window(Adw.ApplicationWindow):
                 self._tabs.set_selected_page(page)
                 return
         vm = folder.vm
-        if vm.uuid not in self._vms:
-            cache = Path(GLib.get_user_cache_dir()) / "horda" / "web" / vm.uuid
-            session = browser_session(self._state_path.parent / "web" / vm.uuid, cache)
-            self._vms[vm.uuid] = CodeServer(vm), session
-        page = self._tabs.append(CodeTab(folder, *self._vms[vm.uuid]))
+        if vm.id not in self._vms:
+            cache = Path(GLib.get_user_cache_dir()) / "horda" / "web" / vm.id
+            session = browser_session(self._state_path.parent / "web" / vm.id, cache)
+            self._vms[vm.id] = CodeServer(vm), session
+        page = self._tabs.append(CodeTab(folder, *self._vms[vm.id]))
         page.set_title(f"{folder.name} · {vm.name}")
         page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · ~/{folder.path}"))
         self._tabs.set_selected_page(page)

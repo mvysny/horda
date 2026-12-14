@@ -15,7 +15,8 @@ class CodeTab(Gtk.Box):
     """code-server's page, logged in. Until there is one, and if it goes away, the reason.
 
     The page comes from the VM, so it gets nothing from Horda but the keys pressed in it: no
-    downloads, and a link opens in the normal browser.
+    downloads, and a link opens in the normal browser. It runs only while ssh holds the port, see
+    D_code_server_password.
     """
 
     def __init__(self, folder: Folder, server: CodeServer, session: WebKit.NetworkSession) -> None:
@@ -29,12 +30,12 @@ class CodeTab(Gtk.Box):
         self._banner.connect("button-clicked", lambda banner: banner.set_revealed(False))
         self._web = WebKit.WebView(network_session=session, vexpand=True)
         self._web.connect("load-failed", self._load_failed)
-        self._web.connect("web-process-terminated", lambda *_: self._page_ended())
+        self._web.connect("web-process-terminated", lambda _, why: self._page_ended(why))
         self._web.connect("create", self._new_window)
         # A label of our own: the description of a StatusPage would read the VM's words as markup.
         self._status = Gtk.Label(wrap=True, selectable=True, justify=Gtk.Justification.CENTER)
         self._again = Gtk.Button(label="Try again", halign=Gtk.Align.CENTER, visible=False)
-        self._again.connect("clicked", lambda _: self._load())
+        self._again.connect("clicked", lambda _: self._try_again())
         waiting = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL, spacing=24, valign=Gtk.Align.CENTER, vexpand=True
         )
@@ -49,6 +50,15 @@ class CodeTab(Gtk.Box):
         self.append(self._pages)
 
         self._say(f"Connecting to {folder.vm.label}…")
+        # Whether the page may open a window, see _new_window. The controllers only watch, and the
+        # key or the click goes on to the page: the gesture never claims it.
+        self._may_open = False
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", lambda *_: self._pressed())
+        clicks = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        clicks.connect("pressed", lambda *_: self._pressed())
+        for controller in (keys, clicks):
+            self.add_controller(controller)
         # Also when coming back from another tab: the page has the cursor where it was.
         self.connect("map", lambda _: self._web.grab_focus())
         self.connect("realize", lambda _: self._listen())
@@ -72,26 +82,28 @@ class CodeTab(Gtk.Box):
         # Python may hold the web view for a long time yet, and the page would go on running.
         self._web.terminate_web_process()
 
-    def _page_ended(self) -> None:
-        if self._stop is not None:
+    def _page_ended(self, why: WebKit.WebProcessTerminationReason) -> None:
+        # Horda ends it itself while there is no connection, and when the tab closes.
+        if why != WebKit.WebProcessTerminationReason.TERMINATED_BY_API:
             self._failed("The page crashed.")
 
     def _server_changed(self) -> None:
-        problem = self._server.problem
         if self._server.connected:
-            if self._loaded:
-                # code-server's page notices by itself and goes on where it was.
-                self._banner.set_revealed(False)
-            else:
+            if not self._loaded:
                 self._load()
-        elif problem is not None:
-            problem = f"{self.folder.vm.label}: {problem}\nTrying again…"
-            if self._loaded:
-                self._banner.set_title(problem)
-                self._banner.set_button_label(None)
-                self._banner.set_revealed(True)
-            else:
-                self._say(problem)
+            return
+        # Whatever listens on the port now would get the page's requests, and with them its
+        # cookie. Ended at once: in a moment, another program may have the port.
+        self._loaded = False
+        self._web.terminate_web_process()
+        if self._server.problem is not None:
+            self._say(f"{self.folder.vm.label}: {self._server.problem}\nTrying again…")
+
+    def _try_again(self) -> None:
+        """Loads only while ssh holds the port: anything else that listens there would get the
+        password. Otherwise the next connection loads."""
+        self._say(f"Connecting to {self.folder.vm.label}…")
+        self._server_changed()
 
     def _load(self) -> None:
         self._loaded = True
@@ -117,6 +129,9 @@ class CodeTab(Gtk.Box):
     ) -> bool:
         settings = self._server.settings
         assert settings is not None
+        # Broken off by a lost connection, whose own problem is shown instead, without Try again.
+        if not self._server.connected:
+            return True
         if not error.matches(WebKit.NetworkError.quark(), WebKit.NetworkError.CANCELLED):
             self._failed(
                 f"code-server doesn't answer at {settings.host}:{settings.port} in "
@@ -134,23 +149,40 @@ class CodeTab(Gtk.Box):
         self._again.set_visible(False)
         self._pages.set_visible_child_name("waiting")
 
-    def _new_window(self, web: WebKit.WebView, action: WebKit.NavigationAction) -> WebKit.WebView:
-        """Opens a link in the normal browser. WebKit asks only after a key or a click."""
-        # VS Code opens an empty window first and gives it the address afterwards, so there has to
-        # be a window: this one is never shown.
+    def _pressed(self) -> bool:
+        self._may_open = True
+        return False  # the page gets the key all the same
+
+    def _new_window(
+        self, web: WebKit.WebView, action: WebKit.NavigationAction
+    ) -> WebKit.WebView | None:
+        """Opens a link in the normal browser, once for each key pressed or click in the tab.
+
+        WebKit asks only after a key or a click, but then as often as the page likes, see
+        R_webkit_new_windows. VS Code opens an empty window first and gives it the address
+        afterwards, so there has to be a window. This one is never shown and loads nothing. Its
+        first web address goes to the browser, and then it is gone, as the page could go on giving
+        it addresses.
+        """
+        if not self._may_open:
+            return None  # and the page's window.open() gets null
+        self._may_open = False
         hidden = WebKit.WebView(related_view=web)
+        done = False
 
         def decide(
             hidden: WebKit.WebView, decision: WebKit.PolicyDecision, kind: WebKit.PolicyDecisionType
         ) -> bool:
-            if kind != WebKit.PolicyDecisionType.NAVIGATION_ACTION:
-                return False
-            uri = decision.get_navigation_action().get_request().get_uri()
-            if not uri.startswith(("http://", "https://")):
-                return False
+            nonlocal done
             decision.ignore()
-            process.ask(["gio", "open", uri], self._opened)
-            GLib.idle_add(hidden.try_close)
+            if kind == WebKit.PolicyDecisionType.NAVIGATION_ACTION and not done:
+                uri = decision.get_navigation_action().get_request().get_uri()
+                if uri.startswith(("http://", "https://")):
+                    done = True
+                    process.ask(["gio", "open", uri], self._opened)
+                    # Not try_close(): nobody holds this view, so it would stay usable. Later,
+                    # as WebKit is still in the middle of deciding.
+                    GLib.idle_add(hidden.run_dispose)
             return True
 
         hidden.connect("decide-policy", decide)

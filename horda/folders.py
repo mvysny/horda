@@ -19,6 +19,9 @@ LIST_COMMAND = (
 # More than anybody reads: type another letter instead.
 MOST_FOUND = 100
 
+# What a VM may answer to LIST_COMMAND: about three million folders, where 200,000 take 6 MB.
+MOST_LISTED = 100 * 2**20
+
 
 @dataclass(frozen=True)
 class Folder:
@@ -68,8 +71,9 @@ class Haystack:
             lines = answer.output.split(b"\0", MOST_FOUND)[:MOST_FOUND]
             on_found([self._folder(line) for line in lines if line], answer.error)
 
-        # fzf's exit status 1 is "nothing matches".
-        process.ask(argv, answered, stdin=self._lines, fine=(0, 1))
+        # fzf's exit status 1 is "nothing matches". It prints some of the lines it got, never more.
+        most = max(self._lines.get_size(), process.MOST_BYTES)
+        process.ask(argv, answered, stdin=self._lines, fine=(0, 1), most=most)
 
     def _folder(self, line: bytes) -> Folder:
         number, _, path = line.partition(b"\t")

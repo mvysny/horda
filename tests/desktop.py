@@ -34,6 +34,7 @@ _ROWS = {2: "1234567890-=", 16: "qwertyuiop[]", 30: "asdfghjkl;'`", 44: "zxcvbnm
 KEYS = {key: first + i for first, row in _ROWS.items() for i, key in enumerate(row)}
 KEYS |= {"Escape": 1, "Backspace": 14, "Enter": 28, "Ctrl": 29, "Shift": 42, "Alt": 56, " ": 57}
 KEYS |= {"Home": 102, "Up": 103, "Left": 105, "Right": 106, "End": 107, "Down": 108}
+_LEFT_BUTTON = 0x110  # BTN_LEFT, from linux/input-event-codes.h
 
 
 class Desktop:
@@ -88,9 +89,25 @@ class Desktop:
         for char in text:
             self.press(f"Shift+{char.lower()}" if char.isupper() else char)
 
+    def click(self) -> None:
+        """Clicks about the middle of the screen, where the page of a tab is.
+
+        The compositor only takes moves, and speeds them up as a mouse's: so from the corner, and
+        in small steps. The window has to take the moves in before the click.
+        """
+        moves = [(-5000.0, -5000.0)] + [(35.0, 30.0)] * 20
+        for move in moves:
+            self._remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", move))
+        later = time.monotonic() + 0.3
+        wait_until(lambda: time.monotonic() > later)
+        for down in (True, False):
+            self._remote("NotifyPointerButton", GLib.Variant("(ib)", (_LEFT_BUTTON, down)))
+
     def _key(self, key: str, down: bool) -> None:
-        pressed = GLib.Variant("(ub)", (KEYS[key], down))
-        self._call(self._session, f"{REMOTE}.Session", "NotifyKeyboardKeycode", pressed)
+        self._remote("NotifyKeyboardKeycode", GLib.Variant("(ub)", (KEYS[key], down)))
+
+    def _remote(self, method: str, args: GLib.Variant) -> None:
+        self._call(self._session, f"{REMOTE}.Session", method, args)
 
     def _call(
         self, path: str, interface: str, method: str, args: GLib.Variant | None = None

@@ -225,18 +225,53 @@ def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_
     wait_until(lambda: page(window) == "/home/work/shop:x")
 
 
-def test_a_lost_connection_comes_back_under_the_page(boxes, open_window, desktop, code_server):
+def test_a_page_asks_nobody_while_ssh_is_down(boxes, open_window, desktop, code_server):
+    """Another program could listen on the port then, and get the page's cookie."""
     vm = boxes.vm("local", "web", "work/shop")
-    code_server(vm)
+    server = code_server(vm)
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    desktop.type("x")
     os.kill(int((vm / "forwarding").read_text()), signal.SIGKILL)
-    wait_until(lambda: "web: " in labels(window) and "Trying again" in labels(window))
-    assert page(window) == "/home/work/shop:x"
-    wait_until(lambda: "Trying again" not in labels(window), 10)
-    assert page(window) == "/home/work/shop:x"
+    wait_until(lambda: "web: " in labels(window) and "Trying again" in labels(window), 10)
+    uuid = (vm / "uuid").read_text().strip()
+    with socket.create_server(("127.0.0.1", local_port(VM(LOCAL, uuid, "web", State.OFF)))) as it:
+        wait_until(lambda: "Address already in use" in labels(window), 10)
+        it.setblocking(False)
+        with pytest.raises(BlockingIOError):
+            it.accept()
+    assert not web_processes()
+    # A new page, logged in anew.
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    assert server.logins == 2
+
+
+def test_tries_again_after_a_crash(boxes, open_window, desktop, code_server):
+    server = code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    for pid in web_processes():
+        os.kill(int(pid), signal.SIGKILL)
+    wait_until(lambda: "The page crashed." in labels(window))
+    button(window, "Try again").activate()
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    assert server.logins == 2
+
+
+def test_a_copy_of_a_vm_on_another_box_is_another_vm(boxes, open_window, desktop, code_server):
+    """`virsh dumpxml` on one box and `virsh define` on another keep the UUID."""
+    tower = boxes.vm("tower", "web", "work/shop")
+    attic = boxes.vm("attic", "web", "work/shed")
+    (attic / "uuid").write_text((tower / "uuid").read_text())
+    servers = [code_server(vm) for vm in (tower, attic)]
+    window = open_window("tower", "attic")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.press("Alt+1")
+    open_folder(window, desktop, "shed")
+    wait_until(lambda: page(window) == "/home/work/shed:", 10)
+    assert [server.logins for server in servers] == [1, 1]
 
 
 def test_says_when_code_server_does_not_run(boxes, open_window, desktop, code_server):
@@ -272,12 +307,18 @@ def test_never_sends_the_password_to_another_program(boxes, open_window, desktop
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
 
 
-def test_a_link_opens_in_the_normal_browser(boxes, open_window, desktop, code_server):
+@pytest.mark.parametrize("by", ["key", "click"])
+def test_a_link_opens_in_the_normal_browser(boxes, open_window, desktop, code_server, by):
     code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    desktop.type("l")
+    if by == "key":
+        desktop.type("l")
+    else:
+        desktop.click()
+    # The page tried for more with another window and another address; only the first one opened.
+    wait_until(lambda: page(window) == "/home/work/shop:closed")
     opened = boxes.root / "opened"
     wait_until(opened.exists)
     assert opened.read_text() == "open https://example.com/docs?a=1&b\n"

@@ -73,3 +73,9 @@ def test_refuses_what_is_not_a_hostname(host):
 def test_a_vm_says_which_box_it_is_on_unless_it_is_this_one():
     assert VM(TOWER, WEB, "web", State.OFF).label == "web on tower"
     assert VM(LOCAL, WEB, "web", State.OFF).label == "web"
+
+
+def test_a_copy_of_a_vm_on_another_box_is_another_vm():
+    copies = [VM(box, WEB, "web", State.OFF) for box in (LOCAL, TOWER, at("attic"))]
+    assert len({vm.id for vm in copies}) == 3
+    assert all("/" not in vm.id and not vm.id.startswith(".") for vm in copies)

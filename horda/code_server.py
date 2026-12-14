@@ -1,12 +1,12 @@
 """The code-server in a VM: where it listens, its password, and a way to it."""
 
+import hashlib
 import ipaddress
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 from typing import TypeVar
 from urllib.parse import quote, urlsplit
-from uuid import UUID
 
 import yaml
 from gi.repository import GLib
@@ -21,6 +21,8 @@ T = TypeVar("T")
 
 CONFIG = "~/.config/code-server/config.yaml"
 SETTINGS_COMMAND = f"echo $HOME; cat {CONFIG}"
+# A real config.yaml has a few lines. YAML is read on GTK's main loop, so not much more than that.
+MOST_SETTINGS = 65536
 
 
 @dataclass(frozen=True)
@@ -52,8 +54,14 @@ def parse_settings(output: bytes) -> Settings:
     if values.get("cert", "false") != "false":
         raise ValueError(f"{CONFIG} has a cert; set it to false, as ssh encrypts already")
     try:
+        # Before any of them becomes a text: a list that refers to another one several times, and
+        # that one to the next, would take for ever.
+        if not all(isinstance(values.get(name, ""), str) for name in ("bind-addr", "host", "port")):
+            raise ValueError
         address = urlsplit(f"//{values.get('bind-addr', 'localhost:8080')}")
-        host = str(values.get("host", address.hostname))
+        host = values.get("host", address.hostname)
+        if host is None:
+            raise ValueError
         port = int(values.get("port", address.port or 80))
         if not 0 < port < 65536:
             raise ValueError
@@ -75,7 +83,7 @@ def local_port(vm: VM) -> int:
 
     The page keeps its layout and its open files under its address, and the port is part of that.
     """
-    return 20000 + UUID(vm.uuid).int % 12000
+    return 20000 + int.from_bytes(hashlib.sha256(vm.id.encode()).digest()[:8]) % 12000
 
 
 class CodeServer:
@@ -134,7 +142,8 @@ class CodeServer:
 
     def _located(self, address: str) -> None:
         command = ssh.in_vm(self.vm, address, SETTINGS_COMMAND)
-        process.ask(command, self._unless_stopped(partial(self._got_settings, address)))
+        on_answer = self._unless_stopped(partial(self._got_settings, address))
+        process.ask(command, on_answer, most=MOST_SETTINGS)
 
     def _got_settings(self, address: str, answer: process.Answer) -> None:
         if answer.error is not None:

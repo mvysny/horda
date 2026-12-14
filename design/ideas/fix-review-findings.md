@@ -1,47 +1,11 @@
 # Fix what the review of the first code-server version found
 
-23 problems, found on 2026-12-14 by reviewing commit `f2aa69d`, whose tests all pass. Each says what
-goes wrong, then the fix that was proposed. They were reproduced or measured unless marked
-*not reproduced*. Delete an entry once its fix and a test for it are in, and the file after the last.
+What is left of 23 problems, found on 2026-12-14 by reviewing commit `f2aa69d`, whose tests all
+pass. Each says what goes wrong, then the fix that was proposed. They were reproduced or measured
+unless marked *not reproduced*. Delete an entry once its fix and a test for it are in, and the file
+after the last.
 
 Suggested order: the sections from top to bottom, one commit each.
-
-## Breaks a promise
-
-- **"Try again" can send the password to another program.** The button calls `CodeTab._load()` without
-  asking whether ssh still holds the port. The connection drops, the page crashes, somebody else on the
-  host listens on the port, the user clicks: that program gets `POST /login` with the password in plain
-  text. Against `D_code_server_password`. *Fix:* load only while `CodeServer.connected`, otherwise
-  wait for the next connection.
-- **An open page can send its login cookie to another program.** While ssh is down, after a suspend for
-  example, the port is free, and the page goes on sending requests to it. Whoever listens there gets
-  the cookie, which opens code-server once ssh is back. *Fix:* see `Q_port_while_disconnected`.
-- **Picking a folder can open another VM.** `Window._vms` goes by the UUID alone, and a VM copied to a
-  second box with `virsh dumpxml` and `define` keeps its UUID. With `web` on both `tower` and `attic`,
-  the tab says attic and the page is tower's. *Fix:* box and UUID together, for `_vms`, for the folder
-  of the browser session and for `local_port`.
-- **One key press lets a page open any number of addresses in the normal browser.** The hidden window
-  from `CodeTab._new_window` stays usable after `try_close`, and every later navigation in it runs
-  `gio open` again: nine in three seconds. *Fix:* take the first http(s) address of each hidden window,
-  ignore the rest, and really dispose of it.
-- **A small `config.yaml` can freeze the window.** `parse_settings` makes a text of `bind-addr` and
-  `host`, which expands nested YAML aliases on GTK's main loop. With seven references per level, each
-  level takes about seven times as long. *Fix:* refuse `bind-addr`, `host` and `port` unless they are
-  plain texts, before formatting them.
-- **A VM can use up the host's memory by answering without end.** `process.ask` collects everything,
-  and `process.follow` keeps a line that never ends. Horda asks every running VM for its folders by
-  itself, so nobody has to open anything. A local program that prints without end left 1.4 GiB after
-  1.5 seconds. *Fix:* read in pieces, and stop the program with an error above a limit: about 100 MB
-  for folders, far less for settings.
-
-`Q_port_while_disconnected`: what becomes of an open page while ssh is down?
-
-- Unload it. Little code, but a dropped connection then reloads the page instead of going on where it
-  was, which `R_webkit_code_server` says works today, and a test expects it.
-- Never give the port up: a listener of Horda's own passes connections on to a socket that only its ssh
-  serves. The page goes on as today, but that is more code on the host.
-
-Leaning towards unloading; the owner hasn't decided.
 
 ## Keys and focus
 

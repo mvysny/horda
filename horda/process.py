@@ -1,4 +1,7 @@
-"""Runs programs without making the window wait for them. Every callback is on GTK's main loop."""
+"""Runs programs without making the window wait for them. Every callback is on GTK's main loop.
+
+What a program prints is read in pieces, and only up to a limit: a VM can answer without end.
+"""
 
 import os
 from collections.abc import Callable
@@ -7,6 +10,13 @@ from dataclasses import dataclass
 from gi.repository import Gio, GLib
 
 _PIPES = Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE
+_PIECE = 65536
+
+MOST_BYTES = 2**20
+"""What a program may print unless the caller allows more; for `follow`, the longest line."""
+
+_COMPLAINTS = 65536
+"""What is kept of what a program says on stderr: the end, which says why it ended."""
 
 
 @dataclass(frozen=True)
@@ -25,8 +35,12 @@ def ask(
     on_answer: Callable[[Answer], None],
     stdin: GLib.Bytes | None = None,
     fine: tuple[int, ...] = (0,),
+    most: int = MOST_BYTES,
 ) -> None:
-    """Runs a program to its end. An exit status outside `fine` is an error."""
+    """Runs a program to its end. An exit status outside `fine` is an error.
+
+    So is printing more than `most` bytes: the program is stopped then, and its output dropped.
+    """
     launcher = Gio.SubprocessLauncher.new(_PIPES)
     if stdin is not None:
         launcher.take_stdin_fd(_file_with(stdin))
@@ -37,7 +51,17 @@ def ask(
         return
     finally:
         launcher.close()
-    _collect(process, argv[0], on_answer, fine, None)
+    output = bytearray()
+
+    def printed(piece: bytes) -> bool:
+        output.extend(piece)
+        return len(output) <= most
+
+    def ended(error: str | None) -> None:
+        on_answer(Answer(bytes(output) if len(output) <= most else b"", error))
+
+    too_much = f"{argv[0]} printed more than {_size(most)}, so Horda stopped it"
+    _read(process, argv[0], printed, ended, fine, too_much, Gio.Cancellable())
 
 
 def _file_with(content: GLib.Bytes) -> int:
@@ -54,71 +78,123 @@ def _file_with(content: GLib.Bytes) -> int:
 
 
 def follow(
-    argv: list[str], on_line: Callable[[str], None], on_end: Callable[[str], None]
+    argv: list[str],
+    on_line: Callable[[str], None],
+    on_end: Callable[[str], None],
+    most: int = MOST_BYTES,
 ) -> Callable[[], None]:
     """Runs a program that goes on printing lines. Returns what stops it.
 
-    `on_end` gets the reason if it ends by itself; once stopped, nothing is called any more.
+    `on_end` gets the reason if it ends by itself, or if a line is longer than `most` bytes, which
+    stops it too; once stopped, nothing is called any more.
     """
     try:
         process = Gio.Subprocess.new(argv, _PIPES)
     except GLib.Error as e:
         source = GLib.idle_add(on_end, e.message)
         return lambda: GLib.source_remove(source)
-    pipe = process.get_stdout_pipe()
     stopped = Gio.Cancellable()
-    unfinished = b""
+    unfinished = bytearray()
 
-    # Not Gio.DataInputStream: in Python, its empty line and its end look the same.
-    def read_next() -> None:
-        pipe.read_bytes_async(65536, GLib.PRIORITY_DEFAULT, stopped, got_bytes)
-
-    def got_bytes(pipe: Gio.InputStream, result: Gio.AsyncResult) -> None:
-        nonlocal unfinished
-        try:
-            piece = pipe.read_bytes_finish(result).get_data()
-        except GLib.Error as e:
+    # Not Gio.DataInputStream: in Python, its empty line and its end look the same. Only the new
+    # piece is searched for line ends, so a line that comes a byte at a time costs no more than one
+    # that comes at once.
+    def printed(piece: bytes) -> bool:
+        *ends, rest = piece.split(b"\n")
+        for end in ends:
+            unfinished.extend(end)
+            line = unfinished.decode(errors="replace")
+            unfinished.clear()
             if not stopped.is_cancelled():
-                on_end(e.message)
-            return
-        if not piece:
-            _collect(process, argv[0], ended, (), stopped)
-            return
-        *lines, unfinished = (unfinished + piece).split(b"\n")
-        for line in lines:
-            if not stopped.is_cancelled():
-                on_line(line.decode(errors="replace"))
-        read_next()
+                on_line(line)
+        unfinished.extend(rest)
+        return len(unfinished) <= most
 
-    def ended(answer: Answer) -> None:
-        on_end(answer.error or "")
+    def ended(error: str | None) -> None:
+        on_end(error or "")
+
+    too_much = f"{argv[0]} printed a line of more than {_size(most)}, so Horda stopped it"
+    _read(process, argv[0], printed, ended, (), too_much, stopped)
 
     def stop() -> None:
         stopped.cancel()
         process.force_exit()
 
-    read_next()
     return stop
 
 
-def _collect(
+def _read(
     process: Gio.Subprocess,
     name: str,
-    on_answer: Callable[[Answer], None],
+    on_output: Callable[[bytes], bool],
+    on_end: Callable[[str | None], None],
     fine: tuple[int, ...],
-    cancellable: Gio.Cancellable | None,
+    too_much: str,
+    stopped: Gio.Cancellable,
 ) -> None:
-    def finished(process: Gio.Subprocess, result: Gio.AsyncResult) -> None:
-        try:
-            _, output, complaints = process.communicate_finish(result)
-        except GLib.Error as e:
-            if cancellable is None or not cancellable.is_cancelled():
-                on_answer(Answer(b"", e.message))
-            return
-        error = None
-        if not process.get_if_exited() or process.get_exit_status() not in fine:
-            said = (complaints.get_data() or b"").decode(errors="replace").replace("\r", "").strip()
-            error = said or f"{name} ended unexpectedly"
-        on_answer(Answer(output.get_data() or b"", error))
+    """Hands what the program prints to `on_output`, a piece at a time, for as long as that says
+    it isn't too much. Then calls `on_end` once, with what went wrong, if anything.
 
-    process.communicate_async(None, cancellable, finished)
+    Nothing is called once `stopped` is cancelled. Of stderr only the end is kept.
+    """
+    complaints = bytearray()
+    open_pipes = 2
+
+    def end(error: str | None) -> None:
+        if not stopped.is_cancelled():
+            stopped.cancel()  # and with it the reading of the other pipe
+            on_end(error)
+
+    def printed(piece: bytes) -> bool:
+        if on_output(piece):
+            return True
+        process.force_exit()
+        end(too_much)
+        return False
+
+    def said(piece: bytes) -> bool:
+        complaints.extend(piece)
+        del complaints[:-_COMPLAINTS]
+        return True
+
+    def read(pipe: Gio.InputStream, on_piece: Callable[[bytes], bool]) -> None:
+        def got(pipe: Gio.InputStream, result: Gio.AsyncResult) -> None:
+            nonlocal open_pipes
+            try:
+                piece = pipe.read_bytes_finish(result).get_data()
+            except GLib.Error as e:
+                if not stopped.is_cancelled():
+                    process.force_exit()
+                    end(e.message)
+                return
+            if stopped.is_cancelled():
+                return
+            if piece:
+                if on_piece(piece) and not stopped.is_cancelled():
+                    read(pipe, on_piece)
+                return
+            open_pipes -= 1
+            if open_pipes == 0:
+                process.wait_async(stopped, waited)
+
+        pipe.read_bytes_async(_PIECE, GLib.PRIORITY_DEFAULT, stopped, got)
+
+    def waited(process: Gio.Subprocess, result: Gio.AsyncResult) -> None:
+        try:
+            process.wait_finish(result)
+        except GLib.Error as e:
+            if not stopped.is_cancelled():
+                end(e.message)
+            return
+        if process.get_if_exited() and process.get_exit_status() in fine:
+            end(None)
+        else:
+            said = complaints.decode(errors="replace").replace("\r", "").strip()
+            end(said or f"{name} ended unexpectedly")
+
+    read(process.get_stdout_pipe(), printed)
+    read(process.get_stderr_pipe(), said)
+
+
+def _size(count: int) -> str:
+    return f"{count // 2**20} MiB" if count >= 2**20 else f"{count // 1024} KiB"

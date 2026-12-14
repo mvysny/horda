@@ -1,6 +1,8 @@
+import time
+
 import pytest
 
-from horda.boxes import LOCAL, VM, State
+from horda.boxes import LOCAL, VM, State, at
 from horda.code_server import Settings, local_port, parse_settings
 
 
@@ -64,8 +66,24 @@ def test_never_shows_the_password_by_accident():
     assert "secret" not in repr(settings("password: secret"))
 
 
+def test_a_small_file_can_not_keep_it_busy():
+    # Each list refers to the one before seven times: as a text, the last would be 7**9 x-es.
+    lists = [f"a{i}: &a{i} [{', '.join([f'*a{i - 1}'] * 7)}]" for i in range(1, 10)]
+    started = time.monotonic()
+    for name in ("bind-addr", "host", "port"):
+        with pytest.raises(ValueError, match="no address and port"):
+            settings("a0: &a0 x", *lists, f"{name}: *a9")
+    assert time.monotonic() - started < 0.5
+
+
 def test_a_vm_keeps_its_port():
     vms = [VM(LOCAL, f"{i:08}-0000-0000-0000-000000000000", "web", State.RUNNING) for i in (1, 2)]
     ports = [local_port(vm) for vm in vms]
     assert ports == [local_port(vm) for vm in vms]
     assert all(20000 <= port < 32000 for port in ports)
+
+
+def test_a_copy_of_a_vm_on_another_box_has_another_port():
+    uuid = "00000001-0000-0000-0000-000000000000"
+    copies = [VM(box, uuid, "web", State.RUNNING) for box in (LOCAL, at("tower"), at("attic"))]
+    assert len({local_port(vm) for vm in copies}) == 3

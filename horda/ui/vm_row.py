@@ -57,7 +57,7 @@ class VMRow(Adw.ActionRow):
 
     def _located(self, address: str) -> None:
         command = ssh.in_vm(self.vm, address, folders.LIST_COMMAND)
-        process.ask(command, partial(self._got_folders, address))
+        process.ask(command, partial(self._got_folders, address), most=folders.MOST_LISTED)
 
     def _got_folders(self, address: str, answer: process.Answer) -> None:
         # A folder that find may not read makes it fail, and still it lists all the others.
