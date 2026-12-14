@@ -143,12 +143,14 @@ Host web
 - **Shut a VM down** with the red ■: its system is asked to shut down, as by its power button,
   and a bar moves until the VM is off. Its tmux sessions end with it. A VM that ignores the
   request goes on running; the ■ asks again.
-- **A colour** per VM, as a dot on its tabs, says at a glance in which VM a tab is. A new VM gets
-  the colour that the fewest others have; the dot in front of its name changes it or takes it away.
+- **A colour** per VM tints its tabs, and a line of it marks the tab that is shown, so a glance
+  says in which VM a tab is. A new VM gets the colour that the fewest others have; the dot in
+  front of its name changes it or takes it away.
 - **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.
-- **The tabs** are in the title bar, after Horda's name, each titled with its folder and VM, such
-  as `~/work/shop · web`. They wrap onto more rows when they don't fit, so every one stays in
-  sight; the window's buttons stay beside the first row.
+- **The tabs** are in the title bar, after Horda's name, each titled with its folder's own name,
+  such as `shop`; a terminal's has a terminal's icon in front. The tooltip names the VM and the
+  whole folder. They wrap onto more rows when they don't fit, so every one stays in sight; the
+  window's buttons stay beside the first row.
 - **Move a tab** by dragging it onto another one, or with the keys below. Projects stays first.
 - **Close a tab** with its `×`, or click it with the middle button.
 

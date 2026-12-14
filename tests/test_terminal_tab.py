@@ -48,26 +48,21 @@ def test_opens_a_shell_in_the_folder_right_after_the_tab(boxes, open_window, des
     wait_until(lambda: page(window) == "/home/work/api:")
     desktop.press("Alt+2")
     desktop.press("Alt+t")
-    wait_until(
-        lambda: (
-            tab_order(window)
-            == ["Projects", "~/work/shop · web", "[~/work/shop · web]", "~/work/api · web"]
-        )
-    )
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
     # In the folder, and the terminal has the keyboard.
     wait_until(lambda: prompted(window))
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{vm / 'home/work/shop'}\n" in terminal(window))
     # Another one from there goes after it, and the shell's end closes it.
     desktop.press("Alt+t")
-    wait_until(lambda: tab_order(window)[3] == "[~/work/shop · web]" and prompted(window))
+    wait_until(lambda: tab_order(window)[3] == "[>_ shop]" and prompted(window))
     enter(desktop, "exit")
     wait_until(lambda: len(tab_order(window)) == 4)
     assert [title.strip("[]") for title in tab_order(window)] == [
         "Projects",
-        "~/work/shop · web",
-        "~/work/shop · web",
-        "~/work/api · web",
+        "shop",
+        ">_ shop",
+        "api",
     ]
 
 
@@ -103,12 +98,7 @@ def test_a_terminal_from_a_terminal_starts_where_its_shell_is(
     wait_until(lambda: prompted(window))
     enter(desktop, "cd src")
     desktop.press("Alt+t")
-    wait_until(
-        lambda: (
-            tab_order(window)[1:]
-            == ["~/work/shop · web", "~/work/shop · web", "[~/work/shop · web]"]
-        )
-    )
+    wait_until(lambda: tab_order(window)[1:] == ["shop", ">_ shop", "[>_ shop]"])
     wait_until(lambda: prompted(window))
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{vm / 'home/work/shop/src'}\n" in terminal(window))
@@ -129,12 +119,7 @@ def test_a_terminal_whose_shell_is_gone_passes_on_its_folder(
     wait_until(lambda: "Host key verification failed." in labels(window))
     (vm / "unknown-key").unlink()
     desktop.press("Alt+t")
-    wait_until(
-        lambda: (
-            tab_order(window)[1:]
-            == ["~/work/shop · web", "~/work/shop · web", "[~/work/shop · web]"]
-        )
-    )
+    wait_until(lambda: tab_order(window)[1:] == ["shop", ">_ shop", "[>_ shop]"])
     wait_until(lambda: prompted(window))
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{vm / 'home/work/shop'}\n" in terminal(window))
@@ -150,7 +135,7 @@ def test_a_terminal_starts_in_the_folder_that_the_page_went_to(
     desktop.press("u")
     wait_until(lambda: page(window) == "/home/work:")
     desktop.press("Alt+t")
-    wait_until(lambda: tab_order(window) == ["Projects", "~/work/shop · web", "[~/work · web]"])
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ work]"])
     wait_until(lambda: prompted(window))
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{vm / 'home/work'}\n" in terminal(window))
@@ -164,9 +149,7 @@ def test_a_folder_name_is_never_a_command(boxes, open_window, desktop, code_serv
     open_folder(window, desktop, "pwned")
     wait_until(lambda: page(window) == f"/home/work/{name}:")
     desktop.press("Alt+t")
-    wait_until(
-        lambda: tab_order(window) == ["Projects", f"~/work/{name} · web", f"[~/work/{name} · web]"]
-    )
+    wait_until(lambda: tab_order(window) == ["Projects", name, f"[>_ {name}]"])
     wait_until(lambda: prompted(window))
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{vm / 'home/work' / name}\n" in terminal(window))
@@ -178,15 +161,11 @@ def test_a_terminal_has_the_colour_of_its_vm(boxes, open_window, desktop, code_s
     window = open_window()
     open_shop(window, desktop)
     desktop.press("Alt+t")
-    wait_until(
-        lambda: (
-            tabs(window) == [("~/work/shop · web", PALETTE[0]), ("~/work/shop · web", PALETTE[0])]
-        )
-    )
+    wait_until(lambda: tabs(window) == [("shop", PALETTE[0]), (">_ shop", PALETTE[0])])
     desktop.press("Alt+1")
     wait_until(lambda: "web" in rows(window))
     pick_colour(window, desktop, "web", "No colour")
-    wait_until(lambda: tabs(window) == [("~/work/shop · web", None), ("~/work/shop · web", None)])
+    wait_until(lambda: tabs(window) == [("shop", None), (">_ shop", None)])
 
 
 def test_the_projects_open_no_terminal(boxes, open_window, desktop):
@@ -316,7 +295,7 @@ def test_says_when_the_session_is_gone(boxes, open_window, desktop, code_server)
     # Nothing left to end.
     view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
     view.close_page(view.get_selected_page())
-    wait_until(lambda: tab_order(window) == ["Projects", "[~/work/shop · web]"])
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
 
 
 def runs(pid: str) -> bool:
@@ -361,7 +340,7 @@ def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, deskto
     assert "End the session in web?" in labels(window)
     button(window, "Cancel").activate()
     wait_until(lambda: "Still running" not in labels(window))
-    assert tab_order(window) == ["Projects", "~/work/shop · web", "[~/work/shop · web]"]
+    assert tab_order(window) == ["Projects", "shop", "[>_ shop]"]
     assert runs(shell)
     view.close_page(terminal_page)
     wait_until(lambda: "Still running: sleep" in labels(window))
@@ -403,12 +382,10 @@ def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, des
     # And one made by hand, whose name and folder are the VM's words.
     boxes.tmux_in(vm, "new-session", "-d", "-s", "<b>mine", "-c", str(vm / "home/work/api"))
     window = open_window()
-    wait_until(
-        lambda: tab_order(window) == ["[Projects]", "~/work/shop · web", "~/work/api · web"], 10
-    )
+    wait_until(lambda: tab_order(window) == ["[Projects]", ">_ shop", ">_ api"], 10)
     view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
     assert view.get_nth_page(2).get_tooltip() == "web · ~/work/api"
-    assert tabs(window) == [("~/work/shop · web", PALETTE[0]), ("~/work/api · web", PALETTE[0])]
+    assert tabs(window) == [(">_ shop", PALETTE[0]), (">_ api", PALETTE[0])]
     # The same shell as before.
     desktop.press("Alt+2")
     wait_until(lambda: prompted(window))
@@ -417,7 +394,7 @@ def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, des
     # A terminal from it starts where its shell is, and doesn't come twice.
     enter(desktop, "cd ../api")
     desktop.press("Alt+t")
-    wait_until(lambda: tab_order(window)[2] == "[~/work/shop · web]" and prompted(window))
+    wait_until(lambda: tab_order(window)[2] == "[>_ shop]" and prompted(window))
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{vm / 'home/work/api'}\n" in terminal(window))
     assert len(boxes.tmux_in(vm, "list-sessions").splitlines()) == 3
@@ -437,8 +414,8 @@ def test_a_terminal_dragged_to_another_place_keeps_its_connection(
     wait_until(lambda: prompted(window))
     enter(desktop, "x=be''fore; echo $x")
     wait_until(lambda: "\nbefore\n" in terminal(window))
-    drag_tab(window, desktop, "~/work · web", "~/work/shop · web")
-    wait_until(lambda: tab_order(window) == ["Projects", "[~/work · web]", "~/work/shop · web"])
+    drag_tab(window, desktop, ">_ work", "shop")
+    wait_until(lambda: tab_order(window) == ["Projects", "[>_ work]", "shop"])
     enter(desktop, "echo $x-again")
     wait_until(lambda: "\nbefore-again\n" in terminal(window))
     assert len((vm / "terminals").read_text().split()) == 1

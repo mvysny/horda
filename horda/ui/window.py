@@ -13,7 +13,6 @@ from horda.shell import MOST_SESSIONS, Session
 from horda.state import StateError
 from horda.terminal_style import TerminalStyle
 from horda.ui.code_tab import CodeTab, browser_session
-from horda.ui.dot import dot
 from horda.ui.projects_tab import ProjectsTab
 from horda.ui.terminal_tab import TerminalTab
 from horda.ui.title_bar import TitleBar
@@ -30,12 +29,16 @@ ZOOM_OUT = (Gdk.KEY_minus, Gdk.KEY_KP_Subtract)
 ZOOMS = (0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.2, 1.33, 1.5, 1.7, 2.0, 2.4, 3.0)
 """How far Ctrl+= and Ctrl+- zoom the pages, step by step, as browsers do."""
 
+TERMINAL_ICON = Gio.ThemedIcon.new("utilities-terminal-symbolic")
+"""Adwaita's only terminal icon, among its legacy ones, which version 51 still has."""
+
 
 class Window(Adw.ApplicationWindow):
     """Tabs in the title bar, the projects first; or what is wrong if the saved state is unusable.
 
-    A folder's tab, and a terminal's, has the colour of its VM. Every page and every terminal is
-    zoomed as far as the others, and every terminal has the theme and the font of the preferences.
+    A tab is titled with its folder's own name, and tinted with the colour of its VM; a terminal's
+    has a terminal's icon. Every page and every terminal is zoomed as far as the others, and every
+    terminal has the theme and the font of the preferences.
     """
 
     def __init__(self, app: Adw.Application, state_path: Path) -> None:
@@ -46,8 +49,8 @@ class Window(Adw.ApplicationWindow):
         # _pressed has those Horda wants. See R_gtk_keys.
         self._tabs = Adw.TabView(shortcuts=Adw.TabViewShortcuts.NONE)
         frame = Adw.ToolbarView()
-        header = TitleBar(self._tabs)
-        frame.add_top_bar(header)
+        self._title_bar = TitleBar(self._tabs)
+        frame.add_top_bar(self._title_bar)
         self.set_content(frame)
         try:
             self._zoom = state.zoom(state_path)
@@ -114,18 +117,18 @@ class Window(Adw.ApplicationWindow):
         if problem is not None:
             tab.warn(problem)
         page = self._tabs.append(tab)
-        page.set_title(f"~/{folder.path} · {vm.name}")
+        page.set_title(folder.name)
         page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · ~/{folder.path}"))
         self._paint(vm)
         self._tabs.set_selected_page(page)
 
     def _paint(self, vm: VM) -> None:
-        """Gives the VM's tabs its colour, as a dot in front of the title."""
+        """Tints the VM's tabs with its colour."""
         colour = self._colours.of(vm)
         for page in self._tabs.get_pages():
             shows = _vm_of(page.get_child())
             if shows is not None and shows.id == vm.id:
-                page.set_icon(None if colour is None else dot(colour))
+                self._title_bar.paint(page, colour)
 
     def _port(self, vm: VM) -> tuple[int, str | None]:
         """The VM's port, as it got it the first time, see local_port; and if it can't be kept,
@@ -180,7 +183,8 @@ class Window(Adw.ApplicationWindow):
                 tab.set_font(self._style.font)
 
     def _add_terminal(self, terminal: TerminalTab, position: int | None = None) -> Adw.TabPage:
-        """Its title names the folder it started in, which it keeps."""
+        """Its title names the folder it started in, which it keeps, and its icon says it is a
+        terminal."""
         terminal.zoom(self._zoom)
         terminal.set_theme(self._style.theme)
         terminal.set_font(self._style.font)
@@ -189,7 +193,8 @@ class Window(Adw.ApplicationWindow):
         else:
             page = self._tabs.insert(terminal, position)
         vm, where = terminal.vm, terminal.where
-        page.set_title(f"{where} · {vm.name}")
+        page.set_title(terminal.name)
+        page.set_icon(TERMINAL_ICON)
         page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · {where}"))
         self._paint(vm)
         return page

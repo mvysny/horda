@@ -4,8 +4,8 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
-from horda.ui.title_bar import TitleBar
-from horda.ui.window import Window
+from horda.ui.title_bar import TINTED, TitleBar
+from horda.ui.window import TERMINAL_ICON, Window
 from tests.desktop import Desktop, wait_until
 
 from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gtk, Vte, WebKit  # isort: skip - after horda.ui, which picks the versions
@@ -76,10 +76,35 @@ def button(window: Window, name: str) -> Gtk.Button | Gtk.MenuButton:
 
 
 def tabs(window: Window) -> list[tuple[str, str | None]]:
-    """The tabs of folders and terminals in their order: the title, and the colour of the dot."""
-    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
-    pages = [view.get_nth_page(i) for i in range(view.get_n_pages())]
-    return [(page.get_title(), colour(page.get_icon())) for page in pages if not page.get_pinned()]
+    """The tabs of folders and terminals in their order: what each says, see `said`, and the
+    colour it is tinted with."""
+    titled = (tab for tab in _tabs(window) if any(isinstance(w, Gtk.Label) for w in widgets(tab)))
+    return [(said(tab), _tint(tab)) for tab in titled]
+
+
+def said(tab: Gtk.Widget) -> str:
+    """What a tab in the title bar says: its title, after `>_ ` if its icon is a terminal's.
+    Projects shows only its icon, and its title as the tooltip."""
+    label = next((w for w in widgets(tab) if isinstance(w, Gtk.Label)), None)
+    if label is None:
+        return tab.get_tooltip_text() or ""
+    return _with_icon(label.get_label(), tab.get_first_child().get_gicon())
+
+
+def _with_icon(title: str, icon: Gio.Icon | None) -> str:
+    return f">_ {title}" if icon is not None and icon.equal(TERMINAL_ICON) else title
+
+
+def _tabs(window: Window) -> list[Gtk.Widget]:
+    """The tabs in the title bar, in their order."""
+    bar = next(w for w in widgets(window) if isinstance(w, TitleBar))
+    return [w for w in widgets(bar) if w.get_accessible_role() == Gtk.AccessibleRole.TAB]
+
+
+def _tint(tab: Gtk.Widget) -> str | None:
+    """`#rrggbb`, from the class that tints the tab; None if none does."""
+    found = (name for name in tab.get_css_classes() if name.startswith(TINTED))
+    return next((f"#{name.removeprefix(TINTED)}" for name in found), None)
 
 
 def drag_tab(
@@ -93,10 +118,13 @@ def drag_tab(
     held = time.monotonic() + 0.2
     wait_until(lambda: time.monotonic() > held)
     end = start if onto is None else _centre(window, tab(window, onto))
-    # A first step starts the drag; the rest go to the tab it is dropped on.
+    # A first step starts the drag, so it goes past GTK's threshold also to a narrow tab next door;
+    # the rest go to the tab it is dropped on.
     x, y = end.x - start.x, down
-    desktop.move(x / 10, y / 10, 1)
-    desktop.move(x * 9 / 10, y * 9 / 10, 9)
+    past = Gtk.Settings.get_default().get_property("gtk-dnd-drag-threshold") + 2
+    first = max(0.1, past / max(abs(x), abs(y)))
+    desktop.move(x * first, y * first, 1)
+    desktop.move(x * (1 - first), y * (1 - first), 9)
     desktop.button(False)
 
 
@@ -129,15 +157,11 @@ def _centre(window: Window, widget: Gtk.Widget) -> Graphene.Point:
 
 
 def tab(window: Window, title: str) -> Gtk.Widget:
-    """The tab of this title in the title bar. Projects shows only its icon, and its title as the
-    tooltip."""
-    bar = next(w for w in widgets(window) if isinstance(w, TitleBar))
-    for found in widgets(bar):
-        if found.get_accessible_role() == Gtk.AccessibleRole.TAB:
-            label = next((w for w in widgets(found) if isinstance(w, Gtk.Label)), None)
-            if title == (found.get_tooltip_text() if label is None else label.get_label()):
-                return found
-    raise AssertionError(f"no tab {title!r}")
+    """The first tab in the title bar that says this, see `said`."""
+    found = next((tab for tab in _tabs(window) if said(tab) == title), None)
+    if found is None:
+        raise AssertionError(f"no tab {title!r}")
+    return found
 
 
 def dots(window: Window) -> dict[str, str | None]:
@@ -225,11 +249,13 @@ def prompted(window: Window) -> bool:
 
 
 def tab_order(window: Window) -> list[str]:
-    """The titles of the tabs in their order, the one that is shown in brackets."""
+    """The titles of the tabs in their order, after `>_ ` for a terminal, the one that is shown in
+    brackets."""
     view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
     shown = view.get_selected_page()
     pages = (view.get_nth_page(i) for i in range(view.get_n_pages()))
-    return [f"[{p.get_title()}]" if p == shown else p.get_title() for p in pages]
+    titles = ((p, _with_icon(p.get_title(), p.get_icon())) for p in pages)
+    return [f"[{title}]" if p == shown else title for p, title in titles]
 
 
 def open_folder(window: Window, desktop: Desktop, name: str) -> None:

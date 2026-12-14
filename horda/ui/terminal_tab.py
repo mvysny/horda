@@ -100,6 +100,11 @@ class TerminalTab(Gtk.Box):
             return self.folder
         return f"~/{self.folder}" if self.folder else "~"
 
+    @property
+    def name(self) -> str:
+        """The folder's own name, as its tab shows it: `shop`, `srv`, `~` or `/`."""
+        return self.where.rsplit("/", 1)[-1] or "/"
+
     def shows(self, session: shell.Session) -> bool:
         """Whether this is the tab of a session that the VM listed."""
         return self._session in (session.target, f"={session.name}")
