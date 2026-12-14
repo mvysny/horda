@@ -175,7 +175,7 @@ messages go into a banner, never into the terminal, where an error that quotes t
 as escape sequences. Why not filter what the VM prints: a filter has to read it as a terminal does, which is
 more code on the host than all of Horda, and it would still pass most of it on.
 
-## D_terminal_tmux — Why is a terminal a tmux session, and why does closing its tab end it?
+## D_terminal_tmux — Why is a terminal a tmux session, why does it take only Horda's tmux keys, and why does closing its tab end it?
 
 A terminal tab shows a tmux session in its VM, one session a tab, so the shell and the agent in it
 outlive the connection: a suspend of this computer, a crash of the network, Horda's own end. Horda
@@ -184,6 +184,19 @@ connection; that way it knows a session that is gone, after a restart of the VM,
 never made, and says so instead of making another one. The tab bar lists the sessions, so tmux's
 status bar is off; its mouse is on, as the wheel would otherwise not scroll back at all
 (`R_tmux_scrolling`).
+
+The session takes only the keys of `horda/tmux.conf`, a key table that it names, without a prefix:
+tmux's own keys, and those of the user's config, open windows and panes that no tab shows, and
+`switch-client` shows another session in the tab, one that another tab shows already (`R_tmux`).
+In the table are the wheel, the mouse's selecting, and Shift+Page Up and Shift+Page Down, which
+page back and on as in Alacritty: Alt+Page Up is Horda's (`D_keys`). Every other key goes to the
+program in the session. The user's options still hold: the history's length, copy mode's keys, the
+colours. Why not `unbind` tmux's keys: they are its server's, so the sessions made by hand would
+lose them too. Why not a tmux server of Horda's own, `tmux -L horda -f horda.conf`: it would leave
+out the user's options, `tmux ls` in the VM wouldn't list Horda's sessions, and Horda wouldn't find
+those made by hand. A session made by hand keeps the table once a tab showed it, also when attached
+elsewhere, as it keeps its status bar off. Typing `tmux new-window` in the shell still works: only
+the keys are gone.
 
 When Horda starts, every session in every running VM gets a tab, also one made by hand: the owner
 reaches the VMs only through Horda, so a session without a tab would run on out of sight. A VM that

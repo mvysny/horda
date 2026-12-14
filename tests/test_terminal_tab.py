@@ -467,6 +467,81 @@ def test_a_touchpad_scrolls_back_about_as_far_as_the_fingers_moved(
     assert 0 < scrolled() <= 50
 
 
+def test_tmuxs_own_keys_are_off_the_users_too(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    # The user's own: Ctrl+Space and then C opens a window, Alt+Up shows the session before.
+    (vm / "home/.tmux.conf").write_text(
+        "set -g prefix C-Space\nbind c new-window\nbind -n M-Up switch-client -p\n"
+    )
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    session = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
+    boxes.tmux_in(vm, "new-session", "-d", "-s", "mine")
+    for keys in ("Ctrl+ ", "c", "Ctrl+b", "c", "Alt+Up"):
+        desktop.press(keys)
+    # The shell got them all, before this.
+    desktop.press("Ctrl+c")
+    wait_until(lambda: "^C" in terminal(window) and prompted(window))
+    enter(desktop, "echo still here")
+    wait_until(lambda: "\nstill here\n" in terminal(window))
+    windows = boxes.tmux_in(vm, "list-windows", "-a", "-F", "#{session_name}").split()
+    assert sorted(windows) == sorted([session, "mine"])
+    assert boxes.tmux_in(vm, "list-clients", "-F", "#{client_session}").split() == [session]
+
+
+# Says which keys it got, on a screen of its own, as an editor has one.
+KEYS_PROGRAM = """\
+import os, sys, termios, tty
+before = termios.tcgetattr(0)
+sys.stdout.write("\\033[?1049hready")
+sys.stdout.flush()
+tty.setraw(0)
+got = os.read(0, 32)
+termios.tcsetattr(0, termios.TCSADRAIN, before)
+sys.stdout.write("\\033[?1049l")
+print("got", repr(got.decode()))
+"""
+
+
+def test_shift_page_up_scrolls_back_unless_the_program_has_a_screen_of_its_own(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/keys.py").write_text(KEYS_PROGRAM)
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "for i in {1..300}; do echo $i; done")
+    wait_until(lambda: "\n300\n" in terminal(window))
+    desktop.press("Shift+PageUp")
+    wait_until(lambda: scrolled(boxes, vm) > 0)
+    page = scrolled(boxes, vm)
+    desktop.press("Shift+PageUp")
+    wait_until(lambda: scrolled(boxes, vm) == 2 * page)
+    desktop.press("Shift+PageDown")
+    wait_until(lambda: scrolled(boxes, vm) == page)
+    # Scrolled to the end, back at the shell.
+    desktop.press("Shift+PageDown")
+    wait_until(lambda: scrolled(boxes, vm) == -1)
+    enter(desktop, "python3 ~/keys.py")
+    wait_until(lambda: terminal(window).strip() == "ready")
+    desktop.press("Shift+PageUp")
+    wait_until(lambda: "got '\\x1b[5;2~'" in terminal(window))
+    assert scrolled(boxes, vm) == -1
+
+
+def scrolled(boxes: Boxes, vm: Path) -> int:
+    """How many lines tmux's copy mode is scrolled back in the VM's one session, -1 if not in it."""
+    session = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
+    lines = "#{?pane_in_mode,#{scroll_position},-1}"
+    return int(boxes.tmux_in(vm, "display-message", "-p", "-t", session, lines))
+
+
 def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, desktop, code_server):
     vm = boxes.vm("local", "web", "work/shop", "work/api")
     code_server(vm)

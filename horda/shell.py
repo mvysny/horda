@@ -6,6 +6,7 @@ import base64
 import re
 import secrets
 from dataclasses import dataclass
+from pathlib import Path
 
 MARK = "HORDA_TAB"
 """The variable in the environment of a session's shell, and of all that it starts, that says which
@@ -19,7 +20,8 @@ DETACHED = 3
 GONE = 4
 """`attach`'s exit status when there is no such session, as after a restart of the VM."""
 TMUX_FAILED = 6
-"""`attach`'s exit status when tmux couldn't attach; it said why in the terminal."""
+"""`attach`'s exit status when tmux couldn't attach, or refused the keys; it said why in the
+terminal."""
 
 RUNNING = 3
 """`end`'s exit status when something still runs in the session, which goes on; it printed what."""
@@ -38,6 +40,9 @@ LIST_COMMAND = "; ".join(
 
 MOST_SESSIONS = 30
 """Of the sessions in a VM, how many get a tab: a VM could make Horda unusable with thousands."""
+
+KEYS = Path(__file__).parent / "tmux.conf"
+"""The keys of the terminals, tmux's key table `horda`; `attach` hands it to the VM's tmux."""
 
 
 @dataclass(frozen=True)
@@ -127,13 +132,21 @@ def attach(target: str) -> str:
     scrolls back through what the session showed (R_tmux_scrolling). And detached once the session
     ends, whatever the user's config says: else tmux would show another session, which another tab
     shows already (R_tmux).
+
+    With the keys of KEYS alone and no prefix, whatever the user's config binds: those would open
+    windows that no tab shows, or show another session in the tab. The table is the server's, so it
+    goes to tmux at every attach; the options are the session's, and stay with it. As base64 for its
+    quotes, which bash and fish read differently, see `ssh.in_sh`.
     """
+    keys = base64.b64encode(KEYS.read_bytes()).decode()
     return "; ".join(
         [
             _target(target),
             f'tmux has-session -t "$t" 2>/dev/null || exit {GONE}',
+            f"echo {keys} | base64 -d | tmux source-file - || exit {TMUX_FAILED}",
             'tmux attach-session -t "$t" ";" set status off ";" set mouse on'
-            f' ";" set detach-on-destroy on || exit {TMUX_FAILED}',
+            ' ";" set detach-on-destroy on ";" set key-table horda ";" set prefix None'
+            f' ";" set prefix2 None || exit {TMUX_FAILED}',
             # The client ends with 0 also when something detached it, from here or elsewhere.
             f'if tmux has-session -t "$t" 2>/dev/null; then exit {DETACHED}; fi',
             "exit 0",

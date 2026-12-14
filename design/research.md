@@ -116,6 +116,7 @@ as they change by the week.
 - `reset(False, False)` turns off what a program switched on, as DECRQM (`CSI ? Pm $ p`) answers: the cursor shows again, the mouse (1000, 1006) and the cursor keys' application mode go off. **[verified 2026-12-14, same]**
 - It keeps the screen of its own that a program switched to with `CSI ? 1049 h`, though DECRQM says 1049 is off. `CSI ? 1049 l` goes back to the normal screen, to where the cursor was before; on the normal screen it changes nothing. `47` and `1047` go back too, but keep the column of the program's cursor. **[verified 2026-12-14, same]**
 - `feed()` takes the text in a moment later, on the main loop; `reset()` acts at once. **[verified 2026-12-14, same]**
+- Shift+Page Up and Shift+Page Down go to a program on the screen of its own, as tmux is, which reads them as `S-PPage` and `S-NPage`. **[verified 2026-12-15, VTE 0.84.1, tmux 3.8]**
 
 ## R_shell_folder — How can a program find out where a shell in another terminal is?
 
@@ -146,6 +147,11 @@ as they change by the week.
 - The server, not the client, writes to a client's terminal: when the client is killed, the server still switches the terminal back to its normal screen. Only a killed server, or a terminal that is gone, leaves it on tmux's own screen. **[verified 2026-12-14, tmux 3.8, VTE 0.84.1]**
 - When the server starts, it takes the environment of the client that started it as its global environment, which every session's panes get. `new-session -e NAME=value` puts a variable into that session's environment alone. **[docs, tmux(1); verified 2026-12-14, tmux 3.6 and 3.8]**
 - A session's id is `$` and a number, which the server gives out; as a target, `$3` names the session by its id, and `=name` by exactly that name, where `name` alone may match the start of another one. **[docs, tmux(1); verified 2026-12-14, tmux 3.6]**
+- `set-option` and `display-message` take a pane as their target: `-t =name` fails with `no such session: =name`, and `-t =name:` names the session's current pane. **[verified 2026-12-14, tmux 3.6]**
+- Key bindings are the server's: every session sees the same key tables. Which table a session's keys are looked up in is its own option `key-table`, `root` by default; `prefix` and `prefix2` are its own options too, and `None` turns them off. A key that the table lacks goes to the program in the pane, and so does a mouse event that the program asked for. **[docs, tmux(1); verified 2026-12-14, tmux 3.6, and 2026-12-15, tmux 3.8]**
+- In copy mode, a key that the mode's own table lacks is looked up in the session's key table. **[verified 2026-12-15, tmux 3.6 and 3.8]**
+- Without a config, the right button over a pane opens a menu that splits the pane, kills it or starts its program again; 3.8 also opens a new pane on Ctrl and a drag, and moves the pane on Alt and a drag. **[verified 2026-12-14, tmux 3.6, and 2026-12-15, tmux 3.8, `list-keys -T root`]**
+- `source-file -` reads the commands from its standard input. **[verified 2026-12-14, tmux 3.6, and 2026-12-15, tmux 3.8]**
 - A session has one current window for all the clients attached to it: `select-window` changes it for every one of them. **[verified 2026-12-14, tmux 3.6]**
 - When a session's current window ends, its clients stay attached and show another of its windows. **[verified 2026-12-14, same]**
 - The sessions of a group, made by `new-session -t`, share their windows, and each has a current window of its own. **[docs, tmux(1)]**

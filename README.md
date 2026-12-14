@@ -128,10 +128,13 @@ Host web
 - **A terminal** opens with Alt+T, right after the tab you are in, logged in to the same VM, in the
   folder that tab shows; from a terminal, where its shell is now. Its title names the folder it
   started in. It is a tmux session in the VM, which goes on when the connection is lost, when your
-  computer sleeps and when Horda ends; the tab connects again by itself. It closes when its shell
-  ends. Closing it ends the session, and asks first if something other than the shell still runs
-  in it. Alt+I in it shows code-server again on the folder it started in, right after it if its
-  tab was closed.
+  computer sleeps and when Horda ends; the tab connects again by itself. The wheel and Shift+Page
+  Up scroll back through what it showed, Shift+Page Down on, unless a program in it, such as an
+  editor, has a screen of its own. tmux's own keys are off in it, also those of your tmux config,
+  so no window or pane opens that no tab shows; your config's options, such as the history's length,
+  still hold. It closes when its shell ends. Closing it ends the session, and asks first if
+  something other than the shell still runs in it. Alt+I in it shows code-server again on the
+  folder it started in, right after it if its tab was closed.
 - **Every tmux session** in a running VM has a tab once Horda starts, also one you started by hand.
 - **Preferences**, the button at the bottom of Projects, or Alt+A and then `,`, set how the
   terminals look, with a few lines to try it on. The font is any monospace one on your computer, at
