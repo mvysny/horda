@@ -35,8 +35,8 @@ class VMRow(Adw.ActionRow):
         # Selectable, because it may say what to type in a terminal.
         super().__init__(use_markup=False, subtitle_selectable=True)
         self.vm = vm
-        self.listing: bytes | None = None
-        """What folders.LIST_COMMAND printed, or None as long as the VM hasn't answered."""
+        self.listing: folders.Listing | None = None
+        """The VM's folders, or None as long as it hasn't answered."""
         self.problem: str | None = None
         """Why the VM didn't answer, if it didn't."""
         self._on_folders = on_folders
@@ -125,8 +125,9 @@ class VMRow(Adw.ActionRow):
             process.ask(command, partial(self._got_sessions, route))
         if self.vm.state is State.RUNNING:
             self._retry_seconds = RETRY_SECONDS
-            changed = answer.output != self.listing or self.problem is not None
-            self.listing, self.problem = answer.output, None
+            listing = folders.parse_listing(answer.output)
+            changed = listing != self.listing or self.problem is not None
+            self.listing, self.problem = listing, None
             if changed:
                 self._changed()
 
@@ -218,7 +219,7 @@ class VMRow(Adw.ActionRow):
         about = self.vm.state.value
         if self.vm.state is State.RUNNING:
             if self.listing is not None:
-                count = self.listing.count(b"\0")
+                count = self.listing.count
                 about += f" · {count} folder{'s' * (count != 1)}"
                 if self.problem is not None:
                     about += ", asked again in vain"

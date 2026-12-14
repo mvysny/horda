@@ -190,3 +190,31 @@ environment variable through ssh's `SetEnv`: sshd takes only those that its `Acc
 
 The title names the folder where the first terminal started, and keeps it: Horda doesn't know where
 the shell went.
+
+## D_projects — Why does the list of folders stop at a project, and put projects first?
+
+What gets opened is a project: code-server, an agent or a build runs in its root. A folder that
+holds `.git` or a build tool's file, such as `pom.xml` or `pyproject.toml`, is a project
+(`folders.PROJECT_MARKS`), and the folders inside it aren't listed: of a home's 33,122 folders,
+1,055 are left, 79 of them projects (`R_find_prune`). `shop` then finds `work/shop`, and not also
+`work/shop/src/main/java/shop`. The price is a project's own folders, such as a module of a Gradle
+build or a package of a monorepo: they are opened through the project, in code-server's file tree
+or with `cd` in a terminal. A recent folder inside a project stays while the project is listed. The
+outermost project wins, so a repository of samples is one project. The home is never one, also with
+a `package.json` from an `npm install` there, which would hide every other folder.
+
+Projects come first, then the other folders, each in fzf's order. Besides projects, what is left is
+mostly folders that hold projects, such as `work/acme`, and documents; so `acme` puts
+`work/acme/billing` above `work/acme`. fzf gives no line a weight of its own (`R_fzf_filter`), so it
+searches twice: the projects, then the rest.
+
+Why not have find stop at a project: find can't tell what a folder holds before it goes in, so that
+takes a `test` process at every folder: 1.5 seconds, where listing every folder and the marks took
+0.46 (`R_find_prune`). find prints the marks it meets instead, and Horda leaves out what is inside a
+project. Why not `.git` alone: a project that isn't a repository yet would drown in its own folders.
+Why not build files alone: every language has its own, and a repository is a project whatever its
+language.
+
+The VM says which of its folders are projects, so a VM could call all of them projects and put them
+above another VM's matches. Naming its folders after what the user types does as much already, and
+it still can't show a folder as another VM's.

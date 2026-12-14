@@ -7,7 +7,7 @@ from gi.repository import Adw, Gtk
 
 from horda import recent, state
 from horda.boxes import VM
-from horda.folders import Folder
+from horda.folders import Folder, Listing
 from horda.state import StateError
 from horda.ui.folder_list import FolderRow
 
@@ -26,13 +26,13 @@ class RecentGroup(Adw.PreferencesGroup):
         self._recent = state.recent(state_path)
         self._on_open = on_open
         self._vms: list[VM] = []
-        self._listings: Mapping[VM, bytes] = {}
+        self._listings: Mapping[VM, Listing] = {}
         self._rows: list[FolderRow] = []
         # A label of our own: the group's description would read the error as markup.
         self._problem = Gtk.Label(wrap=True, xalign=0, visible=False, css_classes=["error"])
         self.add(self._problem)
 
-    def set_vms(self, vms: Iterable[VM], listings: Mapping[VM, bytes]) -> None:
+    def set_vms(self, vms: Iterable[VM], listings: Mapping[VM, Listing]) -> None:
         """Every VM that the boxes report, and the folders of those that listed them."""
         self._vms, self._listings = list(vms), listings
         self._show()

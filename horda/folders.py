@@ -1,6 +1,6 @@
 """The folders in the VMs, and finding one by typing parts of its path."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
 from gi.repository import GLib
@@ -8,14 +8,36 @@ from gi.repository import GLib
 from horda import process
 from horda.boxes import VM
 
+# A folder that holds one of these is a project: a git repository, also a worktree or a submodule,
+# where `.git` is a file, or what a build tool reads. See D_projects.
+PROJECT_MARKS = (
+    ".git",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "settings.gradle",
+    "settings.gradle.kts",
+    "Gemfile",
+    "pyproject.toml",
+    "setup.py",
+    "go.mod",
+    "Cargo.toml",
+    "package.json",
+)
+_IS_MARK = " -o ".join(f"-name {mark}" for mark in PROJECT_MARKS)
+
 # Every folder below the home, as fzf's Alt+C walks them: through links to folders, also out of
 # the home, and without node_modules. Unlike Alt+C, nothing hidden, and nothing in /proc or /sys,
-# which are endless; see R_find_links. Runs in the VM's login shell, so it has to mean the same in
-# bash and fish. Names end with NUL, the one character a path can't contain.
+# which are endless; see R_find_links. A folder comes as `d` and its path, a project's mark as `p`
+# and its path, and parse_listing leaves out what is inside a project: find can't stop there
+# itself (D_projects). Runs in the VM's login shell, so it has to mean the same in bash and fish.
+# Names end with NUL, the one character a path can't contain.
 LIST_COMMAND = (
     r"find -L ~/ -mindepth 1"
-    r" \( -name '.*' -o -name node_modules -o -fstype proc -o -fstype sysfs -o -fstype devtmpfs \)"
-    r" -prune -o -type d -printf '%P\0'"
+    rf" \( {_IS_MARK} \) -printf 'p%P\0' -prune"
+    r" -o \( -name '.*' -o -name node_modules"
+    r" -o -fstype proc -o -fstype sysfs -o -fstype devtmpfs \) -prune"
+    r" -o -type d -printf 'd%P\0'"
 )
 FIND_PARTLY = 1
 """find's exit status when it listed all it could, but couldn't read a folder or met a loop."""
@@ -40,30 +62,95 @@ class Folder:
         return self.path.rsplit("/", 1)[-1]
 
 
+@dataclass(frozen=True)
+class Listing:
+    """A VM's folders: its projects, and the other folders, but none inside a project.
+
+    Each is the paths below the home, each ending with NUL. They come from the VM: show them as
+    plain text, never as markup.
+    """
+
+    projects: bytes = b""
+    others: bytes = b""
+
+    @property
+    def count(self) -> int:
+        return self.projects.count(b"\0") + self.others.count(b"\0")
+
+    def has(self, path: str) -> bool:
+        """Whether the folder can be opened: it is listed, or it is inside a project that is."""
+        name = path.encode()
+        ends = [end for end, byte in enumerate(name) if byte == ord("/")]
+        return _lists(self.others, name) or any(
+            _lists(self.projects, name[:end]) for end in [*ends, len(name)]
+        )
+
+
+def parse_listing(output: bytes) -> Listing:
+    """Reads what LIST_COMMAND printed, in whatever order. The folders inside a project are left
+    out, and the home is never a project; see D_projects."""
+    lines = output.split(b"\0")
+    projects = {line[1:].rpartition(b"/")[0] for line in lines if line.startswith(b"p")}
+    projects.discard(b"")  # a mark in the home itself
+    kept = [line[1:] for line in lines if line.startswith(b"d") and not _inside(line[1:], projects)]
+    return Listing(
+        projects=b"".join(path + b"\0" for path in kept if path in projects),
+        others=b"".join(path + b"\0" for path in kept if path not in projects),
+    )
+
+
+def _inside(path: bytes, projects: set[bytes]) -> bool:
+    """Whether the folder is below one of the projects."""
+    end = path.find(b"/")
+    while end != -1:
+        if path[:end] in projects:
+            return True
+        end = path.find(b"/", end + 1)
+    return False
+
+
+def _lists(paths: bytes, name: bytes) -> bool:
+    """Whether the paths, each ending with NUL, have this one."""
+    return paths.startswith(name + b"\0") or b"\0" + name + b"\0" in paths
+
+
 class Haystack:
     """The folders of several VMs, ready to be searched.
 
-    Built once and searched at every key. The folders stay the bytes that LIST_COMMAND printed, as
-    there can be hundreds of thousands; only those found become a Folder.
+    Built once and searched at every key. The folders stay bytes, as there can be hundreds of
+    thousands; only those found become a Folder.
     """
 
-    def __init__(self, listings: Mapping[VM, bytes]) -> None:
+    def __init__(self, listings: Mapping[VM, Listing]) -> None:
         self._vms = list(listings)
-        # A line is the VM's number, a tab and the path. A VM can't pose as another one: whatever
-        # it prints, its own number goes in front of every piece.
-        self._lines = GLib.Bytes.new(
-            b"".join(
-                b"%d\t%s\0" % (i, listing.removesuffix(b"\0").replace(b"\0", b"\0%d\t" % i))
-                for i, listing in enumerate(listings.values())
-                if listing
-            )
-        )
+        self._projects = _lines(listing.projects for listing in listings.values())
+        self._others = _lines(listing.others for listing in listings.values())
 
     def search(self, typed: str, on_found: Callable[[list[Folder], str | None], None]) -> None:
-        """Finds folders the way fzf's Alt+C does, because fzf does it; the best match first.
+        """Finds folders the way fzf's Alt+C does, because fzf does it: the projects first, then
+        the other folders, each the best match first.
 
         `on_found` also gets what went wrong, if anything.
         """
+
+        def projects_found(projects: list[Folder], error: str | None) -> None:
+            if error is not None or len(projects) == MOST_FOUND:
+                on_found(projects, error)
+                return
+
+            def others_found(others: list[Folder], error: str | None) -> None:
+                on_found([*projects, *others][:MOST_FOUND], error)
+
+            self._search(self._others, typed, others_found)
+
+        self._search(self._projects, typed, projects_found)
+
+    def _search(
+        self,
+        lines: GLib.Bytes,
+        typed: str,
+        on_found: Callable[[list[Folder], str | None], None],
+    ) -> None:
         argv = [
             # The user's own fzf options are for fzf's screen, and some change what it prints.
             "env", "-u", "FZF_DEFAULT_OPTS", "-u", "FZF_DEFAULT_OPTS_FILE",
@@ -72,13 +159,25 @@ class Haystack:
         ]  # fmt: skip
 
         def answered(answer: process.Answer) -> None:
-            lines = answer.output.split(b"\0", MOST_FOUND)[:MOST_FOUND]
-            on_found([self._folder(line) for line in lines if line], answer.error)
+            found = answer.output.split(b"\0", MOST_FOUND)[:MOST_FOUND]
+            on_found([self._folder(line) for line in found if line], answer.error)
 
         # fzf's exit status 1 is "nothing matches". It prints some of the lines it got, never more.
-        most = max(self._lines.get_size(), process.MOST_BYTES)
-        process.ask(argv, answered, stdin=self._lines, fine=(0, 1), most=most)
+        most = max(lines.get_size(), process.MOST_BYTES)
+        process.ask(argv, answered, stdin=lines, fine=(0, 1), most=most)
 
     def _folder(self, line: bytes) -> Folder:
         number, _, path = line.partition(b"\t")
         return Folder(self._vms[int(number)], path.decode(errors="replace"))
+
+
+def _lines(listings: Iterable[bytes]) -> GLib.Bytes:
+    """A line for each folder: its VM's number, a tab and the path. A VM can't pose as another
+    one: whatever it prints, its own number goes in front of every piece."""
+    return GLib.Bytes.new(
+        b"".join(
+            b"%d\t%s\0" % (i, paths.removesuffix(b"\0").replace(b"\0", b"\0%d\t" % i))
+            for i, paths in enumerate(listings)
+            if paths
+        )
+    )

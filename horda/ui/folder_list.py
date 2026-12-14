@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping
 from gi.repository import Adw, Gtk
 
 from horda.boxes import VM, State
-from horda.folders import Folder, Haystack
+from horda.folders import Folder, Haystack, Listing
 
 
 class FolderRow(Adw.ActionRow):
@@ -23,7 +23,8 @@ class FolderRow(Adw.ActionRow):
 
 
 class FolderList(Gtk.ListBox):
-    """Takes the folders of the VMs and what was typed, and shows the matches, best first.
+    """Takes the folders of the VMs and what was typed, and shows the matches as Haystack.search
+    orders them.
 
     `on_open` gets the folder the user picked.
     """
@@ -40,8 +41,8 @@ class FolderList(Gtk.ListBox):
         self.connect("row-activated", lambda _, row: on_open(row.folder))
         self._empty = Gtk.Label(margin_top=24, margin_bottom=24, wrap=True)
 
-    def set_listings(self, listings: Mapping[VM, bytes], looking: bool) -> None:
-        """Each VM's folders, as folders.LIST_COMMAND printed them; `looking` if more may come."""
+    def set_listings(self, listings: Mapping[VM, Listing], looking: bool) -> None:
+        """Each VM's folders; `looking` if more may come."""
         self._haystack = Haystack(listings)
         self._looking = looking
         self._find()

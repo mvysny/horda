@@ -219,6 +219,14 @@ def test_leaves_out_a_recent_folder_that_is_gone(boxes, open_window, state_path)
     assert list(rows(window)) == ["shop", "web"]
 
 
+def test_keeps_a_recent_folder_inside_a_project(boxes, open_window, state_path):
+    web = boxes.vm("local", "web", "work/shop/.git", "work/shop/api")
+    state.save_recent(state_path, [(vm_id(web), "work/shop/api"), (vm_id(web), "work/old/api")])
+    window = open_window()
+    wait_until(lambda: rows(window).get("web") == "running · 2 folders")
+    assert list(rows(window)) == ["api", "web"]
+
+
 def test_a_recent_folder_starts_its_vm_and_its_tab_waits_until_it_booted(
     boxes, open_window, desktop, code_server, state_path
 ):
@@ -335,6 +343,14 @@ def test_finds_folders_behind_links(boxes, open_window, desktop):
     wait_until(lambda: rows(window) == {"web": "running · 3 folders"})
     desktop.type("shop")
     wait_until(lambda: rows(window) == {"shop": "web · ~/work/projects/shop"})
+
+
+def test_projects_come_first_and_the_folders_inside_them_are_left_out(boxes, open_window, desktop):
+    boxes.vm("local", "web", "work/acme/billing/.git", "work/acme/billing/billing-core")
+    window = open_window()
+    wait_until(lambda: rows(window) == {"web": "running · 3 folders"})
+    desktop.type("acme")
+    wait_until(lambda: list(rows(window)) == ["billing", "acme"])
 
 
 def test_one_unreachable_vm_or_box_does_not_hide_the_others(boxes, open_window, desktop):

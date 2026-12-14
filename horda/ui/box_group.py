@@ -7,6 +7,7 @@ from gi.repository import Adw, GLib, Gtk
 from horda import boxes, process, shell, ssh
 from horda.boxes import VM, Box, Report
 from horda.colours import Colours
+from horda.folders import Listing
 from horda.ui.vm_row import VMRow
 
 RECONNECT_SECONDS = 5
@@ -72,7 +73,7 @@ class BoxGroup(Adw.PreferencesGroup):
         return [row.vm for row in self._rows.values()]
 
     @property
-    def listings(self) -> dict[VM, bytes]:
+    def listings(self) -> dict[VM, Listing]:
         """The folders of every VM that answered."""
         return {row.vm: row.listing for row in self._rows.values() if row.listing is not None}
 
