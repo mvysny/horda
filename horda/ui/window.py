@@ -122,7 +122,8 @@ class Window(Adw.ApplicationWindow):
             session = browser_session(self._state_path.parent / "web" / vm.id, cache)
             port, problem = self._port(vm)
             self._vms[vm.id] = CodeServer(vm, port), session
-        tab = CodeTab(folder, *self._vms[vm.id])
+        # Resolved when the page opens a folder: `tab` is there by then.
+        tab = CodeTab(folder, *self._vms[vm.id], lambda opened: self._open_after(tab, opened))
         tab.zoom(self._zoom)
         if problem is not None:
             tab.warn(problem)
@@ -131,6 +132,11 @@ class Window(Adw.ApplicationWindow):
         page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · ~/{folder.path}"))
         self._paint(vm)
         self._tabs.set_selected_page(page)
+
+    def _open_after(self, tab: CodeTab, folder: Folder) -> None:
+        """A folder that the page in `tab` opened, as code-server's new window, such as a
+        worktree's: right after `tab`, as a browser puts a link's."""
+        self._open(folder, self._tabs.get_page_position(self._tabs.get_page(tab)) + 1)
 
     def _paint(self, vm: VM) -> None:
         """Tints the VM's tabs with its colour."""

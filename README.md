@@ -140,7 +140,9 @@ Host web
   each with a swatch, and a search. Every terminal takes what you choose at once, a theme also with
   the arrow keys, so you can look through them. Until you pick one, it is Catppuccin Latte. Enter
   or Escape closes the preferences.
-- **A link** in code-server opens in your normal browser. A download is refused: use `scp`.
+- **A link** in code-server opens in your normal browser, also one in an extension's panel, such as
+  Claude Code's chat. A folder that code-server opens in a new window, such as a worktree's, opens
+  in a tab right after. A download is refused: use `scp`.
 - **Start** a VM with the green ▶ in its row. Its folders can be found as soon as it answers.
 - **Shut a VM down** with the red ■: its system is asked to shut down, as by its power button,
   and a bar moves until the VM is off. Its tmux sessions end with it. A VM that ignores the

@@ -1003,6 +1003,62 @@ def test_a_link_opens_in_the_normal_browser(boxes, open_window, desktop, code_se
     assert opened.read_text() == "open https://example.com/docs?a=1&b\n"
 
 
+def test_a_link_opens_also_when_the_page_asks_a_moment_after_the_key(
+    boxes, open_window, desktop, code_server
+):
+    # As for a link in Claude Code's chat: VS Code opens it once the extension in the VM asked.
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.type("e")
+    opened = boxes.root / "opened"
+    wait_until(opened.exists)
+    assert opened.read_text() == "open https://example.com/issue\n"
+
+
+def test_a_page_opens_no_window_by_itself(boxes, open_window, desktop, code_server):
+    code_server(boxes.vm("local", "web", "work/pushy"))
+    window = open_window()
+    open_folder(window, desktop, "pushy")
+    wait_until(lambda: page(window) == "/home/work/pushy:refused")
+
+
+def test_a_page_opens_no_window_long_after_the_key(boxes, open_window, desktop, code_server):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.type("s")
+    wait_until(lambda: page(window) == "/home/work/shop:refused", 10)
+    assert not (boxes.root / "opened").exists()
+
+
+def test_a_folder_that_the_page_opens_gets_a_tab_after_the_page(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api")
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.type("w")
+    wait_until(lambda: page(window) == "/home/work/shop-wt:")
+    assert titles(window) == ["shop", "shop-wt", "api"]
+    assert not (boxes.root / "opened").exists()
+
+
+def test_a_folder_outside_the_home_gets_no_tab(boxes, open_window, desktop, code_server):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.type("r")
+    wait_until(lambda: "in the home of web only, not /" in labels(window))
+    assert titles(window) == ["shop"]
+    assert not (boxes.root / "opened").exists()
+
+
 @pytest.mark.parametrize("key", ["d", "f"], ids=["download", "link"])
 def test_a_page_can_not_put_files_on_this_computer(boxes, open_window, desktop, code_server, key):
     code_server(boxes.vm("local", "web", "work/shop"))

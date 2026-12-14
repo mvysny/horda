@@ -20,6 +20,9 @@ as they change by the week.
 - Posting the password to `/login?folder=<path>` logs in and goes on to that folder. Only wrong passwords count against the limit of 2 a minute. **[verified 2026-12-13, same; src]**
 - After the connection was cut and came back on the same port, the page goes on with the same session, and what is typed is saved. **[verified 2026-12-13, same]**
 - For a link, VS Code opens an empty window and sets its address afterwards; if no window opens, it complains. **[verified 2026-12-13, same]**
+- VS Code takes WebKit for Safari by its user agent, and only there opens a link with `open()` and the address afterwards. When that gives `null`, a dialog says that the browser interrupted it, and its Open calls `open(address, "_blank", "noopener")` within the click. **[src: code-server 4.150.0, `workbench.js`, the default external opener of `BrowserWindow`]**
+- Opening a folder in a new window calls `open()` with the address of code-server's page, `?folder=` and the path, and `&payload=` for what the window should do then. **[src: same, the workspace provider's `open`]**
+- A link in Claude Code's chat goes to its extension, which runs in the VM, and the extension has VS Code open it with `vscode.env.openExternal`, or runs `$BROWSER` in the VM if that is set. Its "open in a new window", as for a worktree, is `vscode.openFolder` with `forceNewWindow`. **[src: anthropic.claude-code 2.1.346, `extension.js`, `webview/index.js`]**
 - A request from a page of another origin is refused, so the page of one VM can't use the code-server of another. **[src]**
 - Speed on a real screen, the clipboard, and panels of extensions: **[unverified]**
 
@@ -40,6 +43,8 @@ as they change by the week.
 ## R_webkit_new_windows — What becomes of the windows that a page opens?
 
 - WebKit emits `create` only during a key press or a click, but then for every `window.open()`: three in one `keydown` handler made three windows. **[verified 2026-12-14, WebKitGTK 2.54.3]**
+- A `setTimeout` that the page sets while it handles the key counts as the key: a window it opens 300 ms later is let through, one 1.5 s later isn't. **[verified 2026-12-14, same]** Whether the limit is one second, and what else counts as the key, such as an answer from the server: **[unverified]**
+- With the setting `javascript-can-open-windows-automatically`, WebKit emits `create` for every `window.open()`, also one long after any key or click. **[verified 2026-12-14, same]**
 - If the handler of `create` returns no view, the page's `window.open()` gets `null`. **[verified 2026-12-14, same]**
 - A view that `create` got and that no widget holds stays usable after `try_close()`: the page can go on giving it addresses, and each is a navigation to decide. **[verified 2026-12-14, same]**
 - After `run_dispose()` on that view, `closed` is true for the page that opened it. **[verified 2026-12-14, same]**

@@ -3,12 +3,13 @@
 import hashlib
 import ipaddress
 import os
+import posixpath
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 from typing import TypeVar
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import yaml
 from gi.repository import GLib
@@ -133,6 +134,22 @@ class CodeServer:
         """The part of the address that makes code-server open a folder."""
         assert self.settings is not None
         return "?folder=" + quote(f"{self.settings.home}/{folder.path}")
+
+    def folder_at(self, address: str) -> str | None:
+        """The folder that code-server's page opens at this address, as a TerminalTab's `folder`:
+        below the home, "" for the home itself, from the root outside it. None for an address of
+        any other program, VM or page, such as `/proxy/`, and for one without a folder, such as a
+        workspace's file's. The address comes from the VM, as the page does."""
+        url = urlsplit(address)
+        page = f"{url.scheme}://{url.netloc}{url.path}"
+        if self.settings is None or page != f"{self.origin}/":
+            return None
+        shown = parse_qs(url.query).get("folder", [""])[0]
+        if not shown.startswith("/"):
+            return None
+        # Without doubled slashes, which `query` makes after a home that ends with one.
+        shown, home = posixpath.normpath(shown), posixpath.normpath(self.settings.home).rstrip("/")
+        return "" if shown == home else shown.removeprefix(f"{home}/")
 
     def listen(self, on_change: Callable[[], None]) -> Callable[[], None]:
         """Connects, and calls back when `connected` or `problem` changed. Returns what ends it."""

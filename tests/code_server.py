@@ -8,20 +8,32 @@ from urllib.parse import parse_qs, urlsplit
 # The title says what a test wants to know. The page keeps asking its server, as code-server's does.
 # `l` or a click opens a link the way VS Code does, an empty window first. Then it tries for more,
 # with a second window and a second address for the first one, and adds to the title whether that
-# one is still there. `d` downloads a file, `f` follows a plain link that turns out to be one. `u`
-# opens the folder above, as VS Code opens another folder: at its address. A key with Ctrl is
-# taken, as VS Code takes Ctrl+Tab, and written as ^Tab. One with Alt is written as M-ArrowLeft
-# and left to WebKit, as VS Code leaves the Alt keys it has no use for. `wheeled` adds up the clicks
-# of the wheel as VS Code reads them, from `wheelDeltaY`, down being negative.
+# one is still there. `e` opens a link `later`, as VS Code does for Claude Code's chat once its
+# extension in the VM asked for it, when WebKit no longer counts the key as the reason; `s` six
+# seconds after, and adds whether it opened. `w` opens the folder's worktree `later`, as VS Code
+# opens a folder in a new window: at its address; `r` opens the root folder so. The page of a
+# folder named `pushy` opens a window by itself as it loads, and adds whether it opened. `d`
+# downloads a file, `f` follows a plain link that turns out to be one. `u` opens the folder above,
+# as VS Code opens another folder: at its address. A key with Ctrl is taken, as VS Code takes
+# Ctrl+Tab, and written as ^Tab. One with Alt is written as M-ArrowLeft and left to WebKit, as VS
+# Code leaves the Alt keys it has no use for. `wheeled` adds up the clicks of the wheel as VS Code
+# reads them, from `wheelDeltaY`, down being negative.
 PAGE = """<!doctype html><title>{title}</title><script>
 setInterval(() => fetch("/alive").catch(() => {{}}), 100);
 var wheeled = 0;
 addEventListener("wheel", event => wheeled += event.wheelDeltaY / 120);
+const folder = new URLSearchParams(location.search).get("folder") || "";
+const later = 1500;  // ms; WebKit counts a timer of 300 ms as the key, R_webkit_new_windows
+const opened = () => document.title += open() ? "opened" : "refused";
+if (folder.endsWith("/pushy")) opened();
 function link() {{
   const w = open(); w.location.href = "https://example.com/docs?a=1&b";
   try {{ open().location.href = "https://example.com/second-window"; }} catch {{}}
   setTimeout(() => {{ try {{ w.location.href = "https://example.com/again"; }} catch {{}} }}, 200);
   setTimeout(() => document.title += w.closed ? "closed" : "open", 500);
+}}
+function folderWindow(path) {{
+  setTimeout(() => open(location.origin + "/?folder=" + encodeURIComponent(path)), later);
 }}
 addEventListener("mousedown", link);
 addEventListener("keydown", event => {{
@@ -33,12 +45,17 @@ addEventListener("keydown", event => {{
     event.preventDefault();
   }}
   else if (event.key == "l") link();
+  else if (event.key == "e") {{
+    setTimeout(() => {{ const w = open(); w.location.href = "https://example.com/issue"; }}, later);
+  }}
+  else if (event.key == "s") setTimeout(opened, 6000);
+  else if (event.key == "w") folderWindow(folder + "-wt");
+  else if (event.key == "r") folderWindow("/");
   else if (event.key == "d") {{
     const a = document.createElement("a"); a.href = "/file"; a.download = "evil.sh"; a.click();
   }}
   else if (event.key == "f") location.href = "/file";
   else if (event.key == "u") {{
-    const folder = new URLSearchParams(location.search).get("folder");
     location.search = "?folder=" + encodeURIComponent(folder.slice(0, folder.lastIndexOf("/")));
   }}
   else if (event.key.length == 1) document.title += event.key;

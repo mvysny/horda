@@ -138,6 +138,30 @@ it. Why not a config made from what `ssh -G` prints, without the forwards: that 
 be read back as a config, and every option ssh adds would have to pass through it. Why not only say
 which line of the config is in the way: the tab still couldn't connect.
 
+## D_links — Why may a page open a window only within seconds of a key or a click in its tab, and why does a folder of its own code-server open in a tab?
+
+A window that a page opens leaves the VM: its address goes to the normal browser, which has the
+user's logins and network, so the page may send one only when the user did something in it, and
+only one for each key or click. WebKit has a rule like it, but counts only what the page does while
+it handles the key, or in a timer that fires soon after (`R_webkit_new_windows`). A link in an
+extension's panel misses that: Claude Code's chat asks its extension, which runs in the VM, and VS
+Code opens the link once the answer is back (`R_webkit_code_server`). WebKit refuses, and VS Code
+shows a dialog whose Open is a second click. So WebKit hands Horda every `window.open()`, and Horda
+counts the keys and clicks itself, as GTK has them before the page, and allows one window for each
+within `OPEN_SECONDS`. Why a time at all: a window that no click asked for, such as one an extension
+opens as it starts, would otherwise open whenever the user last pressed a key, however long ago;
+later, it is refused as before, and VS Code asks. Why not WebKit's word on whether a navigation came
+from a click: that is its rule again, wrong in the same way.
+
+An address of the tab's own code-server with a folder in its home is a window that VS Code opens
+for that folder, such as a worktree's from Claude Code's chat. It becomes a tab of Horda's, right
+after the one it came from, as the normal browser isn't logged in there (`D_code_server_password`).
+Horda takes only the folder from the address, not VS Code's other wishes in it, such as files to
+open. Only the tab's own code-server: the page of one VM may not open a tab of another, so another
+VM's address goes to the browser like any other address, as do code-server's other pages, such as
+`/proxy/`. A folder outside the home gets no tab, and the tab says why, as Alt+I does from a
+terminal: Horda's folders are below the home.
+
 ## D_terminal_escapes — Why may what a VM prints drive a terminal on the host?
 
 A terminal tab is what `ssh web` in GNOME's terminal is, and that terminal is VTE as well: the VM's

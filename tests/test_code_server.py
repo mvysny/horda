@@ -3,7 +3,16 @@ import time
 import pytest
 
 from horda.boxes import LOCAL, VM, State, at
-from horda.code_server import FIRST_PORT, PORTS, Settings, local_port, parse_settings
+from horda.code_server import (
+    FIRST_PORT,
+    PORTS,
+    CodeServer,
+    Settings,
+    local_port,
+    parse_settings,
+)
+
+WEB = VM(LOCAL, "00000001-0000-0000-0000-000000000000", "web", State.RUNNING)
 
 
 def settings(*lines: str) -> Settings:
@@ -97,3 +106,33 @@ def test_a_copy_of_a_vm_on_another_box_has_another_port():
     uuid = "00000001-0000-0000-0000-000000000000"
     copies = [VM(box, uuid, "web", State.RUNNING) for box in (LOCAL, at("tower"), at("attic"))]
     assert len({local_port(vm) for vm in copies}) == 3
+
+
+@pytest.mark.parametrize(
+    ("address", "folder"),
+    [
+        ("http://127.0.0.1:20001/?folder=/home/dev/work/shop", "work/shop"),
+        ("http://127.0.0.1:20001/?folder=%2Fhome%2Fdev%2Fwork%2Fshop-wt&payload=x", "work/shop-wt"),
+        ("http://127.0.0.1:20001/?folder=/home/dev//work/shop/", "work/shop"),
+        ("http://127.0.0.1:20001/?folder=/home/dev", ""),
+        ("http://127.0.0.1:20001/?folder=/srv/shop", "/srv/shop"),
+        ("http://127.0.0.1:20001/?folder=/home/dev/../../etc", "/etc"),
+        ("http://127.0.0.1:20001/?workspace=/home/dev/shop.code-workspace", None),
+        ("http://127.0.0.1:20001/?ew=true", None),
+        ("http://127.0.0.1:20001/proxy/3000/?folder=/home/dev/work/shop", None),
+        ("http://127.0.0.1:20002/?folder=/home/dev/work/shop", None),
+        ("http://127.0.0.1:200011/?folder=/home/dev/work/shop", None),
+        ("http://127.0.0.1:20001@example.com/?folder=/home/dev/work/shop", None),
+        ("https://127.0.0.1:20001/?folder=/home/dev/work/shop", None),
+        ("https://example.com/?folder=/home/dev/work/shop", None),
+    ],
+)
+def test_finds_the_folder_of_its_own_page_only(address, folder):
+    server = CodeServer(WEB, 20001)
+    server.settings = settings("bind-addr: 127.0.0.1:8080")
+    assert server.folder_at(address) == folder
+
+
+def test_finds_no_folder_before_it_connected():
+    server = CodeServer(WEB, 20001)
+    assert server.folder_at("http://127.0.0.1:20001/?folder=/home/dev/work/shop") is None

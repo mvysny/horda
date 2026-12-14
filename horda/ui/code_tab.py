@@ -1,10 +1,10 @@
 """A folder, opened in the code-server of its VM."""
 
 import html
-import posixpath
+import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 
 from gi.repository import Adw, GLib, Gtk, WebKit
 
@@ -36,6 +36,9 @@ than 100 px high. It becomes the `-3 * deltaY` that VS Code would read from `del
 `wheelDeltaY` at all, a click of the wheel would scroll 117 px, not VS Code's 50.
 """
 
+OPEN_SECONDS = 5
+"""How long after a key or a click in the tab its page may open a window, see D_links."""
+
 
 class CodeTab(Gtk.Box):
     """code-server's page, logged in. Until there is one, and if it goes away, the reason.
@@ -45,14 +48,23 @@ class CodeTab(Gtk.Box):
     would take the keys typed in another one.
 
     The page comes from the VM, so it gets nothing from Horda but the keys pressed in it, and
-    `TOUCHPAD`: no downloads, and a link opens in the normal browser. It runs only while ssh holds
-    the port, see D_code_server_password.
+    `TOUCHPAD`: no downloads, and a link opens in the normal browser, or, to a folder of the VM's
+    own code-server, in another tab, see D_links. It runs only while ssh holds the port, see
+    D_code_server_password.
     """
 
-    def __init__(self, folder: Folder, server: CodeServer, session: WebKit.NetworkSession) -> None:
+    def __init__(
+        self,
+        folder: Folder,
+        server: CodeServer,
+        session: WebKit.NetworkSession,
+        on_open: Callable[[Folder], None],
+    ) -> None:
+        """`on_open` gets a folder of the same VM that the page opened, as a window of its own."""
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.folder = folder
         self._server = server
+        self._on_open = on_open
         self._loaded = False
         self._stop: Callable[[], None] | None = None
         self._starting = folder.vm.state is State.OFF
@@ -72,6 +84,8 @@ class CodeTab(Gtk.Box):
         self._web = WebKit.WebView(
             network_session=session, user_content_manager=scripts, vexpand=True
         )
+        # Every window.open() comes to _new_window, which decides; see D_links.
+        self._web.get_settings().set_javascript_can_open_windows_automatically(True)
         self._web.connect("load-failed", self._load_failed)
         self._web.connect("web-process-terminated", lambda _, why: self._page_ended(why))
         self._web.connect("create", self._new_window)
@@ -93,9 +107,10 @@ class CodeTab(Gtk.Box):
         self.append(self._pages)
 
         self._say(f"Connecting to {folder.vm.label}…")
-        # Whether the page may open a window, see _new_window. The controllers only watch, and the
-        # key or the click goes on to the page: the gesture never claims it.
-        self._may_open = False
+        # Until when the page may open a window, by time.monotonic(); see _new_window. The
+        # controllers only watch, and the key or the click goes on to the page: the gesture never
+        # claims it.
+        self._may_open_until = 0.0
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", lambda *_: self._pressed())
         clicks = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
@@ -119,14 +134,8 @@ class CodeTab(Gtk.Box):
         """The folder the page shows, as a TerminalTab's `folder`. code-server goes to the address
         of another folder when the user opens one; until the page is there, the tab's own. From
         the VM, as the page is."""
-        uri, settings = self._web.get_uri() or "", self._server.settings
-        query = urlsplit(uri).query if uri.startswith(f"{self._server.origin}/") else ""
-        shown = parse_qs(query).get("folder", [""])[0]
-        if settings is None or not shown.startswith("/"):
-            return self.folder.path  # no folder, or a workspace's file
-        # Without doubled slashes, which `query` makes after a home that ends with one.
-        shown, home = posixpath.normpath(shown), posixpath.normpath(settings.home).rstrip("/")
-        return "" if shown == home else shown.removeprefix(f"{home}/")
+        shown = self._server.folder_at(self._web.get_uri() or "")
+        return self.folder.path if shown is None else shown
 
     def warn(self, problem: str) -> None:
         """Says something above the page until the user closes it."""
@@ -258,23 +267,23 @@ class CodeTab(Gtk.Box):
         self._pages.set_visible_child_name("waiting")
 
     def _pressed(self) -> bool:
-        self._may_open = True
+        self._may_open_until = time.monotonic() + OPEN_SECONDS
         return False  # the page gets the key all the same
 
     def _new_window(
         self, web: WebKit.WebView, action: WebKit.NavigationAction
     ) -> WebKit.WebView | None:
-        """Opens a link in the normal browser, once for each key pressed or click in the tab.
+        """Follows the page's link, once for each key pressed or click in the tab, and only
+        shortly after it; see D_links.
 
-        WebKit asks only after a key or a click, but then as often as the page likes, see
-        R_webkit_new_windows. VS Code opens an empty window first and gives it the address
-        afterwards, so there has to be a window. This one is never shown and loads nothing. Its
-        first web address goes to the browser, and then it is gone, as the page could go on giving
-        it addresses.
+        WebKit asks for every window.open(), see R_webkit_new_windows. VS Code opens an empty window
+        first and gives it the address afterwards, so there has to be a window. This one is never
+        shown and loads nothing. Its first web address is followed, and then it is gone, as the
+        page could go on giving it addresses.
         """
-        if not self._may_open:
+        if time.monotonic() > self._may_open_until:
             return None  # and the page's window.open() gets null
-        self._may_open = False
+        self._may_open_until = 0.0
         hidden = WebKit.WebView(related_view=web)
         done = False
 
@@ -287,7 +296,7 @@ class CodeTab(Gtk.Box):
                 uri = decision.get_navigation_action().get_request().get_uri()
                 if uri.startswith(("http://", "https://")):
                     done = True
-                    process.ask(["gio", "open", uri], self._opened)
+                    self._follow(uri)
                     # Not try_close(): nobody holds this view, so it would stay usable. Later,
                     # as WebKit is still in the middle of deciding.
                     GLib.idle_add(hidden.run_dispose)
@@ -295,6 +304,19 @@ class CodeTab(Gtk.Box):
 
         hidden.connect("decide-policy", decide)
         return hidden
+
+    def _follow(self, uri: str) -> None:
+        """A folder of this VM's code-server in a tab of its own, any other address in the normal
+        browser; see D_links."""
+        shown = self._server.folder_at(uri)
+        if shown is None:
+            process.ask(["gio", "open", uri], self._opened)
+        elif shown.startswith("/"):
+            vm = self.folder.vm.label
+            self.warn(f"code-server opens folders in the home of {vm} only, not {shown}")
+        else:
+            # It runs, as its code-server answers; the tab may have it from before it started it.
+            self._on_open(Folder(replace(self.folder.vm, state=State.RUNNING), shown))
 
     def _opened(self, answer: process.Answer) -> None:
         if answer.error is not None:
