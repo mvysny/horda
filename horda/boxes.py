@@ -142,7 +142,9 @@ def parse_report(box: Box, lines: list[str]) -> Report:
 
 
 def start_command(vm: VM) -> str:
-    return f"virsh start {vm.uuid}"
+    """Starts the VM unless it runs already: the report that said it was off may be two seconds
+    old, and two tabs of the same VM may each start it."""
+    return f"virsh list --state-running --uuid | grep -qx {vm.uuid} || virsh start {vm.uuid}"
 
 
 def address_command(vm: VM) -> str:

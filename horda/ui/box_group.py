@@ -15,8 +15,8 @@ RECONNECT_SECONDS = 5
 class BoxGroup(Adw.PreferencesGroup):
     """Watches its box for as long as its window is open, and connects again if that breaks.
 
-    `on_folders` is called when a VM's folders changed, or `problems` or `looking`; `on_remove` when
-    the user wants the box gone. The computer Horda runs on can't be removed.
+    `on_folders` is called when a VM's folders changed, or `vms`, `problems` or `looking`;
+    `on_remove` when the user wants the box gone. The computer Horda runs on can't be removed.
     """
 
     def __init__(
@@ -62,6 +62,11 @@ class BoxGroup(Adw.PreferencesGroup):
         # Not `notify::root`: a closed window keeps its widgets until Python lets go of it.
         self.connect("realize", lambda _: self._watch())
         self.connect("unrealize", lambda _: self._unwatch())
+
+    @property
+    def vms(self) -> list[VM]:
+        """Those the box reported last, running or not; none while it can't be reached."""
+        return [row.vm for row in self._rows.values()]
 
     @property
     def listings(self) -> dict[VM, bytes]:
@@ -161,12 +166,10 @@ class BoxGroup(Adw.PreferencesGroup):
             self.remove(self._rows[uuid])
         for uuid in uuids:
             self.add(self._rows[uuid])
-        gone = self._rows.keys() - set(uuids)
-        for uuid in gone:
+        for uuid in self._rows.keys() - set(uuids):
             del self._rows[uuid]
         self._shown = uuids
-        if gone:
-            self._on_folders()
+        self._on_folders()
 
     def _complain(self, problem: str) -> None:
         if problem == (self._problem.get_label() if self._problem.get_visible() else ""):

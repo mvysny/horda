@@ -80,7 +80,7 @@ class Window(Adw.ApplicationWindow):
         """Shows the folder's tab, and makes it first if there is none."""
         for page in self._tabs.get_pages():
             tab = page.get_child()
-            if isinstance(tab, CodeTab) and tab.folder == folder:
+            if isinstance(tab, CodeTab) and tab.shows(folder):
                 self._tabs.set_selected_page(page)
                 return
         vm = folder.vm
