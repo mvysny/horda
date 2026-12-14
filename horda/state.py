@@ -1,5 +1,5 @@
 """What Horda remembers between two runs: the boxes the user added, each VM's port and colour, how
-far the pages are zoomed, and the folders opened last."""
+far the pages are zoomed, the terminals' theme, and the folders opened last."""
 
 import json
 import math
@@ -24,6 +24,7 @@ class _Saved:
     ports: dict[str, int]
     colours: dict[str, str | None]
     zoom: float
+    theme: str | None
     recent: list[tuple[str, str]]
 
 
@@ -45,6 +46,11 @@ def colours(path: Path) -> dict[str, str | None]:
 def zoom(path: Path) -> float:
     """How far every page is zoomed, 1 for 100 %."""
     return _read(path).zoom
+
+
+def theme(path: Path) -> str | None:
+    """The id of the theme the user picked for the terminals, see horda.themes; None until then."""
+    return _read(path).theme
 
 
 def recent(path: Path) -> list[tuple[str, str]]:
@@ -72,6 +78,11 @@ def save_zoom(path: Path, level: float) -> None:
     _write(path, replace(_read(path), zoom=level))
 
 
+def save_theme(path: Path, theme_id: str) -> None:
+    """Replaces the terminals' theme; the rest stays."""
+    _write(path, replace(_read(path), theme=theme_id))
+
+
 def save_recent(path: Path, given: list[tuple[str, str]]) -> None:
     """Replaces the folders opened last; the rest stays."""
     _write(path, replace(_read(path), recent=given))
@@ -83,7 +94,7 @@ def _read(path: Path) -> _Saved:
         added = [boxes.at(host) for host in saved["boxes"]]
         # The first versions had none of these.
         given, painted = saved.get("ports", {}), saved.get("colours", {})
-        level = saved.get("zoom", 1)
+        level, theme = saved.get("zoom", 1), saved.get("theme")
         opened = [(folder["vm"], folder["path"]) for folder in saved.get("recent", [])]
         if not all(isinstance(vm, str) and type(port) is int for vm, port in given.items()):
             raise ValueError("a port is no number")
@@ -92,13 +103,15 @@ def _read(path: Path) -> _Saved:
                 raise ValueError("a colour is not #rrggbb")
         if type(level) not in (int, float) or not 0 < level < math.inf:
             raise ValueError("the zoom is no number above 0")
+        if not (theme is None or isinstance(theme, str)):
+            raise ValueError("the theme is no name")
         if not all(isinstance(vm, str) and isinstance(path, str) for vm, path in opened):
             raise ValueError("a recent folder is no VM and path")
     except FileNotFoundError:
-        return _Saved([], {}, {}, 1.0, [])
+        return _Saved([], {}, {}, 1.0, None, [])
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise StateError(f"Can't read {path}: {e!r}") from e
-    return _Saved(added, dict(given), dict(painted), float(level), opened)
+    return _Saved(added, dict(given), dict(painted), float(level), theme, opened)
 
 
 def _write(path: Path, saved: _Saved) -> None:
@@ -112,6 +125,7 @@ def _write(path: Path, saved: _Saved) -> None:
         "ports": saved.ports,
         "colours": saved.colours,
         "zoom": saved.zoom,
+        "theme": saved.theme,
         "recent": recent,
     }
     new.write_text(json.dumps(text, indent=2), encoding="utf-8")

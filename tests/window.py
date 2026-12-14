@@ -63,6 +63,24 @@ def drag_tab(
 ) -> None:
     """Drags the tab of this title with the pointer onto the place of another one, or this far
     down, and drops it."""
+    start = _tab(window, title).compute_bounds(window)[1].get_center()
+    end = start if onto is None else _tab(window, onto).compute_bounds(window)[1].get_center()
+    _point_at(window, desktop, start.x, start.y)
+    desktop.button(True)
+    desktop.move(end.x - start.x, down, 10)
+    desktop.button(False)
+
+
+def click(window: Window, desktop: Desktop, widget: Gtk.Widget) -> None:
+    """Clicks the middle of the widget with the pointer."""
+    middle = widget.compute_bounds(window)[1].get_center()
+    _point_at(window, desktop, middle.x, middle.y)
+    desktop.button(True)
+    desktop.button(False)
+
+
+def _point_at(window: Window, desktop: Desktop, x: float, y: float) -> None:
+    """Moves the pointer there in the window."""
     # Where the pointer is in the window, as the test can't know where the window is on the screen.
     seen: list[tuple[float, float]] = []
     pointer = Gtk.EventControllerMotion(propagation_phase=Gtk.PropagationPhase.CAPTURE)
@@ -70,12 +88,7 @@ def drag_tab(
     window.add_controller(pointer)
     desktop.point()
     window.remove_controller(pointer)
-    start = _tab(window, title).compute_bounds(window)[1].get_center()
-    end = start if onto is None else _tab(window, onto).compute_bounds(window)[1].get_center()
-    desktop.move(start.x - seen[-1][0], start.y - seen[-1][1], 1)
-    desktop.button(True)
-    desktop.move(end.x - start.x, down, 10)
-    desktop.button(False)
+    desktop.move(x - seen[-1][0], y - seen[-1][1], 1)
 
 
 def _tab(window: Window, title: str) -> Gtk.Widget:

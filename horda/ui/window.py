@@ -11,10 +11,12 @@ from horda.colours import Colours
 from horda.folders import Folder
 from horda.shell import MOST_SESSIONS, Session
 from horda.state import StateError
+from horda.themes import Theme
 from horda.ui.code_tab import CodeTab, browser_session
 from horda.ui.dot import dot
 from horda.ui.projects_tab import ProjectsTab
 from horda.ui.terminal_tab import TerminalTab
+from horda.ui.theme_picker import ThemePicker
 
 DIGIT_KEYS = range(10, 19)
 """The keys 1 to 9 by their place, whatever the layout: Linux's key codes plus 8, as in X."""
@@ -33,7 +35,7 @@ class Window(Adw.ApplicationWindow):
     """A tab bar that starts with the projects, or what is wrong if the saved state is unusable.
 
     A folder's tab, and a terminal's, has the colour of its VM. Every page and every terminal is
-    zoomed as far as the others.
+    zoomed as far as the others, and every terminal has the theme that the header bar picks.
     """
 
     def __init__(self, app: Adw.Application, state_path: Path) -> None:
@@ -44,10 +46,12 @@ class Window(Adw.ApplicationWindow):
         # _pressed has those Horda wants. See R_gtk_keys.
         self._tabs = Adw.TabView(shortcuts=Adw.TabViewShortcuts.NONE)
         frame = Adw.ToolbarView()
-        frame.add_top_bar(Adw.HeaderBar())
+        header = Adw.HeaderBar()
+        frame.add_top_bar(header)
         self.set_content(frame)
         try:
             self._zoom = state.zoom(state_path)
+            self._themes = ThemePicker(state_path, self._recolour)
             self._colours = Colours(state_path, self._paint)
             projects = ProjectsTab(state_path, self._colours, self._open, self._found)
         except StateError as e:
@@ -55,6 +59,7 @@ class Window(Adw.ApplicationWindow):
             problem = GLib.markup_escape_text(f"{e}\nRepair the file or delete it.")
             frame.set_content(Adw.StatusPage(title="Which boxes were there?", description=problem))
             return
+        header.pack_end(self._themes)
         # Pinned: always the first tab, and it can't be closed.
         page = self._tabs.append_pinned(projects)
         page.set_title("Projects")
@@ -169,9 +174,16 @@ class Window(Adw.ApplicationWindow):
             said = f"Horda can't show every terminal in {vm.label}: {problem}"
             self._toasts.add_toast(Adw.Toast(title=said, use_markup=False, timeout=0))
 
+    def _recolour(self, theme: Theme) -> None:
+        for page in self._tabs.get_pages():
+            tab = page.get_child()
+            if isinstance(tab, TerminalTab):
+                tab.set_theme(theme)
+
     def _add_terminal(self, terminal: TerminalTab, position: int | None = None) -> Adw.TabPage:
         """Its title names the folder it started in, which it keeps."""
         terminal.zoom(self._zoom)
+        terminal.set_theme(self._themes.theme)
         if position is None:
             page = self._tabs.append(terminal)
         else:

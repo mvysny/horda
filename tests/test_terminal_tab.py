@@ -4,12 +4,14 @@ import os
 import signal
 from pathlib import Path
 
+from horda import state
 from horda.colours import PALETTE
 from horda.ui.window import Window
 from tests.boxes import Boxes
 from tests.desktop import Desktop, wait_until
 from tests.window import (
     button,
+    click,
     drag_tab,
     labels,
     open_folder,
@@ -24,7 +26,7 @@ from tests.window import (
     widgets,
 )
 
-from gi.repository import Adw, Gdk, Gio, GLib, Vte  # isort: skip - after horda.ui, which picks the versions
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Vte  # isort: skip - after horda.ui, which picks the versions
 
 
 def open_shop(window: Window, desktop: Desktop) -> None:
@@ -481,3 +483,82 @@ def test_a_terminal_zooms_with_the_pages(boxes, open_window, desktop, code_serve
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.press("Ctrl+0")
     wait_until(lambda: shell.get_font_scale() == 1)
+
+
+def test_every_terminal_has_the_colours_that_the_user_picks(
+    boxes, open_window, desktop, code_server, state_path
+):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = shown_terminal(window)
+    assert background(shell) == "#eff1f5"  # Catppuccin Latte, until the user picks another theme
+    picker = button(window, "Terminal colours")
+    click(window, desktop, picker)
+    # The list opens at the theme of the terminals, and the arrows pick the next one at once.
+    wait_until(lambda: focused_theme(window) == "Catppuccin Latte" and in_sight(window))
+    desktop.press("Down")
+    wait_until(lambda: focused_theme(window) == "Catppuccin Macchiato")
+    assert background(shell) == "#24273a"
+    # Typing picks the first match, the last theme there is.
+    desktop.type("zen")
+    wait_until(lambda: focused_theme(window) == "Zenburn" and in_sight(window))
+    assert background(shell) == "#3a3a3a"
+    desktop.press("Enter")
+    wait_until(lambda: not picker.get_active())
+    assert state.theme(state_path) == "zenburn"
+    # The terminal has the keys again, once the compositor has heard that the list is gone.
+    wait_until(lambda: window.get_focus() == shell)
+    window.get_display().sync()
+    enter(desktop, "echo still here")
+    wait_until(lambda: "\nstill here\n" in terminal(window))
+    # A new terminal has the colours, and so has every terminal once Horda starts again.
+    desktop.press("Alt+t")
+    wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
+    assert background(shown_terminal(window)) == "#3a3a3a"
+    window.destroy()
+    window = open_window()
+    wait_until(lambda: len(tab_order(window)) == 3, 10)
+    desktop.press("Alt+2")
+    wait_until(lambda: prompted(window))
+    assert background(shown_terminal(window)) == "#3a3a3a"
+
+
+def test_a_theme_that_is_gone_is_the_default_and_one_that_can_not_be_kept_says_so(
+    open_window, desktop, state_path
+):
+    state.save_theme(state_path, "gone")
+    # Where the file is written before it replaces the old one.
+    state_path.with_suffix(".new").mkdir(parents=True)
+    window = open_window()
+    picker = button(window, "Terminal colours")
+    picker.grab_focus()
+    desktop.press("Enter")
+    wait_until(lambda: focused_theme(window) == "Catppuccin Latte")
+    desktop.press("Down")
+    wait_until(lambda: "These colours are gone once Horda ends: [Errno 21]" in labels(window))
+
+
+def focused_theme(window: Window) -> str:
+    """The theme that has the focus in the list of themes, if it is open."""
+    focus = window.get_focus()
+    if not isinstance(focus, Gtk.ListBoxRow) or not focus.get_ancestor(Gtk.Popover):
+        return ""
+    return next(w.get_label() for w in widgets(focus) if isinstance(w, Gtk.Label))
+
+
+def in_sight(window: Window) -> bool:
+    """Whether the list of themes is scrolled to the one that has the focus."""
+    row = window.get_focus()
+    scrolled = row.get_ancestor(Gtk.ScrolledWindow)
+    found, bounds = row.compute_bounds(scrolled)
+    top, bottom = bounds.get_y(), bounds.get_y() + bounds.get_height()
+    return found and bounds.get_height() > 0 and top >= 0 and bottom <= scrolled.get_height()
+
+
+def background(shell: Vte.Terminal) -> str:
+    """`#rrggbb`"""
+    drawn = shell.get_color_background_for_draw()
+    return "#" + "".join(f"{round(c * 255):02x}" for c in (drawn.red, drawn.green, drawn.blue))

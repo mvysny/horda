@@ -68,6 +68,8 @@ as they change by the week.
 - A `Gtk.SearchEntry` with a key capture widget gets the letters typed anywhere in it, but the focus stays where it was, so Enter goes there. `search-started` comes with the first letter in an empty entry. **[verified 2026-12-14, same]**
 - A key event's keycode is the key's place, Linux's code plus 8; its keyval follows the layout. On a French keyboard the key 1 types `&`, and `1` only with Shift. **[docs, xkeyboard-config]**
 - A `Vte.Terminal` takes Tab, Shift+Tab, Ctrl+Tab and Ctrl+Shift+Tab itself, and keeps the focus. **[verified 2026-12-14, VTE 0.84.1]**
+- A click on a `Gtk.MenuButton` with `focus_on_click` false leaves the focus where it was. Once its popover closes, GTK gives the focus to the button, after the popover's `closed` signal: focus given back in that signal is lost, and from an idle callback it stays. **[verified 2026-12-14, GTK 4.24.2]**
+- `grab_focus()` on a row of a list in a `Gtk.ScrolledWindow` scrolls to it only if the rows have their places: not when the popover that holds the list is mapped for the first time, and not right after `invalidate_filter()`. After the next `after-paint` of the frame clock they have them. **[verified 2026-12-14, same]**
 
 ## R_vte — What does VTE do with the program it runs, and with what that program prints?
 

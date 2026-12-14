@@ -9,6 +9,8 @@ from gi.repository import Adw, Gio, GLib, Gtk, Pango, Vte
 
 from horda import process, shell, ssh, wake
 from horda.boxes import VM
+from horda.themes import Theme
+from horda.ui.theme_picker import rgba
 
 RETRY_SECONDS = (0, 1, 2, 5, 10, 30)
 """How long a terminal that lost its connection waits before each try to connect again; the last
@@ -108,6 +110,16 @@ class TerminalTab(Gtk.Box):
     def zoom(self, level: float) -> None:
         """Scales the font, 1 for 100 %, as a code tab zooms its page."""
         self._terminal.set_font_scale(level)
+
+    def set_theme(self, theme: Theme) -> None:
+        """Paints the terminal in the theme's colours."""
+        terminal = self._terminal
+        palette = [rgba(colour) for colour in theme.palette]
+        terminal.set_colors(rgba(theme.foreground), rgba(theme.background), palette)
+        terminal.set_color_cursor(rgba(theme.cursor))
+        terminal.set_color_cursor_foreground(rgba(theme.cursor_text))
+        terminal.set_color_highlight(rgba(theme.selection))
+        terminal.set_color_highlight_foreground(rgba(theme.selection_text))
 
     def end(self, done: Callable[[bool], None]) -> None:
         """The user closes the tab: ends the session, but asks first if something other than its

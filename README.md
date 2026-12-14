@@ -102,9 +102,9 @@ through which GNOME shows Horda's icon. With it, Horda is also in GNOME's app gr
 to the dash. If you move the checkout, start `bin/horda` from its new place once.
 
 There is no config file. Horda remembers the boxes you add, the port on your computer and the
-colour it gave each VM, how far the pages are zoomed, and the folders you opened last, in
-`~/.local/state/horda/state.json`. What ssh should know about a box or a
-VM goes into `~/.ssh/config`, where a VM goes by its name in `virsh`; Horda leaves out its port
+colour it gave each VM, how far the pages are zoomed, the terminals' theme, and the folders you
+opened last, in `~/.local/state/horda/state.json`. What ssh should know about a box or a VM goes
+into `~/.ssh/config`, where a VM goes by its name in `virsh`; Horda leaves out its port
 forwards, `RemoteCommand` and `RequestTTY`. If your user is called differently in the VM `web`, for
 example:
 
@@ -130,6 +130,10 @@ Host web
   ends. Closing it ends the session, and asks first if something other than the shell still runs
   in it.
 - **Every tmux session** in a running VM has a tab once Horda starts, also one you started by hand.
+- **Terminal colours** come from the button at the end of the title bar: the 180 themes of
+  [alacritty-theme](https://github.com/alacritty/alacritty-theme), each with a swatch, and a search.
+  Every terminal takes the theme you choose at once, also with the arrow keys, so you can look
+  through them. Until you pick one, it is Catppuccin Latte.
 - **A link** in code-server opens in your normal browser. A download is refused: use `scp`.
 - **Start** a VM with its button. Its folders can be found as soon as it answers.
 - **A colour** per VM, as a dot on its tabs, says at a glance in which VM a tab is. A new VM gets
@@ -189,4 +193,5 @@ and saves a picture. `bin/testbed --help` has the other steps.
 
 ## License
 
-MIT, see `LICENSE`.
+MIT, see `LICENSE`. The terminal themes in `horda/alacritty-themes/` are alacritty-theme's, under
+the Apache License 2.0 in the `LICENSE` beside them.
