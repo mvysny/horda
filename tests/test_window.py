@@ -17,7 +17,7 @@ from horda.boxes import LOCAL, VM, State, at
 from horda.code_server import local_port
 from horda.colours import PALETTE
 from horda.desktop_entry import CHECKOUT, entry
-from horda.ui import vm_row
+from horda.ui import projects_tab, vm_row
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 from tests.window import (
@@ -75,6 +75,20 @@ def test_without_virsh_this_computer_is_no_box(boxes, open_window):
     window = open_window("tower")
     wait_until(lambda: "web" in rows(window))
     assert "This computer" not in labels(window)
+
+
+def test_the_projects_stay_in_the_middle_as_wide_as_they_read_well(boxes, open_window):
+    boxes.vm("local", "web", "work/shop")
+    window = open_window()
+    wait_until(lambda: "web" in rows(window))
+    assert window.get_width() > projects_tab.WIDTH + 200
+    search = next(w for w in widgets(window) if isinstance(w, Gtk.SearchEntry))
+    for part in (search, row(window, "web")):
+        # Once laid out: a new row is shown a moment before.
+        wait_until(lambda part=part: part.compute_bounds(window)[1].get_width() > 100)
+        place = part.compute_bounds(window)[1]
+        assert projects_tab.WIDTH - 10 < place.get_width() <= projects_tab.WIDTH
+        assert abs(place.get_x() + place.get_width() / 2 - window.get_width() / 2) < 1
 
 
 def test_shows_how_busy_a_box_is(boxes, open_window):

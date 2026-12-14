@@ -10,14 +10,21 @@ from horda.boxes import VM, Box
 from horda.colours import Colours
 from horda.folders import Folder
 from horda.shell import Session
+from horda.terminal_style import TerminalStyle
 from horda.ui.box_group import BoxGroup
 from horda.ui.folder_list import FolderList
+from horda.ui.preferences import Preferences
 from horda.ui.recent_group import RecentGroup
+
+WIDTH = 900
+"""The most the tab's content takes, in the middle of a wider window: rows wider than that are hard
+to read across."""
 
 
 class ProjectsTab(Gtk.Box):
     """The folders opened last, the boxes and their VMs; as soon as something is typed, the
-    matching folders instead.
+    matching folders instead. At the bottom, the button that opens the preferences, which change
+    `style`.
 
     `on_open` gets the folder the user picked, `on_sessions` a VM's tmux sessions, see VMRow. Keeps
     the boxes the user adds, and the folders opened last, in the file at `state_path`; raises
@@ -28,6 +35,7 @@ class ProjectsTab(Gtk.Box):
         self,
         state_path: Path,
         colours: Colours,
+        style: TerminalStyle,
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[Session], str | None], None],
     ) -> None:
@@ -77,12 +85,19 @@ class ProjectsTab(Gtk.Box):
         page.append(self._boxes)
         page.append(add)
 
+        # Each part on its own, so that the lists scroll from anywhere across the window.
         self._pages = Gtk.Stack(vexpand=True)
-        self._pages.add_named(Gtk.ScrolledWindow(child=page), "boxes")
-        self._pages.add_named(Gtk.ScrolledWindow(child=self._folders), "folders")
-        self.append(self._search)
-        self.append(self._problems)
+        self._pages.add_named(Gtk.ScrolledWindow(child=_clamped(page)), "boxes")
+        self._pages.add_named(Gtk.ScrolledWindow(child=_clamped(self._folders)), "folders")
+        preferences = Gtk.Button(
+            child=Adw.ButtonContent(icon_name="emblem-system-symbolic", label="Preferences"),
+            halign=Gtk.Align.CENTER,
+        )
+        preferences.connect("clicked", lambda _: Preferences(style).present(self))
+        self.append(_clamped(self._search))
+        self.append(_clamped(self._problems))
         self.append(self._pages)
+        self.append(preferences)
 
         # Also when coming back from another tab: typing always goes to the search.
         self.connect("map", lambda _: self._search.grab_focus())
@@ -166,3 +181,7 @@ class ProjectsTab(Gtk.Box):
         self._problems.set_label("\n".join(problems))
         searching = self._pages.get_visible_child_name() == "folders"
         self._problems.set_visible(searching and bool(problems))
+
+
+def _clamped(widget: Gtk.Widget) -> Adw.Clamp:
+    return Adw.Clamp(child=widget, maximum_size=WIDTH, tightening_threshold=WIDTH)

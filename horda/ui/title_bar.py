@@ -19,9 +19,9 @@ CSS = f"""
 
 
 class TitleBar(Gtk.WindowHandle):
-    """Horda's name, a tab for each page of the view, what `pack_end` adds, and the window's
-    buttons. The tabs take what width their titles need, and wrap onto more rows when they don't
-    fit. See D_title_bar.
+    """Horda's name, a tab for each page of the view, and the window's buttons. The tabs take what
+    width their titles need, and wrap onto more rows when they don't fit; the window's buttons stay
+    beside the first row. See D_title_bar.
 
     A click shows a tab's page, its close button or the middle button closes it, and dragging
     it onto another tab moves it to that one's place. The rest of the bar moves the window, as a
@@ -40,9 +40,6 @@ class TitleBar(Gtk.WindowHandle):
             valign=Gtk.Align.CENTER,
             accessible_role=Gtk.AccessibleRole.TAB_LIST,
         )
-        # The rest stays beside the first row of tabs, so that the window's buttons don't move
-        # when the tabs wrap.
-        self._end = Gtk.Box(spacing=6, valign=Gtk.Align.START)
         name = Gtk.Label(
             label="Horda",
             css_classes=["heading"],
@@ -53,7 +50,7 @@ class TitleBar(Gtk.WindowHandle):
         )
         start, end = _controls(Gtk.PackType.START), _controls(Gtk.PackType.END)
         bar = Gtk.Box(spacing=6, css_classes=["toolbar"])
-        for part in (start, name, self._strip, self._end, end):
+        for part in (start, name, self._strip, end):
             bar.append(part)
         self.set_child(bar)
         # Held: the view keeps only a weak reference, and the list would go with its signals.
@@ -61,10 +58,6 @@ class TitleBar(Gtk.WindowHandle):
         self._pages.connect("items-changed", lambda *_: self._list())
         self._pages.connect("selection-changed", lambda *_: self._show())
         self._list()
-
-    def pack_end(self, widget: Gtk.Widget) -> None:
-        """Puts it after the tabs, before what is there already, as Adw.HeaderBar does."""
-        self._end.prepend(widget)
 
     def _list(self) -> None:
         """A tab for each page, in the view's order; a tab keeps its widget when it moves."""

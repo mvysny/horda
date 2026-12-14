@@ -4,11 +4,13 @@ from horda.boxes import at
 from horda.state import (
     StateError,
     colours,
+    font,
     load,
     ports,
     recent,
     save,
     save_colours,
+    save_font,
     save_ports,
     save_recent,
     save_theme,
@@ -26,14 +28,15 @@ def test_remembers_the_boxes_in_order(tmp_path):
     assert [file.name for file in path.parent.iterdir()] == ["state.json"]
 
 
-def test_remembers_the_ports_the_colours_the_zoom_the_theme_the_recent_and_the_boxes_apart(
+def test_remembers_the_ports_the_colours_the_zoom_the_theme_the_font_the_recent_and_the_boxes(
     tmp_path,
 ):
     path = tmp_path / "state.json"
-    assert (ports(path), colours(path), zoom(path), theme(path), recent(path)) == (
+    assert (ports(path), colours(path), zoom(path), theme(path), font(path), recent(path)) == (
         {},
         {},
         1,
+        None,
         None,
         [],
     )
@@ -41,6 +44,7 @@ def test_remembers_the_ports_the_colours_the_zoom_the_theme_the_recent_and_the_b
     save_colours(path, {"0-web": "#3584e4"})
     save_zoom(path, 1.33)
     save_theme(path, "catppuccin_mocha")
+    save_font(path, "DejaVu Sans Mono 13")
     save_recent(path, [("0-web", "work/shop")])
     save(path, [at("tower")])
     save_ports(path, {"0-web": 20001, "0-phone@tower": 20002})
@@ -51,20 +55,22 @@ def test_remembers_the_ports_the_colours_the_zoom_the_theme_the_recent_and_the_b
     assert colours(path) == {"0-web": "#3584e4", "0-phone@tower": None}
     assert zoom(path) == 1.33
     assert theme(path) == "catppuccin_mocha"
+    assert font(path) == "DejaVu Sans Mono 13"
     assert recent(path) == [("0-phone@tower", "work/app"), ("0-web", "work/shop")]
 
 
-def test_reads_the_first_version_which_had_no_ports_colours_zoom_theme_nor_recent(tmp_path):
+def test_reads_the_first_version_which_had_no_ports_colours_zoom_theme_font_nor_recent(tmp_path):
     path = tmp_path / "state.json"
     path.write_text('{"boxes": ["tower"]}')
-    assert (load(path), ports(path), colours(path), zoom(path), theme(path), recent(path)) == (
+    assert (load(path), ports(path), colours(path), zoom(path), theme(path), font(path)) == (
         [at("tower")],
         {},
         {},
         1,
         None,
-        [],
+        None,
     )
+    assert recent(path) == []
 
 
 def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
@@ -96,6 +102,8 @@ def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
         '{"boxes": [], "zoom": Infinity}',
         '{"boxes": [], "theme": 3}',
         '{"boxes": [], "theme": ["catppuccin_latte"]}',
+        '{"boxes": [], "font": 11}',
+        '{"boxes": [], "font": {"family": "DejaVu Sans Mono"}}',
         '{"boxes": [], "recent": 3}',
         '{"boxes": [], "recent": ["0-web"]}',
         '{"boxes": [], "recent": [{"vm": "0-web"}]}',

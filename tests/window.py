@@ -54,9 +54,16 @@ def row(window: Window, title: str) -> Adw.ActionRow:
 
 
 def button(window: Window, name: str) -> Gtk.Button | Gtk.MenuButton:
-    """A visible button with this label or tooltip."""
+    """A visible button with this label or tooltip, also a label beside an icon."""
     buttons = (w for w in widgets(window) if isinstance(w, Gtk.Button | Gtk.MenuButton))
-    return next(b for b in buttons if name in (b.get_label() or b.get_tooltip_text() or ""))
+
+    def said(button: Gtk.Button | Gtk.MenuButton) -> str:
+        content = button.get_child()
+        if isinstance(content, Adw.ButtonContent):
+            return content.get_label()
+        return button.get_label() or button.get_tooltip_text() or ""
+
+    return next(b for b in buttons if name in said(b))
 
 
 def tabs(window: Window) -> list[tuple[str, str | None]]:

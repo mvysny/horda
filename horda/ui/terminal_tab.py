@@ -10,7 +10,7 @@ from gi.repository import Adw, Gio, GLib, Gtk, Pango, Vte
 from horda import process, shell, ssh, wake
 from horda.boxes import VM
 from horda.themes import Theme
-from horda.ui.theme_picker import rgba
+from horda.ui.theme_list import paint
 
 RETRY_SECONDS = (0, 1, 2, 5, 10, 30)
 """How long a terminal that lost its connection waits before each try to connect again; the last
@@ -76,9 +76,6 @@ class TerminalTab(Gtk.Box):
             vexpand=True, scrollback_lines=10_000, scroll_on_output=False, scroll_on_keystroke=True
         )
         self._terminal.connect("child-exited", lambda _, status: self._ended(status))
-        font = _monospace_font()
-        if font is not None:
-            self._terminal.set_font(Pango.FontDescription.from_string(font))
         self.append(self._banner)
         self.append(self._terminal)
 
@@ -113,13 +110,11 @@ class TerminalTab(Gtk.Box):
 
     def set_theme(self, theme: Theme) -> None:
         """Paints the terminal in the theme's colours."""
-        terminal = self._terminal
-        palette = [rgba(colour) for colour in theme.palette]
-        terminal.set_colors(rgba(theme.foreground), rgba(theme.background), palette)
-        terminal.set_color_cursor(rgba(theme.cursor))
-        terminal.set_color_cursor_foreground(rgba(theme.cursor_text))
-        terminal.set_color_highlight(rgba(theme.selection))
-        terminal.set_color_highlight_foreground(rgba(theme.selection_text))
+        paint(self._terminal, theme)
+
+    def set_font(self, font: str) -> None:
+        """As Pango describes it, such as `DejaVu Sans Mono 11`."""
+        self._terminal.set_font(Pango.FontDescription.from_string(font))
 
     def end(self, done: Callable[[bool], None]) -> None:
         """The user closes the tab: ends the session, but asks first if something other than its
@@ -329,13 +324,3 @@ class TerminalTab(Gtk.Box):
             os.kill(pid, signal.SIGHUP)
         except ProcessLookupError:
             return  # ssh ended a moment ago; VTE tells of it once it has shown what ssh said last
-
-
-def _monospace_font() -> str | None:
-    """The font that GNOME's settings give terminals, if they are there."""
-    source = Gio.SettingsSchemaSource.get_default()
-    schema = None if source is None else source.lookup("org.gnome.desktop.interface", True)
-    if schema is None:
-        return None
-    font: str = Gio.Settings.new_full(schema, None, None).get_string("monospace-font-name")
-    return font

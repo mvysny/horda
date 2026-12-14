@@ -70,6 +70,15 @@ as they change by the week.
 - A `Vte.Terminal` takes Tab, Shift+Tab, Ctrl+Tab and Ctrl+Shift+Tab itself, and keeps the focus. **[verified 2026-12-14, VTE 0.84.1]**
 - A click on a `Gtk.MenuButton` with `focus_on_click` false leaves the focus where it was. Once its popover closes, GTK gives the focus to the button, after the popover's `closed` signal: focus given back in that signal is lost, and from an idle callback it stays. **[verified 2026-12-14, GTK 4.24.2]**
 - `grab_focus()` on a row of a list in a `Gtk.ScrolledWindow` scrolls to it only if the rows have their places: not when the popover that holds the list is mapped for the first time, and not right after `invalidate_filter()`. After the next `after-paint` of the frame clock they have them. **[verified 2026-12-14, same]**
+- An `Adw.Dialog` leaves the focus where a widget in it put it while the dialog was mapped. **[verified 2026-12-14, libadwaita 1.10.0]**
+- An `Adw.PreferencesDialog` with one page shows no tabs; with two it shows them, as an `Adw.ViewSwitcher`. **[verified 2026-12-14, same]**
+
+## R_gtk_font_dialog — What do GTK's font dialog and its button do with the keys and the focus?
+
+- A `Gtk.FontDialog`'s filter gets `Pango.FontFamily` items or `Pango.FontFace` ones, depending on the level asked for; `choose_font()` asks for a face and a size. **[docs]**
+- Its window opens with the focus in its search. Enter there takes no font. The first Down moves the focus into the list and chooses nothing, the next arrow chooses, and Enter then takes the font. **[verified 2026-12-14, GTK 4.24.2]**
+- Enter in its size field takes no font either. **[verified 2026-12-14, same]**
+- Once the dialog of a `Gtk.FontDialogButton` closed, its window has no focus at all: keys go nowhere, and Escape no longer reaches an `Adw.Dialog` that holds the button. **[verified 2026-12-14, GTK 4.24.2, libadwaita 1.10.0]**
 
 ## R_vte — What does VTE do with the program it runs, and with what that program prints?
 
@@ -158,6 +167,7 @@ as they change by the week.
 - It moves the pointer only by `NotifyPointerMotionRelative`, and a click that comes before the window has taken in the moves goes nowhere. **[verified 2026-12-14, mutter 51.2]**
 - It doesn't speed the moves up: from the top left corner, twenty moves of (35, 30) put the pointer at (700, 600). **[verified 2026-12-14, same]**
 - It has no pointer until the first pointer call either: `ensure_virtual_device` makes it then. If that call is the first move of a click, the window sometimes gets none of the click, neither the moves nor the button; a second click gets there. **[src: `src/backends/meta-remote-desktop-session.c`, mutter 51.2; verified 2026-12-14, same]**
+- On its virtual monitor of 1400 × 950, a window of 1280 × 800 may reach below the screen, and the pointer stops at its edge: a click meant for the bottom of the window lands higher up. **[verified 2026-12-14, mutter 51.2]**
 - GTK's Broadway backend garbles keys sent to a web page: typed text lands in the wrong order and shortcuts are lost. **[verified 2026-12-13, GTK 4.24.2]**
 
 ## R_virsh_lists — What does `virsh` print when it lists VMs, their addresses and their hostnames?

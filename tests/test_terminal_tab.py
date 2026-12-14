@@ -11,7 +11,6 @@ from tests.boxes import Boxes
 from tests.desktop import Desktop, wait_until
 from tests.window import (
     button,
-    click,
     drag_tab,
     labels,
     open_folder,
@@ -538,26 +537,23 @@ def test_every_terminal_has_the_colours_that_the_user_picks(
     wait_until(lambda: prompted(window))
     shell = shown_terminal(window)
     assert background(shell) == "#eff1f5"  # Catppuccin Latte, until the user picks another theme
-    picker = button(window, "Terminal colours")
-    click(window, desktop, picker)
+    desktop.press("Alt+1")
+    open_preferences(window, desktop)
     # The list opens at the theme of the terminals, and the arrows pick the next one at once.
     wait_until(lambda: focused_theme(window) == "Catppuccin Latte" and in_sight(window))
     desktop.press("Down")
     wait_until(lambda: focused_theme(window) == "Catppuccin Macchiato")
-    assert background(shell) == "#24273a"
+    assert background(shell) == background(preview(window)) == "#24273a"
     # Typing picks the first match, the last theme there is.
     desktop.type("zen")
     wait_until(lambda: focused_theme(window) == "Zenburn" and in_sight(window))
-    assert background(shell) == "#3a3a3a"
+    assert background(shell) == background(preview(window)) == "#3a3a3a"
     desktop.press("Enter")
-    wait_until(lambda: not picker.get_active())
+    wait_until(lambda: not preferences_open(window))
     assert state.theme(state_path) == "zenburn"
-    # The terminal has the keys again, once the compositor has heard that the list is gone.
-    wait_until(lambda: window.get_focus() == shell)
-    window.get_display().sync()
-    enter(desktop, "echo still here")
-    wait_until(lambda: "\nstill here\n" in terminal(window))
     # A new terminal has the colours, and so has every terminal once Horda starts again.
+    desktop.press("Alt+3")
+    wait_until(lambda: window.get_focus() == shell)
     desktop.press("Alt+t")
     wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
     assert background(shown_terminal(window)) == "#3a3a3a"
@@ -576,20 +572,105 @@ def test_a_theme_that_is_gone_is_the_default_and_one_that_can_not_be_kept_says_s
     # Where the file is written before it replaces the old one.
     state_path.with_suffix(".new").mkdir(parents=True)
     window = open_window()
-    picker = button(window, "Terminal colours")
-    picker.grab_focus()
-    desktop.press("Enter")
+    open_preferences(window, desktop)
     wait_until(lambda: focused_theme(window) == "Catppuccin Latte")
     desktop.press("Down")
     wait_until(lambda: "These colours are gone once Horda ends: [Errno 21]" in labels(window))
+    # Escape, as the focus is in the list, closes the preferences.
+    desktop.press("Escape")
+    wait_until(lambda: not preferences_open(window))
+
+
+def test_every_terminal_has_the_font_that_the_user_picks(
+    boxes, open_window, desktop, code_server, state_path
+):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = shown_terminal(window)
+    assert font(shell) == "Adwaita Mono 11"  # GNOME's, until the user picks another font
+    desktop.press("Alt+1")
+    open_preferences(window, desktop)
+    assert font(preview(window)) == "Adwaita Mono 11"
+    fonts = open_fonts(window, desktop)
+    desktop.type("dejavu")
+    # Only monospace fonts, and the search leaves those of one family.
+    wait_until(lambda: "DejaVu Sans Mono Regular" in labels(fonts))
+    wait_until(lambda: "Adwaita Mono Regular" not in labels(fonts))
+    # GTK's own keys: the first Down goes into the list, the second picks its first font. See
+    # R_gtk_font_dialog.
+    desktop.press("Down")
+    desktop.press("Down")
+    desktop.press("Enter")
+    wait_until(lambda: font(shell) == "DejaVu Sans Mono 11")
+    assert font(preview(window)) == "DejaVu Sans Mono 11"
+    assert state.font(state_path) == "DejaVu Sans Mono 11"
+    # A new terminal has the font, and so has every terminal once Horda starts again.
+    # The keys are back in the preferences, which Escape closes.
+    wait_until(lambda: window.is_active() and window.get_focus() == button(window, "DejaVu"))
+    desktop.press("Escape")
+    wait_until(lambda: not preferences_open(window))
+    desktop.press("Alt+3")
+    desktop.press("Alt+t")
+    wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
+    assert font(shown_terminal(window)) == "DejaVu Sans Mono 11"
+    window.destroy()
+    window = open_window()
+    wait_until(lambda: len(tab_order(window)) == 3, 10)
+    desktop.press("Alt+2")
+    wait_until(lambda: prompted(window))
+    assert font(shown_terminal(window)) == "DejaVu Sans Mono 11"
+
+
+def open_preferences(window: Window, desktop: Desktop) -> None:
+    """From Projects, with the keys: the button is at the bottom of the window, which may be below
+    the compositor's screen, out of the pointer's reach. See R_headless_keys."""
+    wait_until(lambda: "Preferences" in labels(window))
+    button(window, "Preferences").grab_focus()
+    desktop.press(" ")
+    wait_until(lambda: focused_theme(window))
+
+
+def preferences_open(window: Window) -> bool:
+    return any(isinstance(w, Adw.PreferencesDialog) for w in widgets(window))
+
+
+def open_fonts(window: Window, desktop: Desktop) -> Gtk.Window:
+    """GTK's font dialog, from the preferences, with the keys."""
+    button(window, "Adwaita Mono 11").grab_focus()
+    desktop.press("Enter")
+    shown: list[Gtk.Window] = []
+
+    def find() -> bool:
+        windows = Gtk.Window.list_toplevels()
+        shown[:] = [w for w in windows if isinstance(w, Gtk.FontChooserDialog) and w.is_active()]
+        return bool(shown)
+
+    wait_until(find)
+    return shown[0]
+
+
+def preview(window: Window) -> Vte.Terminal:
+    """The terminal in the preferences, which shows how the others look."""
+    dialog = next(w for w in widgets(window) if isinstance(w, Adw.PreferencesDialog))
+    return next(w for w in widgets(dialog) if isinstance(w, Vte.Terminal))
+
+
+def font(shell: Vte.Terminal) -> str:
+    """As Pango describes it."""
+    described: str = shell.get_font().to_string()
+    return described
 
 
 def focused_theme(window: Window) -> str:
     """The theme that has the focus in the list of themes, if it is open."""
     focus = window.get_focus()
-    if not isinstance(focus, Gtk.ListBoxRow) or not focus.get_ancestor(Gtk.Popover):
+    if not isinstance(focus, Gtk.ListBoxRow) or not focus.get_ancestor(Adw.PreferencesDialog):
         return ""
-    return next(w.get_label() for w in widgets(focus) if isinstance(w, Gtk.Label))
+    # None in a row that the search just hid, which has the focus for a moment.
+    return next((w.get_label() for w in widgets(focus) if isinstance(w, Gtk.Label)), "")
 
 
 def in_sight(window: Window) -> bool:
