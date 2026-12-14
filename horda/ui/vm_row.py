@@ -5,7 +5,7 @@ from functools import partial
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-from horda import boxes, folders, process, ssh
+from horda import boxes, folders, process, shell, ssh
 from horda.boxes import VM, State
 from horda.colours import Colours
 from horda.state import StateError
@@ -20,10 +20,17 @@ class VMRow(Adw.ActionRow):
     """What the VM is doing, a button to start it, and its colour, which the user may change.
     While it runs, the row knows its folders.
 
-    `on_folders` is called whenever `listing` or `problem` changed.
+    `on_folders` is called whenever `listing` or `problem` changed. `on_sessions` gets the VM's
+    tmux sessions, and what tmux complained about, once: when it first answered.
     """
 
-    def __init__(self, vm: VM, colours: Colours, on_folders: Callable[[], None]) -> None:
+    def __init__(
+        self,
+        vm: VM,
+        colours: Colours,
+        on_folders: Callable[[], None],
+        on_sessions: Callable[[VM, list[shell.Session], str | None], None],
+    ) -> None:
         # Without use_markup=False, a VM called "<b>" would be read as markup.
         # Selectable, because it may say what to type in a terminal.
         super().__init__(use_markup=False, subtitle_selectable=True)
@@ -33,6 +40,8 @@ class VMRow(Adw.ActionRow):
         self.problem: str | None = None
         """Why the VM didn't answer, if it didn't."""
         self._on_folders = on_folders
+        self._on_sessions = on_sessions
+        self._sessions_asked = False
         self._asking = False
         self._retry_seconds = RETRY_SECONDS
         self._just_started = False
@@ -110,12 +119,26 @@ class VMRow(Adw.ActionRow):
             self._failed(ssh.advice_for_vm(self.vm, address, answer.error))
             return
         self._asking = False
+        if self.vm.state is State.RUNNING and not self._sessions_asked:
+            self._sessions_asked = True
+            command = ssh.in_vm(self.vm, address, ssh.in_sh(shell.LIST_COMMAND))
+            process.ask(command, partial(self._got_sessions, address))
         if self.vm.state is State.RUNNING:
             self._retry_seconds = RETRY_SECONDS
             changed = answer.output != self.listing or self.problem is not None
             self.listing, self.problem = answer.output, None
             if changed:
                 self._changed()
+
+    def _got_sessions(self, address: str, answer: process.Answer) -> None:
+        problem = answer.error and ssh.advice_for_vm(self.vm, address, answer.error)
+        if problem and answer.status in (ssh.FAILED, None):
+            # Asked again with the folders, as for a VM that doesn't answer for a moment.
+            self._sessions_asked = False
+            self._failed(problem)
+            return
+        sessions = shell.parse_sessions(answer.output.decode(errors="replace"))
+        self._on_sessions(self.vm, sessions, problem)
 
     def _failed(self, problem: str) -> None:
         """Tries again later: a VM that was just started needs a while until ssh answers."""

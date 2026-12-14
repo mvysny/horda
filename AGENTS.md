@@ -28,22 +28,22 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Invariants
 
-- **Whatever comes from a VM is untrusted.** It is shown as plain text, never as markup, and never becomes part of a command.
-- **Commands name a box only as `boxes.at` accepted it, and a VM only by its UUID.** Any other name would need quoting for a shell that may be bash or fish.
+- **Whatever comes from a VM is untrusted.** It is shown as plain text, never as markup, and never becomes part of a command but as base64 (`D_terminal_folder`).
+- **Commands name a box only as `boxes.at` accepted it, a VM only by its UUID, and a tmux session only by Horda's own name or tmux's id.** Any other name would need quoting for a shell that may be bash or fish.
 - **Horda never accepts an ssh key.** ssh refuses an unknown one, and the window says how the user accepts it. See `D_strict_host_keys`.
 - **Nothing waits on GTK's main loop.** A VM that is off takes seconds to fail; run programs through `process.ask`, which answers later.
-- **GTK, Adw and WebKit are imported only after `horda.ui`.** That package picks their versions, and the first import decides.
+- **GTK, Adw, WebKit and VTE are imported only after `horda.ui`.** That package picks their versions, and the first import decides.
 
 ## Module map
 
 - `bin/` — `horda` starts the app from its checkout, `check` is the gate, `testbed` runs the app without a screen.
-- `horda/` — what needs no window: the boxes and their VMs, the folders in a VM, the way to its code-server, running programs here and over ssh, the saved state, each VM's colour, the folders opened last.
+- `horda/` — what needs no window: the boxes and their VMs, the folders in a VM, the way to its code-server, the tmux session that a terminal shows, waking from a suspend, running programs here and over ssh, the saved state, each VM's colour, the folders opened last.
 - `horda/ui/` — the window and its tabs.
-- `tests/` — pytest; `desktop.py` is the headless compositor, `boxes.py` and `bin/` turn folders into boxes and VMs, `sshd.py` puts the real ssh in between, `code_server.py` is what listens in a VM.
+- `tests/` — pytest; `desktop.py` is the headless compositor, `boxes.py` and `bin/` turn folders into boxes and VMs, each with a tmux of its own, `sshd.py` puts the real ssh in between, `code_server.py` is what listens in a VM.
 
 ## Conventions
 
-- **Python 3.11+, GTK 4, libadwaita, WebKitGTK, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
+- **Python 3.11+, GTK 4, libadwaita, WebKitGTK, VTE, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
 - **Linux everywhere,** on the host, the boxes and the VMs: GNU tools and `/proc` are there, and nothing is done for macOS or Windows.
 - **Type hints everywhere in `horda/`, checked by `mypy --strict`.** PyGObject has no type information, so GTK calls are covered by the window tests instead.
 - **Tests drive the real window with real keys;** only the boxes and VMs are stand-ins. No mocks.

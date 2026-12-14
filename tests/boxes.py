@@ -1,6 +1,9 @@
 """Boxes and VMs made of folders, and the programs through which Horda takes them for real ones."""
 
+import os
 import shutil
+import subprocess
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,15 +12,21 @@ from uuid import UUID
 _BIN = Path(__file__).parent / "bin"
 
 # What the commands need. Nothing else is on the PATH: no real ssh, and no real virsh either.
-_TOOLS = "sh bash env cat dirname echo fzf find grep head python3 readlink sed sleep".split()  # noqa: SIM905
+_TOOLS = (  # noqa: SIM905
+    "sh bash base64 env cat cut dirname echo fzf find grep head id ps python3 readlink rm sed sleep"
+    " tmux"
+).split()
 
 
 @dataclass
 class Boxes:
-    """The box `local` is this computer, once it has virsh."""
+    """The box `local` is this computer, once it has virsh. Each VM has a tmux server of its own,
+    never the one of whoever runs the tests."""
 
     root: Path
     bin: Path
+    tmux: Path
+    """Short, as a socket's path can't be long."""
     _vms: int = 0
 
     def box(self, host: str) -> Path:
@@ -37,7 +46,21 @@ class Boxes:
         (vm / "uuid").write_text(f"{UUID(int=self._vms)}\n")
         (vm / "state").write_text(f"{state}\n")
         (vm / "address").write_text(f"192.168.122.{self._vms}")
+        (vm / "tmux-dir").write_text(str(self.tmux / str(self._vms)))
         return vm
+
+    def tmux_in(self, vm: Path, *args: str) -> str:
+        """Asks the VM's tmux."""
+        environment = {"PATH": os.environ["PATH"], "TMUX_TMPDIR": (vm / "tmux-dir").read_text()}
+        answer = subprocess.run(["tmux", *args], env=environment, capture_output=True, text=True)
+        return answer.stdout
+
+    def stop(self) -> None:
+        """Ends every VM's tmux, and with it the sessions."""
+        for vm in range(1, self._vms + 1):
+            tmux = {"PATH": os.environ["PATH"], "TMUX_TMPDIR": str(self.tmux / str(vm))}
+            subprocess.run(["tmux", "kill-server"], env=tmux, capture_output=True)
+        shutil.rmtree(self.tmux, ignore_errors=True)
 
 
 def make(folder: Path, setenv: Callable[[str, str], None]) -> Boxes:
@@ -53,4 +76,4 @@ def make(folder: Path, setenv: Callable[[str, str], None]) -> Boxes:
     setenv("PATH", str(tools))
     setenv("PATH_ON_BOX", f"{_BIN / 'on_box'}:{tools}")
     setenv("FAKE_BOXES", str(folder / "boxes"))
-    return Boxes(folder / "boxes", tools)
+    return Boxes(folder / "boxes", tools, Path(tempfile.mkdtemp(prefix="horda-tmux-")))

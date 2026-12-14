@@ -6,7 +6,7 @@ from pathlib import Path
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 
-from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, WebKit  # isort: skip - after horda.ui, which picks the versions
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Vte, WebKit  # isort: skip - after horda.ui, which picks the versions
 
 
 def widgets(parent: Gtk.Widget) -> Iterator[Gtk.Widget]:
@@ -51,11 +51,11 @@ def button(window: Window, name: str) -> Gtk.Button | Gtk.MenuButton:
     return next(b for b in buttons if name in (b.get_label() or b.get_tooltip_text() or ""))
 
 
-def tabs(window: Window) -> dict[str, str | None]:
-    """The tabs of folders by title, with the colour of each one's dot."""
+def tabs(window: Window) -> list[tuple[str, str | None]]:
+    """The tabs of folders and terminals in their order: the title, and the colour of the dot."""
     view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
     pages = [view.get_nth_page(i) for i in range(view.get_n_pages())]
-    return {page.get_title(): colour(page.get_icon()) for page in pages if not page.get_pinned()}
+    return [(page.get_title(), colour(page.get_icon())) for page in pages if not page.get_pinned()]
 
 
 def drag_tab(
@@ -161,6 +161,25 @@ def zoom(window: Window) -> float:
     return round(web.get_width() / width, 2) if width else 0  # 0 until the page is laid out
 
 
+def terminal(window: Window) -> str:
+    """What the terminal that is shown shows."""
+    shown = (w for w in widgets(window) if isinstance(w, Vte.Terminal))
+    return "\n".join(w.get_text_format(Vte.Format.TEXT) for w in shown)
+
+
+def prompted(window: Window) -> bool:
+    """Whether bash, as the stand-in for ssh starts it, waits for a command; `#` if root runs it."""
+    return terminal(window).rstrip().endswith(("$", "#"))
+
+
+def tab_order(window: Window) -> list[str]:
+    """The titles of the tabs in their order, the one that is shown in brackets."""
+    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
+    shown = view.get_selected_page()
+    pages = (view.get_nth_page(i) for i in range(view.get_n_pages()))
+    return [f"[{p.get_title()}]" if p == shown else p.get_title() for p in pages]
+
+
 def open_folder(window: Window, desktop: Desktop, name: str) -> None:
     """Types its name and Enter at once, also before the VMs have answered."""
     desktop.type(name)
@@ -168,9 +187,9 @@ def open_folder(window: Window, desktop: Desktop, name: str) -> None:
 
 
 def text(window: Window) -> str:
-    """Everything there is to read, in the web page too."""
+    """Everything there is to read, in the web page and the terminal too."""
     words = "return document.title + '\\n' + (document.body?.innerText ?? '')"
-    return "\n".join([labels(window), meters(window), *_ask_pages(window, words)])
+    return "\n".join([labels(window), meters(window), *_ask_pages(window, words), terminal(window)])
 
 
 def save_png(window: Window, path: Path) -> None:

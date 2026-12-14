@@ -31,8 +31,10 @@ def desktop() -> Desktop:
 
 
 @pytest.fixture
-def boxes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Boxes:
-    return make(tmp_path, monkeypatch.setenv)
+def boxes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Boxes]:
+    made = make(tmp_path, monkeypatch.setenv)
+    yield made
+    made.stop()
 
 
 @pytest.fixture

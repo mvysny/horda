@@ -8,8 +8,9 @@ from urllib.parse import parse_qs, urlsplit
 # The title says what a test wants to know. The page keeps asking its server, as code-server's does.
 # `l` or a click opens a link the way VS Code does, an empty window first. Then it tries for more,
 # with a second window and a second address for the first one, and adds to the title whether that
-# one is still there. `d` downloads a file, `f` follows a plain link that turns out to be one. A
-# key with Ctrl is taken, as VS Code takes Ctrl+Tab, and written as ^Tab.
+# one is still there. `d` downloads a file, `f` follows a plain link that turns out to be one. `u`
+# opens the folder above, as VS Code opens another folder: at its address. A key with Ctrl is
+# taken, as VS Code takes Ctrl+Tab, and written as ^Tab.
 PAGE = """<!doctype html><title>{title}</title><script>
 setInterval(() => fetch("/alive").catch(() => {{}}), 100);
 function link() {{
@@ -29,6 +30,10 @@ addEventListener("keydown", event => {{
     const a = document.createElement("a"); a.href = "/file"; a.download = "evil.sh"; a.click();
   }}
   else if (event.key == "f") location.href = "/file";
+  else if (event.key == "u") {{
+    const folder = new URLSearchParams(location.search).get("folder");
+    location.search = "?folder=" + encodeURIComponent(folder.slice(0, folder.lastIndexOf("/")));
+  }}
   else if (event.key.length == 1) document.title += event.key;
 }});
 </script>"""

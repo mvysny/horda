@@ -1,0 +1,483 @@
+"""Terminal tabs, in the whole window: Alt+T, and the shell in the VM that it opens."""
+
+import os
+import signal
+from pathlib import Path
+
+from horda.colours import PALETTE
+from horda.ui.window import Window
+from tests.boxes import Boxes
+from tests.desktop import Desktop, wait_until
+from tests.window import (
+    button,
+    drag_tab,
+    labels,
+    open_folder,
+    page,
+    pick_colour,
+    prompted,
+    rows,
+    searched,
+    tab_order,
+    tabs,
+    terminal,
+    widgets,
+)
+
+from gi.repository import Adw, Gdk, Gio, GLib, Vte  # isort: skip - after horda.ui, which picks the versions
+
+
+def open_shop(window: Window, desktop: Desktop) -> None:
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+
+
+def enter(desktop: Desktop, command: str) -> None:
+    desktop.type(command)
+    desktop.press("Enter")
+
+
+def test_opens_a_shell_in_the_folder_right_after_the_tab(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop", "work/api")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+1")
+    open_folder(window, desktop, "api")
+    wait_until(lambda: page(window) == "/home/work/api:")
+    desktop.press("Alt+2")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop · web", "[shop · web]", "api · web"])
+    # In the folder, and the terminal has the keyboard.
+    wait_until(lambda: prompted(window))
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{vm / 'home/work/shop'}\n" in terminal(window))
+    # Another one from there goes after it, and the shell's end closes it.
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window)[3] == "[shop · web]" and prompted(window))
+    enter(desktop, "exit")
+    wait_until(lambda: len(tab_order(window)) == 4)
+    assert [title.strip("[]") for title in tab_order(window)] == [
+        "Projects",
+        "shop · web",
+        "shop · web",
+        "api · web",
+    ]
+
+
+def test_a_terminal_from_a_terminal_starts_where_its_shell_is(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop/src")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "cd src")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window)[1:] == ["shop · web", "shop · web", "[shop · web]"])
+    wait_until(lambda: prompted(window))
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{vm / 'home/work/shop/src'}\n" in terminal(window))
+    # Its title names the folder where the first one started, and so does its tooltip.
+    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
+    assert view.get_selected_page().get_tooltip() == "web · ~/work/shop"
+
+
+def test_a_terminal_whose_shell_is_gone_passes_on_its_folder(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    (vm / "unknown-key").touch()
+    desktop.press("Alt+t")
+    wait_until(lambda: "Host key verification failed." in labels(window))
+    (vm / "unknown-key").unlink()
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window)[1:] == ["shop · web", "shop · web", "[shop · web]"])
+    wait_until(lambda: prompted(window))
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{vm / 'home/work/shop'}\n" in terminal(window))
+
+
+def test_a_terminal_starts_in_the_folder_that_the_page_went_to(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("u")
+    wait_until(lambda: page(window) == "/home/work:")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop · web", "[work · web]"])
+    wait_until(lambda: prompted(window))
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{vm / 'home/work'}\n" in terminal(window))
+
+
+def test_a_folder_name_is_never_a_command(boxes, open_window, desktop, code_server):
+    name = 'it\'s $(touch pwned) `touch pwned` \\ "x"'
+    vm = boxes.vm("local", "web", f"work/{name}")
+    code_server(vm)
+    window = open_window()
+    open_folder(window, desktop, "pwned")
+    wait_until(lambda: page(window) == f"/home/work/{name}:")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window) == ["Projects", f"{name} · web", f"[{name} · web]"])
+    wait_until(lambda: prompted(window))
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{vm / 'home/work' / name}\n" in terminal(window))
+    assert not list(vm.rglob("pwned"))
+
+
+def test_a_terminal_has_the_colour_of_its_vm(boxes, open_window, desktop, code_server):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: tabs(window) == [("shop · web", PALETTE[0]), ("shop · web", PALETTE[0])])
+    desktop.press("Alt+1")
+    wait_until(lambda: "web" in rows(window))
+    pick_colour(window, desktop, "web", "No colour")
+    wait_until(lambda: tabs(window) == [("shop · web", None), ("shop · web", None)])
+
+
+def test_the_projects_open_no_terminal(boxes, open_window, desktop):
+    boxes.vm("local", "web", "work/shop")
+    window = open_window()
+    wait_until(lambda: "web" in rows(window))
+    desktop.press("Alt+t")
+    desktop.type("shop")
+    wait_until(lambda: "shop" in rows(window))
+    assert searched(window) == "shop"
+    assert tab_order(window) == ["[Projects]"]
+
+
+def test_says_when_ssh_fails_and_connects_again(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    (vm / "unknown-key").touch()
+    desktop.press("Alt+t")
+    wait_until(lambda: "Host key verification failed." in labels(window))
+    # With how to accept the key, and it tries again by itself.
+    assert "in a terminal: ssh " in labels(window)
+    assert "Connecting again…" in labels(window)
+    (vm / "unknown-key").unlink()
+    button(window, "Connect again").activate()
+    wait_until(lambda: prompted(window))
+    wait_until(lambda: "Host key verification failed." not in labels(window))
+
+
+def cut(boxes: Boxes, vm: Path) -> None:
+    """Ends the terminals' connections to the VM, as a suspend of this computer would."""
+    (vm / "cut").touch()
+    for client in boxes.tmux_in(vm, "list-clients", "-F", "#{client_name}").split():
+        boxes.tmux_in(vm, "detach-client", "-t", client)
+
+
+def test_a_lost_connection_comes_back_to_the_session_as_it_was(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "echo before")
+    wait_until(lambda: "\nbefore\n" in terminal(window))
+    shell = (vm / "shell").read_text()
+    cut(boxes, vm)
+    wait_until(lambda: len((vm / "terminals").read_text().split()) == 2)
+    wait_until(lambda: "\nbefore\n" in terminal(window) and prompted(window))
+    enter(desktop, "echo after")
+    wait_until(lambda: "\nafter\n" in terminal(window))
+    assert (vm / "shell").read_text() == shell
+    assert "The connection to web ended." not in labels(window)
+
+
+def test_keeps_trying_until_it_connects(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    (vm / "unknown-key").touch()
+    cut(boxes, vm)
+    wait_until(lambda: "The connection to web ended. Connecting again…" in labels(window))
+    # At once, after a second, after two more, and so on.
+    wait_until(lambda: len((vm / "terminals").read_text().split()) == 1)
+    wait_until(lambda: "Host key verification failed." in terminal(window))
+    (vm / "unknown-key").unlink()
+    wait_until(lambda: prompted(window) and "Connecting again" not in labels(window), 10)
+
+
+def test_connects_again_on_waking_up(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = (vm / "shell").read_text()
+    desktop.wake()
+    wait_until(lambda: len((vm / "terminals").read_text().split()) == 2)
+    wait_until(lambda: prompted(window))
+    enter(desktop, "echo awake")
+    wait_until(lambda: "\nawake\n" in terminal(window))
+    assert (vm / "shell").read_text() == shell
+
+
+def test_says_when_detached(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    for client in boxes.tmux_in(vm, "list-clients", "-F", "#{client_name}").split():
+        boxes.tmux_in(vm, "detach-client", "-t", client)
+    wait_until(lambda: "Detached from the session in web, which goes on." in labels(window))
+    button(window, "Connect again").activate()
+    wait_until(lambda: prompted(window) and "Detached" not in labels(window))
+
+
+def test_says_when_the_session_is_gone(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "echo last words")
+    wait_until(lambda: "\nlast words\n" in terminal(window))
+    # As when the VM restarts: tmux's server, which writes to the terminal, doesn't get to put it
+    # right, and its client, stopped, can't either.
+    (vm / "slow").touch()
+    (vm / "cut").touch()
+    clients = [int(pid) for pid in boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}").split()]
+    for client in clients:
+        os.kill(client, signal.SIGSTOP)
+    os.kill(int(boxes.tmux_in(vm, "display-message", "-p", "#{pid}")), signal.SIGKILL)
+    for client in clients:
+        os.kill(client, signal.SIGKILL)
+    wait_until(lambda: "The session in web is gone" in labels(window), 10)
+    assert "last words" in terminal(window)
+    # Nothing left to end.
+    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
+    view.close_page(view.get_selected_page())
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop · web]"])
+
+
+def runs(pid: str) -> bool:
+    """Whether the process hasn't ended. One that outlived its parent, tmux's server, may stay a
+    zombie: in a container whose first process, as in CI's, never waits for its orphans."""
+    try:
+        stat = Path("/proc", pid, "stat").read_text()
+    except FileNotFoundError:
+        return False
+    return stat.rpartition(")")[2].split()[0] != "Z"
+
+
+def test_closing_the_tab_ends_the_shell(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = (vm / "shell").read_text().strip()
+    assert runs(shell)
+    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
+    view.close_page(view.get_selected_page())
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: not runs(shell))
+    assert boxes.tmux_in(vm, "list-sessions") == ""
+
+
+def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = (vm / "shell").read_text().strip()
+    enter(desktop, "sleep 600")
+    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
+    terminal_page = view.get_selected_page()
+    view.close_page(terminal_page)
+    wait_until(lambda: "Still running: sleep" in labels(window))
+    assert "End the session in web?" in labels(window)
+    button(window, "Cancel").activate()
+    wait_until(lambda: "Still running" not in labels(window))
+    assert tab_order(window) == ["Projects", "shop · web", "[shop · web]"]
+    assert runs(shell)
+    view.close_page(terminal_page)
+    wait_until(lambda: "Still running: sleep" in labels(window))
+    button(window, "End the session").activate()
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: not runs(shell))
+
+
+def test_closing_horda_leaves_the_session(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = (vm / "shell").read_text().strip()
+    # The tab bar lists the sessions, and the wheel scrolls back.
+    session = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
+    assert session.startswith("horda-")
+    assert boxes.tmux_in(vm, "show-options", "-v", "-t", session, "status") == "off\n"
+    assert boxes.tmux_in(vm, "show-options", "-v", "-t", session, "mouse") == "on\n"
+    window.destroy()
+    wait_until(lambda: boxes.tmux_in(vm, "list-clients") == "")
+    assert runs(shell)
+    assert boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip() == session
+
+
+def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop", "work/api")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "x=be''fore; echo $x")
+    wait_until(lambda: "\nbefore\n" in terminal(window))
+    window.destroy()
+    # And one made by hand, whose name and folder are the VM's words.
+    boxes.tmux_in(vm, "new-session", "-d", "-s", "<b>mine", "-c", str(vm / "home/work/api"))
+    window = open_window()
+    wait_until(lambda: tab_order(window) == ["[Projects]", "shop · web", "api · web"], 10)
+    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
+    assert view.get_nth_page(2).get_tooltip() == "web · ~/work/api"
+    assert tabs(window) == [("shop · web", PALETTE[0]), ("api · web", PALETTE[0])]
+    # The same shell as before.
+    desktop.press("Alt+2")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "echo $x-again")
+    wait_until(lambda: "\nbefore-again\n" in terminal(window))
+    # A terminal from it starts where its shell is, and doesn't come twice.
+    enter(desktop, "cd ../api")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window)[2] == "[shop · web]" and prompted(window))
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{vm / 'home/work/api'}\n" in terminal(window))
+    assert len(boxes.tmux_in(vm, "list-sessions").splitlines()) == 3
+    assert len(tab_order(window)) == 4
+
+
+def test_a_terminal_dragged_out_of_the_bar_comes_back_to_its_session(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("u")
+    wait_until(lambda: page(window) == "/home/work:")
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "x=be''fore; echo $x")
+    wait_until(lambda: "\nbefore\n" in terminal(window))
+    # Out of the tab view while it is dragged, which ends its connection.
+    drag_tab(window, desktop, "work · web", down=300)
+    wait_until(lambda: len((vm / "terminals").read_text().split()) == 2)
+    wait_until(lambda: tab_order(window) == ["Projects", "shop · web", "[work · web]"])
+    wait_until(lambda: prompted(window))
+    enter(desktop, "echo $x-again")
+    wait_until(lambda: "\nbefore-again\n" in terminal(window))
+    assert "ended" not in labels(window)
+
+
+def test_copies_and_pastes_with_ctrl_shift(boxes, open_window, desktop, code_server):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "echo copied")
+    wait_until(lambda: "\ncopied\n" in terminal(window))
+    shown_terminal(window).select_all()
+    desktop.press("Ctrl+Shift+c")
+    clipboard = Gdk.Display.get_default().get_clipboard()
+    wait_until(lambda: "copied" in clipboard_text(clipboard))
+    clipboard.set_content(
+        Gdk.ContentProvider.new_for_bytes(
+            "text/plain;charset=utf-8", GLib.Bytes.new(b"echo pasted")
+        )
+    )
+    desktop.press("Ctrl+Shift+v")
+    # Once the clipboard was read, which takes a moment.
+    wait_until(lambda: terminal(window).rstrip().endswith("echo pasted"))
+    desktop.press("Enter")
+    wait_until(lambda: "\npasted\n" in terminal(window))
+
+
+def shown_terminal(window: Window) -> Vte.Terminal:
+    return next(w for w in widgets(window) if isinstance(w, Vte.Terminal))
+
+
+def clipboard_text(clipboard: Gdk.Clipboard) -> str:
+    read: list[str] = []
+
+    def done(clipboard: Gdk.Clipboard, result: Gio.AsyncResult) -> None:
+        try:
+            read.append(clipboard.read_text_finish(result) or "")
+        except GLib.Error as e:  # empty, before the key arrived
+            read.append(f"unreadable: {e.message}")
+
+    clipboard.read_text_async(None, done)
+    wait_until(lambda: read)
+    return read[0]
+
+
+def test_keys_that_move_the_focus_elsewhere_stay_in_the_terminal(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = window.get_focus()
+    assert isinstance(shell, Vte.Terminal)
+    for keys in ("Tab", "Shift+Tab", "Ctrl+Tab", "Ctrl+Shift+Tab"):
+        desktop.press(keys)
+    desktop.press("Ctrl+c")  # whatever bash made of them
+    # Typed ahead of the shell, which may still be completing, Ctrl+C garbles the keys around it.
+    wait_until(lambda: "^C" in terminal(window) and prompted(window))
+    enter(desktop, "echo still here")
+    wait_until(lambda: "\nstill here\n" in terminal(window))
+    assert window.get_focus() == shell
+
+
+def test_a_terminal_zooms_with_the_pages(boxes, open_window, desktop, code_server):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Ctrl+=")
+    # A new terminal starts at the zoom.
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = shown_terminal(window)
+    assert shell.get_font_scale() == 1.1
+    height = shell.get_char_height()
+    desktop.press("Ctrl+=")
+    wait_until(lambda: shell.get_font_scale() == 1.2 and shell.get_char_height() > height)
+    # A key in another tab zooms it too.
+    desktop.press("Alt+2")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.press("Ctrl+0")
+    wait_until(lambda: shell.get_font_scale() == 1)

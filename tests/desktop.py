@@ -13,6 +13,7 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 REMOTE = "org.gnome.Mutter.RemoteDesktop"
+_LOGIND = "org.freedesktop.login1"
 
 # A bus that can start nothing: with the usual service folders, GNOME's portals and gvfs would come
 # up and leave mounts behind.
@@ -33,8 +34,10 @@ _BUS = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuratio
 _ROWS = {2: "1234567890-=", 16: "qwertyuiop[]", 30: "asdfghjkl;'`", 44: "zxcvbnm,./"}
 KEYS = {key: first + i for first, row in _ROWS.items() for i, key in enumerate(row)}
 KEYS |= {"Escape": 1, "Backspace": 14, "Tab": 15, "Enter": 28, "Ctrl": 29, "Shift": 42, "Alt": 56}
-KEYS |= {" ": 57, "Home": 102, "Up": 103, "PageUp": 104, "Left": 105, "Right": 106, "End": 107}
-KEYS |= {"Down": 108, "PageDown": 109}
+KEYS |= {"\\": 43, " ": 57, "Home": 102, "Up": 103, "PageUp": 104, "Left": 105, "Right": 106}
+KEYS |= {"End": 107, "Down": 108, "PageDown": 109}
+# What Shift makes of a key on a US keyboard.
+_SHIFTED = dict(zip('~!@#$%^&*()_+{}|:"<>?', "`1234567890-=[]\\;',./", strict=True))
 _LEFT_BUTTON = 0x110  # BTN_LEFT, from linux/input-event-codes.h
 
 
@@ -49,6 +52,8 @@ class Desktop:
             XDG_RUNTIME_DIR=str(runtime),
             XDG_CACHE_HOME=str(runtime / "cache"),
             DBUS_SESSION_BUS_ADDRESS=address,
+            # logind's too, which `wake` plays.
+            DBUS_SYSTEM_BUS_ADDRESS=address,
             WAYLAND_DISPLAY="horda-test",
             GDK_BACKEND="wayland",
             GSK_RENDERER="cairo",
@@ -72,6 +77,7 @@ class Desktop:
         self.press("Shift")
         # Nor a pointer until the first move: made by a click's moves, it may miss the click.
         self._move(-5000.0, -5000.0)
+        self._logind: Gio.DBusConnection | None = None
 
     def set_up_gtk(self) -> None:
         """Tells GTK what GNOME's settings daemon would: the font's DPI. Once GTK is imported.
@@ -89,6 +95,26 @@ class Desktop:
         self._log.close()
         self._folder.cleanup()
 
+    def wake(self) -> None:
+        """Says what logind says once this computer woke up from a suspend."""
+        if self._logind is None:
+            flags = (
+                Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
+                | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
+            )
+            self._logind = Gio.DBusConnection.new_for_address_sync(
+                os.environ["DBUS_SYSTEM_BUS_ADDRESS"], flags, None, None
+            )
+            self._logind.call_sync(
+                "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                "RequestName", GLib.Variant("(su)", (_LOGIND, 0)), None,
+                Gio.DBusCallFlags.NONE, 5000, None,
+            )  # fmt: skip
+        self._logind.emit_signal(
+            None, "/org/freedesktop/login1", f"{_LOGIND}.Manager", "PrepareForSleep",
+            GLib.Variant("(b)", (False,)),
+        )  # fmt: skip
+
     def press(self, combination: str) -> None:
         """Presses keys together, as in "Alt+2"."""
         keys = combination.split("+")
@@ -99,7 +125,12 @@ class Desktop:
 
     def type(self, text: str) -> None:
         for char in text:
-            self.press(f"Shift+{char.lower()}" if char.isupper() else char)
+            if char.isupper():
+                self.press(f"Shift+{char.lower()}")
+            elif char in _SHIFTED:
+                self.press(f"Shift+{_SHIFTED[char]}")
+            else:
+                self.press(char)
 
     def click(self) -> None:
         """Clicks about the middle of the screen, where the page of a tab is."""

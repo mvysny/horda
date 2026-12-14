@@ -91,3 +91,75 @@ listens: its ssh would then hold the user's own ports while a tab is open, and t
 it. Why not a config made from what `ssh -G` prints, without the forwards: that output isn't meant to
 be read back as a config, and every option ssh adds would have to pass through it. Why not only say
 which line of the config is in the way: the tab still couldn't connect.
+
+## D_terminal_escapes — Why may what a VM prints drive a terminal on the host?
+
+A terminal tab is what `ssh web` in GNOME's terminal is, and that terminal is VTE as well: the VM's
+programs need colours, a cursor that moves and whole screens of their own, such as an editor's, so
+what they print goes to VTE as it is. What could reach the host stays off (`R_vte`): VTE ignores a
+request to set or read the clipboard, answers a request for the title with an empty one, so that a
+title can't be typed back to the shell as a command, and Horda leaves links, pictures and
+notifications off. Horda doesn't use the title or the folder that a program sets: the tab's title
+would be the VM's words, and the folder would end up in a command; see `D_terminal_folder`. Its own
+messages go into a banner, never into the terminal, where an error that quotes the VM would be read
+as escape sequences. Why not filter what the VM prints: a filter has to read it as a terminal does, which is
+more code on the host than all of Horda, and it would still pass most of it on.
+
+## D_terminal_tmux — Why is a terminal a tmux session, and why does closing its tab end it?
+
+A terminal tab shows a tmux session in its VM, one session a tab, so the shell and the agent in it
+outlive the connection: a suspend of this computer, a crash of the network, Horda's own end. Horda
+makes the session first, without a terminal, and then attaches to it, at first as at every later
+connection; that way it knows a session that is gone, after a restart of the VM, from one that was
+never made, and says so instead of making another one. The tab bar lists the sessions, so tmux's
+status bar is off; its mouse is on, as the wheel would otherwise not scroll back at all
+(`R_tmux_scrolling`).
+
+When Horda starts, every session in every running VM gets a tab, also one made by hand: the owner
+reaches the VMs only through Horda, so a session without a tab would run on out of sight. A VM that
+is off has none, as they ended with it, so none is started for this. A session that Horda didn't
+make is named by its id, which only tmux gives out; its name and its folder are the VM's words, shown
+as text. At most 30 a VM: a VM could make Horda unusable with thousands.
+
+Closing the tab ends the session, after asking if something other than its shell still runs in it;
+quitting Horda only detaches. Before shutting a VM down, the owner closes its tabs, and sees on the
+way what still runs. Why not detach on close: the close button would close nothing, and
+sessions would pile up out of sight. A lost connection connects again by itself, at once and then
+less and less often, and every terminal connects again at once when this computer wakes up
+(`R_logind_sleep`): ssh takes up to 15 seconds to notice that a connection is dead.
+
+Why one session a tab rather than one session for all, or one per project, with a tmux window a
+tab: a session has one current window for all the clients attached to it, so every tab would show
+the same terminal; a window whose shell ends leaves its clients showing another window, so its tab
+would show another terminal instead of closing; and tmux's own keys would move between the windows
+behind the tab bar's back (`R_tmux`). A grouped session for each tab has a current window of its
+own, but that is a session a tab again, with a list of windows shared besides.
+Why not tmux's control mode (`-CC`), with which iTerm2 shows tmux's windows as tabs of its own: Horda
+would read what the VM prints, on the host, as a terminal does, which `D_terminal_escapes` rules
+out. Why not let VTE scroll back, with tmux drawing on the normal screen (`smcup@:rmcup@`): tmux
+redraws the screen rather than passing the output on, so VTE's scrollback loses most of a fast
+output and gets the whole screen once more at every attach (`R_tmux_scrolling`).
+
+## D_terminal_folder — Why does a new terminal look in the VM for its folder rather than hear it from the shell?
+
+A terminal opens in the folder that the tab it was opened from shows, and from a terminal where that
+terminal's shell is now. Each session's shell has a mark of Horda's own in its environment, and the
+new terminal's command looks in the VM for the oldest process with that mark, which is the shell, and
+goes to its folder (`R_shell_folder`). Where the shell is never leaves the VM, and the command holds
+nothing of it. Why not the folder that the shell reports (OSC 7), which VTE keeps: fish 4 reports it,
+but bash only with VTE's script in the VM, a desktop package, and with `VTE_VERSION`, which ssh
+doesn't pass on, so Horda would depend on how each VM is set up. That folder would also be the VM's
+word, so it would have to go into the command as base64 as well. Why not the folder of the program
+the shell runs, as tmux does: an agent stays where it was started, and a build tool's folder would
+be a surprise. Why not ask the VM over a connection of its own: one more ssh for each terminal, and
+the answer would again be the VM's word.
+
+A code tab's folder, from the page's address or from the list of folders, comes from the VM and
+has to go into the command: the one exception to the invariant that the VM's words never become part
+of one. It goes as base64, in which no shell reads anything, and `base64 -d` decodes it in the VM.
+Why not quote it: the login shell may be bash or fish, and they quote differently. Why not allow only
+harmless characters: a folder named `shop & co` would open in the home folder. Why not an
+environment variable through ssh's `SetEnv`: sshd takes only those that its `AcceptEnv` lists.
+
+The title names the folder where the first terminal started, and keeps it: Horda doesn't know where
+the shell went.

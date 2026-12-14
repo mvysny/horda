@@ -9,10 +9,12 @@ from horda.boxes import VM
 from horda.code_server import CodeServer, local_port
 from horda.colours import Colours
 from horda.folders import Folder
+from horda.shell import MOST_SESSIONS, Session
 from horda.state import StateError
 from horda.ui.code_tab import CodeTab, browser_session
 from horda.ui.dot import dot
 from horda.ui.projects_tab import ProjectsTab
+from horda.ui.terminal_tab import TerminalTab
 
 DIGIT_KEYS = range(10, 19)
 """The keys 1 to 9 by their place, whatever the layout: Linux's key codes plus 8, as in X."""
@@ -30,7 +32,8 @@ ZOOMS = (0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.2, 1.33, 1.5, 1.7, 2.0, 2.4, 3.0)
 class Window(Adw.ApplicationWindow):
     """A tab bar that starts with the projects, or what is wrong if the saved state is unusable.
 
-    A folder's tab has the colour of its VM. Every page is zoomed as far as the others.
+    A folder's tab, and a terminal's, has the colour of its VM. Every page and every terminal is
+    zoomed as far as the others.
     """
 
     def __init__(self, app: Adw.Application, state_path: Path) -> None:
@@ -38,7 +41,7 @@ class Window(Adw.ApplicationWindow):
         self._state_path = state_path
         self._vms: dict[str, tuple[CodeServer, WebKit.NetworkSession]] = {}
         # Without its own keys, such as Ctrl+Tab and Ctrl+Home: they belong to code-server, and
-        # _switch has those Horda wants. See R_gtk_keys.
+        # _pressed has those Horda wants. See R_gtk_keys.
         self._tabs = Adw.TabView(shortcuts=Adw.TabViewShortcuts.NONE)
         frame = Adw.ToolbarView()
         frame.add_top_bar(Adw.HeaderBar())
@@ -46,7 +49,7 @@ class Window(Adw.ApplicationWindow):
         try:
             self._zoom = state.zoom(state_path)
             self._colours = Colours(state_path, self._paint)
-            projects = ProjectsTab(state_path, self._colours, self._open)
+            projects = ProjectsTab(state_path, self._colours, self._open, self._found)
         except StateError as e:
             # Never start without the boxes: adding one would then overwrite the file.
             problem = GLib.markup_escape_text(f"{e}\nRepair the file or delete it.")
@@ -66,6 +69,7 @@ class Window(Adw.ApplicationWindow):
         keys.connect("key-pressed", lambda _, key, code, held: self._pressed(key, code, held))
         self.add_controller(keys)
         self.connect("move-focus", lambda *_: self._keep_focus_in_page())
+        self._tabs.connect("close-page", lambda _, page: self._closing(page))
 
     def _keep_focus_in_page(self) -> None:
         """Ctrl+Tab and Ctrl+Shift+Tab reach the page, and then WebKit moves the focus out of it
@@ -73,6 +77,14 @@ class Window(Adw.ApplicationWindow):
         focus = self.get_focus()
         if isinstance(focus, WebKit.WebView) and focus.get_mapped():
             self.stop_emission_by_name("move-focus")
+
+    def _closing(self, page: Adw.TabPage) -> bool:
+        """A terminal's tab closes once its session has ended; any other at once."""
+        tab = page.get_child()
+        if not isinstance(tab, TerminalTab):
+            return False
+        tab.end(lambda closes: self._tabs.close_page_finish(page, closes))
+        return True
 
     def _open(self, folder: Folder) -> None:
         """Shows the folder's tab, and makes it first if there is none."""
@@ -102,8 +114,8 @@ class Window(Adw.ApplicationWindow):
         """Gives the VM's tabs its colour, as a dot in front of the title."""
         colour = self._colours.of(vm)
         for page in self._tabs.get_pages():
-            tab = page.get_child()
-            if isinstance(tab, CodeTab) and tab.folder.vm.id == vm.id:
+            shows = _vm_of(page.get_child())
+            if shows is not None and shows.id == vm.id:
                 page.set_icon(None if colour is None else dot(colour))
 
     def _port(self, vm: VM) -> tuple[int, str | None]:
@@ -122,6 +134,48 @@ class Window(Adw.ApplicationWindow):
             )
             return given.get(vm.id) or local_port(vm, given.values()), problem
 
+    def _open_terminal(self) -> None:
+        """In the VM and the folder of the tab that is shown, right after it; from a terminal,
+        where its shell is now. Not from the projects: no VM.
+        """
+        shown = self._tabs.get_selected_page()
+        tab = shown.get_child()
+        if isinstance(tab, CodeTab):
+            terminal = TerminalTab(tab.folder.vm, tab.shown_folder())
+        elif isinstance(tab, TerminalTab):
+            terminal = TerminalTab(tab.vm, tab.folder, follow=tab.mark)
+        else:
+            return
+        page = self._add_terminal(terminal, self._tabs.get_page_position(shown) + 1)
+        self._tabs.set_selected_page(page)
+
+    def _found(self, vm: VM, sessions: list[Session], problem: str | None) -> None:
+        """A tab for each session that has none yet, at the end, in the background, the oldest
+        first; and if the VM didn't say which sessions it has, why."""
+        terminals = [page.get_child() for page in self._tabs.get_pages()]
+        shown = [tab for tab in terminals if isinstance(tab, TerminalTab) and tab.vm.id == vm.id]
+        for session in sessions[:MOST_SESSIONS]:
+            if not any(tab.shows(session) for tab in shown):
+                self._add_terminal(TerminalTab(vm, session.folder, listed=session))
+        if len(sessions) > MOST_SESSIONS:
+            problem = f"{len(sessions)} sessions, and only the first {MOST_SESSIONS} get a tab"
+        if problem is not None:
+            said = f"Horda can't show every terminal in {vm.label}: {problem}"
+            self._toasts.add_toast(Adw.Toast(title=said, use_markup=False, timeout=0))
+
+    def _add_terminal(self, terminal: TerminalTab, position: int | None = None) -> Adw.TabPage:
+        """Its title names the folder it started in, which it keeps."""
+        terminal.zoom(self._zoom)
+        if position is None:
+            page = self._tabs.append(terminal)
+        else:
+            page = self._tabs.insert(terminal, position)
+        vm, where = terminal.vm, terminal.where
+        page.set_title(f"{where.rsplit('/', 1)[-1] or '/'} · {vm.name}")
+        page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · {where}"))
+        self._paint(vm)
+        return page
+
     def _pressed(self, key: int, code: int, held: Gdk.ModifierType) -> bool:
         """Takes the keys that are Horda's, and lets the others go on to the tab."""
         held &= Gtk.accelerator_get_default_mod_mask()
@@ -134,7 +188,7 @@ class Window(Adw.ApplicationWindow):
         return False
 
     def _switch(self, key: int, code: int) -> bool:
-        """Alt+1 to Alt+9 and Alt+arrows change the tab.
+        """Alt+1 to Alt+9 and Alt+arrows change the tab, Alt+T opens a terminal.
 
         A digit by the key's place: on a French, Czech or Slovak keyboard, the key 1 types `&` or
         `+`, and the digit needs Shift. See R_gtk_keys.
@@ -147,6 +201,8 @@ class Window(Adw.ApplicationWindow):
             nth = DIGIT_KEYS.index(code)
             if nth < self._tabs.get_n_pages():
                 self._tabs.set_selected_page(self._tabs.get_nth_page(nth))
+        elif Gdk.keyval_to_lower(key) == Gdk.KEY_t:
+            self._open_terminal()
         else:
             return False
         return True
@@ -164,7 +220,7 @@ class Window(Adw.ApplicationWindow):
         return True
 
     def _zoom_keys(self, key: int, code: int) -> bool:
-        """Ctrl+= or Ctrl++ zooms every page in, Ctrl+- out, and Ctrl+0 back to 100 %.
+        """Ctrl+= or Ctrl++ zooms every page and terminal in, Ctrl+- out, and Ctrl+0 back to 100 %.
 
         Shift or not, by what the key types, as browsers do: `+` needs Shift on a US keyboard and
         `=` on a German one. But 0 by the key's place, as on a French keyboard it types `à`. See
@@ -182,12 +238,12 @@ class Window(Adw.ApplicationWindow):
         return True
 
     def _zoom_pages(self, level: float) -> None:
-        """One zoom for all pages, as for tired eyes all are too small; one per VM could come
-        later. Says how far, as browsers do, and if it can't be kept, why."""
+        """One zoom for all pages and terminals, as for tired eyes all are too small; one per VM
+        could come later. Says how far, as browsers do, and if it can't be kept, why."""
         self._zoom = level
         for page in self._tabs.get_pages():
             tab = page.get_child()
-            if isinstance(tab, CodeTab):
+            if isinstance(tab, CodeTab | TerminalTab):
                 tab.zoom(level)
         said, timeout = f"Zoom {round(level * 100)} %", 2
         try:
@@ -201,3 +257,13 @@ class Window(Adw.ApplicationWindow):
             title=said, use_markup=False, timeout=timeout, priority=Adw.ToastPriority.HIGH
         )
         self._toasts.add_toast(self._toast)
+
+
+def _vm_of(tab: Gtk.Widget) -> VM | None:
+    """The VM whose folder or shell a tab shows; None for the projects."""
+    if isinstance(tab, CodeTab):
+        vm: VM = tab.folder.vm
+        return vm
+    if isinstance(tab, TerminalTab):
+        return tab.vm
+    return None

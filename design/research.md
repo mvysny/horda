@@ -1,7 +1,7 @@
 # Research
 
-What the things Horda stands on actually do: WebKitGTK, GTK and its compositor, code-server, ssh,
-virsh, fzf. About
+What the things Horda stands on actually do: WebKitGTK, VTE, GTK and its compositor, code-server,
+ssh, virsh, fzf. About
 them, never about us; a choice goes to `decisions.md`. One claim per bullet, each with where it
 comes from: **[docs]**, **[src]**, **[verified <date>, <version>]** or **[unverified]**. Cite by
 slug, `R_<slug>`. Checked against Fedora 45.
@@ -15,6 +15,7 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - A key controller on the window in the capture phase gets every key before the page does. **[verified 2026-12-13, same]**
 - After `grab_focus()` on the web view, the page's cursor is where it was before the tab was left. **[verified 2026-12-13, same]**
 - `?folder=<path>` in the address opens that folder. **[verified 2026-12-13, same]**
+- Opening another folder in the page goes to its address, `?folder=` and the path, percent-encoded but for its slashes. The page reads the address as a form's, where `+` is a space. **[src, code-server 4.150.0]**
 - Posting the password to `/login?folder=<path>` logs in and goes on to that folder. Only wrong passwords count against the limit of 2 a minute. **[verified 2026-12-13, same; src]**
 - After the connection was cut and came back on the same port, the page goes on with the same session, and what is typed is saved. **[verified 2026-12-13, same]**
 - For a link, VS Code opens an empty window and sets its address afterwards; if no window opens, it complains. **[verified 2026-12-13, same]**
@@ -65,6 +66,55 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - `grab_focus()` works on a widget that isn't shown, such as a page in a tab in the background, and then it gets the keys. **[verified 2026-12-14, GTK 4.24.2]**
 - A `Gtk.SearchEntry` with a key capture widget gets the letters typed anywhere in it, but the focus stays where it was, so Enter goes there. `search-started` comes with the first letter in an empty entry. **[verified 2026-12-14, same]**
 - A key event's keycode is the key's place, Linux's code plus 8; its keyval follows the layout. On a French keyboard the key 1 types `&`, and `1` only with Shift. **[docs, xkeyboard-config]**
+- A `Vte.Terminal` takes Tab, Shift+Tab, Ctrl+Tab and Ctrl+Shift+Tab itself, and keeps the focus. **[verified 2026-12-14, VTE 0.84.1]**
+
+## R_vte — What does VTE do with the program it runs, and with what that program prints?
+
+- OSC 52, which asks the terminal to set or read the clipboard, is ignored, for the primary selection too: nothing is set, and a request to read gets no answer. **[verified 2026-12-14, VTE 0.84.1]**
+- `CSI 21 t` and `CSI 20 t`, which ask for the title, get an empty one back, `ESC ] l ESC \`, whatever the program set. **[verified 2026-12-14, same]**
+- Links (OSC 8), sixel pictures and OSC 777's notifications are off until the app turns them on: `allow-hyperlink`, `enable-sixel` and `enable-legacy-osc777` are false. **[verified 2026-12-14, same]**
+- The title (OSC 2) and the folder (OSC 7) that a program sets are kept as properties, and `termprop-changed` tells of them. **[verified 2026-12-14, same]**
+- Questions about the terminal itself are answered to the program: its kind (`CSI c`), its colours (OSC 10), its settings (DECRQSS). **[verified 2026-12-14, same]**
+- `child-exited` gives the status as waitpid() does: `exit 255` is 65280, an end by SIGTERM is 15. **[verified 2026-12-14, same]**
+- `spawn_async` gives the program `TERM=xterm-256color`, `COLORTERM=truecolor` and `VTE_VERSION`, and the rest of the app's environment. **[verified 2026-12-14, same]**
+- Unless told otherwise it keeps 512 lines to scroll back through, and its font is `monospace` at 10 points. **[verified 2026-12-14, same]**
+- `set_font_scale()` multiplies the font's size, and each cell grows with it. **[verified 2026-12-14, same]**
+- `reset(False, False)` turns off what a program switched on, as DECRQM (`CSI ? Pm $ p`) answers: the cursor shows again, the mouse (1000, 1006) and the cursor keys' application mode go off. **[verified 2026-12-14, same]**
+- It keeps the screen of its own that a program switched to with `CSI ? 1049 h`, though DECRQM says 1049 is off. `CSI ? 1049 l` goes back to the normal screen, to where the cursor was before; on the normal screen it changes nothing. `47` and `1047` go back too, but keep the column of the program's cursor. **[verified 2026-12-14, same]**
+- `feed()` takes the text in a moment later, on the main loop; `reset()` acts at once. **[verified 2026-12-14, same]**
+
+## R_shell_folder — How can a program find out where a shell in another terminal is?
+
+- fish 4 reports its folder at every prompt (OSC 7, `file://<host><path>`), also without `VTE_VERSION`, so also over ssh. **[verified 2026-12-14, fish 4.2.1]**
+- bash reports it only through VTE's `/etc/profile.d/vte-2.91.sh`, from a desktop package (`libvte-2.91-common` in Ubuntu), which does nothing unless `VTE_VERSION` is at least 3405. **[verified 2026-12-14, VTE 0.84.0]**
+- ssh passes a variable on only if `SendEnv` names it and the server's `AcceptEnv` takes it. **[docs, ssh_config(5), sshd_config(5)]**
+- `/proc/<pid>/environ` is the environment a process was started with, which what it starts inherits; `/proc/<pid>/cwd` is a link to the folder it is in, and `cd -P` there goes to that folder. **[docs, proc(5); verified 2026-12-14, Linux 7.0]**
+- `pgrep` can't match the environment. `ps -p` takes several processes in one argument, apart by commas or spaces but not newlines, and `--sort=start_time` lists the oldest first. **[verified 2026-12-14, procps-ng 4.0.4]**
+- Among 111 processes, one `grep -l` over every `/proc/*/environ` takes 5 ms, a `grep` for each process 100 ms. **[verified 2026-12-14, GNU grep]**
+
+## R_tmux — What does tmux do with its sessions, its clients and their terminals?
+
+- `attach-session` ends with 0 when the session ends, as its shell exits or `kill-session` or `kill-server` ends it, and also when the client is detached, from inside or by `detach-client`. It says which on its way out: `[exited]`, `[server exited]`, `[detached (from session x)]`. **[verified 2026-12-14, tmux 3.6 and 3.8]**
+- It ends with 1 if there is no such session, `can't find session: x`, or no server, `no sessions`. **[verified 2026-12-14, tmux 3.6]**
+- A client that gets SIGHUP ends with 1, and its session goes on. **[verified 2026-12-14, same]**
+- The server, not the client, writes to a client's terminal: when the client is killed, the server still switches the terminal back to its normal screen. Only a killed server, or a terminal that is gone, leaves it on tmux's own screen. **[verified 2026-12-14, tmux 3.8, VTE 0.84.1]**
+- When the server starts, it takes the environment of the client that started it as its global environment, which every session's panes get. `new-session -e NAME=value` puts a variable into that session's environment alone. **[docs, tmux(1); verified 2026-12-14, tmux 3.6 and 3.8]**
+- A session's id is `$` and a number, which the server gives out; as a target, `$3` names the session by its id, and `=name` by exactly that name, where `name` alone may match the start of another one. **[docs, tmux(1); verified 2026-12-14, tmux 3.6]**
+- A session has one current window for all the clients attached to it: `select-window` changes it for every one of them. **[verified 2026-12-14, tmux 3.6]**
+- When a session's current window ends, its clients stay attached and show another of its windows. **[verified 2026-12-14, same]**
+- The sessions of a group, made by `new-session -t`, share their windows, and each has a current window of its own. **[docs, tmux(1)]**
+- An empty `default-command`, the default, starts `default-shell` as a login shell. **[docs, tmux(1)]**
+- Without a config, `mouse` is off in Ubuntu 26.04's tmux 3.6 and on in Fedora 45's 3.8; `history-limit` is 2000 lines. **[verified 2026-12-14, tmux 3.6 and 3.8]**
+
+## R_tmux_scrolling — How does a terminal that shows tmux scroll back?
+
+- tmux draws on the terminal's own screen for programs (`smcup`), which in VTE has no scrollback. **[verified 2026-12-14, tmux 3.8, VTE 0.84.1]**
+- With `mouse on`, the wheel over VTE puts tmux into copy mode, scrolled back through the pane's history. **[verified 2026-12-14, same]**
+- With `terminal-overrides ',xterm-256color:smcup@:rmcup@'` and the status bar off, tmux draws on the normal screen, and the lines that scroll off go into VTE's scrollback; but not all of them, as tmux redraws the screen rather than scrolling it line by line. Of the 277 lines that `seq 1 300` scrolled off in one go, 25 got there. Each attach puts the whole screen there once more. **[verified 2026-12-14, same]**
+
+## R_logind_sleep — What does logind say around a suspend?
+
+- `PrepareForSleep` on `org.freedesktop.login1.Manager`, object `/org/freedesktop/login1`, from `org.freedesktop.login1` on the system bus: with true before the suspend, with false once the computer woke up. **[docs, org.freedesktop.login1(5)]**
 
 ## R_adw_tab_drag — What does `Adw.TabBar` do with a tab that is dragged?
 
@@ -105,6 +155,13 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - `ssh -F none -S <socket> -O forward -L <forward> -- <any>` adds a port to a connection that was started with `-M -S <socket>`, also one with `ClearAllForwardings=yes`. It ends with 0 once ssh listens there, and with 255 and `Port forwarding failed` if the port is taken. **[verified 2026-12-14, same]**
 - A master that is killed leaves its control socket behind. **[verified 2026-12-14, same]**
 - `RemoteCommand` in the config breaks a command given on the command line, and `RequestTTY force` gives a terminal without one here, which ends each line with a carriage return; `-o RemoteCommand=none` and `-T` on the command line win over both. **[verified 2026-12-14, same]**
+
+## R_ssh_escape — What does ssh make of a `~` in what it gets to send?
+
+- With a terminal, a `~` right after a newline is ssh's own: `~.` ends the connection, `~C` opens ssh's command line. **[docs, ssh(1); verified 2026-12-14, OpenSSH 10.6p1]**
+- With `EnableEscapeCommandline` and `PermitLocalCommand` in the config, `!` on that command line runs a command on this computer, through `/bin/sh` and Horda's PATH. **[verified 2026-12-14, same]**
+- The newline that ends a line of the command line is read there, so the next `~` doesn't start a line for ssh. **[verified 2026-12-14, same]**
+- `-o EscapeChar=none` passes every `~` on as it is. **[verified 2026-12-14, same]**
 
 ## R_fzf_filter — Can fzf search without its screen?
 

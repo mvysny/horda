@@ -3,6 +3,7 @@
 Only what the stand-in for ssh can't show, or what Horda reads out of ssh's own messages.
 """
 
+import re
 import shlex
 import socket
 import subprocess
@@ -12,7 +13,7 @@ import pytest
 from horda.boxes import VM, State, at
 from horda.code_server import local_port
 from tests.desktop import wait_until
-from tests.window import labels, open_folder, page, rows
+from tests.window import labels, open_folder, page, rows, tab_order, terminal
 
 
 @pytest.mark.parametrize("box", ["local", "tower"])
@@ -25,6 +26,101 @@ def test_opens_a_folder(boxes, real_ssh, open_window, desktop, code_server, box)
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop & co:", 10)
     assert server.logins == 1
+
+
+def test_a_terminal_logs_in_to_the_vm(boxes, real_ssh, open_window, desktop, code_server):
+    """The login shell of whoever runs the tests: its prompt is unknown, so it is asked to say
+    something that wasn't typed."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    desktop.press("Alt+t")
+    wait_until(lambda: terminal(window).strip(), 10)
+    desktop.type("echo hor''da")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^horda$", terminal(window), re.MULTILINE), 10)
+    # In the folder of the tab it was opened from.
+    desktop.type("pwd")
+    desktop.press("Enter")
+    at = f"^{re.escape(str(vm / 'home/work/shop'))}$"
+    wait_until(lambda: re.search(at, terminal(window), re.MULTILINE), 10)
+    desktop.type("exit")
+    desktop.press("Enter")
+    wait_until(lambda: len(tab_order(window)) == 2, 10)
+
+
+def test_a_terminal_outlives_its_connection(boxes, real_ssh, open_window, desktop, code_server):
+    """A crash of the network, or a suspend: the session goes on, and the tab finds it again."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    desktop.press("Alt+t")
+    wait_until(lambda: terminal(window).strip(), 10)
+    desktop.type("x=be''fore; echo $x")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^before$", terminal(window), re.MULTILINE), 10)
+    client = boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}")
+    real_ssh.cut("web.tower")
+    wait_until(lambda: boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}") not in ("", client))
+    # Typed into the same shell, which still knows the variable.
+    wait_until(lambda: re.search(r"^before$", terminal(window), re.MULTILINE), 10)
+    desktop.type("echo $x-again")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^before-again$", terminal(window), re.MULTILINE), 10)
+
+
+def test_a_terminal_starts_in_the_folder_also_if_the_home_ends_with_a_slash(
+    boxes, real_ssh, open_window, desktop, code_server
+):
+    """As the passwd file may say it, and then the page's address has two slashes after it."""
+    vm = boxes.vm("local", "web", "work/shop")
+    real_ssh.vm(vm, home=f"{vm}/home/")
+    code_server(vm)
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home//work/shop:", 10)
+    desktop.press("Alt+t")
+    wait_until(lambda: terminal(window).strip(), 10)
+    desktop.type("pwd")
+    desktop.press("Enter")
+    at = f"^{re.escape(str(vm / 'home/work/shop'))}$"
+    wait_until(lambda: re.search(at, terminal(window), re.MULTILINE), 10)
+
+
+def test_a_tilde_is_no_command_to_ssh(boxes, real_ssh, open_window, desktop, code_server, tmp_path):
+    """At the start of a line, ssh would take `~C` as its own command line, which can run a command
+    here, and `~.` as the end of the connection: in text pasted from the VM, the VM's commands."""
+    vm = boxes.vm("local", "web", "work/shop")
+    real_ssh.vm(vm)
+    real_ssh.config("Host *\n  EnableEscapeCommandline yes\n  PermitLocalCommand yes\n")
+    code_server(vm)
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    desktop.press("Alt+t")
+    wait_until(lambda: terminal(window).strip(), 10)
+    here = tmp_path / "ran-here"
+    # By its path: Horda's PATH here has only the stand-ins.
+    desktop.type(f"~C!/usr/bin/touch {here}")
+    desktop.press("Enter")
+    desktop.type("echo one''1")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^one1$", terminal(window), re.MULTILINE), 10)
+    assert not here.exists()
+    # Taken back with Backspace: Ctrl+C, typed ahead of the shell, garbles the keys around it.
+    desktop.type("~.")
+    desktop.press("Backspace")
+    desktop.press("Backspace")
+    desktop.type("echo two''2")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^two2$", terminal(window), re.MULTILINE), 10)
+    assert "The connection to web ended." not in labels(window)
 
 
 def test_a_lost_connection_comes_back(boxes, real_ssh, open_window, desktop, code_server):

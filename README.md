@@ -6,9 +6,10 @@ build script or a misled agent can't reach the rest of your computer. Horda owns
 list of projects and the connections; ssh, code-server and tmux do the rest.
 
 **Today** it shows your VMs and how busy the machines are that run them, starts a VM, finds a folder
-in any running VM as you type, and opens it in that VM's code-server, in a tab. The folders you
-opened last come first, also those in a VM that is off. Terminals come next,
-see `design/ideas/`.
+in any running VM as you type, and opens it in that VM's code-server, in a tab; a terminal in the same
+VM and folder goes next to it, in a tmux session that outlives a lost connection and the window, and
+is a tab again when Horda starts. The folders you opened last come first, also those in a VM that
+is off.
 
 ## The setup it expects
 
@@ -39,7 +40,7 @@ added in Horda by its hostname. A box needs:
   in as. Horda reads its address and its password from `~/.config/code-server/config.yaml` and logs
   you in. Keep `auth: password`: other users of your computer can reach the forwarded port too. Keep
   `cert: false`, as ssh encrypts already,
-- for what comes next: tmux, so that agents and terminals survive a closed window.
+- tmux, which keeps each terminal's shell, and the agent in it, running while Horda is away.
 
 A VM doesn't need fzf: it only lists its folders, and Horda searches the lists of all VMs at once.
 
@@ -51,13 +52,13 @@ project. The less a VM holds, the less an accident in it can cost.
 On your computer, from your distribution's own packages. On Fedora:
 
 ```
-sudo dnf install python3-gobject gtk4 libadwaita webkitgtk6.0 python3-pyyaml openssh-clients fzf
+sudo dnf install python3-gobject gtk4 libadwaita webkitgtk6.0 vte291-gtk4 python3-pyyaml openssh-clients fzf
 ```
 
 On Ubuntu 26.04:
 
 ```
-sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit-6.0 python3-yaml openssh-client fzf libglib2.0-bin
+sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit-6.0 gir1.2-vte-3.91 python3-yaml openssh-client fzf libglib2.0-bin
 ```
 
 Get a checkout of this repository and start it:
@@ -86,13 +87,21 @@ Host web
 - **Recent:** the last 20 folders you opened, above the boxes, newest first. A folder in a VM that
   is off opens all the same: its tab starts the VM, says that it boots, and shows code-server once
   the VM answers. A folder that is gone, or whose VM or box is, is left out.
+- **A terminal** opens with Alt+T, right after the tab you are in, logged in to the same VM, in the
+  folder that tab shows; from a terminal, where its shell is now. Its title names the folder it
+  started in. It is a tmux session in the VM, which goes on when the connection is lost, when your
+  computer sleeps and when Horda ends; the tab connects again by itself. It closes when its shell
+  ends. Closing it ends the session, and asks first if something other than the shell still runs
+  in it.
+- **Every tmux session** in a running VM has a tab once Horda starts, also one you started by hand.
 - **A link** in code-server opens in your normal browser. A download is refused: use `scp`.
 - **Start** a VM with its button. Its folders can be found as soon as it answers.
 - **A colour** per VM, as a dot on its tabs, says at a glance in which VM a tab is. A new VM gets
   the colour that the fewest others have; the dot in front of its name changes it or takes it away.
 - **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.
 - **Move a tab** by dragging it along the tab bar, or with the keys below. Projects stays first. A
-  tab dragged out of the bar comes back where it is dropped, and loads its page anew.
+  tab dragged out of the bar comes back where it is dropped, and loads its page anew; a terminal
+  connects to its session again.
 - **Close a tab** with its `×`.
 
 ### Keys
@@ -101,19 +110,21 @@ Host web
 |---|---|---|
 | Alt+1 to Alt+9 | any tab | show the first to the ninth tab; Alt+1 is always Projects |
 | Alt+Left, Alt+Right | any tab | show the tab before or after, up to the first or the last |
-| Shift+Alt+Left, Shift+Alt+Right | a folder's tab | move the tab one place back or on; never before Projects |
-| Ctrl+= or Ctrl++, Ctrl+- | any tab | zoom every code-server page in or out, as a browser does; Projects stays as it is |
-| Ctrl+0 | any tab | zooms the pages back to 100 % |
+| Shift+Alt+Left, Shift+Alt+Right | a folder or a terminal | move the tab one place back or on; never before Projects |
+| Ctrl+= or Ctrl++, Ctrl+- | any tab | zoom every code-server page and terminal in or out, as a browser does; Projects stays as it is |
+| Ctrl+0 | any tab | zooms the pages and terminals back to 100 % |
 | letters | Projects | go into the search, also while a button has the focus |
 | Enter | the search | opens the first match, once all running VMs have answered |
 | Tab, then Up and Down | the search | go to the matches, or to the recent folders, and through them; Enter opens one |
 | Escape | Projects | empties the search and goes back to the boxes |
+| Alt+T | a folder or a terminal | opens a terminal in the same VM and folder, right after the tab |
+| Ctrl+Shift+C, Ctrl+Shift+V | a terminal | copy and paste |
 
-Horda takes these keys and no others. Every other key goes to the page in the tab, so Ctrl+Tab,
-Ctrl+Page Up, Ctrl+Page Down and Ctrl+W belong to code-server, and code-server never gets the ones
-above. Alt+1 to Alt+9 and Ctrl+0 go by the key's place on the keyboard, not by what it types: on a
-French or Czech keyboard they need no Shift. Ctrl+= and Ctrl+- go by what the key types, with Shift
-or without.
+Horda takes these keys and no others. Every other key goes to the page or the terminal in the tab,
+so Ctrl+Tab, Ctrl+Page Up, Ctrl+Page Down and Ctrl+W belong to code-server or the shell, and neither
+gets the ones above. Alt+1 to Alt+9 and Ctrl+0 go by the key's place on the keyboard, not by what it
+types: on a French or Czech keyboard they need no Shift. Ctrl+= and Ctrl+- go by what the key types,
+with Shift or without.
 
 **Read an update before you run it.** Horda runs on the host and can reach every VM, so it is the one
 program an attacker in a VM would like to change: `git fetch`, then
