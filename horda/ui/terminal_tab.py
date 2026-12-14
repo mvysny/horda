@@ -10,9 +10,6 @@ from gi.repository import Adw, Gio, GLib, Gtk, Pango, Vte
 from horda import process, shell, ssh, wake
 from horda.boxes import VM
 
-FAILED = 255
-"""ssh's exit status when it fails itself, or loses the connection; any other is the command's."""
-
 RETRY_SECONDS = (0, 1, 2, 5, 10, 30)
 """How long a terminal that lost its connection waits before each try to connect again; the last
 one for every further try."""
@@ -26,7 +23,8 @@ MOST_NAMES = 5
 
 class TerminalTab(Gtk.Box):
     """A tmux session in the VM, as `ssh -t web tmux attach` in a terminal shows it: a new one,
-    whose login shell starts in `folder`, or where the shell of the terminal marked `follow` is.
+    whose login shell starts in `folder`, or where the shell of the terminal marked `follow` is; or
+    the session that the VM listed, `listed`, which started in `folder`.
 
     The session outlives the connection: a lost one connects again by itself, at once and then
     less and less often, and so does each terminal when this computer wakes up. The tab closes once
@@ -35,16 +33,22 @@ class TerminalTab(Gtk.Box):
     What the VM prints drives the terminal, as in any terminal; see D_terminal_escapes.
     """
 
-    def __init__(self, vm: VM, folder: str, follow: str | None = None) -> None:
+    def __init__(
+        self,
+        vm: VM,
+        folder: str,
+        follow: str | None = None,
+        listed: shell.Session | None = None,
+    ) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.vm = vm
         self.folder = folder
         """Where the shell started, as the VM said: below the home folder, or from the root if it
         starts with `/`."""
-        self.mark: str | None = shell.new_mark()
-        """What marks the session's shell, see `shell.create`."""
-        self._session = shell.own(self.mark)
-        self._created = False
+        self.mark: str | None = shell.new_mark() if listed is None else listed.mark
+        """What marks the session's shell, see `shell.create`; None in one made by hand."""
+        self._session = listed.target if listed is not None else shell.own(self.mark or "")
+        self._created = listed is not None
         self._follow = follow
         self._pid: int | None = None
         self._since = 0.0
@@ -96,6 +100,10 @@ class TerminalTab(Gtk.Box):
         if self.folder.startswith("/"):
             return self.folder
         return f"~/{self.folder}" if self.folder else "~"
+
+    def shows(self, session: shell.Session) -> bool:
+        """Whether this is the tab of a session that the VM listed."""
+        return self._session in (session.target, f"={session.name}")
 
     def zoom(self, level: float) -> None:
         """Scales the font, 1 for 100 %, as a code tab zooms its page."""
@@ -222,7 +230,7 @@ class TerminalTab(Gtk.Box):
                 self._say(f"{self.vm.label} has no tmux, which Horda's terminals need.")
             elif answer.error is not None:
                 problem = ssh.advice_for_vm(self.vm, address, answer.error)
-                self._say(f"{self.vm.label}: {problem}", retry=answer.status in (FAILED, None))
+                self._say(f"{self.vm.label}: {problem}", retry=answer.status in (ssh.FAILED, None))
             else:
                 self._created = True
                 self._start(address)

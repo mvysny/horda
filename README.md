@@ -7,9 +7,9 @@ list of projects and the connections; ssh, code-server and tmux do the rest.
 
 **Today** it shows your VMs and how busy the machines are that run them, starts a VM, finds a folder
 in any running VM as you type, and opens it in that VM's code-server, in a tab; a terminal in the same
-VM and folder goes next to it, in a tmux session that outlives a lost connection and the window. The
-folders you opened last come first, also those in a VM that is off. A tab for each session when
-Horda starts comes next, see `design/ideas/`.
+VM and folder goes next to it, in a tmux session that outlives a lost connection and the window, and
+is a tab again when Horda starts. The folders you opened last come first, also those in a VM that
+is off.
 
 ## The setup it expects
 
@@ -93,6 +93,7 @@ Host web
   computer sleeps and when Horda ends; the tab connects again by itself. It closes when its shell
   ends. Closing it ends the session, and asks first if something other than the shell still runs
   in it.
+- **Every tmux session** in a running VM has a tab once Horda starts, also one you started by hand.
 - **A link** in code-server opens in your normal browser. A download is refused: use `scp`.
 - **Start** a VM with its button. Its folders can be found as soon as it answers.
 - **A colour** per VM, as a dot on its tabs, says at a glance in which VM a tab is. A new VM gets

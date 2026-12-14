@@ -28,6 +28,9 @@ _SSH = [
     "-o", "PermitLocalCommand=no",
 ]  # fmt: skip
 
+FAILED = 255
+"""ssh's exit status when it fails itself, or loses the connection; any other is the command's."""
+
 # Nor a terminal, whatever ~/.ssh/config says, as it would end each line with a carriage return.
 _NO_TERMINAL = "-T"
 

@@ -6,9 +6,10 @@ from pathlib import Path
 from gi.repository import Adw, Gdk, Gtk
 
 from horda import boxes, state
-from horda.boxes import Box
+from horda.boxes import VM, Box
 from horda.colours import Colours
 from horda.folders import Folder
+from horda.shell import Session
 from horda.ui.box_group import BoxGroup
 from horda.ui.folder_list import FolderList
 from horda.ui.recent_group import RecentGroup
@@ -18,12 +19,17 @@ class ProjectsTab(Gtk.Box):
     """The folders opened last, the boxes and their VMs; as soon as something is typed, the
     matching folders instead.
 
-    `on_open` gets the folder the user picked. Keeps the boxes the user adds, and the folders opened
-    last, in the file at `state_path`; raises StateError if that file is unusable.
+    `on_open` gets the folder the user picked, `on_sessions` a VM's tmux sessions, see VMRow. Keeps
+    the boxes the user adds, and the folders opened last, in the file at `state_path`; raises
+    StateError if that file is unusable.
     """
 
     def __init__(
-        self, state_path: Path, colours: Colours, on_open: Callable[[Folder], None]
+        self,
+        state_path: Path,
+        colours: Colours,
+        on_open: Callable[[Folder], None],
+        on_sessions: Callable[[VM, list[Session], str | None], None],
     ) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         for side in ("top", "bottom", "start", "end"):
@@ -53,6 +59,7 @@ class ProjectsTab(Gtk.Box):
         self._folders = FolderList(self._open)
         self._recent = RecentGroup(state_path, self._open)
         self._on_open = on_open
+        self._on_sessions = on_sessions
 
         self._boxes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
         self._new_box = Adw.EntryRow(
@@ -84,7 +91,9 @@ class ProjectsTab(Gtk.Box):
             self._show_box(box)
 
     def _show_box(self, box: Box) -> None:
-        group = BoxGroup(box, self._colours, self._folders_changed, self._remove_box)
+        group = BoxGroup(
+            box, self._colours, self._folders_changed, self._remove_box, self._on_sessions
+        )
         self._groups.append(group)
         self._boxes.append(group)
         self._folders_changed()  # its folders are to come

@@ -324,10 +324,47 @@ def test_closing_horda_leaves_the_session(boxes, open_window, desktop, code_serv
     desktop.press("Alt+t")
     wait_until(lambda: prompted(window))
     shell = Path("/proc", (vm / "shell").read_text().strip())
+    # The tab bar lists the sessions, and the wheel scrolls back.
+    session = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
+    assert session.startswith("horda-")
+    assert boxes.tmux_in(vm, "show-options", "-v", "-t", session, "status") == "off\n"
+    assert boxes.tmux_in(vm, "show-options", "-v", "-t", session, "mouse") == "on\n"
     window.destroy()
     wait_until(lambda: boxes.tmux_in(vm, "list-clients") == "")
     assert shell.exists()
-    assert boxes.tmux_in(vm, "list-sessions").startswith("horda-")
+    assert boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip() == session
+
+
+def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop", "work/api")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "x=be''fore; echo $x")
+    wait_until(lambda: "\nbefore\n" in terminal(window))
+    window.destroy()
+    # And one made by hand, whose name and folder are the VM's words.
+    boxes.tmux_in(vm, "new-session", "-d", "-s", "<b>mine", "-c", str(vm / "home/work/api"))
+    window = open_window()
+    wait_until(lambda: tab_order(window) == ["[Projects]", "shop · web", "api · web"], 10)
+    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
+    assert view.get_nth_page(2).get_tooltip() == "web · ~/work/api"
+    assert tabs(window) == [("shop · web", PALETTE[0]), ("api · web", PALETTE[0])]
+    # The same shell as before.
+    desktop.press("Alt+2")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "echo $x-again")
+    wait_until(lambda: "\nbefore-again\n" in terminal(window))
+    # A terminal from it starts where its shell is, and doesn't come twice.
+    enter(desktop, "cd ../api")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window)[2] == "[shop · web]" and prompted(window))
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{vm / 'home/work/api'}\n" in terminal(window))
+    assert len(boxes.tmux_in(vm, "list-sessions").splitlines()) == 3
+    assert len(tab_order(window)) == 4
 
 
 def test_copies_and_pastes_with_ctrl_shift(boxes, open_window, desktop, code_server):

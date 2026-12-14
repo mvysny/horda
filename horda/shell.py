@@ -1,9 +1,11 @@
 """The tmux session that a terminal shows: where its shell starts in the VM, how the terminal
-attaches to it again, how the next terminal finds where its shell went, and how it ends."""
+attaches to it again, how the next terminal finds where its shell went, and how it ends. And the
+sessions that a VM has, each a terminal's."""
 
 import base64
 import re
 import secrets
+from dataclasses import dataclass
 
 MARK = "HORDA_TAB"
 """The variable in the environment of a session's shell, and of all that it starts, that says which
@@ -24,6 +26,57 @@ RUNNING = 3
 
 _ID = re.compile(r"\$[0-9]+")
 
+# The sessions there are, if any: tmux's own name, `:` and `.` replaced, can't hold a colon.
+LIST_COMMAND = "; ".join(
+    [
+        "command -v tmux >/dev/null || exit 0",
+        "tmux has-session 2>/dev/null || exit 0",
+        'echo "$HOME"',
+        'tmux list-sessions -F "#{session_id} #{session_created} #{session_name}:#{session_path}"',
+    ]
+)
+
+MOST_SESSIONS = 30
+"""Of the sessions in a VM, how many get a tab: a VM could make Horda unusable with thousands."""
+
+
+@dataclass(frozen=True)
+class Session:
+    """A tmux session that a VM listed. Its name and folder are the VM's: shown as plain text."""
+
+    target: str
+    """Its id, `$3`, which only tmux gives out."""
+    created: int
+    name: str
+    folder: str
+    """Where it started: below the home folder, or from the root if it starts with `/`."""
+
+    @property
+    def mark(self) -> str | None:
+        """The mark of its shell, if `create` made it."""
+        made = re.fullmatch("horda-([0-9a-f]+)", self.name)
+        return made.group(1) if made else None
+
+
+def parse_sessions(output: str) -> list[Session]:
+    """Reads what LIST_COMMAND printed, the oldest first. Leaves out a line it can't read, as the
+    rest of a folder whose name has a line break."""
+    home, *lines = output.split("\n")
+    home = home.rstrip("/")
+    sessions = []
+    for line in lines:
+        session_id, _, rest = line.partition(" ")
+        created, _, rest = rest.partition(" ")
+        name, colon, path = rest.partition(":")
+        if not (_ID.fullmatch(session_id) and created.isdigit() and colon):
+            continue
+        if path == home:
+            path = ""
+        elif path.startswith(f"{home}/"):
+            path = path[len(home) + 1 :]
+        sessions.append(Session(session_id, int(created), name, path))
+    return sorted(sessions, key=lambda session: (session.created, int(session.target[1:])))
+
 
 def new_mark() -> str:
     """One for each session: it outlives the connections to it."""
@@ -33,14 +86,6 @@ def new_mark() -> str:
 def own(mark: str) -> str:
     """The target of the session that `create` made for this mark: by its whole name."""
     return f"=horda-{mark}"
-
-
-def found(session_id: str) -> str:
-    """The target of a session that tmux listed: by its id, which only tmux gives out. Raises
-    ValueError if the VM answered something else."""
-    if not _ID.fullmatch(session_id):
-        raise ValueError(f"not a session id: {session_id!r}")
-    return session_id
 
 
 def create(folder: str, follow: str | None, mark: str) -> str:
@@ -75,7 +120,7 @@ def create(folder: str, follow: str | None, mark: str) -> str:
 
 
 def attach(target: str) -> str:
-    """A `sh` command that attaches the terminal to a session, as `own` or `found` named it, and
+    """A `sh` command that attaches the terminal to a session, as `own` or a Session names it, and
     ends with 0 once the session ended. Or with DETACHED, GONE or TMUX_FAILED.
 
     Without tmux's status bar, as the tab bar lists the sessions, and with the mouse on: the wheel
@@ -111,6 +156,6 @@ def end(target: str, whatever_runs: bool) -> str:
 
 
 def _target(target: str) -> str:
-    """Into `$t`: as base64, though `own` and `found` let nothing special in, for its `$`."""
+    """Into `$t`: as base64, for the `$` of an id, though nothing else special gets in."""
     assert re.fullmatch(r"=horda-[0-9a-f]+|\$[0-9]+", target)
     return f"t=$(echo {base64.b64encode(target.encode()).decode()} | base64 -d)"

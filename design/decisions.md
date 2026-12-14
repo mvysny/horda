@@ -115,8 +115,15 @@ never made, and says so instead of making another one. The tab bar lists the ses
 status bar is off; its mouse is on, as the wheel would otherwise not scroll back at all
 (`R_tmux_scrolling`).
 
+When Horda starts, every session in every running VM gets a tab, also one made by hand: the owner
+reaches the VMs only through Horda, so a session without a tab would run on out of sight. A VM that
+is off has none, as they ended with it, so none is started for this. A session that Horda didn't
+make is named by its id, which only tmux gives out; its name and its folder are the VM's words, shown
+as text. At most 30 a VM: a VM could make Horda unusable with thousands.
+
 Closing the tab ends the session, after asking if something other than its shell still runs in it;
-quitting Horda only detaches. Why not detach on close: the close button would close nothing, and
+quitting Horda only detaches. Before shutting a VM down, the owner closes its tabs, and sees on the
+way what still runs. Why not detach on close: the close button would close nothing, and
 sessions would pile up out of sight. A lost connection connects again by itself, at once and then
 less and less often, and every terminal connects again at once when this computer wakes up
 (`R_logind_sleep`): ssh takes up to 15 seconds to notice that a connection is dead.

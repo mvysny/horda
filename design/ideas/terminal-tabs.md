@@ -1,9 +1,11 @@
 # Terminal tabs, and what they make possible
 
-Alt+T opens a terminal tab today: `ssh -t` into the VM, a login shell in the folder of the tab it was
-opened from, or where that terminal's shell is, ended with the tab. Next:
+Alt+T opens a terminal tab today: a tmux session in the VM, its login shell in the folder of the tab
+it was opened from, or where that terminal's shell is; every session is a tab once Horda starts.
+Next:
 
-- **Surviving a lost connection and a closed Horda:** see `terminals-in-tmux.md`.
+- **Code tabs back after a restart**, as the terminals are. They have no session in the VM to find,
+  so they would come from the saved state.
 - **A mark for "this agent is done or waiting":** the agent rings the terminal bell, Horda marks the
   tab and shows a notification naming the VM. *Untested,* above all whether tmux passes it on.
 - **Files:** a key that starts a file manager on the host in the project's folder, over `sftp://`.

@@ -9,6 +9,7 @@ from horda.boxes import VM
 from horda.code_server import CodeServer, local_port
 from horda.colours import Colours
 from horda.folders import Folder
+from horda.shell import MOST_SESSIONS, Session
 from horda.state import StateError
 from horda.ui.code_tab import CodeTab, browser_session
 from horda.ui.dot import dot
@@ -48,7 +49,7 @@ class Window(Adw.ApplicationWindow):
         try:
             self._zoom = state.zoom(state_path)
             self._colours = Colours(state_path, self._paint)
-            projects = ProjectsTab(state_path, self._colours, self._open)
+            projects = ProjectsTab(state_path, self._colours, self._open, self._found)
         except StateError as e:
             # Never start without the boxes: adding one would then overwrite the file.
             problem = GLib.markup_escape_text(f"{e}\nRepair the file or delete it.")
@@ -136,8 +137,6 @@ class Window(Adw.ApplicationWindow):
     def _open_terminal(self) -> None:
         """In the VM and the folder of the tab that is shown, right after it; from a terminal,
         where its shell is now. Not from the projects: no VM.
-
-        Its title names the folder it started in, which it keeps.
         """
         shown = self._tabs.get_selected_page()
         tab = shown.get_child()
@@ -147,13 +146,35 @@ class Window(Adw.ApplicationWindow):
             terminal = TerminalTab(tab.vm, tab.folder, follow=tab.mark)
         else:
             return
+        page = self._add_terminal(terminal, self._tabs.get_page_position(shown) + 1)
+        self._tabs.set_selected_page(page)
+
+    def _found(self, vm: VM, sessions: list[Session], problem: str | None) -> None:
+        """A tab for each session that has none yet, at the end, in the background, the oldest
+        first; and if the VM didn't say which sessions it has, why."""
+        terminals = [page.get_child() for page in self._tabs.get_pages()]
+        shown = [tab for tab in terminals if isinstance(tab, TerminalTab) and tab.vm.id == vm.id]
+        for session in sessions[:MOST_SESSIONS]:
+            if not any(tab.shows(session) for tab in shown):
+                self._add_terminal(TerminalTab(vm, session.folder, listed=session))
+        if len(sessions) > MOST_SESSIONS:
+            problem = f"{len(sessions)} sessions, and only the first {MOST_SESSIONS} get a tab"
+        if problem is not None:
+            said = f"Horda can't show every terminal in {vm.label}: {problem}"
+            self._toasts.add_toast(Adw.Toast(title=said, use_markup=False, timeout=0))
+
+    def _add_terminal(self, terminal: TerminalTab, position: int | None = None) -> Adw.TabPage:
+        """Its title names the folder it started in, which it keeps."""
         terminal.zoom(self._zoom)
-        page = self._tabs.insert(terminal, self._tabs.get_page_position(shown) + 1)
+        if position is None:
+            page = self._tabs.append(terminal)
+        else:
+            page = self._tabs.insert(terminal, position)
         vm, where = terminal.vm, terminal.where
         page.set_title(f"{where.rsplit('/', 1)[-1] or '/'} · {vm.name}")
         page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · {where}"))
         self._paint(vm)
-        self._tabs.set_selected_page(page)
+        return page
 
     def _pressed(self, key: int, code: int, held: Gdk.ModifierType) -> bool:
         """Takes the keys that are Horda's, and lets the others go on to the tab."""

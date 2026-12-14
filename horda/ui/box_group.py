@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 from gi.repository import Adw, GLib, Gtk
 
-from horda import boxes, process, ssh
+from horda import boxes, process, shell, ssh
 from horda.boxes import VM, Box, Report
 from horda.colours import Colours
 from horda.ui.vm_row import VMRow
@@ -17,6 +17,7 @@ class BoxGroup(Adw.PreferencesGroup):
 
     `on_folders` is called when a VM's folders changed, or `vms`, `problems` or `looking`;
     `on_remove` when the user wants the box gone. The computer Horda runs on can't be removed.
+    `on_sessions` gets a VM's tmux sessions, see VMRow.
     """
 
     def __init__(
@@ -25,11 +26,13 @@ class BoxGroup(Adw.PreferencesGroup):
         colours: Colours,
         on_folders: Callable[[], None],
         on_remove: Callable[["BoxGroup"], None],
+        on_sessions: Callable[[VM, list[shell.Session], str | None], None],
     ) -> None:
         super().__init__(title=box.name)
         self.box = box
         self._colours = colours
         self._on_folders = on_folders
+        self._on_sessions = on_sessions
         self._rows: dict[str, VMRow] = {}
         self._shown: list[str] = []
         self._last: Report | None = None
@@ -157,7 +160,7 @@ class BoxGroup(Adw.PreferencesGroup):
             if vm.uuid in self._rows:
                 self._rows[vm.uuid].update(vm)
             else:
-                self._rows[vm.uuid] = VMRow(vm, self._colours, self._on_folders)
+                self._rows[vm.uuid] = VMRow(vm, self._colours, self._on_folders, self._on_sessions)
         uuids = [vm.uuid for vm in vms]
         if uuids == self._shown:
             return
