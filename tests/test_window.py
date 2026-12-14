@@ -39,6 +39,7 @@ from tests.window import (
     tab_order,
     tabs,
     waiting,
+    wheeled,
     widgets,
     zoom,
 )
@@ -1013,6 +1014,22 @@ def test_a_page_can_not_put_files_on_this_computer(boxes, open_window, desktop, 
     # The page stays, and still takes keys.
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
+
+
+def test_a_page_reads_twenty_pixels_of_touchpad_as_about_one_click_of_the_wheel(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.point()
+    desktop.wheel(1)
+    wait_until(lambda: wheeled(window) == -1)
+    # WebKit alone would make each pixel a click, 20 more. See code_tab.TOUCHPAD.
+    desktop.scroll(20)
+    wait_until(lambda: wheeled(window) <= -2.25)
+    assert wheeled(window) == -2.25
 
 
 def web_processes() -> set[str]:

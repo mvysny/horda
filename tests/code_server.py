@@ -11,9 +11,12 @@ from urllib.parse import parse_qs, urlsplit
 # one is still there. `d` downloads a file, `f` follows a plain link that turns out to be one. `u`
 # opens the folder above, as VS Code opens another folder: at its address. A key with Ctrl is
 # taken, as VS Code takes Ctrl+Tab, and written as ^Tab. One with Alt is written as M-ArrowLeft
-# and left to WebKit, as VS Code leaves the Alt keys it has no use for.
+# and left to WebKit, as VS Code leaves the Alt keys it has no use for. `wheeled` adds up the clicks
+# of the wheel as VS Code reads them, from `wheelDeltaY`, down being negative.
 PAGE = """<!doctype html><title>{title}</title><script>
 setInterval(() => fetch("/alive").catch(() => {{}}), 100);
+var wheeled = 0;
+addEventListener("wheel", event => wheeled += event.wheelDeltaY / 120);
 function link() {{
   const w = open(); w.location.href = "https://example.com/docs?a=1&b";
   try {{ open().location.href = "https://example.com/second-window"; }} catch {{}}

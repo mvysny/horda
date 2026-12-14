@@ -40,6 +40,8 @@ KEYS |= {"End": 107, "Down": 108, "PageDown": 109}
 _SHIFTED = dict(zip('~!@#$%^&*()_+{}|:"<>?', "`1234567890-=[]\\;',./", strict=True))
 _LEFT_BUTTON = 0x110  # BTN_LEFT, from linux/input-event-codes.h
 _MIDDLE_BUTTON = 0x112  # BTN_MIDDLE
+# NotifyPointerAxis's flags, from mutter's D-Bus interface; NotifyPointerAxisDiscrete's axis.
+_LIFTED, _FINGER, _VERTICAL = 1, 4, 0
 
 
 class Desktop:
@@ -162,6 +164,17 @@ class Desktop:
         """Presses the left button, or the middle one, or lets it go."""
         button = _MIDDLE_BUTTON if middle else _LEFT_BUTTON
         self._remote("NotifyPointerButton", GLib.Variant("(ib)", (button, down)))
+
+    def scroll(self, pixels: int) -> None:
+        """Scrolls down so far with two fingers on a touchpad, 2 px at a time, and lifts them.
+        GTK gets it in pixels, as from a real one. See R_headless_keys."""
+        for _ in range(pixels // 2):
+            self._remote("NotifyPointerAxis", GLib.Variant("(ddu)", (0.0, 2.0, _FINGER)))
+        self._remote("NotifyPointerAxis", GLib.Variant("(ddu)", (0.0, 0.0, _FINGER | _LIFTED)))
+
+    def wheel(self, clicks: int) -> None:
+        """Turns the mouse wheel down so many clicks."""
+        self._remote("NotifyPointerAxisDiscrete", GLib.Variant("(ui)", (_VERTICAL, clicks)))
 
     def _move(self, x: float, y: float) -> None:
         self._remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (x, y)))

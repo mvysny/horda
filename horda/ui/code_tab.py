@@ -13,6 +13,29 @@ from horda.boxes import State
 from horda.code_server import CodeServer, Settings
 from horda.folders import Folder
 
+TOUCHPAD = """
+for (const axis of ["X", "Y"]) {
+  const name = "wheelDelta" + axis;
+  const clicks = Object.getOwnPropertyDescriptor(WheelEvent.prototype, name).get;
+  Object.defineProperty(WheelEvent.prototype, name, {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const given = clicks.call(this), pixels = this["delta" + axis];
+      return Math.abs(given) > 20 * Math.abs(pixels) ? -3 * pixels : given;
+    },
+  });
+}
+"""
+"""Sets right what a page reads of a touchpad. WebKitGTK gives it `wheelDeltaY` as if each pixel
+were a click of the wheel, and VS Code reads that first: 20 px scroll its editor 1000 px. See
+R_touchpad_scrolling.
+
+Only a touchpad's: its `wheelDeltaY` is 48 times `deltaY`, a wheel's under 6 times in a page more
+than 100 px high. It becomes the `-3 * deltaY` that VS Code would read from `deltaY` alone. Without
+`wheelDeltaY` at all, a click of the wheel would scroll 117 px, not VS Code's 50.
+"""
+
 
 class CodeTab(Gtk.Box):
     """code-server's page, logged in. Until there is one, and if it goes away, the reason.
@@ -21,9 +44,9 @@ class CodeTab(Gtk.Box):
     until it answers. At once rather than once the VM answers, as a tab that came by itself later
     would take the keys typed in another one.
 
-    The page comes from the VM, so it gets nothing from Horda but the keys pressed in it: no
-    downloads, and a link opens in the normal browser. It runs only while ssh holds the port, see
-    D_code_server_password.
+    The page comes from the VM, so it gets nothing from Horda but the keys pressed in it, and
+    `TOUCHPAD`: no downloads, and a link opens in the normal browser. It runs only while ssh holds
+    the port, see D_code_server_password.
     """
 
     def __init__(self, folder: Folder, server: CodeServer, session: WebKit.NetworkSession) -> None:
@@ -39,7 +62,16 @@ class CodeTab(Gtk.Box):
 
         self._banner = Adw.Banner(use_markup=False)
         self._banner.connect("button-clicked", lambda banner: banner.set_revealed(False))
-        self._web = WebKit.WebView(network_session=session, vexpand=True)
+        scripts = WebKit.UserContentManager()
+        scripts.add_script(
+            WebKit.UserScript.new(
+                TOUCHPAD, WebKit.UserContentInjectedFrames.ALL_FRAMES,
+                WebKit.UserScriptInjectionTime.START, None, None,
+            )
+        )  # fmt: skip
+        self._web = WebKit.WebView(
+            network_session=session, user_content_manager=scripts, vexpand=True
+        )
         self._web.connect("load-failed", self._load_failed)
         self._web.connect("web-process-terminated", lambda _, why: self._page_ended(why))
         self._web.connect("create", self._new_window)

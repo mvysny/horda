@@ -276,6 +276,12 @@ def zoom(window: Window) -> float:
     return round(web.get_width() / width, 2) if width else 0  # 0 until the page is laid out
 
 
+def wheeled(window: Window) -> float:
+    """The clicks of the wheel that the page shown has seen, as VS Code reads them; down is
+    negative. See tests.code_server.PAGE."""
+    return float(_ask_pages(window, "return wheeled")[0])
+
+
 def terminal(window: Window) -> str:
     """What the terminal that is shown shows."""
     shown = (w for w in widgets(window) if isinstance(w, Vte.Terminal))

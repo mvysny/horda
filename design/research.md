@@ -151,7 +151,17 @@ as they change by the week.
 
 - tmux draws on the terminal's own screen for programs (`smcup`), which in VTE has no scrollback. **[verified 2026-12-14, tmux 3.8, VTE 0.84.1]**
 - With `mouse on`, the wheel over VTE puts tmux into copy mode, scrolled back through the pane's history. **[verified 2026-12-14, same]**
+- There each wheel event that tmux gets scrolls 5 lines: `send-keys -X -N 5 scroll-up`. **[verified 2026-12-14, tmux 3.8, `list-keys -T copy-mode`]**
 - With `terminal-overrides ',xterm-256color:smcup@:rmcup@'` and the status bar off, tmux draws on the normal screen, and the lines that scroll off go into VTE's scrollback; but not all of them, as tmux redraws the screen rather than scrolling it line by line. Of the 277 lines that `seq 1 300` scrolled off in one go, 25 got there. Each attach puts the whole screen there once more. **[verified 2026-12-14, same]**
+
+## R_touchpad_scrolling — What do GTK, VTE, WebKit and VS Code make of a touchpad's scroll?
+
+- GTK gives a touchpad's scroll in pixels, and a mouse wheel's in clicks: `Gtk.EventControllerScroll.get_unit()` is `SURFACE` or `WHEEL`. **[docs, `GdkScrollUnit`; verified 2026-12-14, GTK 4.24.2, mutter 51.2]**
+- VTE takes each of those pixels for a click. 20 px send a program that asked for the mouse, as tmux with `mouse on` does, 20 wheel events, where a click sends 1; without one, they scroll back 120 rows, as 20 clicks do. **[verified 2026-12-14, VTE 0.84.1]**
+- VTE divides them by the cell's width and height since "widget: Make smooth scrolling slower" (vte#2720), on master and the 0.84 branch on 2026-12-05, a day after 0.84.3. **[src: `src/widget.cc`, `Widget::event_scroll`, commits 332fe1c2 and abe46ac2]**
+- WebKitGTK gives a page a `deltaY` of 2.5 times a touchpad's pixels, but a `wheelDeltaY` of 120 times, as if each pixel were a click: for 2 px, 5 and -240. A click gives `deltaY` `pow(view height, 2/3)`, 93 in a view 950 px high, and `wheelDeltaY` -120. The zoom changes neither. **[src: WebKit main, `WebKitWebViewBase.cpp` `handleScroll`, `Scrollbar::pixelsPerLineStep`; verified 2026-12-14, WebKitGTK 2.54.3]**
+- VS Code reads `wheelDeltaY / 120` if the event has it, else `-deltaY / 40`, and scrolls 50 px for each. In WebKitGTK, 20 px of touchpad scroll its editor 1000 px and a click 50 px; without `wheelDeltaY`, 70 px and 117 px. **[src: code-server 4.150.0, `workbench.js`, `StandardWheelEvent` and `_onMouseWheel`; verified 2026-12-14, code-server 4.150.0, WebKitGTK 2.54.3]**
+- A `WebKit.UserScript` injected at `START` runs in the page's own world before the page's scripts: what it makes of `WheelEvent.prototype`, the page reads. **[verified 2026-12-14, WebKitGTK 2.54.3]**
 
 ## R_logind_sleep — What does logind say around a suspend?
 
@@ -201,6 +211,7 @@ as they change by the week.
 - It doesn't speed the moves up: from the top left corner, twenty moves of (35, 30) put the pointer at (700, 600). **[verified 2026-12-14, same]**
 - It has no pointer until the first pointer call either: `ensure_virtual_device` makes it then. If that call is the first move of a click, the window sometimes gets none of the click, neither the moves nor the button; a second click gets there. **[src: `src/backends/meta-remote-desktop-session.c`, mutter 51.2; verified 2026-12-14, same]**
 - On its virtual monitor of 1400 × 950, a window of 1280 × 800 may reach below the screen, and the pointer stops at its edge: a click meant for the bottom of the window lands higher up. **[verified 2026-12-14, mutter 51.2]**
+- `NotifyPointerAxis` with flag 4, a finger, reaches GTK as a touchpad's scroll, in as many pixels as it says; flag 1 lifts the fingers. `NotifyPointerAxisDiscrete` on axis 0 reaches it as clicks of the wheel, down for a positive count. **[docs, mutter's `org.gnome.Mutter.RemoteDesktop.xml`; verified 2026-12-14, mutter 51.2, GTK 4.24.2]**
 - GTK's Broadway backend garbles keys sent to a web page: typed text lands in the wrong order and shortcuts are lost. **[verified 2026-12-13, GTK 4.24.2]**
 
 ## R_virsh_lists — What does `virsh` print when it lists VMs, their addresses and their hostnames?
