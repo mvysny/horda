@@ -93,7 +93,9 @@ slug, `R_<slug>`. Checked against Fedora 45.
 
 - `mutter --headless --wayland` takes key codes through D-Bus, `org.gnome.Mutter.RemoteDesktop`, and GTK and WebKit see ordinary key presses. **[verified 2026-12-13, mutter 51.2]**
 - It has no keyboard until the first key arrives, and until then no window becomes active. **[verified 2026-12-13, same]**
-- It moves the pointer only by `NotifyPointerMotionRelative`, sped up as a mouse's would be, and a click that comes before the window has taken in the moves goes nowhere. **[verified 2026-12-14, mutter 51.2]**
+- It moves the pointer only by `NotifyPointerMotionRelative`, and a click that comes before the window has taken in the moves goes nowhere. **[verified 2026-12-14, mutter 51.2]**
+- It doesn't speed the moves up: from the top left corner, twenty moves of (35, 30) put the pointer at (700, 600). **[verified 2026-12-14, same]**
+- It has no pointer until the first pointer call either: `ensure_virtual_device` makes it then. If that call is the first move of a click, the window sometimes gets none of the click, neither the moves nor the button; a second click gets there. **[src: `src/backends/meta-remote-desktop-session.c`, mutter 51.2; verified 2026-12-14, same]**
 - GTK's Broadway backend garbles keys sent to a web page: typed text lands in the wrong order and shortcuts are lost. **[verified 2026-12-13, GTK 4.24.2]**
 
 ## R_virsh_lists — What does `virsh` print when it lists VMs and addresses?
