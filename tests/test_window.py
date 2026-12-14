@@ -6,7 +6,6 @@ import re
 import shutil
 import signal
 import socket
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -15,84 +14,10 @@ from horda import state
 from horda.boxes import LOCAL, VM, State, at
 from horda.code_server import local_port
 from horda.ui.window import Window
-from tests.code_server import CodeServer
 from tests.desktop import wait_until
+from tests.window import button, labels, meters, open_folder, page, rows, widgets
 
-from gi.repository import Adw, Gtk, WebKit  # isort: skip - after horda.ui, which picks the versions
-
-
-@pytest.fixture(scope="module")
-def app() -> Adw.Application:
-    app = Adw.Application(application_id="local.HordaTest")
-    app.register()
-    return app
-
-
-@pytest.fixture
-def state_path(tmp_path: Path) -> Path:
-    return tmp_path / "state" / "state.json"
-
-
-@pytest.fixture
-def open_window(app, state_path, boxes):
-    windows = []
-
-    def open_with(*hosts: str) -> Window:
-        """Opens Horda as if these boxes had been added before."""
-        if hosts:
-            state.save(state_path, [at(host) for host in hosts])
-        window = Window(app, state_path)
-        windows.append(window)
-        window.present()
-        wait_until(window.is_active)
-        return window
-
-    yield open_with
-    for window in windows:
-        window.destroy()
-
-
-@pytest.fixture
-def code_server():
-    servers = []
-
-    def serve(vm: Path, **settings: str | None) -> CodeServer:
-        servers.append(CodeServer(vm, **settings))
-        return servers[-1]
-
-    yield serve
-    for server in servers:
-        server.stop()
-
-
-def widgets(parent: Gtk.Widget) -> Iterator[Gtk.Widget]:
-    """Everything visible below a widget, top to bottom."""
-    child = parent.get_first_child()
-    while child is not None:
-        if child.get_mapped():
-            yield child
-            yield from widgets(child)
-        child = child.get_next_sibling()
-
-
-def rows(window: Window) -> dict[str, str]:
-    """The VMs or the folders, whichever are shown, with what is said about each."""
-    shown = (w for w in widgets(window) if isinstance(w, Adw.ActionRow))
-    return {row.get_title(): row.get_subtitle() for row in shown}
-
-
-def labels(window: Window) -> str:
-    return "\n".join(w.get_label() for w in widgets(window) if isinstance(w, Gtk.Label))
-
-
-def meters(window: Window) -> str:
-    return " ".join(w.get_text() for w in widgets(window) if isinstance(w, Gtk.ProgressBar))
-
-
-def button(window: Window, name: str) -> Gtk.Button:
-    """A visible button with this label or tooltip."""
-    buttons = (w for w in widgets(window) if isinstance(w, Gtk.Button))
-    return next(b for b in buttons if name in (b.get_label() or b.get_tooltip_text() or ""))
+from gi.repository import Adw  # isort: skip - after horda.ui, which picks the versions
 
 
 def focus_new_box(window: Window) -> None:
@@ -254,17 +179,6 @@ def test_does_not_overwrite_a_state_it_can_not_read(open_window, state_path):
     window = open_window()
     wait_until(lambda: f"read {state_path}" in labels(window))
     assert state_path.read_text() == "<b>"
-
-
-def page(window: Window) -> str:
-    """The title of the web page that is shown."""
-    return next((w.get_title() for w in widgets(window) if isinstance(w, WebKit.WebView)), "")
-
-
-def open_folder(window: Window, desktop, name: str) -> None:
-    wait_until(lambda: "running" in str(rows(window)) and "looking" not in str(rows(window)))
-    desktop.type(name)
-    desktop.press("Enter")
 
 
 @pytest.mark.parametrize("box", ["local", "tower"])

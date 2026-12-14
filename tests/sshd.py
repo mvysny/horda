@@ -1,0 +1,164 @@
+"""Puts the real ssh between Horda and the boxes and VMs of `tests.boxes`.
+
+Every box and every VM gets an sshd of its own, so each has its own key. They listen on this
+computer only, run as whoever runs the tests, and let in one key that is made for them. Nobody's
+~/.ssh is read or changed.
+"""
+
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import time
+from pathlib import Path
+
+from tests.boxes import Boxes
+
+# Not the PATH, where `ssh` is the stand-in.
+_REAL = "/usr/bin:/usr/sbin"
+
+# The address that virsh reports for a VM here. To connect to it is to connect to this computer, and
+# unlike 127.0.0.1, which Horda rightly refuses, it could be another machine's.
+_THIS_COMPUTER = "0.0.0.0"
+
+_SSHD = """
+ListenAddress 127.0.0.1
+Port {port}
+HostKey {key}
+AuthorizedKeysFile {authorized}
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+PidFile none
+# The keys are below /tmp, where everybody may write.
+StrictModes no
+# A test that gets refused would be shut out for a while, and the next one with it.
+PerSourcePenalties no
+Banner {greeting}
+SetEnv {environment}
+"""
+
+_SSH = """
+IdentityFile {folder}/key
+IdentitiesOnly yes
+IdentityAgent none
+UserKnownHostsFile {folder}/known_hosts
+GlobalKnownHostsFile /dev/null
+"""
+
+
+class RealSsh:
+    """Takes the place of the stand-in for ssh. The virsh on the boxes is still one."""
+
+    def __init__(self, boxes: Boxes) -> None:
+        self._folder = boxes.root.parent / "ssh"
+        self._folder.mkdir()
+        self._sshds: dict[str, subprocess.Popen[bytes]] = {}
+        self._config = self._folder / "config"
+        self._config.write_text(_SSH.format(folder=self._folder))
+        self._make_key("key")
+        stand_in = boxes.bin / "ssh"
+        stand_in.unlink()  # a link, and writing would go through it
+        stand_in.write_text(f'#!/bin/sh\nexec {_real("ssh")} -F {self._config} "$@"\n')
+        stand_in.chmod(0o755)
+
+    def box(self, host: str) -> None:
+        """Lets Horda in to a box."""
+        on_box = {"PATH": f"{os.environ['PATH_ON_BOX']}:/usr/bin", "FAKE_BOX": host}
+        self._listen(host, host, on_box | {"FAKE_BOXES": os.environ["FAKE_BOXES"]})
+
+    def vm(
+        self,
+        vm: Path,
+        home: Path | None = None,
+        known: bool = True,
+        lets_in: bool = True,
+        greeting: str = "",
+    ) -> None:
+        """Lets Horda in to a VM, and to its box. No two VMs can have the same name.
+
+        `known` is whether ssh has seen the VM's key before. `greeting` is sent before the login.
+        """
+        host = vm.parent.name
+        if host != "local" and host not in self._sshds:
+            self.box(host)
+        key_name = vm.name if host == "local" else f"{vm.name}.{host}"
+        environment = {"HOME": str(home or vm / "home")}
+        self._listen(key_name, vm.name, environment, known, lets_in, greeting)
+        (vm / "address").write_text(_THIS_COMPUTER)
+
+    def cut(self, key_name: str) -> None:
+        """Ends every connection to a machine, as a crash of it would. It takes new ones."""
+        for pid in _below(self._sshds[key_name].pid):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                continue  # it ended with the one before it
+
+    def stop(self) -> None:
+        for key_name, sshd in self._sshds.items():
+            self.cut(key_name)
+            sshd.terminate()
+            sshd.wait()
+
+    def _listen(
+        self,
+        key_name: str,
+        host: str,
+        environment: dict[str, str],
+        known: bool = True,
+        lets_in: bool = True,
+        greeting: str = "",
+    ) -> None:
+        with socket.create_server(("127.0.0.1", 0)) as free:
+            port = free.getsockname()[1]
+        key = self._make_key(f"{key_name}-key")
+        banner = self._folder / f"{key_name}-greeting"
+        banner.write_text(greeting)
+        config = self._folder / f"{key_name}-sshd"
+        config.write_text(
+            _SSHD.format(
+                port=port,
+                key=key,
+                authorized=self._folder / "key.pub" if lets_in else "none",
+                greeting=banner if greeting else "none",
+                environment=" ".join(f'"{name}={value}"' for name, value in environment.items()),
+            )
+        )
+        if known:
+            with (self._folder / "known_hosts").open("a") as known_hosts:
+                known_hosts.write(f"{key_name} {Path(f'{key}.pub').read_text()}")
+        with self._config.open("a") as ssh_config:
+            ssh_config.write(f"Host {host}\n  HostName 127.0.0.1\n  Port {port}\n")
+            ssh_config.write(f"  HostKeyAlias {key_name}\n")
+
+        log = self._folder / f"{key_name}-log"
+        with log.open("wb") as stderr:
+            sshd = subprocess.Popen([_real("sshd"), "-D", "-e", "-f", config], stderr=stderr)
+        self._sshds[key_name] = sshd
+        deadline = time.monotonic() + 10
+        while "Server listening" not in (said := log.read_text()):
+            assert sshd.poll() is None and time.monotonic() < deadline, f"no sshd:\n{said}"
+            time.sleep(0.01)
+
+    def _make_key(self, name: str) -> Path:
+        key = self._folder / name
+        command = [_real("ssh-keygen"), "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", key]
+        subprocess.run(command, check=True)
+        return key
+
+
+def _real(program: str) -> str:
+    path = shutil.which(program, path=_REAL)
+    assert path is not None, f"the tests need {program}"
+    return path
+
+
+def _below(pid: int) -> list[int]:
+    """The processes that a process started, and those that they started."""
+    try:
+        children = Path(f"/proc/{pid}/task/{pid}/children").read_text().split()
+    except (FileNotFoundError, ProcessLookupError):
+        return []
+    return [each for child in map(int, children) for each in (child, *_below(child))]

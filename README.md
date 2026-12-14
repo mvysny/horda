@@ -85,13 +85,23 @@ program an attacker in a VM would like to change: `git fetch`, then
 ## Develop
 
 ```
-sudo dnf install python3-pytest python3-mypy ruff mutter dbus-daemon
+sudo dnf install python3-pytest python3-mypy ruff mutter dbus-daemon openssh-server
 bin/check
 ```
 
 `bin/check` runs the tests, the type checker, the linter and the doc checks; CI runs the same. The
 tests need no VM, no `virsh` and no screen: they open the real window on a headless GNOME compositor
-and press real keys.
+and press real keys. Some log in with the real ssh, to an sshd that they start for themselves, with
+keys of its own; it listens on this computer only.
+
+To see Horda at work on a computer without a screen, such as a VM:
+
+```
+bin/testbed type=shop wait="web on tower" press=Enter wait=Outline shot=/tmp/editor.png
+```
+
+It takes this computer for the VM `web`, with your own folders and the code-server that runs here,
+and saves a picture. `bin/testbed --help` has the other steps.
 
 ## License
 

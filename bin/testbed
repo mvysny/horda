@@ -1,0 +1,106 @@
+#!/usr/bin/python3
+"""Runs Horda without a screen against this computer, which plays a VM, and says what it shows.
+
+The box `tower` has the VM `web`, which is this computer with your home folder, and the VM `phone`,
+which is off. Horda gets to `web` with the real ssh, through `tower`, and opens folders in the
+code-server that runs here: what is typed into its page lands in your real files. Only virsh is a
+stand-in. Your ~/.ssh and what Horda remembers are left alone.
+
+steps, done in order:
+  wait=TEXT    go on once the window, or the page in it, contains this text
+  type=TEXT    type it
+  press=KEYS   press keys together: Enter, Escape, Alt+2
+  show         print the text in the window and in the page
+  shot=FILE    save a picture of the window as a PNG
+
+example:
+  bin/testbed type=shop wait="web on tower" press=Enter wait=Outline shot=/tmp/editor.png
+"""
+
+import argparse
+import os
+import signal
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from tests.boxes import make
+from tests.desktop import KEYS, Desktop, wait_until
+from tests.sshd import RealSsh
+
+STEPS = ("wait", "type", "press", "show", "shot")
+
+
+def step(text: str) -> tuple[str, str]:
+    """Checked before anything starts, which takes a while."""
+    name, equals, value = text.partition("=")
+    if name not in STEPS or bool(value) == (name == "show") or (name == "show" and equals):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a step")
+    keys = value.split("+") if name == "press" else value.lower() if name == "type" else ""
+    if unknown := [key for key in keys if key not in KEYS]:
+        raise argparse.ArgumentTypeError(f"no key for {' '.join(unknown)!r}; see tests/desktop.py")
+    return name, value
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("steps", nargs="+", type=step, metavar="step")
+    steps = parser.parse_args().steps
+    # So that `timeout` doesn't leave the sshd and the compositor behind.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
+    with tempfile.TemporaryDirectory(prefix="horda-testbed-") as folder:
+        desktop = Desktop()
+        boxes = make(Path(folder), os.environ.__setitem__)
+        ssh = RealSsh(boxes)
+        try:
+            ssh.vm(boxes.vm("tower", "web"), home=Path.home())
+            boxes.vm("tower", "phone", state="off")
+            run(steps, desktop, Path(folder))
+        finally:
+            ssh.stop()
+            desktop.stop()
+
+
+def run(steps: list[tuple[str, str]], desktop: Desktop, folder: Path) -> None:
+    # Only now: GTK connects to the display as soon as it is imported.
+    from horda import state
+    from horda.boxes import at
+    from horda.ui.window import Window
+    from tests.window import save_png, text
+
+    from gi.repository import Adw  # isort: skip - after horda.ui, which picks the versions
+
+    app = Adw.Application(application_id="local.HordaTestbed")
+    app.register()
+    state_path = folder / "state" / "state.json"
+    state.save(state_path, [at("tower")])
+    window = Window(app, state_path)
+    window.present()
+    wait_until(window.is_active)
+    try:
+        for name, value in steps:
+            if name == "wait":
+                try:
+                    wait_until(lambda value=value: value in text(window), 30)
+                except AssertionError:
+                    sys.exit(
+                        f"{value!r} didn't come up in 30 seconds. The window says:\n{text(window)}"
+                    )
+            elif name == "type":
+                desktop.type(value)
+            elif name == "press":
+                desktop.press(value)
+            elif name == "show":
+                print(text(window))
+            else:
+                save_png(window, Path(value))
+                print(f"saved {value}")
+    finally:
+        window.destroy()
+
+
+main()

@@ -36,10 +36,10 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Module map
 
-- `bin/` — `horda` starts the app from its checkout, `check` is the gate.
+- `bin/` — `horda` starts the app from its checkout, `check` is the gate, `testbed` runs the app without a screen.
 - `horda/` — what needs no window: the boxes and their VMs, the folders in a VM, the way to its code-server, running programs here and over ssh, the saved state.
 - `horda/ui/` — the window and its tabs.
-- `tests/` — pytest; `desktop.py` is the headless compositor, `bin/` has the `ssh` and `virsh` that turn folders into boxes and VMs, `code_server.py` is what listens in one.
+- `tests/` — pytest; `desktop.py` is the headless compositor, `boxes.py` and `bin/` turn folders into boxes and VMs, `sshd.py` puts the real ssh in between, `code_server.py` is what listens in a VM.
 
 ## Conventions
 
@@ -55,7 +55,8 @@ Every fact lives in exactly one of these; the others link to it.
 
 - `bin/check` — the gate: pytest, mypy, ruff, the doc tripwires; CI runs it on Fedora (`.github/workflows/ci.yml`).
 - `python3 -m pytest tests/test_window.py -k typing` — only the tests whose name matches.
-- `ruff format . bin/horda` — format the code.
+- `bin/testbed type=shop wait="web on tower" shot=/tmp/found.png` — the app on this computer's own folders and code-server, over the real ssh, with pictures of it; `--help` has the steps.
+- `ruff format . bin/horda bin/testbed` — format the code.
 - `bin/horda` — run it; needs a display.
 
 ## Skills this project follows

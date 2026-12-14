@@ -4,6 +4,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 -m pytest -q
 python3 -m mypy
-ruff check . bin/horda
-ruff format --check . bin/horda
+ruff check . bin/horda bin/testbed
+ruff format --check . bin/horda bin/testbed
 design/verify_design_tripwires.sh

@@ -1,19 +1,21 @@
-import shutil
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from uuid import UUID
 
 import pytest
 
-from tests.desktop import Desktop
+from horda import state
+from horda.boxes import at
+from tests.boxes import Boxes, make
+from tests.code_server import CodeServer
+from tests.desktop import Desktop, wait_until
+from tests.sshd import RealSsh
 
-# Before any test module is imported: GTK connects to the display as soon as it is.
+# Before the window is imported, here or in a test: GTK connects to the display as soon as it is.
 _desktop = Desktop()
 
-_BIN = Path(__file__).parent / "bin"
+from horda.ui.window import Window  # noqa: E402
 
-# What the commands need. Nothing else is on the PATH: no real ssh, and no real virsh either.
-_TOOLS = "sh bash env cat dirname echo fzf find grep head python3 readlink sed sleep".split()  # noqa: SIM905
+from gi.repository import Adw  # noqa: E402  # isort: skip - after horda.ui, which picks the versions
 
 
 def pytest_unconfigure() -> None:
@@ -26,45 +28,59 @@ def desktop() -> Desktop:
     return _desktop
 
 
-@dataclass
-class Boxes:
-    """Boxes and VMs made of folders. The box `local` is this computer, once it has virsh."""
-
-    root: Path
-    bin: Path
-    _vms: int = 0
-
-    def box(self, host: str) -> Path:
-        folder = self.root / host
-        if host == "local" and not folder.exists():
-            (self.bin / "virsh").symlink_to(_BIN / "on_box" / "virsh")
-        folder.mkdir(parents=True, exist_ok=True)
-        return folder
-
-    def vm(self, host: str, name: str, *folders: str, state: str = "running") -> Path:
-        """`vm("tower", "web", "work/shop")` is a running VM with one project."""
-        self._vms += 1
-        vm = self.box(host) / name
-        (vm / "home").mkdir(parents=True)
-        for folder in folders:
-            (vm / "home" / folder).mkdir(parents=True)
-        (vm / "uuid").write_text(f"{UUID(int=self._vms)}\n")
-        (vm / "state").write_text(f"{state}\n")
-        (vm / "address").write_text(f"192.168.122.{self._vms}")
-        return vm
+@pytest.fixture
+def boxes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Boxes:
+    return make(tmp_path, monkeypatch.setenv)
 
 
 @pytest.fixture
-def boxes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Boxes:
-    tools = tmp_path / "bin"
-    tools.mkdir()
-    for tool in _TOOLS:
-        real = shutil.which(tool)
-        assert real is not None, f"the tests need {tool}"
-        (tools / tool).symlink_to(real)
-    for stand_in in ("ssh", "gio"):
-        (tools / stand_in).symlink_to(_BIN / stand_in)
-    monkeypatch.setenv("PATH", str(tools))
-    monkeypatch.setenv("PATH_ON_BOX", f"{_BIN / 'on_box'}:{tools}")
-    monkeypatch.setenv("FAKE_BOXES", str(tmp_path / "boxes"))
-    return Boxes(tmp_path / "boxes", tools)
+def real_ssh(boxes: Boxes) -> Iterator[RealSsh]:
+    real_ssh = RealSsh(boxes)
+    yield real_ssh
+    real_ssh.stop()
+
+
+@pytest.fixture(scope="session")
+def app() -> Adw.Application:
+    app = Adw.Application(application_id="local.HordaTest")
+    app.register()
+    return app
+
+
+@pytest.fixture
+def state_path(tmp_path: Path) -> Path:
+    return tmp_path / "state" / "state.json"
+
+
+@pytest.fixture
+def open_window(
+    app: Adw.Application, state_path: Path, boxes: Boxes
+) -> Iterator[Callable[..., Window]]:
+    windows = []
+
+    def open_with(*hosts: str) -> Window:
+        """Opens Horda as if these boxes had been added before."""
+        if hosts:
+            state.save(state_path, [at(host) for host in hosts])
+        window = Window(app, state_path)
+        windows.append(window)
+        window.present()
+        wait_until(window.is_active)
+        return window
+
+    yield open_with
+    for window in windows:
+        window.destroy()
+
+
+@pytest.fixture
+def code_server() -> Iterator[Callable[..., CodeServer]]:
+    servers = []
+
+    def serve(vm: Path, **settings: str | None) -> CodeServer:
+        servers.append(CodeServer(vm, **settings))
+        return servers[-1]
+
+    yield serve
+    for server in servers:
+        server.stop()
