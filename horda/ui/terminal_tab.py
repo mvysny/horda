@@ -5,7 +5,7 @@ import signal
 
 from gi.repository import Adw, Gio, GLib, Gtk, Pango, Vte
 
-from horda import ssh
+from horda import shell, ssh
 from horda.boxes import VM
 
 FAILED = 255
@@ -13,7 +13,8 @@ FAILED = 255
 
 
 class TerminalTab(Gtk.Box):
-    """ssh into the VM, as `ssh web` in a terminal would, so the shell starts in the home folder.
+    """ssh into the VM, as `ssh web` in a terminal would, and the login shell in `folder`; or where
+    the shell of the terminal marked `follow` is, if it still runs.
 
     The tab closes once the shell ends. If ssh fails, it stays with what ssh said, and can connect
     again. Nothing outlives the tab: closing it, or Horda, ends ssh and the shell with it.
@@ -21,9 +22,15 @@ class TerminalTab(Gtk.Box):
     What the VM prints drives the terminal, as in any terminal; see D_terminal_escapes.
     """
 
-    def __init__(self, vm: VM) -> None:
+    def __init__(self, vm: VM, folder: str, follow: str | None = None) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.vm = vm
+        self.folder = folder
+        """Where the shell starts, as the VM said: below the home folder, or from the root if it
+        starts with `/`."""
+        self.mark: str | None = None
+        """What marks the shell of the latest connection, see `shell.start`."""
+        self._follow = follow
         self._pid: int | None = None
         self._attempt = 0
         """Counted up when a connection starts or the tab closes; what is under way is dropped."""
@@ -54,6 +61,13 @@ class TerminalTab(Gtk.Box):
         self.connect("map", lambda _: self._terminal.grab_focus())
         self.connect("realize", lambda _: self._connect())
         self.connect("unrealize", lambda _: self._close())
+
+    @property
+    def where(self) -> str:
+        """`folder` as the user reads it: `~/work/shop`, `/srv` or `~`."""
+        if self.folder.startswith("/"):
+            return self.folder
+        return f"~/{self.folder}" if self.folder else "~"
 
     def zoom(self, level: float) -> None:
         """Scales the font, 1 for 100 %, as a code tab zooms its page."""
@@ -88,7 +102,8 @@ class TerminalTab(Gtk.Box):
         # Below what an earlier connection left, if any. Horda's own text, never the VM's.
         if self._terminal.get_cursor_position()[0] > 0:
             self._terminal.feed(b"\r\n")
-        argv = ssh.login(self.vm, address)
+        self.mark = shell.new_mark()
+        argv = ssh.login(self.vm, address, shell.start(self.folder, self._follow, self.mark))
         self._terminal.spawn_async(
             Vte.PtyFlags.DEFAULT, None, argv, None, GLib.SpawnFlags.SEARCH_PATH,
             None, None, -1, None, started, None,

@@ -451,7 +451,7 @@ def test_each_vm_has_a_colour_of_its_own_on_its_tabs(
         desktop.press("Alt+1")
         open_folder(window, desktop, f"{name}-app")
         wait_until(lambda name=name: page(window) == f"/home/work/{name}-app:", 10)
-    assert tabs(window) == {"web-app · web": PALETTE[1], "phone-app · phone": PALETTE[0]}
+    assert tabs(window) == [("web-app · web", PALETTE[1]), ("phone-app · phone", PALETTE[0])]
     assert sorted(state.colours(state_path).values()) == sorted(PALETTE[:2])
 
 
@@ -465,28 +465,28 @@ def test_the_user_changes_the_colour_of_a_vm_or_takes_it_away(
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    assert tabs(window) == {"shop · web": PALETTE[0]}
+    assert tabs(window) == [("shop · web", PALETTE[0])]
     desktop.press("Alt+1")
     wait_until(lambda: "web" in rows(window))
     pick_colour(window, desktop, "web", "No colour")
-    wait_until(lambda: tabs(window) == {"shop · web": None} and dots(window) == {"web": None})
+    wait_until(lambda: tabs(window) == [("shop · web", None)] and dots(window) == {"web": None})
     pick_colour(window, desktop, "web", "Pick a colour automatically")
-    wait_until(lambda: tabs(window) == {"shop · web": PALETTE[0]})
+    wait_until(lambda: tabs(window) == [("shop · web", PALETTE[0])])
     pick_colour(window, desktop, "web", "Pick a colour automatically")
-    wait_until(lambda: tabs(window) == {"shop · web": PALETTE[1]})
+    wait_until(lambda: tabs(window) == [("shop · web", PALETTE[1])])
     # Escape leaves the colour as it was.
     pick_colour(window, desktop, "web", "Choose a colour…")
     dialog = colour_dialog()
     desktop.press("Escape")
     wait_until(lambda: not dialog.get_visible())
-    assert tabs(window) == {"shop · web": PALETTE[1]}
+    assert tabs(window) == [("shop · web", PALETTE[1])]
     pick_colour(window, desktop, "web", "Choose a colour…")
     dialog = colour_dialog()
     chosen = Gdk.RGBA()
     chosen.parse("#123456")
     dialog.set_rgba(chosen)
     dialog.response(Gtk.ResponseType.OK)
-    wait_until(lambda: tabs(window) == {"shop · web": "#123456"})
+    wait_until(lambda: tabs(window) == [("shop · web", "#123456")])
     assert dots(window) == {"web": "#123456"}
 
 

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stands in for the login shell of a VM, once the stand-in for ssh has given it a terminal: bash,
+# without the settings of whoever runs the tests, prompting. It writes its process number into the
+# VM's file `shell`.
+echo $$ > "$HOME/../shell"
+exec bash --norc --noprofile -i

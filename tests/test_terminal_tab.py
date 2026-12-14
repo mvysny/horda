@@ -33,7 +33,7 @@ def enter(desktop: Desktop, command: str) -> None:
     desktop.press("Enter")
 
 
-def test_opens_a_shell_in_the_vm_right_after_the_tab(boxes, open_window, desktop, code_server):
+def test_opens_a_shell_in_the_folder_right_after_the_tab(boxes, open_window, desktop, code_server):
     vm = boxes.vm("local", "web", "work/shop", "work/api")
     code_server(vm)
     window = open_window()
@@ -43,22 +43,91 @@ def test_opens_a_shell_in_the_vm_right_after_the_tab(boxes, open_window, desktop
     wait_until(lambda: page(window) == "/home/work/api:")
     desktop.press("Alt+2")
     desktop.press("Alt+t")
-    wait_until(lambda: tab_order(window) == ["Projects", "shop · web", "[~ · web]", "api · web"])
-    # In the home folder, and the terminal has the keyboard.
+    wait_until(lambda: tab_order(window) == ["Projects", "shop · web", "[shop · web]", "api · web"])
+    # In the folder, and the terminal has the keyboard.
     wait_until(lambda: prompted(window))
     enter(desktop, "pwd")
-    wait_until(lambda: f"\n{vm / 'home'}\n" in terminal(window))
+    wait_until(lambda: f"\n{vm / 'home/work/shop'}\n" in terminal(window))
     # Another one from there goes after it, and the shell's end closes it.
     desktop.press("Alt+t")
-    wait_until(lambda: tab_order(window)[3] == "[~ · web]" and prompted(window))
+    wait_until(lambda: tab_order(window)[3] == "[shop · web]" and prompted(window))
     enter(desktop, "exit")
     wait_until(lambda: len(tab_order(window)) == 4)
     assert [title.strip("[]") for title in tab_order(window)] == [
         "Projects",
         "shop · web",
-        "~ · web",
+        "shop · web",
         "api · web",
     ]
+
+
+def test_a_terminal_from_a_terminal_starts_where_its_shell_is(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop/src")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "cd src")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window)[1:] == ["shop · web", "shop · web", "[shop · web]"])
+    wait_until(lambda: prompted(window))
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{vm / 'home/work/shop/src'}\n" in terminal(window))
+    # Its title names the folder where the first one started, and so does its tooltip.
+    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
+    assert view.get_selected_page().get_tooltip() == "web · ~/work/shop"
+
+
+def test_a_terminal_whose_shell_is_gone_passes_on_its_folder(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    (vm / "unknown-key").touch()
+    desktop.press("Alt+t")
+    wait_until(lambda: "The connection to web ended." in labels(window))
+    (vm / "unknown-key").unlink()
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window)[1:] == ["shop · web", "shop · web", "[shop · web]"])
+    wait_until(lambda: prompted(window))
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{vm / 'home/work/shop'}\n" in terminal(window))
+
+
+def test_a_terminal_starts_in_the_folder_that_the_page_went_to(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("u")
+    wait_until(lambda: page(window) == "/home/work:")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop · web", "[work · web]"])
+    wait_until(lambda: prompted(window))
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{vm / 'home/work'}\n" in terminal(window))
+
+
+def test_a_folder_name_is_never_a_command(boxes, open_window, desktop, code_server):
+    name = 'it\'s $(touch pwned) `touch pwned` \\ "x"'
+    vm = boxes.vm("local", "web", f"work/{name}")
+    code_server(vm)
+    window = open_window()
+    open_folder(window, desktop, "pwned")
+    wait_until(lambda: page(window) == f"/home/work/{name}:")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window) == ["Projects", f"{name} · web", f"[{name} · web]"])
+    wait_until(lambda: prompted(window))
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{vm / 'home/work' / name}\n" in terminal(window))
+    assert not list(vm.rglob("pwned"))
 
 
 def test_a_terminal_has_the_colour_of_its_vm(boxes, open_window, desktop, code_server):
@@ -66,11 +135,11 @@ def test_a_terminal_has_the_colour_of_its_vm(boxes, open_window, desktop, code_s
     window = open_window()
     open_shop(window, desktop)
     desktop.press("Alt+t")
-    wait_until(lambda: tabs(window) == {"shop · web": PALETTE[0], "~ · web": PALETTE[0]})
+    wait_until(lambda: tabs(window) == [("shop · web", PALETTE[0]), ("shop · web", PALETTE[0])])
     desktop.press("Alt+1")
     wait_until(lambda: "web" in rows(window))
     pick_colour(window, desktop, "web", "No colour")
-    wait_until(lambda: tabs(window) == {"shop · web": None, "~ · web": None})
+    wait_until(lambda: tabs(window) == [("shop · web", None), ("shop · web", None)])
 
 
 def test_the_projects_open_no_terminal(boxes, open_window, desktop):

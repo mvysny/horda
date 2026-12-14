@@ -42,7 +42,7 @@ def test_a_vm_gets_nothing_to_reach_out_with(box, control):
 @needs_ssh
 @pytest.mark.parametrize("box", [LOCAL, at("tower")])
 def test_a_login_gets_a_terminal_and_nothing_else(box):
-    options = understood(login(VM(box, UUID, "web", State.RUNNING), "10.0.0.7"))
+    options = understood(login(VM(box, UUID, "web", State.RUNNING), "10.0.0.7", "true"))
     assert options["requesttty"] == "true"
     assert "remotecommand" not in options  # the login shell, not what ~/.ssh/config says
     assert options["forwardagent"] == options["forwardx11"] == "no"

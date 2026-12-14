@@ -28,7 +28,7 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Invariants
 
-- **Whatever comes from a VM is untrusted.** It is shown as plain text, never as markup, and never becomes part of a command.
+- **Whatever comes from a VM is untrusted.** It is shown as plain text, never as markup, and never becomes part of a command but as base64 (`D_terminal_folder`).
 - **Commands name a box only as `boxes.at` accepted it, and a VM only by its UUID.** Any other name would need quoting for a shell that may be bash or fish.
 - **Horda never accepts an ssh key.** ssh refuses an unknown one, and the window says how the user accepts it. See `D_strict_host_keys`.
 - **Nothing waits on GTK's main loop.** A VM that is off takes seconds to fail; run programs through `process.ask`, which answers later.
@@ -37,7 +37,7 @@ Every fact lives in exactly one of these; the others link to it.
 ## Module map
 
 - `bin/` — `horda` starts the app from its checkout, `check` is the gate, `testbed` runs the app without a screen.
-- `horda/` — what needs no window: the boxes and their VMs, the folders in a VM, the way to its code-server, running programs here and over ssh, the saved state, each VM's colour.
+- `horda/` — what needs no window: the boxes and their VMs, the folders in a VM, the way to its code-server, where a terminal's shell starts, running programs here and over ssh, the saved state, each VM's colour.
 - `horda/ui/` — the window and its tabs.
 - `tests/` — pytest; `desktop.py` is the headless compositor, `boxes.py` and `bin/` turn folders into boxes and VMs, `sshd.py` puts the real ssh in between, `code_server.py` is what listens in a VM.
 

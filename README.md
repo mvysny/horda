@@ -7,7 +7,7 @@ list of projects and the connections; ssh, code-server and tmux do the rest.
 
 **Today** it shows your VMs and how busy the machines are that run them, starts a VM, finds a folder
 in any running VM as you type, and opens it in that VM's code-server, in a tab; a terminal in the same
-VM goes next to it. Terminals that outlive the window come next, see `design/ideas/`.
+VM and folder goes next to it. Terminals that outlive the window come next, see `design/ideas/`.
 
 ## The setup it expects
 
@@ -81,9 +81,10 @@ Host web
 - **Type** to find a folder in any running VM. It matches the way fzf's Alt+C does: `wshop` finds
   `work/shop`, also through a link to a folder. Hidden folders and `node_modules` are left out.
   Click a match to open it, or use the keys below.
-- **A terminal** opens with Alt+T, right after the tab you are in, logged in to the same VM, in your
-  home folder there. It closes when its shell ends, and closing it, or Horda, ends the shell and
-  what runs in it.
+- **A terminal** opens with Alt+T, right after the tab you are in, logged in to the same VM, in the
+  folder that tab shows; from a terminal, where its shell is now. Its title names the folder it
+  started in. It closes when its shell ends, and closing it, or Horda, ends the shell and what runs
+  in it.
 - **A link** in code-server opens in your normal browser. A download is refused: use `scp`.
 - **Start** a VM with its button. Its folders can be found as soon as it answers.
 - **A colour** per VM, as a dot on its tabs, says at a glance in which VM a tab is. A new VM gets
@@ -103,7 +104,7 @@ Host web
 | Enter | the search | opens the first match, once all running VMs have answered |
 | Tab, then Up and Down | the search | go to the matches and through them; Enter opens one |
 | Escape | Projects | empties the search and goes back to the boxes |
-| Alt+T | a folder or a terminal | opens a terminal in the same VM, right after the tab |
+| Alt+T | a folder or a terminal | opens a terminal in the same VM and folder, right after the tab |
 | Ctrl+Shift+C, Ctrl+Shift+V | a terminal | copy and paste |
 
 Horda takes these keys and no others. Every other key goes to the page or the terminal in the tab,

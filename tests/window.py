@@ -51,11 +51,11 @@ def button(window: Window, name: str) -> Gtk.Button | Gtk.MenuButton:
     return next(b for b in buttons if name in (b.get_label() or b.get_tooltip_text() or ""))
 
 
-def tabs(window: Window) -> dict[str, str | None]:
-    """The tabs of folders and terminals by title, with the colour of each one's dot."""
+def tabs(window: Window) -> list[tuple[str, str | None]]:
+    """The tabs of folders and terminals in their order: the title, and the colour of the dot."""
     view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
     pages = [view.get_nth_page(i) for i in range(view.get_n_pages())]
-    return {page.get_title(): colour(page.get_icon()) for page in pages if not page.get_pinned()}
+    return [(page.get_title(), colour(page.get_icon())) for page in pages if not page.get_pinned()]
 
 
 def dots(window: Window) -> dict[str, str | None]:

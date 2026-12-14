@@ -100,7 +100,31 @@ what they print goes to VTE as it is. What could reach the host stays off (`R_vt
 request to set or read the clipboard, answers a request for the title with an empty one, so that a
 title can't be typed back to the shell as a command, and Horda leaves links, pictures and
 notifications off. Horda doesn't use the title or the folder that a program sets: the tab's title
-would be the VM's words, and the folder would end up in a command. Its own messages go into a
-banner, never into the terminal, where an error that quotes the VM would be read as escape
-sequences. Why not filter what the VM prints: a filter has to read it as a terminal does, which is
+would be the VM's words, and the folder would end up in a command; see `D_terminal_folder`. Its own
+messages go into a banner, never into the terminal, where an error that quotes the VM would be read
+as escape sequences. Why not filter what the VM prints: a filter has to read it as a terminal does, which is
 more code on the host than all of Horda, and it would still pass most of it on.
+
+## D_terminal_folder — Why does a new terminal look in the VM for its folder rather than hear it from the shell?
+
+A terminal opens in the folder that the tab it was opened from shows, and from a terminal where that
+terminal's shell is now. Each terminal's shell has a mark of Horda's own in its environment, and the
+new terminal's command looks in the VM for the oldest process with that mark, which is the shell, and
+goes to its folder (`R_shell_folder`). Where the shell is never leaves the VM, and the command holds
+nothing of it. Why not the folder that the shell reports (OSC 7), which VTE keeps: fish 4 reports it,
+but bash only with VTE's script in the VM, a desktop package, and with `VTE_VERSION`, which ssh
+doesn't pass on, so Horda would depend on how each VM is set up. That folder would also be the VM's
+word, so it would have to go into the command as base64 as well. Why not the folder of the program
+the shell runs, as tmux does: an agent stays where it was started, and a build tool's folder would
+be a surprise. Why not ask the VM over a connection of its own: one more ssh for each terminal, and
+the answer would again be the VM's word.
+
+A code tab's folder, from the page's address or from the list of folders, comes from the VM and
+has to go into the command: the one exception to the invariant that the VM's words never become part
+of one. It goes as base64, in which no shell reads anything, and `base64 -d` decodes it in the VM.
+Why not quote it: the login shell may be bash or fish, and they quote differently. Why not allow only
+harmless characters: a folder named `shop & co` would open in the home folder. Why not an
+environment variable through ssh's `SetEnv`: sshd takes only those that its `AcceptEnv` lists.
+
+The title names the folder where the first terminal started, and keeps it: Horda doesn't know where
+the shell went.

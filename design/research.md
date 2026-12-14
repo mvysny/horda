@@ -15,6 +15,7 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - A key controller on the window in the capture phase gets every key before the page does. **[verified 2026-12-13, same]**
 - After `grab_focus()` on the web view, the page's cursor is where it was before the tab was left. **[verified 2026-12-13, same]**
 - `?folder=<path>` in the address opens that folder. **[verified 2026-12-13, same]**
+- Opening another folder in the page goes to its address, `?folder=` and the path, percent-encoded but for its slashes. The page reads the address as a form's, where `+` is a space. **[src, code-server 4.150.0]**
 - Posting the password to `/login?folder=<path>` logs in and goes on to that folder. Only wrong passwords count against the limit of 2 a minute. **[verified 2026-12-13, same; src]**
 - After the connection was cut and came back on the same port, the page goes on with the same session, and what is typed is saved. **[verified 2026-12-13, same]**
 - For a link, VS Code opens an empty window and sets its address afterwards; if no window opens, it complains. **[verified 2026-12-13, same]**
@@ -78,6 +79,15 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - `spawn_async` gives the program `TERM=xterm-256color`, `COLORTERM=truecolor` and `VTE_VERSION`, and the rest of the app's environment. **[verified 2026-12-14, same]**
 - Unless told otherwise it keeps 512 lines to scroll back through, and its font is `monospace` at 10 points. **[verified 2026-12-14, same]**
 - `set_font_scale()` multiplies the font's size, and each cell grows with it. **[verified 2026-12-14, same]**
+
+## R_shell_folder — How can a program find out where a shell in another terminal is?
+
+- fish 4 reports its folder at every prompt (OSC 7, `file://<host><path>`), also without `VTE_VERSION`, so also over ssh. **[verified 2026-12-14, fish 4.2.1]**
+- bash reports it only through VTE's `/etc/profile.d/vte-2.91.sh`, from a desktop package (`libvte-2.91-common` in Ubuntu), which does nothing unless `VTE_VERSION` is at least 3405. **[verified 2026-12-14, VTE 0.84.0]**
+- ssh passes a variable on only if `SendEnv` names it and the server's `AcceptEnv` takes it. **[docs, ssh_config(5), sshd_config(5)]**
+- `/proc/<pid>/environ` is the environment a process was started with, which what it starts inherits; `/proc/<pid>/cwd` is a link to the folder it is in, and `cd -P` there goes to that folder. **[docs, proc(5); verified 2026-12-14, Linux 7.0]**
+- `pgrep` can't match the environment. `ps -p` takes several processes in one argument, apart by commas or spaces but not newlines, and `--sort=start_time` lists the oldest first. **[verified 2026-12-14, procps-ng 4.0.4]**
+- Among 111 processes, one `grep -l` over every `/proc/*/environ` takes 5 ms, a `grep` for each process 100 ms. **[verified 2026-12-14, GNU grep]**
 
 ## R_headless_keys — How can a test press keys without a screen?
 

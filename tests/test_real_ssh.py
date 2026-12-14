@@ -42,6 +42,11 @@ def test_a_terminal_logs_in_to_the_vm(boxes, real_ssh, open_window, desktop, cod
     desktop.type("echo hor''da")
     desktop.press("Enter")
     wait_until(lambda: re.search(r"^horda$", terminal(window), re.MULTILINE), 10)
+    # In the folder of the tab it was opened from.
+    desktop.type("pwd")
+    desktop.press("Enter")
+    at = f"^{re.escape(str(vm / 'home/work/shop'))}$"
+    wait_until(lambda: re.search(at, terminal(window), re.MULTILINE), 10)
     desktop.type("exit")
     desktop.press("Enter")
     wait_until(lambda: len(tab_order(window)) == 2, 10)

@@ -125,16 +125,24 @@ class Window(Adw.ApplicationWindow):
             return given.get(vm.id) or local_port(vm, given.values()), problem
 
     def _open_terminal(self) -> None:
-        """In the VM of the tab that is shown, right after it. Not from the projects: no VM."""
+        """In the VM and the folder of the tab that is shown, right after it; from a terminal,
+        where its shell is now. Not from the projects: no VM.
+
+        Its title names the folder it started in, which it keeps.
+        """
         shown = self._tabs.get_selected_page()
-        vm = _vm_of(shown.get_child())
-        if vm is None:
+        tab = shown.get_child()
+        if isinstance(tab, CodeTab):
+            terminal = TerminalTab(tab.folder.vm, tab.shown_folder())
+        elif isinstance(tab, TerminalTab):
+            terminal = TerminalTab(tab.vm, tab.folder, follow=tab.mark)
+        else:
             return
-        tab = TerminalTab(vm)
-        tab.zoom(self._zoom)
-        page = self._tabs.insert(tab, self._tabs.get_page_position(shown) + 1)
-        page.set_title(f"~ · {vm.name}")
-        page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · ~"))
+        terminal.zoom(self._zoom)
+        page = self._tabs.insert(terminal, self._tabs.get_page_position(shown) + 1)
+        vm, where = terminal.vm, terminal.where
+        page.set_title(f"{where.rsplit('/', 1)[-1] or '/'} · {vm.name}")
+        page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · {where}"))
         self._paint(vm)
         self._tabs.set_selected_page(page)
 

@@ -3,6 +3,7 @@
 import html
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from gi.repository import Adw, GLib, Gtk, WebKit
 
@@ -67,6 +68,18 @@ class CodeTab(Gtk.Box):
     def zoom(self, level: float) -> None:
         """Zooms the page, 1 for 100 %: text, pictures and layout, as Ctrl+= in a browser."""
         self._web.set_zoom_level(level)
+
+    def shown_folder(self) -> str:
+        """The folder the page shows, as a TerminalTab's `folder`. code-server goes to the address
+        of another folder when the user opens one; until the page is there, the tab's own. From
+        the VM, as the page is."""
+        uri, settings = self._web.get_uri() or "", self._server.settings
+        query = urlsplit(uri).query if uri.startswith(f"{self._server.origin}/") else ""
+        shown = parse_qs(query).get("folder", [""])[0]
+        if settings is None or not shown.startswith("/"):
+            return self.folder.path  # no folder, or a workspace's file
+        shown, home = shown.rstrip("/") or "/", settings.home.rstrip("/")
+        return "" if shown == home else shown.removeprefix(f"{home}/")
 
     def warn(self, problem: str) -> None:
         """Says something above the page until the user closes it."""

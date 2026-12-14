@@ -60,10 +60,11 @@ def in_vm(vm: VM, address: str, command: str, control: str | None = None) -> lis
     return [*_to_vm(vm, address, control), _NO_TERMINAL, "--", host_name(vm), command]
 
 
-def login(vm: VM, address: str) -> list[str]:
-    """Logs in to a VM as `ssh web` does in a terminal, for a terminal to run: a login shell in the
-    home folder."""
-    return [*_to_vm(vm, address, None), "-t", "--", host_name(vm)]
+def login(vm: VM, address: str, command: str) -> list[str]:
+    """Logs in to a VM for a terminal to run, as `ssh -t web` does: `command`, for `sh`, has the
+    terminal, and ends by starting the login shell, see `shell.start`. sh takes the place of the
+    login shell that runs it."""
+    return [*_to_vm(vm, address, None), "-t", "--", host_name(vm), "exec " + in_sh(command)]
 
 
 def _to_vm(vm: VM, address: str, control: str | None) -> list[str]:

@@ -9,7 +9,9 @@ from uuid import UUID
 _BIN = Path(__file__).parent / "bin"
 
 # What the commands need. Nothing else is on the PATH: no real ssh, and no real virsh either.
-_TOOLS = "sh bash env cat dirname echo fzf find grep head python3 readlink sed sleep".split()  # noqa: SIM905
+_TOOLS = (  # noqa: SIM905
+    "sh bash base64 env cat cut dirname echo fzf find grep head id ps python3 readlink sed sleep"
+).split()
 
 
 @dataclass
