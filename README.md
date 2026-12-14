@@ -1,4 +1,4 @@
-<img src="horda/ui/icon.svg" alt="Horda's icon: a horde of agents, each peeking out of a crate of its own" width="128" align="right">
+<img src="horda/ui/icon.svg" alt="Horda's icon: a horde of agents, each peeking out of a crate of its own" width="128">
 
 # Horda
 
