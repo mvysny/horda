@@ -70,6 +70,8 @@ class Desktop:
         self._call(self._session, f"{REMOTE}.Session", "Start")
         # The compositor has no keyboard until the first key, and without one no window is active.
         self.press("Shift")
+        # Nor a pointer until the first move: made by a click's moves, it may miss the click.
+        self._move(-5000.0, -5000.0)
 
     def set_up_gtk(self) -> None:
         """Tells GTK what GNOME's settings daemon would: the font's DPI. Once GTK is imported.
@@ -102,16 +104,19 @@ class Desktop:
     def click(self) -> None:
         """Clicks about the middle of the screen, where the page of a tab is.
 
-        The compositor only takes moves, and speeds them up as a mouse's: so from the corner, and
-        in small steps. The window has to take the moves in before the click.
+        The compositor only takes moves: so from the corner to (700, 600). The window has to take
+        the moves in before the click. See R_headless_keys.
         """
         moves = [(-5000.0, -5000.0)] + [(35.0, 30.0)] * 20
         for move in moves:
-            self._remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", move))
+            self._move(*move)
         later = time.monotonic() + 0.3
         wait_until(lambda: time.monotonic() > later)
         for down in (True, False):
             self._remote("NotifyPointerButton", GLib.Variant("(ib)", (_LEFT_BUTTON, down)))
+
+    def _move(self, x: float, y: float) -> None:
+        self._remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (x, y)))
 
     def _key(self, key: str, down: bool) -> None:
         self._remote("NotifyKeyboardKeycode", GLib.Variant("(ub)", (KEYS[key], down)))
