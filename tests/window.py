@@ -4,6 +4,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
+from horda.ui.action_menu import ActionMenu
 from horda.ui.title_bar import TINTED, TitleBar
 from horda.ui.window import TERMINAL_ICON, Window
 from tests.desktop import Desktop, wait_until
@@ -99,6 +100,44 @@ def _tabs(window: Window) -> list[Gtk.Widget]:
     """The tabs in the title bar, in their order."""
     bar = next(w for w in widgets(window) if isinstance(w, TitleBar))
     return [w for w in widgets(bar) if w.get_accessible_role() == Gtk.AccessibleRole.TAB]
+
+
+def menu(window: Window) -> list[str]:
+    """The lines of Alt+A's menu, if it is open: each action's title and its keys, as GTK writes
+    them, and whether it is greyed out."""
+    shown = next((w for w in widgets(window) if isinstance(w, ActionMenu)), None)
+    if shown is None:
+        return []
+    lines = [w for w in widgets(shown) if isinstance(w, Gtk.ListBoxRow)]
+    return [_line(line) for line in lines]
+
+
+def menu_closed(window: Window) -> None:
+    """Waits until Alt+A's menu is closed, the focus is out of it, and the compositor has heard it:
+    until then, the next key would go to the menu."""
+
+    def closed() -> bool:
+        focus = window.get_focus()
+        return not menu(window) and (focus is None or focus.get_ancestor(ActionMenu) is None)
+
+    wait_until(closed)
+    window.get_display().sync()
+
+
+def _line(line: Gtk.ListBoxRow) -> str:
+    title = next(w for w in widgets(line) if isinstance(w, Gtk.Label)).get_label()
+    keys = next(w for w in widgets(line) if isinstance(w, Adw.ShortcutLabel)).get_accelerator()
+    return f"{title} {keys}" + ("" if line.get_sensitive() else " (greyed)")
+
+
+def menu_points_at(window: Window, title: str) -> bool:
+    """Whether Alt+A's menu points at the tab that says this, see `said`."""
+    shown = next(w for w in widgets(window) if isinstance(w, ActionMenu))
+    at = shown.get_pointing_to()[1]
+    bounds = tab(window, title).compute_bounds(shown.get_parent())[1]
+    return (at.x, at.y, at.width, at.height) == tuple(
+        round(n) for n in (bounds.get_x(), bounds.get_y(), bounds.get_width(), bounds.get_height())
+    )
 
 
 def _tint(tab: Gtk.Widget) -> str | None:

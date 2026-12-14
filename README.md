@@ -133,12 +133,13 @@ Host web
   in it. Alt+I in it shows code-server again on the folder it started in, right after it if its
   tab was closed.
 - **Every tmux session** in a running VM has a tab once Horda starts, also one you started by hand.
-- **Preferences**, the button at the bottom of Projects, set how the terminals look, with a few
-  lines to try it on. The font is any monospace one on your computer, at any size, from GTK's font
-  dialog; until you pick one, it is the one GNOME gives terminals. The colours are the 180 themes of
-  [alacritty-theme](https://github.com/alacritty/alacritty-theme), each with a swatch, and a search.
-  Every terminal takes what you choose at once, a theme also with the arrow keys, so you can look
-  through them. Until you pick one, it is Catppuccin Latte. Enter or Escape closes the preferences.
+- **Preferences**, the button at the bottom of Projects, or Alt+A and then `,`, set how the
+  terminals look, with a few lines to try it on. The font is any monospace one on your computer, at
+  any size, from GTK's font dialog; until you pick one, it is the one GNOME gives terminals. The
+  colours are the 180 themes of [alacritty-theme](https://github.com/alacritty/alacritty-theme),
+  each with a swatch, and a search. Every terminal takes what you choose at once, a theme also with
+  the arrow keys, so you can look through them. Until you pick one, it is Catppuccin Latte. Enter
+  or Escape closes the preferences.
 - **A link** in code-server opens in your normal browser. A download is refused: use `scp`.
 - **Start** a VM with the green ▶ in its row. Its folders can be found as soon as it answers.
 - **Shut a VM down** with the red ■: its system is asked to shut down, as by its power button,
@@ -154,6 +155,11 @@ Host web
   window's buttons stay beside the first row.
 - **Move a tab** by dragging it onto another one, or with the keys below. Projects stays first.
 - **Close a tab** with its `×`, with Ctrl+Alt+W, or click it with the middle button.
+- **The action menu**, Alt+A, opens under the tab you are in: a new terminal, code-server for a
+  terminal's folder, closing the tab, Projects and the preferences, each with its keys, so it
+  reminds you of them. What the tab can't do is greyed out. In the menu, the last of those keys
+  alone does it too, such as T for Alt+T, and so do Enter on a line and a click; any other key of
+  Horda's closes the menu and does what it does elsewhere. Escape or Alt+A closes it.
 
 ### Keys
 
@@ -172,6 +178,7 @@ Host web
 | Escape | Projects | empties the search and goes back to the boxes |
 | Alt+T | a folder or a terminal | opens a terminal in the same VM and folder, right after the tab |
 | Alt+I | a terminal | shows code-server on the folder the terminal started in |
+| Alt+A | any tab | opens the action menu under the tab: what can be done there, each with its keys |
 | Ctrl+Shift+C, Ctrl+Shift+V | a terminal | copy and paste |
 
 Horda takes these keys and no others. Every other key goes to the page or the terminal in the tab,

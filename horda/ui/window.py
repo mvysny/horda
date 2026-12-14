@@ -12,7 +12,9 @@ from horda.folders import Folder
 from horda.shell import MOST_SESSIONS, Session
 from horda.state import StateError
 from horda.terminal_style import TerminalStyle
+from horda.ui.action_menu import Action, ActionMenu, Run
 from horda.ui.code_tab import CodeTab, browser_session
+from horda.ui.preferences import Preferences
 from horda.ui.projects_tab import ProjectsTab
 from horda.ui.terminal_tab import TerminalTab
 from horda.ui.title_bar import TitleBar
@@ -52,6 +54,8 @@ class Window(Adw.ApplicationWindow):
         # Without its own keys, such as Ctrl+Tab and Ctrl+Home: they belong to code-server, and
         # _pressed has those Horda wants. See R_gtk_keys.
         self._tabs = Adw.TabView(shortcuts=Adw.TabViewShortcuts.NONE)
+        self._menu: ActionMenu | None = None
+        """Alt+A's, while it is open."""
         frame = Adw.ToolbarView()
         self._title_bar = TitleBar(self._tabs)
         frame.add_top_bar(self._title_bar)
@@ -186,6 +190,38 @@ class Window(Adw.ApplicationWindow):
         if not shown.get_pinned():
             self._tabs.close_page(shown)
 
+    def _show_menu(self) -> None:
+        """Under the tab that is shown, what can be done there, each with its keys, so that the
+        menu reminds of them; which keys and why: D_keys. What the tab has nothing to do it to is
+        greyed out, so that each action keeps its place."""
+        shown = self._tabs.get_selected_page()
+        tab = shown.get_child()
+        in_vm = _vm_of(tab) is not None
+        actions = [
+            Action("New Terminal", self._open_terminal if in_vm else None, "<Alt>t"),
+            Action(
+                "Open in code-server",
+                self._open_code if isinstance(tab, TerminalTab) else None,
+                "<Alt>i",
+            ),
+            Action("Close Tab", self._close_shown if in_vm else None, "<Control><Alt>w"),
+            Action("Go to Projects", self._show_projects if in_vm else None, "<Alt>0"),
+            Action("Preferences", lambda: Preferences(self._style).present(self), "comma"),
+        ]
+        self._menu = ActionMenu(actions, self._from_menu)
+
+        def closed(_: ActionMenu) -> None:
+            self._menu = None
+
+        self._menu.connect("closed", closed)
+        self._title_bar.pop_up(self._menu, shown)
+
+    def _from_menu(self, key: int, code: int, held: Gdk.ModifierType) -> Run | None:
+        """What a key of Horda's does once the menu closed: what it does elsewhere, but Alt+A only
+        closes the menu."""
+        run = self._keys(key, code, held)
+        return (lambda: None) if run == self._show_menu else run
+
     def _found(self, vm: VM, sessions: list[Session], problem: str | None) -> None:
         """A tab for each session that has none yet, at the end, in the background, the oldest
         first; and if the VM didn't say which sessions it has, why."""
@@ -225,61 +261,73 @@ class Window(Adw.ApplicationWindow):
         return page
 
     def _pressed(self, key: int, code: int, held: Gdk.ModifierType) -> bool:
-        """Takes the keys that are Horda's, and lets the others go on to the tab."""
+        """Takes the keys that are Horda's, and lets the others go on to the tab. While Alt+A's menu
+        is open, every key is the menu's: it comes here until the menu has the keyboard, which may
+        take a moment. See R_gtk_keys."""
+        if self._menu is not None:
+            self._menu.press(key, code, held)
+            return True
+        run = self._keys(key, code, held)
+        if run is not None:
+            run()
+        return run is not None
+
+    def _keys(self, key: int, code: int, held: Gdk.ModifierType) -> Run | None:
+        """What a key of Horda's does; None for any other key."""
         held &= Gtk.accelerator_get_default_mod_mask()
         if held == Gdk.ModifierType.ALT_MASK:
             return self._alt_keys(key, code)
         if held == Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SHIFT_MASK:
             return self._move_tab(key)
         if held == Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK:
-            if Gdk.keyval_to_lower(key) != Gdk.KEY_w:
-                return False
-            self._close_shown()
-            return True
+            return self._close_shown if Gdk.keyval_to_lower(key) == Gdk.KEY_w else None
         if held & ~Gdk.ModifierType.SHIFT_MASK == Gdk.ModifierType.CONTROL_MASK:
             return self._zoom_keys(key, code)
-        return False
+        return None
 
-    def _alt_keys(self, key: int, code: int) -> bool:
+    def _alt_keys(self, key: int, code: int) -> Run | None:
         """Alt+1 to Alt+9 show the first to the ninth tab after Projects, Alt+0 and Alt+Home show
         Projects, Alt+Page Up and Alt+Page Down the tab before or after. Alt+T opens a terminal,
-        Alt+I a terminal's code-server. Which keys and why: D_keys.
+        Alt+I a terminal's code-server, Alt+A the menu. Which keys and why: D_keys.
 
         A digit by the key's place: on a French, Czech or Slovak keyboard, the key 1 types `&` or
         `+`, and the digit needs Shift. See R_gtk_keys.
         """
         letter = Gdk.keyval_to_lower(key)
         if key in PREVIOUS_KEYS:
-            self._tabs.select_previous_page()
-        elif key in NEXT_KEYS:
-            self._tabs.select_next_page()
-        elif key in HOME_KEYS or code == ZERO_KEY:
-            self._tabs.set_selected_page(self._tabs.get_nth_page(0))
-        elif code in DIGIT_KEYS:
-            nth = DIGIT_KEYS.index(code) + 1
-            if nth < self._tabs.get_n_pages():
-                self._tabs.set_selected_page(self._tabs.get_nth_page(nth))
-        elif letter == Gdk.KEY_t:
-            self._open_terminal()
-        elif letter == Gdk.KEY_i:
-            self._open_code()
-        else:
-            return False
-        return True
+            return lambda: self._tabs.select_previous_page()
+        if key in NEXT_KEYS:
+            return lambda: self._tabs.select_next_page()
+        if key in HOME_KEYS or code == ZERO_KEY:
+            return self._show_projects
+        if code in DIGIT_KEYS:
+            return lambda: self._show_nth(DIGIT_KEYS.index(code) + 1)
+        if letter == Gdk.KEY_t:
+            return self._open_terminal
+        if letter == Gdk.KEY_i:
+            return self._open_code
+        if letter == Gdk.KEY_a:
+            return self._show_menu
+        return None
 
-    def _move_tab(self, key: int) -> bool:
+    def _show_projects(self) -> None:
+        self._tabs.set_selected_page(self._tabs.get_nth_page(0))
+
+    def _show_nth(self, nth: int) -> None:
+        if nth < self._tabs.get_n_pages():
+            self._tabs.set_selected_page(self._tabs.get_nth_page(nth))
+
+    def _move_tab(self, key: int) -> Run | None:
         """Shift+Alt+Page Up and Shift+Alt+Page Down move the tab that is shown one place over, as
         dragging it does. Projects stays first, as it is pinned. See R_adw_tab_bar."""
         shown = self._tabs.get_selected_page()
         if key in PREVIOUS_KEYS:
-            self._tabs.reorder_backward(shown)
-        elif key in NEXT_KEYS:
-            self._tabs.reorder_forward(shown)
-        else:
-            return False
-        return True
+            return lambda: self._tabs.reorder_backward(shown)
+        if key in NEXT_KEYS:
+            return lambda: self._tabs.reorder_forward(shown)
+        return None
 
-    def _zoom_keys(self, key: int, code: int) -> bool:
+    def _zoom_keys(self, key: int, code: int) -> Run | None:
         """Ctrl+= or Ctrl++ zooms every page and terminal in, Ctrl+- out, and Ctrl+0 back to 100 %.
 
         Shift or not, by what the key types, as browsers do: `+` needs Shift on a US keyboard and
@@ -293,9 +341,8 @@ class Window(Adw.ApplicationWindow):
         elif code == ZERO_KEY or key == Gdk.KEY_KP_0:
             level = 1.0
         else:
-            return False
-        self._zoom_pages(level)
-        return True
+            return None
+        return lambda: self._zoom_pages(level)
 
     def _zoom_pages(self, level: float) -> None:
         """One zoom for all pages and terminals, as for tired eyes all are too small; one per VM

@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from functools import cache
 
-from gi.repository import Adw, Gdk, GObject, Gtk, Pango
+from gi.repository import Adw, Gdk, GLib, GObject, Gtk, Pango
 
 from horda import state
 
@@ -101,6 +101,18 @@ class TitleBar(Gtk.WindowHandle):
     def paint(self, page: Adw.TabPage, colour: str | None) -> None:
         """Tints the page's tab with the colour of its VM, `#rrggbb`; None takes the tint away."""
         self._tabs[page].paint(colour)
+
+    def pop_up(self, popover: Gtk.Popover, page: Adw.TabPage) -> None:
+        """Shows the popover under the page's tab, pointing at it, until it closes; once."""
+        bounds = self._tabs[page].compute_bounds(self)[1]
+        at = Gdk.Rectangle()
+        at.x, at.y = round(bounds.get_x()), round(bounds.get_y())
+        at.width, at.height = round(bounds.get_width()), round(bounds.get_height())
+        popover.set_parent(self)
+        popover.set_pointing_to(at)
+        # Later: popdown() still uses the parent once the signal is done.
+        popover.connect("closed", lambda _: GLib.idle_add(popover.unparent))
+        popover.popup()
 
     def _show(self) -> None:
         shown = self._view.get_selected_page()

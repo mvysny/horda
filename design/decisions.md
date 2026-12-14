@@ -291,5 +291,10 @@ auto indent. Why not Alt+C: fzf changes into a folder with it.
 Ctrl+Alt+W closes the tab as its `×` does: a terminal asks first if something other than its shell
 still runs. Why not Alt+W: code-server finds whole words with it, nano the next match.
 
-Left for keys to come, free in every tab but nano's: Alt with A, J, K, M or Q. In bash and nano, a
+Alt+A, for actions, opens a menu under the tab: what can be done there, each with its keys, as keys
+used once a week are forgotten; in the menu, the last key alone does it as well. It takes nano's
+mark, and code-server's key in a few of its panels. The preferences, opened now and then, get no
+key of their own, only `,` in the menu, as GNOME's apps have Ctrl+,.
+
+Left for keys to come, free in every tab but nano's: Alt with J, K, M or Q. In bash and nano, a
 key that Horda takes can still be typed as Esc and then the key; in fish and Claude Code it can't.

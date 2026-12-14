@@ -11,7 +11,6 @@ Next:
 - **Files:** a key that starts a file manager on the host in the project's folder, over `sftp://`.
 - **Reviewing a diff:** lazygit in a terminal tab, or a review tool in the VM shown as a web tab. Not a
   viewer of our own: Horda never looks inside its tabs.
-- **A leader key** for the rare actions, with a small popup that lists the keys.
 
 ## Further out
 
