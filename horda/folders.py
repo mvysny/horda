@@ -8,13 +8,17 @@ from gi.repository import GLib
 from horda import process
 from horda.boxes import VM
 
-# Every folder below the home, but nothing hidden, and no node_modules, which fzf's Alt+C skips
-# too. Runs in the VM's login shell, so it has to mean the same in bash and fish. Names end with
-# NUL, the one character a path can't contain.
+# Every folder below the home, as fzf's Alt+C walks them: through links to folders, also out of
+# the home, and without node_modules. Unlike Alt+C, nothing hidden, and nothing in /proc or /sys,
+# which are endless; see R_find_links. Runs in the VM's login shell, so it has to mean the same in
+# bash and fish. Names end with NUL, the one character a path can't contain.
 LIST_COMMAND = (
-    r"find ~/ -mindepth 1 -type d \( -name '.*' -o -name node_modules \) -prune"
-    r" -o -type d -printf '%P\0'"
+    r"find -L ~/ -mindepth 1"
+    r" \( -name '.*' -o -name node_modules -o -fstype proc -o -fstype sysfs -o -fstype devtmpfs \)"
+    r" -prune -o -type d -printf '%P\0'"
 )
+FIND_PARTLY = 1
+"""find's exit status when it listed all it could, but couldn't read a folder or met a loop."""
 
 # More than anybody reads: type another letter instead.
 MOST_FOUND = 100

@@ -14,8 +14,8 @@ RECONNECT_SECONDS = 5
 class BoxGroup(Adw.PreferencesGroup):
     """Watches its box for as long as its window is open, and connects again if that breaks.
 
-    `on_folders` is called when a VM's folders changed, `on_remove` when the user wants the box
-    gone; the computer Horda runs on can't be removed.
+    `on_folders` is called when a VM's folders changed, or `problems` or `looking`; `on_remove` when
+    the user wants the box gone. The computer Horda runs on can't be removed.
     """
 
     def __init__(
@@ -61,6 +61,13 @@ class BoxGroup(Adw.PreferencesGroup):
     def listings(self) -> dict[VM, bytes]:
         """The folders of every VM that answered."""
         return {row.vm: row.listing for row in self._rows.values() if row.listing is not None}
+
+    @property
+    def looking(self) -> bool:
+        """Whether folders are still to come: the box hasn't reported, or a VM hasn't answered."""
+        # _last is None until the first report since connecting, and again once that broke.
+        connecting = self._last is None and not self._problem.get_visible()
+        return connecting or any(row.looking for row in self._rows.values())
 
     @property
     def problems(self) -> list[str]:
@@ -118,6 +125,7 @@ class BoxGroup(Adw.PreferencesGroup):
         self._reconnect = GLib.timeout_add_seconds(RECONNECT_SECONDS, reconnect)
 
     def _show(self, report: Report) -> None:
+        first = self._last is None
         if self._last is not None:
             cpu = report.cpu_since(self._last)
             self._cpu.set_fraction(cpu)
@@ -130,6 +138,8 @@ class BoxGroup(Adw.PreferencesGroup):
         self._note.set_label("No VMs: `virsh list --all` shows none here.")
         self._note.set_visible(not report.vms and not report.problem)
         self._complain(report.problem)
+        if first:
+            self._on_folders()  # no longer `looking`, unless a VM is
 
     def _show_vms(self, vms: tuple[VM, ...]) -> None:
         for vm in vms:

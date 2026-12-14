@@ -69,3 +69,10 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - `fzf --filter=<typed>` reads the lines, prints the matches, best first, and exits with 1 if there are none. **[verified 2026-12-13, fzf 0.75.0]**
 - 200,000 folders, 6 MB, take 0.06 to 0.07 seconds. **[verified 2026-12-13, same]**
 - `--nth=2..` with `--delimiter` keeps the first field out of the search and still prints it. **[verified 2026-12-13, same]**
+- Alt+C walks the folders itself, with `--walker=dir,follow,hidden`: through links, hidden ones too, and without `.git` and `node_modules`. **[src, fzf 0.75.0, shell/key-bindings.bash and `fzf --help`]**
+
+## R_find_links — What does `find -L` do with links?
+
+- It follows links to folders, also out of where it started, and `-type d` is true for them; a link to a file, or to nothing, is no folder. **[verified 2026-12-14, findutils 4.11.0]**
+- A link to a folder above it is a loop: it says `File system loop detected` on stderr, leaves the link out, lists the rest and ends with 1. **[verified 2026-12-14, same]**
+- `-fstype` is that of where a link leads, so `-fstype proc -o -fstype sysfs` with `-prune` keeps it out of `/proc` and `/sys`. A link to `/` lists the rest of the system. **[verified 2026-12-14, same]**

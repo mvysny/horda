@@ -28,6 +28,7 @@ class FolderList(Gtk.ListBox):
     def __init__(self, on_open: Callable[[Folder], None]) -> None:
         super().__init__(css_classes=["boxed-list"], valign=Gtk.Align.START)
         self._haystack = Haystack({})
+        self._looking = False
         self._typed = ""
         self._search = 0
         self._up_to_date = False
@@ -36,9 +37,10 @@ class FolderList(Gtk.ListBox):
         self.connect("row-activated", lambda _, row: on_open(row.folder))
         self._empty = Gtk.Label(margin_top=24, margin_bottom=24, wrap=True)
 
-    def set_listings(self, listings: Mapping[VM, bytes]) -> None:
-        """Each VM's folders, as folders.LIST_COMMAND printed them."""
+    def set_listings(self, listings: Mapping[VM, bytes], looking: bool) -> None:
+        """Each VM's folders, as folders.LIST_COMMAND printed them; `looking` if more may come."""
         self._haystack = Haystack(listings)
+        self._looking = looking
         self._find()
 
     def set_typed(self, typed: str) -> None:
@@ -48,10 +50,10 @@ class FolderList(Gtk.ListBox):
             self._find()
 
     def open_best(self) -> None:
-        """Opens the first match; if what was typed is still being searched for, then as soon as
-        it is found, and never a match of what was typed before."""
+        """Opens the first match; if what was typed is still being searched for, or folders are
+        still to come, then as soon as all are there. Never a match of what was typed before."""
         self._open_best = True
-        if self._up_to_date:
+        if self._up_to_date and not self._looking:
             self._open_first()
 
     def _open_first(self) -> None:
@@ -81,9 +83,12 @@ class FolderList(Gtk.ListBox):
             if chosen and folders:
                 nth = folders.index(focused.folder) if focused.folder in folders else 0
                 self.get_row_at_index(nth).grab_focus()
-            self._empty.set_label(error or "No such folder in a running VM")
+            nothing = (
+                "Still looking for folders…" if self._looking else "No such folder in a running VM"
+            )
+            self._empty.set_label(error or nothing)
             self._up_to_date = True
-            if self._open_best:
+            if self._open_best and not self._looking:
                 self._open_first()
 
         self._haystack.search(self._typed, found)

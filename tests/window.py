@@ -57,7 +57,7 @@ def page(window: Window) -> str:
 
 
 def open_folder(window: Window, desktop: Desktop, name: str) -> None:
-    wait_until(lambda: "running" in str(rows(window)) and "looking" not in str(rows(window)))
+    """Types its name and Enter at once, also before the VMs have answered."""
     desktop.type(name)
     desktop.press("Enter")
 

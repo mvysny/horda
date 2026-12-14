@@ -1,6 +1,7 @@
 #!/bin/bash
 # Stands in for ssh. A box is a folder under $FAKE_BOXES, a VM is a folder in its box; the command
-# really runs, with the VM's home as its home.
+# really runs, with the VM's home as its home. A file `slow` in the VM's folder makes it take a
+# second to answer, `connection-lost` breaks the connection after a few bytes.
 address="" box="" forward=""
 while [ "$1" != "--" ]; do
   case "$1" in
@@ -24,6 +25,12 @@ for vm in "$FAKE_BOXES/${box:-local}"/*/; do
       exit 255
     fi
     export HOME="${vm%/}/home"
+    [ ! -e "$vm/slow" ] || sleep 1
+    if [ -e "$vm/connection-lost" ]; then
+      bash -c "$3" | head -c 10
+      echo "Connection to $address closed by remote host." >&2
+      exit 255
+    fi
     [ -n "$forward" ] || exec bash -c "$3"
     echo $$ > "$vm/forwarding"
     exec python3 "$(dirname "$(readlink -f "$0")")/forward.py" "$forward" bash -c "$3"

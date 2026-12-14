@@ -19,6 +19,14 @@ def test_a_missing_program_is_an_answer():
     assert answers == []
     wait_until(lambda: len(answers) == 2)
     assert "no-such-program" in answers[0].error and "no-such-program" in answers[1]
+    assert answers[0].status is None
+
+
+def test_a_killed_program_has_no_exit_status():
+    answers = []
+    process.ask(["sh", "-c", "kill -9 $$"], answers.append)
+    wait_until(lambda: answers)
+    assert answers == [process.Answer(b"", "sh ended unexpectedly", None)]
 
 
 def test_a_program_need_not_read_its_input():
@@ -31,7 +39,7 @@ def test_a_program_need_not_read_its_input():
         ["sh", "-c", "echo one; echo why >&2; exit 3"], answers.append, stdin=GLib.Bytes.new(text)
     )
     wait_until(lambda: len(answers) == 2)
-    assert answers == [process.Answer(text, None), process.Answer(b"one\n", "why")]
+    assert answers == [process.Answer(text, None, 0), process.Answer(b"one\n", "why", 3)]
 
 
 def test_says_why_it_ended():
@@ -61,7 +69,7 @@ def test_stops_a_program_that_prints_without_end(tmp_path):
     process.ask(["sh", "-c", endless[0]], answers.append, most=2**20)
     process.follow(["sh", "-c", endless[1]], lines.append, ends.append, most=2**20)
     wait_until(lambda: answers and ends)
-    assert answers == [process.Answer(b"", "sh printed more than 1 MiB, so Horda stopped it")]
+    assert answers == [process.Answer(b"", "sh printed more than 1 MiB, so Horda stopped it", None)]
     assert (lines, ends) == ([], ["sh printed a line of more than 1 MiB, so Horda stopped it"])
     for name in ("ask", "follow"):
         wait_until(

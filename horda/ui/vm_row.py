@@ -48,8 +48,13 @@ class VMRow(Adw.ActionRow):
         self._changed()
         self.refresh()
 
+    @property
+    def looking(self) -> bool:
+        """Whether the VM runs and hasn't answered yet, so its folders are still to come."""
+        return self.vm.state is State.RUNNING and self.listing is None and self.problem is None
+
     def refresh(self) -> None:
-        """Asks a running VM for its folders; the old ones stay until it answers."""
+        """Asks a running VM for its folders; the old ones stay, also if it doesn't answer."""
         if self.vm.state is not State.RUNNING or self._asking:
             return
         self._asking = True
@@ -60,8 +65,10 @@ class VMRow(Adw.ActionRow):
         process.ask(command, partial(self._got_folders, address), most=folders.MOST_LISTED)
 
     def _got_folders(self, address: str, answer: process.Answer) -> None:
-        # A folder that find may not read makes it fail, and still it lists all the others.
-        if answer.error is not None and not answer.output:
+        # What find listed is kept only if find itself failed in part. Any other failure, such as
+        # ssh's 255 for a lost connection, may have cut the list short.
+        partly = answer.status == folders.FIND_PARTLY and answer.output
+        if answer.error is not None and not partly:
             self._failed(ssh.advice_for_vm(self.vm, address, answer.error))
             return
         self._asking = False
@@ -77,9 +84,10 @@ class VMRow(Adw.ActionRow):
         self._asking = False
         if self.vm.state is not State.RUNNING:
             return
-        # Not at every try: the matches are found anew at each change.
-        if (self.listing, self.problem) != (None, problem):
-            self.listing, self.problem = None, problem
+        # The folders from before stay: a VM that is busy for a moment still has them. And no
+        # change at every try, as the matches are found anew at each one.
+        if problem != self.problem:
+            self.problem = problem
             self._changed()
         GLib.timeout_add_seconds(self._retry_seconds, self._retry)
         self._retry_seconds = min(self._retry_seconds * 2, MOST_RETRY_SECONDS)
@@ -113,11 +121,15 @@ class VMRow(Adw.ActionRow):
         self._start.set_visible(self.vm.state is State.OFF)
         about = self.vm.state.value
         if self.vm.state is State.RUNNING:
-            if self.problem is not None:
-                about += f" · no folders yet: {self.problem}"
-            elif self.listing is None:
-                about += " · looking for folders…"
-            else:
+            if self.listing is not None:
                 count = self.listing.count(b"\0")
                 about += f" · {count} folder{'s' * (count != 1)}"
+                if self.problem is not None:
+                    about += ", asked again in vain"
+            elif self.problem is not None:
+                about += " · no folders yet"
+            else:
+                about += " · looking for folders…"
+            if self.problem is not None:
+                about += f": {self.problem}"
         self.set_subtitle(about)

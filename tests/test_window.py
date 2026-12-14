@@ -155,6 +155,57 @@ def test_waits_for_a_vm_that_is_still_booting(boxes, open_window):
     wait_until(lambda: rows(window) == {"web": "running · 1 folder"})
 
 
+def test_keeps_the_folders_of_a_vm_that_does_not_answer_for_a_moment(boxes, open_window, desktop):
+    home = boxes.vm("local", "web", "work/shop") / "home"
+    window = open_window()
+    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
+    home.rename(home.with_name("away"))
+    desktop.type("shop")  # asks every VM again
+    wait_until(lambda: "web: ssh: connect to host" in labels(window))
+    desktop.press("Escape")
+    wait_until(
+        lambda: (
+            rows(window)
+            .get("web", "")
+            .startswith("running · 2 folders, asked again in vain: ssh: connect to host")
+        )
+    )
+    desktop.type("shop")
+    wait_until(lambda: "shop" in rows(window))
+
+
+def test_a_listing_cut_short_is_no_listing(boxes, open_window):
+    (boxes.vm("local", "web", "work/shop", "work/api") / "connection-lost").touch()
+    window = open_window()
+    wait_until(lambda: "closed by remote host" in rows(window).get("web", ""))
+    assert rows(window)["web"].startswith("running · no folders yet: Connection to")
+
+
+def test_enter_before_the_vms_answered_opens_the_folder_once_they_did(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("tower", "web", "work/shop")
+    code_server(vm)
+    (vm / "slow").touch()
+    window = open_window("tower")
+    desktop.type("shop")
+    wait_until(lambda: "Still looking for folders" in labels(window))
+    desktop.press("Enter")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+
+
+def test_finds_folders_behind_links(boxes, open_window, desktop):
+    vm = boxes.vm("local", "web", "work")
+    (vm / "data" / "shop").mkdir(parents=True)
+    # Out of the home, and a loop, which find complains about.
+    (vm / "home" / "work" / "projects").symlink_to(vm / "data")
+    (vm / "home" / "work" / "loop").symlink_to("..")
+    window = open_window()
+    wait_until(lambda: rows(window) == {"web": "running · 3 folders"})
+    desktop.type("shop")
+    wait_until(lambda: rows(window) == {"shop": "web · ~/work/projects/shop"})
+
+
 def test_one_unreachable_vm_or_box_does_not_hide_the_others(boxes, open_window, desktop):
     boxes.vm("local", "web", "work/shop")
     shutil.rmtree(boxes.vm("local", "phone") / "home")

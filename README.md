@@ -71,9 +71,10 @@ Host web
 ## Use
 
 - **Type** to find a folder in any running VM. It matches the way fzf's Alt+C does: `wshop` finds
-  `work/shop`. Hidden folders and `node_modules` are left out. Escape goes back to the boxes.
-- **Enter** opens the first match, a click any other one. Alt+1 to Alt+9 and Alt+arrows change the
-  tab; all other keys go to code-server.
+  `work/shop`, also through a link to a folder. Hidden folders and `node_modules` are left out.
+  Escape goes back to the boxes.
+- **Enter** opens the first match once all running VMs have answered, a click any other one. Alt+1
+  to Alt+9 and Alt+arrows change the tab; all other keys go to code-server.
 - **A link** in code-server opens in your normal browser. A download is refused: use `scp`.
 - **Start** a VM with its button. Its folders can be found as soon as it answers.
 - **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.

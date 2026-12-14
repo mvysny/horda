@@ -79,6 +79,7 @@ class ProjectsTab(Gtk.Box):
         group = BoxGroup(box, self._folders_changed, self._remove_box)
         self._groups.append(group)
         self._boxes.append(group)
+        self._folders_changed()  # its folders are to come
 
     def _add_box(self) -> None:
         problem = ""
@@ -134,7 +135,7 @@ class ProjectsTab(Gtk.Box):
 
     def _folders_changed(self) -> None:
         listings = {vm: found for group in self._groups for vm, found in group.listings.items()}
-        self._folders.set_listings(listings)
+        self._folders.set_listings(listings, any(group.looking for group in self._groups))
         self._show_problems()
 
     def _show_problems(self) -> None:

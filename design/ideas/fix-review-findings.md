@@ -7,24 +7,6 @@ after the last.
 
 Suggested order: the sections from top to bottom, one commit each.
 
-## Finding folders
-
-- **One failed refresh hides all folders of a running VM.** The first letter typed asks every VM again,
-  and `VMRow._failed` sets `listing` to None, although `refresh` promises that the old ones stay. A VM
-  that is busy for 5 seconds is enough. *Fix:* keep the old listing while the VM runs, and show the
-  problem next to it.
-- **A listing that was cut off counts as complete.** `VMRow._got_folders` ignores the error if there is
-  any output, which is meant for folders that `find` may not read, but covers a lost connection too.
-  *Not reproduced.* *Fix:* treat ssh's exit status 255 as a failure, which needs the exit status in
-  `process.Answer`.
-- **Enter is lost if the VMs haven't answered yet.** Right after the start the list says "No such
-  folder", and `_open_first()` drops the wish to open. The test helper `open_folder` avoids it by
-  waiting. *Fix:* tell `FolderList` whether VMs are still being asked, say so, and keep `_open_best`
-  until they answered.
-- **Folders behind a symbolic link are never found,** such as `~/work` that links to `/data/work`:
-  `find` in `folders.LIST_COMMAND` doesn't follow links, while fzf's Alt+C does. *Fix:* `find -L` or
-  `-xtype d`, after checking what loops and links out of the home do to it.
-
 ## ssh and the connection
 
 - **Two VMs on a box can get the same host key name.** `ssh.host_name` makes `web-1` of `web 1`, and

@@ -1,5 +1,6 @@
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -23,19 +24,37 @@ def found(typed: str, listings: dict[VM, bytes]) -> list[Folder]:
 def test_lists_visible_folders_in_either_shell(tmp_path, shell):
     if shutil.which(shell) is None:
         pytest.skip(f"no {shell} here")
+    home = tmp_path / "home"
     for folder in (
-        "work/shop/.git/refs",
-        "work/two\nlines",
-        ".cache/x",
-        "work/shop/node_modules/y",
+        "home/work/shop/.git/refs",
+        "home/work/two\nlines",
+        "home/.cache/x",
+        "home/work/shop/node_modules/y",
+        "data/api/v2",
     ):
         (tmp_path / folder).mkdir(parents=True)
-    (tmp_path / "work" / "file").touch()
+    (home / "work" / "file").touch()
+    # Through a link out of the home, but not into /proc or /sys, and a link to a file is no folder.
+    for name, target in (
+        ("api", tmp_path / "data" / "api"),
+        ("proc", Path("/proc")),
+        ("sys", Path("/sys")),
+        ("file-link", home / "work" / "file"),
+        ("nowhere", tmp_path / "nowhere"),
+    ):
+        (home / "work" / name).symlink_to(target)
     command = [shell, "-c", LIST_COMMAND]
-    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
     output = subprocess.run(command, env=env, capture_output=True, check=True).stdout
     assert output.endswith(b"\0")
-    assert set(output.split(b"\0")) == {b"work", b"work/shop", b"work/two\nlines", b""}
+    assert set(output.split(b"\0")) == {
+        b"work",
+        b"work/shop",
+        b"work/two\nlines",
+        b"work/api",
+        b"work/api/v2",
+        b"",
+    }
 
 
 def test_finds_letters_in_order_in_every_vm():

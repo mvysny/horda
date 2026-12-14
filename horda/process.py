@@ -21,13 +21,15 @@ _COMPLAINTS = 65536
 
 @dataclass(frozen=True)
 class Answer:
-    """What a program printed, and what went wrong, if anything.
+    """What a program printed, what went wrong, if anything, and how it ended.
 
     Both can be there: `find` lists what it can and complains about the rest.
     """
 
     output: bytes
     error: str | None
+    status: int | None
+    """The exit status; None if the program didn't start, was stopped or was killed."""
 
 
 def ask(
@@ -47,7 +49,7 @@ def ask(
     try:
         process = launcher.spawnv(argv)
     except GLib.Error as e:
-        GLib.idle_add(on_answer, Answer(b"", e.message))
+        GLib.idle_add(on_answer, Answer(b"", e.message, None))
         return
     finally:
         launcher.close()
@@ -57,8 +59,8 @@ def ask(
         output.extend(piece)
         return len(output) <= most
 
-    def ended(error: str | None) -> None:
-        on_answer(Answer(bytes(output) if len(output) <= most else b"", error))
+    def ended(error: str | None, status: int | None) -> None:
+        on_answer(Answer(bytes(output) if len(output) <= most else b"", error, status))
 
     too_much = f"{argv[0]} printed more than {_size(most)}, so Horda stopped it"
     _read(process, argv[0], printed, ended, fine, too_much, Gio.Cancellable())
@@ -110,7 +112,7 @@ def follow(
         unfinished.extend(rest)
         return len(unfinished) <= most
 
-    def ended(error: str | None) -> None:
+    def ended(error: str | None, status: int | None) -> None:
         on_end(error or "")
 
     too_much = f"{argv[0]} printed a line of more than {_size(most)}, so Horda stopped it"
@@ -127,23 +129,24 @@ def _read(
     process: Gio.Subprocess,
     name: str,
     on_output: Callable[[bytes], bool],
-    on_end: Callable[[str | None], None],
+    on_end: Callable[[str | None, int | None], None],
     fine: tuple[int, ...],
     too_much: str,
     stopped: Gio.Cancellable,
 ) -> None:
     """Hands what the program prints to `on_output`, a piece at a time, for as long as that says
-    it isn't too much. Then calls `on_end` once, with what went wrong, if anything.
+    it isn't too much. Then calls `on_end` once, with what went wrong, if anything, and the exit
+    status if it ended by itself.
 
     Nothing is called once `stopped` is cancelled. Of stderr only the end is kept.
     """
     complaints = bytearray()
     open_pipes = 2
 
-    def end(error: str | None) -> None:
+    def end(error: str | None, status: int | None = None) -> None:
         if not stopped.is_cancelled():
             stopped.cancel()  # and with it the reading of the other pipe
-            on_end(error)
+            on_end(error, status)
 
     def printed(piece: bytes) -> bool:
         if on_output(piece):
@@ -186,11 +189,12 @@ def _read(
             if not stopped.is_cancelled():
                 end(e.message)
             return
-        if process.get_if_exited() and process.get_exit_status() in fine:
-            end(None)
+        status = process.get_exit_status() if process.get_if_exited() else None
+        if status in fine:
+            end(None, status)
         else:
             said = complaints.decode(errors="replace").replace("\r", "").strip()
-            end(said or f"{name} ended unexpectedly")
+            end(said or f"{name} ended unexpectedly", status)
 
     read(process.get_stdout_pipe(), printed)
     read(process.get_stderr_pipe(), said)
