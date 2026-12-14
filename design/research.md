@@ -218,6 +218,14 @@ as they change by the week.
 - Without `--mode`, the hypervisor picks how it asks, among them ACPI's power button and the guest agent. **[docs, virsh(1), libvirt 12.0.0]**
 - It prints `Domain '<vm>' is being shutdown` and an empty line, and exits with 0. A VM that doesn't run makes it print `error: Failed to shutdown domain` and the reason to stderr, and exit with 1. **[verified 2026-12-14, libvirt 12.0.0, its test driver]**
 
+## R_qemu_ga_files — Can a box read a file in its VM through the VM's guest agent?
+
+- The agent's `guest-file-open`, given a `path` and the `mode` `r`, answers a handle; `guest-file-read`, given the handle and a `count`, answers the bytes in base64 as `buf-b64`, with `count` and `eof`; `guest-file-close` lets the handle go. **[verified 2026-12-14, qemu-guest-agent 11.1.3 on Fedora 45 and 10.2.1 on Ubuntu 26.04, on a socket of its own rather than a VM's port]**
+- Neither blocks any of the agent's commands as shipped: Fedora's `/etc/sysconfig/qemu-ga` has its `--block-rpcs` line for the file commands commented out, and Ubuntu's service starts `qemu-ga` without arguments. Both read `/etc/ssh/ssh_host_{ed25519,ecdsa,rsa}_key.pub`, and open the private key as readily. **[verified 2026-12-14, same, as root and without SELinux]**
+- On Fedora, SELinux runs `/usr/bin/qemu-ga` as `virt_qemu_ga_t` and labels the host keys, private and `.pub` alike, `sshd_key_t`. The one rule that lets `virt_qemu_ga_t` read them hangs on the boolean `virt_qemu_ga_read_nonsecurity_files`, off as shipped, and covers every file type that isn't security-related. **[verified 2026-12-14, selinux-policy-targeted 45.28, read from the policy with seinfo and sesearch, not seen in a running VM]**
+- Ubuntu's qemu-guest-agent comes with no AppArmor profile, nor do apparmor-profiles and apparmor-profiles-extra have one. **[verified 2026-12-14, Ubuntu 26.04]**
+- `virsh qemu-agent-command <vm> '<json>'` sends one such command to the VM's agent. virsh(1) counts it among the hypervisor-specific commands whose use it "strongly discourages". **[docs, virsh(1), libvirt 12.0.0]**
+
 ## R_ssh_jump — How does ssh reach a VM through its box?
 
 - `-J tower` starts a second ssh for `tower` and passes neither `BatchMode` nor `ConnectTimeout` on to it, so that one may still ask for a password. **[verified 2026-12-13, OpenSSH 10.6p1]**
@@ -229,6 +237,7 @@ as they change by the week.
 
 - ssh looks the key up under `HostKeyAlias` in lower case: with `HostKeyAlias=Flow` it says that no key is known for `flow`. **[verified 2026-12-14, OpenSSH 10.2p1]**
 - `ssh -G <host>` prints `userknownhostsfile` and `globalknownhostsfile`, each with its files, `~` expanded, split by spaces. **[verified 2026-12-14, same]**
+- With two files in `UserKnownHostsFile`, the key in either lets the machine in, whichever file comes first, even when the other has another key under the same name. A `@revoked` line for the key in either refuses it. **[verified 2026-12-14, OpenSSH 10.6p1]**
 - `ssh-keygen -F <name> -f <file>` exits with 0 if the file has a key for the name, 1 if not, and 255 if there is no such file. It finds hashed names too, but only as written: `Web.local` doesn't find `web.local`. **[verified 2026-12-14, same]**
 
 ## R_ssh_forward — What does ssh do with the forwards in `~/.ssh/config`, and how else does a port get added?
