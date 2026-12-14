@@ -1,3 +1,5 @@
+<img src="horda/ui/icon.svg" alt="Horda's icon: a horde of agents, each peeking out of a crate of its own" width="128" align="right">
+
 # Horda
 
 Horda opens your projects as tabs of one window, whichever virtual machine they live in. It is for
