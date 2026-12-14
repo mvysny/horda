@@ -38,6 +38,7 @@ class CodeServer:
 
     def __init__(self, vm: Path, password: str | None = "it's <secret> & \"0123") -> None:
         self.logins = 0
+        self._password = password
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(handler) -> None:
@@ -55,7 +56,7 @@ class CodeServer:
             def do_POST(handler) -> None:
                 body = handler.rfile.read(int(handler.headers["Content-Length"])).decode()
                 self.logins += 1
-                if parse_qs(body)["password"] != [password]:
+                if parse_qs(body)["password"] != [self._password]:
                     handler.answer(200, PAGE.format(title="Incorrect password"))
                     return
                 query = urlsplit(handler.path).query
@@ -75,10 +76,19 @@ class CodeServer:
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._thread = threading.Thread(target=self._server.serve_forever)
         self._thread.start()
-        config = vm / "home" / ".config" / "code-server" / "config.yaml"
-        config.parent.mkdir(parents=True)
+        self._config = vm / "home" / ".config" / "code-server" / "config.yaml"
+        self._config.parent.mkdir(parents=True)
+        self._write_config()
+
+    def change_password(self, password: str) -> None:
+        """As the user may, in config.yaml, and then restart code-server."""
+        self._password = password
+        self._write_config()
+
+    def _write_config(self) -> None:
+        password = self._password
         quoted = "" if password is None else "password: '" + password.replace("'", "''") + "'\n"
-        config.write_text(
+        self._config.write_text(
             f"# as the user left it\nbind-addr: 0.0.0.0:{self._server.server_port}\n"
             f"auth: {'none' if password is None else 'password'}\n{quoted}cert: false\n"
         )

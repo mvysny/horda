@@ -88,6 +88,11 @@ class RealSsh:
         self._listen(key_name, vm.name, environment, known, lets_in, greeting)
         (vm / "address").write_text(_THIS_COMPUTER)
 
+    def config(self, text: str) -> None:
+        """Adds to what stands in for ~/.ssh/config, as the user may have written it."""
+        with self._config.open("a") as ssh_config:
+            ssh_config.write(text)
+
     def cut(self, key_name: str) -> None:
         """Ends every connection to a machine, as a crash of it would. It takes new ones."""
         for pid in _below(self._sshds[key_name].pid):

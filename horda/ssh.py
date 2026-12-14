@@ -10,8 +10,9 @@ _SSH = [
     "ssh",
     # Whatever ~/.ssh/config says: a taken-over VM could use a forwarded agent to log in elsewhere.
     "-a", "-x",
-    # Nor a shared connection: VMs on two boxes can have the same address, and would share it.
-    "-S", "none",
+    # Nor a terminal, which would end each line with a carriage return, nor a command of its own
+    # in the place of Horda's.
+    "-T", "-o", "RemoteCommand=none",
     # There is no terminal to ask for a password on, so fail instead of hanging.
     "-o", "BatchMode=yes",
     # Horda never decides whether a key is the right one; `advice` says how the user does.
@@ -23,7 +24,11 @@ _SSH = [
     "-o", "LogLevel=ERROR",
 ]  # fmt: skip
 
-# Port forwards from ~/.ssh/config would stay taken for as long as a box is watched.
+# Nor a shared connection: VMs on two boxes can have the same address, and would share it.
+_ALONE = ["-S", "none"]
+
+# Port forwards from ~/.ssh/config would stay taken for as long as a box is watched, and one whose
+# port is taken would end the connection. Horda's own goes through `forward`, see D_own_forward.
 _NO_FORWARDS = ["-o", "ClearAllForwardings=yes"]
 
 
@@ -31,7 +36,7 @@ def on_box(box: Box, command: str) -> list[str]:
     """Runs a `sh` command on a box, which may be this computer."""
     if box.host is None:
         return ["sh", "-c", command]
-    return [*_SSH, *_NO_FORWARDS, "--", box.host, in_sh(command)]
+    return [*_SSH, *_ALONE, *_NO_FORWARDS, "--", box.host, in_sh(command)]
 
 
 def in_sh(command: str) -> str:
@@ -43,30 +48,43 @@ def in_sh(command: str) -> str:
     return f"sh -c '{command}'"
 
 
-def in_vm(vm: VM, address: str, command: str, forward: str | None = None) -> list[str]:
+def in_vm(vm: VM, address: str, command: str, control: str | None = None) -> list[str]:
     """Runs a command in a VM, by its login shell, going through the box that has the VM.
 
     ssh is told the VM's name and, separately, its address, so a `Host` section in ~/.ssh/config
-    applies to the VM by name. `forward` is what ssh's -L takes; without that port it fails.
+    applies to the VM by name. With a `control` socket, `forward` can add a port to the connection.
     """
-    argv = [*_SSH, *_route(vm, address)]
+    argv = [*_SSH, *(_ALONE if control is None else ["-M", "-S", control]), *_route(vm, address)]
     if vm.box.host is not None:
         # Not ProxyJump: it doesn't pass BatchMode on, see R_ssh_jump.
-        argv += ["-o", "ProxyCommand=" + " ".join([*_SSH, "-W", "'[%h]:%p'", "--", vm.box.host])]
-    argv += _NO_FORWARDS if forward is None else ["-o", "ExitOnForwardFailure=yes", "-L", forward]
-    return [*argv, "--", host_name(vm), command]
+        proxy = [*_SSH, *_ALONE, "-W", "'[%h]:%p'", "--", vm.box.host]
+        argv += ["-o", "ProxyCommand=" + " ".join(proxy)]
+    return [*argv, *_NO_FORWARDS, "--", host_name(vm), command]
+
+
+def forward(control: str, port: str) -> list[str]:
+    """Adds what ssh's -L takes to the connection of `in_vm` with this control socket. Fails if
+    the port is taken; without a config, as the connection has one already."""
+    return ["ssh", "-F", "none", "-S", control, "-O", "forward", "-L", port, "--", "horda"]
 
 
 def _route(vm: VM, address: str) -> list[str]:
     # The key belongs to the VM, not to an address that another VM may have tomorrow, nor to a
     # name that a VM on another box may have as well.
     box = "" if vm.box.host is None else "." + vm.box.host.rpartition("@")[2]
-    return ["-o", f"HostName={address}", "-o", f"HostKeyAlias={host_name(vm)}{box}"]
+    return ["-o", f"HostName={address}", "-o", f"HostKeyAlias={_key_name(vm)}{box}"]
 
 
 def host_name(vm: VM) -> str:
     """The VM's name as ssh accepts it: `My VM` is `My-VM`."""
     return re.sub(r"[^A-Za-z0-9_.-]", "-", vm.name).lstrip("-") or "vm"
+
+
+def _key_name(vm: VM) -> str:
+    """What ssh keeps the VM's key under. Part of the UUID too if the name had to be changed:
+    `web 1` and `web-1` would both be `web-1`, and ssh would refuse the key of the other one."""
+    name = host_name(vm)
+    return name if name == vm.name else f"{name}-{vm.uuid[-8:]}"
 
 
 def locate(vm: VM, on_address: Callable[[str], None], on_problem: Callable[[str], None]) -> None:

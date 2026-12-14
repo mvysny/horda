@@ -64,6 +64,15 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - With `HostKeyAlias`, ssh looks up the key under that name and not under the address, and refuses a machine there that has another key. **[verified 2026-12-13, same]**
 - With `LogLevel=ERROR` the greeting that the other side can send before the login isn't printed, but a refused key or login still is. **[verified 2026-12-13, same]**
 
+## R_ssh_forward — What does ssh do with the forwards in `~/.ssh/config`, and how else does a port get added?
+
+- With `ExitOnForwardFailure=yes`, a `LocalForward` of the config whose port is taken ends ssh, with `bind [127.0.0.1]:<port>: Address already in use`, as a `-L` of the command line would. **[verified 2026-12-14, OpenSSH 10.6p1]**
+- `ClearAllForwardings=yes` drops the `-L` of the command line too. **[docs, ssh_config(5)]**
+- A `LocalForward` without an address doesn't fail when only `127.0.0.1` has its port taken. **[verified 2026-12-14, same]**
+- `ssh -F none -S <socket> -O forward -L <forward> -- <any>` adds a port to a connection that was started with `-M -S <socket>`, also one with `ClearAllForwardings=yes`. It ends with 0 once ssh listens there, and with 255 and `Port forwarding failed` if the port is taken. **[verified 2026-12-14, same]**
+- A master that is killed leaves its control socket behind. **[verified 2026-12-14, same]**
+- `RemoteCommand` in the config breaks a command given on the command line, and `RequestTTY force` gives a terminal without one here, which ends each line with a carriage return; `-o RemoteCommand=none` and `-T` on the command line win over both. **[verified 2026-12-14, same]**
+
 ## R_fzf_filter — Can fzf search without its screen?
 
 - `fzf --filter=<typed>` reads the lines, prints the matches, best first, and exits with 1 if there are none. **[verified 2026-12-13, fzf 0.75.0]**

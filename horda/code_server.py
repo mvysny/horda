@@ -2,9 +2,11 @@
 
 import hashlib
 import ipaddress
-from collections.abc import Callable
+import os
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from functools import partial
+from pathlib import Path
 from typing import TypeVar
 from urllib.parse import quote, urlsplit
 
@@ -78,22 +80,34 @@ def parse_settings(output: bytes) -> Settings:
     return Settings(home, host, port, password)
 
 
-def local_port(vm: VM) -> int:
-    """The VM's port on this computer. Always the same one, below those that Linux hands out.
+FIRST_PORT = 20000
+PORTS = 12000
+"""How many ports Horda gives out, from FIRST_PORT: all below those that Linux hands out."""
+
+
+def local_port(vm: VM, taken: Collection[int] = ()) -> int:
+    """A port on this computer for the VM, the same one for the same VM unless another VM has it
+    already; then the next free one. Window keeps it once given.
 
     The page keeps its layout and its open files under its address, and the port is part of that.
     """
-    return 20000 + int.from_bytes(hashlib.sha256(vm.id.encode()).digest()[:8]) % 12000
+    first = int.from_bytes(hashlib.sha256(vm.id.encode()).digest()[:8]) % PORTS
+    for i in range(PORTS):
+        port = FIRST_PORT + (first + i) % PORTS
+        if port not in taken:
+            return port
+    raise ValueError(f"all of Horda's {PORTS} ports are taken")
 
 
 class CodeServer:
-    """The way to a VM's code-server: an ssh that forwards a port, for as long as anybody listens.
+    """The way to a VM's code-server: an ssh that forwards `port`, for as long as anybody listens.
 
     Connects again by itself. Horda doesn't start code-server; it is a service in the VM.
     """
 
-    def __init__(self, vm: VM) -> None:
+    def __init__(self, vm: VM, port: int) -> None:
         self.vm = vm
+        self.port = port
         self.settings: Settings | None = None
         """There once `connected` was true."""
         self.connected = False
@@ -103,10 +117,17 @@ class CodeServer:
         self._attempt = 0
         self._stop: Callable[[], None] | None = None
         self._retry = 0
+        self._address = ""
+        self._forwarding = False
+        self._fresh = False
+        """Whether `settings` were read for this connection and nobody used them yet."""
+        # This user's only, and short: a socket's path has room for about a hundred bytes.
+        digest = hashlib.sha256(vm.id.encode()).hexdigest()[:16]
+        self._control = Path(GLib.get_user_runtime_dir(), "horda", f"{os.getpid()}-{digest}")
 
     @property
     def origin(self) -> str:
-        return f"http://127.0.0.1:{local_port(self.vm)}"
+        return f"http://127.0.0.1:{self.port}"
 
     def query(self, folder: Folder) -> str:
         """The part of the address that makes code-server open a folder."""
@@ -125,6 +146,39 @@ class CodeServer:
                 self._disconnect()
 
         return stop
+
+    def read_settings(self, on_read: Callable[[Settings], None]) -> None:
+        """Calls back with what config.yaml says now: the user may have changed it since Horda
+        connected. Only while connected, and not at all if the connection ends first.
+
+        If code-server listens elsewhere now, connects anew instead, and the listeners hear of it.
+        If the VM doesn't answer, what config.yaml said when Horda connected is used.
+        """
+        assert self.connected and self.settings is not None
+        if self._fresh:
+            self._fresh = False
+            on_read(self.settings)
+            return
+        command = ssh.in_vm(self.vm, self._address, SETTINGS_COMMAND)
+        on_answer = self._unless_stopped(partial(self._read_again, on_read))
+        process.ask(command, on_answer, most=MOST_SETTINGS)
+
+    def _read_again(self, on_read: Callable[[Settings], None], answer: process.Answer) -> None:
+        assert self.settings is not None
+        try:
+            settings = self.settings if answer.error else parse_settings(answer.output)
+        except ValueError:
+            # Broken since then, maybe while the user edits it; code-server read it before that.
+            settings = self.settings
+        if (settings.host, settings.port) != (self.settings.host, self.settings.port):
+            # The port leads to where code-server was.
+            self._disconnect()
+            self._tell()
+            if self._listeners:
+                self._connect()
+            return
+        self.settings = settings
+        on_read(settings)
 
     def _connect(self) -> None:
         self._attempt += 1
@@ -151,23 +205,40 @@ class CodeServer:
             return
         try:
             self.settings = parse_settings(answer.output)
-        except ValueError as e:
+            self._control.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self._control.unlink(missing_ok=True)  # left behind by an ssh that was killed
+        except (ValueError, OSError) as e:
             self._lost(str(e))
             return
-        forward = f"127.0.0.1:{local_port(self.vm)}:{self.settings.host}:{self.settings.port}"
-        # ssh forwards before it runs the command, so once that prints, the port is ours and not
-        # another program's. The loop ends when its output has nowhere to go any more.
+        self._address, self._forwarding, self._fresh = address, False, True
+        # The loop ends when its output has nowhere to go any more.
         command = ssh.in_sh("while echo ready; do sleep 5; done")
         self._stop = process.follow(
-            ssh.in_vm(self.vm, address, command, forward), self._got_line, self._lost
+            ssh.in_vm(self.vm, address, command, str(self._control)), self._got_line, self._lost
         )
 
     def _got_line(self, line: str) -> None:
-        if line == "ready" and not self.connected:
-            self.connected, self.problem = True, None
-            self._tell()
+        """ssh runs the command once it has connected, and from then on it can forward the port."""
+        if line == "ready" and not self._forwarding:
+            self._forwarding = True
+            assert self.settings is not None
+            port = f"127.0.0.1:{self.port}:{self.settings.host}:{self.settings.port}"
+            forward = ssh.forward(str(self._control), port)
+            process.ask(forward, self._unless_stopped(self._forwarded))
+
+    def _forwarded(self, answer: process.Answer) -> None:
+        """Once ssh has the port, it is ours and not another program's; see D_own_forward."""
+        self._control.unlink(missing_ok=True)  # nothing else may use the connection
+        if answer.error is not None:
+            assert self._stop is not None
+            self._stop()
+            self._lost(f"Port {self.port} on this computer is taken: {answer.error}")
+            return
+        self.connected, self.problem = True, None
+        self._tell()
 
     def _lost(self, reason: str) -> None:
+        self._attempt += 1  # what this attempt still has on its way is dropped
         self._stop = None
         self.connected, self.problem = False, reason or "the connection ended"
 

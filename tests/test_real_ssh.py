@@ -74,6 +74,31 @@ def test_never_sends_the_password_to_another_program(
     with socket.create_server(("127.0.0.1", local_port(VM(at("tower"), uuid, "web", State.OFF)))):
         window = open_window("tower")
         open_folder(window, desktop, "shop")
-        wait_until(lambda: "Address already in use" in labels(window), 10)
+        wait_until(lambda: "on this computer is taken" in labels(window), 10)
     assert server.logins == 0
     wait_until(lambda: page(window) == "/home/work/shop:", 15)
+
+
+@pytest.mark.parametrize("line", ["RemoteCommand echo hi", "RequestTTY force"])
+def test_a_command_or_a_terminal_in_the_ssh_config_changes_nothing(
+    boxes, real_ssh, open_window, line
+):
+    real_ssh.vm(boxes.vm("tower", "web", "work"))
+    real_ssh.config(f"Host *\n  {line}\n")
+    window = open_window("tower")
+    wait_until(lambda: rows(window) == {"web": "running · 1 folder"}, 10)
+
+
+def test_a_forward_of_the_users_own_whose_port_is_taken_changes_nothing(
+    boxes, real_ssh, open_window, desktop, code_server
+):
+    """As when the user's own `ssh web` in a terminal holds it."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    code_server(vm)
+    with socket.create_server(("127.0.0.1", 0)) as taken:
+        forward = f"127.0.0.1:{taken.getsockname()[1]} localhost:22"
+        real_ssh.config(f"Host web\n  LocalForward {forward}\n")
+        window = open_window("tower")
+        open_folder(window, desktop, "shop")
+        wait_until(lambda: page(window) == "/home/work/shop:", 10)

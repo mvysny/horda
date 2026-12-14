@@ -7,7 +7,7 @@ from pathlib import Path
 from gi.repository import Adw, GLib, Gtk, WebKit
 
 from horda import process
-from horda.code_server import CodeServer
+from horda.code_server import CodeServer, Settings
 from horda.folders import Folder
 
 
@@ -96,7 +96,9 @@ class CodeTab(Gtk.Box):
         # cookie. Ended at once: in a moment, another program may have the port.
         self._loaded = False
         self._web.terminate_web_process()
-        if self._server.problem is not None:
+        if self._server.problem is None:  # connecting anew, as code-server listens elsewhere now
+            self._say(f"Connecting to {self.folder.vm.label}…")
+        else:
             self._say(f"{self.folder.vm.label}: {self._server.problem}\nTrying again…")
 
     def _try_again(self) -> None:
@@ -106,15 +108,19 @@ class CodeTab(Gtk.Box):
         self._server_changed()
 
     def _load(self) -> None:
+        """Logs in with what config.yaml says now: the user may have changed the password."""
         self._loaded = True
+        self._server.read_settings(self._log_in)
+
+    def _log_in(self, settings: Settings) -> None:
+        if not self._loaded or self._stop is None:
+            return  # failed meanwhile, or the tab was closed
         self._pages.set_visible_child_name("web")
         # Not in a tab in the background: a hidden page would take the keys typed in another one.
         # The tab takes the focus when it is shown.
         if self.get_mapped():
             self._web.grab_focus()
-        settings, origin = self._server.settings, self._server.origin
-        assert settings is not None
-        query = self._server.query(self.folder)
+        origin, query = self._server.origin, self._server.query(self.folder)
         if settings.password is None:
             self._web.load_uri(f"{origin}/{query}")
             return

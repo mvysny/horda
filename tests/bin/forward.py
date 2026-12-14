@@ -1,7 +1,14 @@
-"""What `ssh -L 127.0.0.1:<port>:<host>:<port> … <command>` does, for the fake ssh next to it."""
+"""What ssh does with a control socket, for the fake ssh next to it.
+
+`forward.py <socket> <command…>` is the connection: it runs the command and passes on what it
+prints, and while it runs, it forwards the ports asked for through the socket. Killing it ends both,
+as with ssh. `forward.py --ask <socket> 127.0.0.1:<port>:<host>:<port>` is `ssh -O forward -L …`.
+"""
 
 import asyncio
 import sys
+
+FAILED = "mux_client_forward: forwarding request failed: Port forwarding failed"
 
 
 async def pump(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -15,7 +22,8 @@ async def pump(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> No
         writer.close()
 
 
-async def main(forward: str, *command: str) -> int:
+async def listen(forward: str, servers: list[asyncio.Server]) -> str:
+    """Starts forwarding a port; says why not, if it can't."""
     _, port, host, target = forward.split(":")
 
     async def connected(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -27,10 +35,22 @@ async def main(forward: str, *command: str) -> int:
         await asyncio.gather(pump(reader, there[1]), pump(there[0], writer))
 
     try:
-        await asyncio.start_server(connected, "127.0.0.1", int(port))
+        servers.append(await asyncio.start_server(connected, "127.0.0.1", int(port)))
     except OSError:
-        print(f"bind [127.0.0.1]:{port}: Address already in use", file=sys.stderr)
-        return 255
+        return f"bind [127.0.0.1]:{port}: Address already in use"
+    return "ok"
+
+
+async def connection(control: str, *command: str) -> int:
+    servers: list[asyncio.Server] = []
+
+    async def asked(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        forward = (await reader.readline()).decode().strip()
+        writer.write(f"{await listen(forward, servers)}\n".encode())
+        await writer.drain()
+        writer.close()
+
+    await asyncio.start_unix_server(asked, control)
     # Passed on rather than inherited, so that killing this ends the output, as with ssh.
     process = await asyncio.create_subprocess_exec(*command, stdout=asyncio.subprocess.PIPE)
     assert process.stdout is not None
@@ -40,4 +60,20 @@ async def main(forward: str, *command: str) -> int:
     return await process.wait()
 
 
-sys.exit(asyncio.run(main(*sys.argv[1:])))
+async def ask(control: str, forward: str) -> int:
+    try:
+        reader, writer = await asyncio.open_unix_connection(control)
+    except OSError as e:
+        print(f"Control socket connect({control}): {e.strerror}", file=sys.stderr)
+        return 255
+    writer.write(f"{forward}\n".encode())
+    answer = (await reader.readline()).decode().strip()
+    if answer == "ok":
+        return 0
+    print(f"{answer}\n{FAILED}", file=sys.stderr)
+    return 255
+
+
+if sys.argv[1] == "--ask":
+    sys.exit(asyncio.run(ask(*sys.argv[2:])))
+sys.exit(asyncio.run(connection(*sys.argv[1:])))

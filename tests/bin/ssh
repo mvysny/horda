@@ -1,17 +1,23 @@
 #!/bin/bash
 # Stands in for ssh. A box is a folder under $FAKE_BOXES, a VM is a folder in its box; the command
 # really runs, with the VM's home as its home. A file `slow` in the VM's folder makes it take a
-# second to answer, `connection-lost` breaks the connection after a few bytes.
-address="" box="" forward=""
+# second to answer, `connection-lost` breaks the connection after a few bytes. A connection with
+# -M -S <socket> forwards the ports that `-S <socket> -O forward -L …` asks for, see forward.py.
+address="" box="" control="" master="" operation="" forward=""
 while [ "$1" != "--" ]; do
   case "$1" in
     HostName=*) address="${1#HostName=}" ;;
     ProxyCommand=*) box="${1##* }" ;;
+    -M) master=yes ;;
+    -S) control="$2" ;;
+    -O) operation="$2" ;;
     -L) forward="$2" ;;
   esac
   shift
 done
 host="$2"
+fake="$(dirname "$(readlink -f "$0")")"
+[ "$operation" != forward ] || exec python3 "$fake/forward.py" --ask "$control" "$forward"
 if [ -z "$address" ]; then
   [ -d "$FAKE_BOXES/$host" ] || { echo "ssh: Could not resolve hostname $host" >&2; exit 255; }
   FAKE_BOX="$host" PATH="$PATH_ON_BOX" exec bash -c "$3"
@@ -31,9 +37,9 @@ for vm in "$FAKE_BOXES/${box:-local}"/*/; do
       echo "Connection to $address closed by remote host." >&2
       exit 255
     fi
-    [ -n "$forward" ] || exec bash -c "$3"
+    [ -n "$master" ] || exec bash -c "$3"
     echo $$ > "$vm/forwarding"
-    exec python3 "$(dirname "$(readlink -f "$0")")/forward.py" "$forward" bash -c "$3"
+    exec python3 "$fake/forward.py" "$control" bash -c "$3"
   fi
 done
 # A line for each time, so that a test can count the tries.

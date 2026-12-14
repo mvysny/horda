@@ -7,26 +7,6 @@ after the last.
 
 Suggested order: the sections from top to bottom, one commit each.
 
-## ssh and the connection
-
-- **Two VMs on a box can get the same host key name.** `ssh.host_name` makes `web-1` of `web 1`, and
-  `vm` of any name without Latin letters or digits. Once the key of one is accepted, ssh refuses the
-  other, and the advice in the window can't help. *Fix:* add a part of the UUID to the alias whenever
-  the name had to be changed.
-- **`RemoteCommand` or `RequestTTY force` in `~/.ssh/config` break a box or VM.** With the first, ssh
-  refuses to run; with the second every line ends in a carriage return, and the box stays at
-  "Connecting…" without an error. *Fix:* `-T` and `-o RemoteCommand=none` in `_SSH`.
-- **A configured `LocalForward` whose port is taken blocks the tab.** `in_vm` with a `forward` leaves
-  `ClearAllForwardings` out, as it would drop the `-L` too, and `ExitOnForwardFailure` makes the user's
-  own forwards fatal. Seen in what `ssh -G` prints. *Fix:* open; perhaps a generated config.
-- **Two VMs can get the same local port,** as `local_port` is the UUID modulo 12000: about 0.4% with 10
-  VMs, 6% with 40, calculated. Then they can never be open together, and the message doesn't name the
-  other VM. *Fix:* keep the ports in `state.json` and take the next free one, or at least name the other
-  VM.
-- **A changed port or password isn't read again** while any tab of the VM is open, so "Try again" fails
-  the same way and a new tab logs in with the old password. *Not reproduced.* *Fix:* "Try again"
-  connects anew, or `config.yaml` is read before each `_load()`.
-
 ## Smaller
 
 - **Start can stay disabled at "starting…"** if the VM ends before the box's next report: the state is

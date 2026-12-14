@@ -59,9 +59,10 @@ Get a checkout of this repository and start it:
 bin/horda
 ```
 
-There is no config file. Horda remembers the boxes you add in `~/.local/state/horda/state.json`.
-What ssh should know about a box or a VM goes into `~/.ssh/config`, where a VM goes by its name in
-`virsh`. If your user is called differently in the VM `web`, for example:
+There is no config file. Horda remembers the boxes you add, and the port on your computer it gave
+each VM, in `~/.local/state/horda/state.json`. What ssh should know about a box or a VM goes into
+`~/.ssh/config`, where a VM goes by its name in `virsh`; Horda leaves out its port forwards,
+`RemoteCommand` and `RequestTTY`. If your user is called differently in the VM `web`, for example:
 
 ```
 Host web

@@ -3,7 +3,7 @@ import time
 import pytest
 
 from horda.boxes import LOCAL, VM, State, at
-from horda.code_server import Settings, local_port, parse_settings
+from horda.code_server import FIRST_PORT, PORTS, Settings, local_port, parse_settings
 
 
 def settings(*lines: str) -> Settings:
@@ -81,6 +81,16 @@ def test_a_vm_keeps_its_port():
     ports = [local_port(vm) for vm in vms]
     assert ports == [local_port(vm) for vm in vms]
     assert all(20000 <= port < 32000 for port in ports)
+
+
+def test_a_vm_whose_port_another_has_gets_the_next_free_one():
+    vms = (VM(LOCAL, f"{i:08}-0000-0000-0000-000000000000", "web", State.OFF) for i in range(10**6))
+    vm = next(vms)
+    port = local_port(vm)
+    assert local_port(vm, {port, port + 1}) == port + 2
+    # After the last one comes the first one.
+    last = next(vm for vm in vms if local_port(vm) == FIRST_PORT + PORTS - 1)
+    assert local_port(last, {FIRST_PORT + PORTS - 1}) == FIRST_PORT
 
 
 def test_a_copy_of_a_vm_on_another_box_has_another_port():

@@ -1,12 +1,14 @@
 """The whole window, on a real compositor and with real keys. Only the boxes and VMs are folders."""
 
 import contextlib
+import itertools
 import os
 import re
 import shutil
 import signal
 import socket
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 
@@ -417,9 +419,48 @@ def test_says_when_code_server_does_not_run(boxes, open_window, desktop, code_se
     assert "Is its service running?" in labels(window)
     shutil.rmtree(vm / "home" / ".config")
     code_server(vm)
-    # Another port, so it takes a new connection to learn about it.
-    os.kill(int((vm / "forwarding").read_text()), signal.SIGKILL)
+    # On another port, which Try again reads, and connects anew.
+    button(window, "Try again").activate()
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
+
+
+def test_a_new_tab_logs_in_with_a_changed_password(boxes, open_window, desktop, code_server):
+    server = code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    server.change_password("a new one")
+    desktop.press("Alt+1")
+    open_folder(window, desktop, "api")
+    wait_until(lambda: page(window) == "/home/work/api:")
+    assert server.logins == 2
+
+
+def two_uuids_with_the_same_port() -> tuple[str, str]:
+    """Of VMs on this computer."""
+    seen: dict[int, str] = {}
+    for i in itertools.count(1000):
+        uuid = str(UUID(int=i))
+        port = local_port(VM(LOCAL, uuid, "", State.OFF))
+        if port in seen:
+            return seen[port], uuid
+        seen[port] = uuid
+    raise AssertionError("unreachable")
+
+
+def test_two_vms_whose_ports_would_be_the_same_get_ports_of_their_own(
+    boxes, open_window, desktop, code_server, state_path
+):
+    vms = [boxes.vm("local", name, f"work/{name}-app") for name in ("web", "phone")]
+    for vm, uuid in zip(vms, two_uuids_with_the_same_port(), strict=True):
+        (vm / "uuid").write_text(f"{uuid}\n")
+        code_server(vm)
+    window = open_window()
+    for name in ("web", "phone"):
+        desktop.press("Alt+1")
+        open_folder(window, desktop, f"{name}-app")
+        wait_until(lambda name=name: page(window) == f"/home/work/{name}-app:", 10)
+    assert len(set(state.ports(state_path).values())) == 2
 
 
 def test_says_when_there_is_no_code_server(boxes, open_window, desktop):

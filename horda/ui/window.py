@@ -4,7 +4,9 @@ from pathlib import Path
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, WebKit
 
-from horda.code_server import CodeServer
+from horda import state
+from horda.boxes import VM
+from horda.code_server import CodeServer, local_port
 from horda.folders import Folder
 from horda.state import StateError
 from horda.ui.code_tab import CodeTab, browser_session
@@ -62,14 +64,35 @@ class Window(Adw.ApplicationWindow):
                 self._tabs.set_selected_page(page)
                 return
         vm = folder.vm
+        problem = None
         if vm.id not in self._vms:
             cache = Path(GLib.get_user_cache_dir()) / "horda" / "web" / vm.id
             session = browser_session(self._state_path.parent / "web" / vm.id, cache)
-            self._vms[vm.id] = CodeServer(vm), session
-        page = self._tabs.append(CodeTab(folder, *self._vms[vm.id]))
+            port, problem = self._port(vm)
+            self._vms[vm.id] = CodeServer(vm, port), session
+        tab = CodeTab(folder, *self._vms[vm.id])
+        if problem is not None:
+            tab.warn(problem)
+        page = self._tabs.append(tab)
         page.set_title(f"{folder.name} · {vm.name}")
         page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · ~/{folder.path}"))
         self._tabs.set_selected_page(page)
+
+    def _port(self, vm: VM) -> tuple[int, str | None]:
+        """The VM's port, as it got it the first time, see local_port; and if it can't be kept,
+        why."""
+        given: dict[str, int] = {}
+        try:
+            given = state.ports(self._state_path)
+            if vm.id not in given:
+                given[vm.id] = local_port(vm, given.values())
+                state.save_ports(self._state_path, given)
+            return given[vm.id], None
+        except (StateError, OSError) as e:
+            problem = (
+                f"Horda can't keep the port of {vm.label}, so its page may lose its layout: {e}"
+            )
+            return given.get(vm.id) or local_port(vm, given.values()), problem
 
     def _switch(self, key: int, code: int, held: Gdk.ModifierType) -> bool:
         """Alt+1 to Alt+9 and Alt+arrows change the tab.

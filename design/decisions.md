@@ -55,7 +55,9 @@ then on Horda would hold its key for the right one. Whether a key is the right o
 say, and ssh already has a way to ask. So Horda passes `StrictHostKeyChecking=yes`, even where
 `~/.ssh/config` is laxer, and when ssh refuses, it shows the command to run in a terminal. The key is
 kept under the VM's name and its box's, such as `web.tower`, not under an address: every box hands out
-the same `192.168.122.x`, and tomorrow another VM may have it.
+the same `192.168.122.x`, and tomorrow another VM may have it. A name that ssh doesn't take as it is
+gets part of the UUID as well, `web-1-3f2a9c01.tower` for `web 1`: else `web-1` would be another VM's
+key name too.
 
 ## D_code_server_password — Why does Horda log in with the password from code-server's own settings?
 
@@ -74,3 +76,18 @@ on where it was, but it is more code on the host, which has to stay small enough
 it still does if only the password's hash is in the file, but otherwise it is one question per VM and
 start for nothing. Why doesn't Horda start code-server: as a service in the VM it outlives the window,
 and the VM's owner decides its version and settings.
+
+## D_own_forward — Why does Horda add its port through a control socket of its own rather than with ssh's `-L`?
+
+With `-L`, the forwards that `~/.ssh/config` gives the VM come along: `ClearAllForwardings` would drop
+the `-L` as well (`R_ssh_forward`). And `ExitOnForwardFailure`, which keeps the password from a program
+that took Horda's port (`D_code_server_password`), then ends the connection for a port of the user's
+own, typically held by their `ssh web` in a terminal; the tab can't connect, and the message names a
+port that isn't Horda's. So the connection clears all forwards and is a master with a control socket,
+and `ssh -O forward` adds Horda's port through that, which ssh refuses as it would `-L` if the port is
+taken. The socket is in the user's runtime folder and gone once the port is added, so nothing else uses
+the connection. Why not drop `ExitOnForwardFailure` and check in `/proc` that Horda's ssh is what
+listens: its ssh would then hold the user's own ports while a tab is open, and they would be gone with
+it. Why not a config made from what `ssh -G` prints, without the forwards: that output isn't meant to
+be read back as a config, and every option ssh adds would have to pass through it. Why not only say
+which line of the config is in the way: the tab still couldn't connect.
