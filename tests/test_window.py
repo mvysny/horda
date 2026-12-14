@@ -15,12 +15,27 @@ import pytest
 from horda import state
 from horda.boxes import LOCAL, VM, State, at
 from horda.code_server import local_port
+from horda.colours import PALETTE
 from horda.ui import vm_row
 from horda.ui.window import Window
 from tests.desktop import wait_until
-from tests.window import button, labels, meters, open_folder, page, row, rows, searched, widgets
+from tests.window import (
+    button,
+    colour_dialog,
+    dots,
+    labels,
+    meters,
+    open_folder,
+    page,
+    pick_colour,
+    row,
+    rows,
+    searched,
+    tabs,
+    widgets,
+)
 
-from gi.repository import Adw  # isort: skip - after horda.ui, which picks the versions
+from gi.repository import Adw, Gdk, Gtk  # isort: skip - after horda.ui, which picks the versions
 
 
 def focus_new_box(window: Window) -> None:
@@ -421,6 +436,79 @@ def test_a_copy_of_a_vm_on_another_box_is_another_vm(boxes, open_window, desktop
     open_folder(window, desktop, "shed")
     wait_until(lambda: page(window) == "/home/work/shed:", 10)
     assert [server.logins for server in servers] == [1, 1]
+
+
+def test_each_vm_has_a_colour_of_its_own_on_its_tabs(
+    boxes, open_window, desktop, code_server, state_path
+):
+    for name in ("web", "phone"):
+        code_server(boxes.vm("local", name, f"work/{name}-app"))
+    window = open_window()
+    # In the order the VMs come, which is by name.
+    wait_until(lambda: dots(window) == {"phone": PALETTE[0], "web": PALETTE[1]})
+    for name in ("web", "phone"):
+        desktop.press("Alt+1")
+        open_folder(window, desktop, f"{name}-app")
+        wait_until(lambda name=name: page(window) == f"/home/work/{name}-app:", 10)
+    assert tabs(window) == {"web-app · web": PALETTE[1], "phone-app · phone": PALETTE[0]}
+    assert sorted(state.colours(state_path).values()) == sorted(PALETTE[:2])
+
+
+# What Gtk.ColorDialog shows is a ColorChooserDialog, whose calls are deprecated for an app's own
+# use. With them, the test chooses a colour as the user would type it into the dialog.
+@pytest.mark.filterwarnings("ignore:Gtk.*is deprecated:DeprecationWarning")
+def test_the_user_changes_the_colour_of_a_vm_or_takes_it_away(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    assert tabs(window) == {"shop · web": PALETTE[0]}
+    desktop.press("Alt+1")
+    wait_until(lambda: "web" in rows(window))
+    pick_colour(window, desktop, "web", "No colour")
+    wait_until(lambda: tabs(window) == {"shop · web": None} and dots(window) == {"web": None})
+    pick_colour(window, desktop, "web", "Pick a colour automatically")
+    wait_until(lambda: tabs(window) == {"shop · web": PALETTE[0]})
+    pick_colour(window, desktop, "web", "Pick a colour automatically")
+    wait_until(lambda: tabs(window) == {"shop · web": PALETTE[1]})
+    # Escape leaves the colour as it was.
+    pick_colour(window, desktop, "web", "Choose a colour…")
+    dialog = colour_dialog()
+    desktop.press("Escape")
+    wait_until(lambda: not dialog.get_visible())
+    assert tabs(window) == {"shop · web": PALETTE[1]}
+    pick_colour(window, desktop, "web", "Choose a colour…")
+    dialog = colour_dialog()
+    chosen = Gdk.RGBA()
+    chosen.parse("#123456")
+    dialog.set_rgba(chosen)
+    dialog.response(Gtk.ResponseType.OK)
+    wait_until(lambda: tabs(window) == {"shop · web": "#123456"})
+    assert dots(window) == {"web": "#123456"}
+
+
+def test_a_vm_without_a_colour_gets_none_the_next_time(boxes, open_window, desktop):
+    boxes.vm("local", "web")
+    window = open_window()
+    wait_until(lambda: dots(window) == {"web": PALETTE[0]})
+    pick_colour(window, desktop, "web", "No colour")
+    wait_until(lambda: dots(window) == {"web": None})
+    window = open_window()
+    wait_until(lambda: "web" in rows(window))
+    assert dots(window) == {"web": None}
+
+
+def test_says_when_it_can_not_keep_a_colour(boxes, open_window, state_path):
+    boxes.vm("local", "web")
+    # Where the file is written before it replaces the old one.
+    state_path.with_suffix(".new").mkdir(parents=True)
+    window = open_window()
+    wait_until(
+        lambda: "Its colour is gone once Horda ends: [Errno 21]" in rows(window).get("web", "")
+    )
+    assert dots(window) == {"web": PALETTE[0]}
 
 
 def test_says_when_code_server_does_not_run(boxes, open_window, desktop, code_server):

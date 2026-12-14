@@ -65,10 +65,11 @@ Get a checkout of this repository and start it:
 bin/horda
 ```
 
-There is no config file. Horda remembers the boxes you add, and the port on your computer it gave
-each VM, in `~/.local/state/horda/state.json`. What ssh should know about a box or a VM goes into
-`~/.ssh/config`, where a VM goes by its name in `virsh`; Horda leaves out its port forwards,
-`RemoteCommand` and `RequestTTY`. If your user is called differently in the VM `web`, for example:
+There is no config file. Horda remembers the boxes you add, and the port on your computer and the
+colour it gave each VM, in `~/.local/state/horda/state.json`. What ssh should know about a box or a
+VM goes into `~/.ssh/config`, where a VM goes by its name in `virsh`; Horda leaves out its port
+forwards, `RemoteCommand` and `RequestTTY`. If your user is called differently in the VM `web`, for
+example:
 
 ```
 Host web
@@ -82,6 +83,8 @@ Host web
   Click a match to open it, or use the keys below.
 - **A link** in code-server opens in your normal browser. A download is refused: use `scp`.
 - **Start** a VM with its button. Its folders can be found as soon as it answers.
+- **A colour** per VM, as a dot on its tabs, says at a glance in which VM a tab is. A new VM gets
+  the colour that the fewest others have; the dot in front of its name changes it or takes it away.
 - **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.
 - **Close a tab** with its `×`.
 

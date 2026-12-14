@@ -6,6 +6,7 @@ from gi.repository import Adw, GLib, Gtk
 
 from horda import boxes, process, ssh
 from horda.boxes import VM, Box, Report
+from horda.colours import Colours
 from horda.ui.vm_row import VMRow
 
 RECONNECT_SECONDS = 5
@@ -19,10 +20,15 @@ class BoxGroup(Adw.PreferencesGroup):
     """
 
     def __init__(
-        self, box: Box, on_folders: Callable[[], None], on_remove: Callable[["BoxGroup"], None]
+        self,
+        box: Box,
+        colours: Colours,
+        on_folders: Callable[[], None],
+        on_remove: Callable[["BoxGroup"], None],
     ) -> None:
         super().__init__(title=box.name)
         self.box = box
+        self._colours = colours
         self._on_folders = on_folders
         self._rows: dict[str, VMRow] = {}
         self._shown: list[str] = []
@@ -146,7 +152,7 @@ class BoxGroup(Adw.PreferencesGroup):
             if vm.uuid in self._rows:
                 self._rows[vm.uuid].update(vm)
             else:
-                self._rows[vm.uuid] = VMRow(vm, self._on_folders)
+                self._rows[vm.uuid] = VMRow(vm, self._colours, self._on_folders)
         uuids = [vm.uuid for vm in vms]
         if uuids == self._shown:
             return
