@@ -26,6 +26,7 @@ from tests.window import (
     colour_dialog,
     dots,
     drag_tab,
+    groups,
     labels,
     meters,
     open_folder,
@@ -332,6 +333,43 @@ def test_says_when_it_can_not_keep_a_recent_folder(boxes, open_window, desktop, 
     desktop.press("Alt+1")
     wait_until(lambda: "folders opened last are gone once Horda ends: [Errno 21]" in labels(window))
     assert "shop" in rows(window)
+
+
+def test_the_recent_matches_come_first_and_not_again_after_them(
+    boxes, open_window, desktop, code_server, state_path
+):
+    web = boxes.vm("local", "web", "work/shop", "work/shelf")
+    code_server(web)
+    attic = boxes.vm("local", "attic", "work/shell", state="off")
+    state.save_recent(state_path, [(vm_id(web), "work/shelf"), (vm_id(attic), "work/shell")])
+    window = open_window()
+    wait_until(lambda: rows(window).get("web") == "running · 3 folders")
+    desktop.type("sh")
+    # The newest of two as good matches first, also in a VM that is off.
+    wait_until(
+        lambda: groups(window) == [("Recent", ["shelf", "shell"]), ("Other folders", ["shop"])]
+    )
+    assert rows(window)["shell"] == "attic · ~/work/shell · off"
+
+    # Down goes on from the recent ones to the others; once they are laid out, as GTK goes by
+    # where they are, and a hand is slower than the window.
+    def laid_out() -> bool:
+        shell, shop = (row(window, name).compute_bounds(window)[1] for name in ("shell", "shop"))
+        return shop.get_y() >= shell.get_y() + shell.get_height() > 0
+
+    wait_until(laid_out)
+    desktop.press("Tab")
+    desktop.press("Down")
+    desktop.press("Down")
+    wait_until(lambda: window.get_focus() == row(window, "shop"))
+    desktop.press("Enter")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    # Now it is a recent one too, and the best match.
+    desktop.press("Alt+1")
+    desktop.type("sh")
+    wait_until(lambda: groups(window) == [("Recent", ["shop", "shelf", "shell"])])
+    desktop.type("x")
+    wait_until(lambda: groups(window) == [("", [])] and "No such folder" in labels(window))
 
 
 def test_waits_for_a_vm_that_is_still_booting(boxes, open_window):

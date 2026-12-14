@@ -13,6 +13,7 @@ from horda.folders import (
     Haystack,
     Listing,
     parse_listing,
+    search,
 )
 from tests.desktop import wait_until
 
@@ -163,6 +164,32 @@ def test_stops_at_more_than_anybody_reads():
     assert [folder.name for folder in found("shop", {WEB: some})] == ["shop"] * 60 + [
         "shopping"
     ] * (MOST_FOUND - 60)
+
+
+def found_among(typed: str, folders: list[Folder]) -> list[Folder]:
+    answers = []
+    search(folders, typed, lambda found, error: answers.append((found, error)))
+    wait_until(lambda: answers)
+    found, error = answers[0]
+    assert error is None
+    return found
+
+
+def test_finds_among_a_few_folders_the_best_first_and_of_two_as_good_the_one_given_first():
+    off = VM(LOCAL, "0-attic", "attic", State.OFF)
+    shelf, shell = Folder(WEB, "work/shelf"), Folder(off, "work/shell")
+    shop = Folder(PHONE, "work/shop")
+    assert found_among("sh", [shelf, shell, shop]) == [shop, shelf, shell]
+    assert found_among("sh", [shell, shelf]) == [shell, shelf]
+    assert found_among("shel", [shop, shell]) == [shell]
+    assert found_among("web", [shelf]) == []  # the VM's name is no part of the folder's
+
+
+def test_a_folder_among_a_few_may_be_called_anything():
+    folders = [Folder(WEB, "0\tapi"), Folder(WEB, "nul\0x"), Folder(WEB, "two\nlines")]
+    assert found_among("0", folders) == [Folder(WEB, "0\tapi")]
+    assert found_among("nul", folders) == []
+    assert found_among("two", folders) == [Folder(WEB, "two\nlines")]
 
 
 def test_says_when_fzf_is_missing(monkeypatch, tmp_path):

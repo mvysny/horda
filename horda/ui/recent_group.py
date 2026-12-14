@@ -32,6 +32,11 @@ class RecentGroup(Adw.PreferencesGroup):
         self._problem = Gtk.Label(wrap=True, xalign=0, visible=False, css_classes=["error"])
         self.add(self._problem)
 
+    @property
+    def shown(self) -> list[Folder]:
+        """Those it shows, newest first."""
+        return [row.folder for row in self._rows]
+
     def set_vms(self, vms: Iterable[VM], listings: Mapping[VM, Listing]) -> None:
         """Every VM that the boxes report, and the folders of those that listed them."""
         self._vms, self._listings = list(vms), listings
@@ -51,11 +56,11 @@ class RecentGroup(Adw.PreferencesGroup):
 
     def _show(self) -> None:
         shown = recent.shown(self._recent, self._vms, self._listings)
-        if shown != [row.folder for row in self._rows]:
+        if shown != self.shown:
             # The folder the user went to with the keys stays chosen, also once its VM runs. Not in
             # a tab in the background: the row would keep the focus when that tab is shown again.
             focused = (row for row in self._rows if row.is_focus() and row.get_mapped())
-            chosen = next((_key(row.folder) for row in focused), None)
+            chosen = next((row.folder.key for row in focused), None)
             for row in self._rows:
                 self.remove(row)
             self._rows = [FolderRow(folder) for folder in shown]
@@ -63,10 +68,6 @@ class RecentGroup(Adw.PreferencesGroup):
                 row.connect("activated", lambda row: self._on_open(row.folder))
                 self.add(row)
             if chosen is not None and self._rows:
-                keys = [_key(row.folder) for row in self._rows]
+                keys = [row.folder.key for row in self._rows]
                 self._rows[keys.index(chosen) if chosen in keys else 0].grab_focus()
         self.set_visible(bool(self._rows) or self._problem.get_visible())
-
-
-def _key(folder: Folder) -> tuple[str, str]:
-    return folder.vm.id, folder.path

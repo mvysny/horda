@@ -27,6 +27,15 @@ def rows(window: Window) -> dict[str, str]:
     return {row.get_title(): row.get_subtitle() for row in shown}
 
 
+def groups(window: Window) -> list[tuple[str, list[str]]]:
+    """The groups of rows that are shown, each with its title and the titles of its rows."""
+    shown = (w for w in widgets(window) if isinstance(w, Adw.PreferencesGroup))
+    return [
+        (group.get_title(), [w.get_title() for w in widgets(group) if isinstance(w, Adw.ActionRow)])
+        for group in shown
+    ]
+
+
 def labels(window: Window) -> str:
     return "\n".join(w.get_label() for w in widgets(window) if isinstance(w, Gtk.Label))
 

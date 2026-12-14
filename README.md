@@ -117,10 +117,11 @@ Host web
 ## Use
 
 - **Type** to find a folder in any running VM. It matches the way fzf's Alt+C does: `wshop` finds
-  `work/shop`, also through a link to a folder. Projects come first: folders with `.git` or a build
-  tool's file, such as `pom.xml`, `build.gradle` or `pyproject.toml`. The folders inside a project
-  are left out, and so are hidden folders and `node_modules`. Click a match to open it, or use the
-  keys below.
+  `work/shop`, also through a link to a folder. The recent folders that match come first, under
+  Recent, also those in a VM that is off. The other matches follow, projects first: folders with
+  `.git` or a build tool's file, such as `pom.xml`, `build.gradle` or `pyproject.toml`. The folders
+  inside a project are left out, and so are hidden folders and `node_modules`. Click a match to
+  open it, or use the keys below.
 - **Recent:** the last 20 folders you opened, above the boxes, newest first. A folder in a VM that
   is off opens all the same: its tab starts the VM, says that it boots, and shows code-server once
   the VM answers. A folder that is gone, or whose VM or box is, is left out.

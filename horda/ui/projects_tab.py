@@ -168,11 +168,13 @@ class ProjectsTab(Gtk.Box):
         self._search.grab_focus()
         self._on_open(folder)
         self._recent.opened(folder)
+        self._folders.set_recent(self._recent.shown)
 
     def _folders_changed(self) -> None:
         listings = {vm: found for group in self._groups for vm, found in group.listings.items()}
-        self._folders.set_listings(listings, any(group.looking for group in self._groups))
         self._recent.set_vms((vm for group in self._groups for vm in group.vms), listings)
+        self._folders.set_recent(self._recent.shown)
+        self._folders.set_listings(listings, any(group.looking for group in self._groups))
         self._show_problems()
 
     def _show_problems(self) -> None:

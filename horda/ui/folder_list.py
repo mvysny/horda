@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 
 from gi.repository import Adw, Gtk
 
+from horda import folders
 from horda.boxes import VM, State
 from horda.folders import Folder, Haystack, Listing
 
@@ -22,30 +23,47 @@ class FolderRow(Adw.ActionRow):
         self.set_subtitle(about)
 
 
-class FolderList(Gtk.ListBox):
-    """Takes the folders of the VMs and what was typed, and shows the matches as Haystack.search
-    orders them.
+class FolderList(Gtk.Box):
+    """Takes the folders of the VMs, the folders opened last and what was typed, and shows the
+    matches in two groups: under Recent those opened last, also in a VM that is off, as
+    folders.search orders them; then the others, as Haystack.search orders them.
 
     `on_open` gets the folder the user picked.
     """
 
     def __init__(self, on_open: Callable[[Folder], None]) -> None:
-        super().__init__(css_classes=["boxed-list"], valign=Gtk.Align.START)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=24)
         self._haystack = Haystack({})
+        self._recent: list[Folder] = []
         self._looking = False
         self._typed = ""
         self._search = 0
         self._up_to_date = False
         self._open_best = False
         self._on_open = on_open
-        self.connect("row-activated", lambda _, row: on_open(row.folder))
-        self._empty = Gtk.Label(margin_top=24, margin_bottom=24, wrap=True)
+        self._recent_group = Adw.PreferencesGroup(title="Recent", visible=False)
+        self._others_group = Adw.PreferencesGroup(visible=False)
+        self._recent_rows: list[FolderRow] = []
+        self._other_rows: list[FolderRow] = []
+        # In a card, where the matches would be.
+        self._empty = Gtk.Label(margin_top=24, margin_bottom=24, wrap=True, hexpand=True)
+        self._nothing = Gtk.Box(css_classes=["card"])
+        self._nothing.append(self._empty)
+        self._others_group.add(self._nothing)
+        self.append(self._recent_group)
+        self.append(self._others_group)
 
     def set_listings(self, listings: Mapping[VM, Listing], looking: bool) -> None:
         """Each VM's folders; `looking` if more may come."""
         self._haystack = Haystack(listings)
         self._looking = looking
         self._find()
+
+    def set_recent(self, recent: list[Folder]) -> None:
+        """The folders opened last that can be opened, newest first, see recent.shown."""
+        if recent != self._recent:
+            self._recent = recent
+            self._find()
 
     def set_typed(self, typed: str) -> None:
         if typed != self._typed:
@@ -62,37 +80,64 @@ class FolderList(Gtk.ListBox):
 
     def _open_first(self) -> None:
         self._open_best = False
-        first = self.get_row_at_index(0)
-        if first is not None:
-            self._on_open(first.folder)
+        rows = self._recent_rows + self._other_rows
+        if rows:
+            self._on_open(rows[0].folder)
 
     def _find(self) -> None:
         self._search += 1
         self._up_to_date = False
         if not self._typed:
             return
-        search = self._search
+        asked, typed, haystack = self._search, self._typed, self._haystack
 
-        def found(folders: list[Folder], error: str | None) -> None:
+        def recent_found(recent: list[Folder], error: str | None) -> None:
             # A slower answer to what was typed before must not replace the present one.
-            if search != self._search:
+            if asked != self._search:
                 return
-            # The match the user went to with the keys stays chosen; if it is gone, the best one.
-            focused = self.get_focus_child()
-            chosen = isinstance(focused, FolderRow) and focused.is_focus()
-            self.remove_all()
-            self.set_placeholder(self._empty)  # remove_all() removes that too
-            for folder in folders:
-                self.append(FolderRow(folder))
-            if chosen and folders:
-                nth = folders.index(focused.folder) if focused.folder in folders else 0
-                self.get_row_at_index(nth).grab_focus()
-            nothing = (
-                "Still looking for folders…" if self._looking else "No such folder in a running VM"
-            )
-            self._empty.set_label(error or nothing)
-            self._up_to_date = True
-            if self._open_best and not self._looking:
-                self._open_first()
 
-        self._haystack.search(self._typed, found)
+            def others_found(others: list[Folder], other_error: str | None) -> None:
+                if asked == self._search:
+                    shown = {folder.key for folder in recent}
+                    others = [folder for folder in others if folder.key not in shown]
+                    self._show(recent, others, error or other_error)
+
+            haystack.search(typed, others_found)
+
+        folders.search(self._recent, typed, recent_found)
+
+    def _show(self, recent: list[Folder], others: list[Folder], error: str | None) -> None:
+        # The match the user went to with the keys stays chosen; if it is gone, the best one. Not
+        # in a tab in the background: the row would keep the focus when that tab is shown again.
+        focused = (row for row in self._recent_rows + self._other_rows if row.is_focus())
+        chosen = next((row.folder.key for row in focused if row.get_mapped()), None)
+        self._recent_rows = self._fill(self._recent_group, self._recent_rows, recent)
+        self._other_rows = self._fill(self._others_group, self._other_rows, others)
+        rows = self._recent_rows + self._other_rows
+        if chosen is not None and rows:
+            keys = [row.folder.key for row in rows]
+            rows[keys.index(chosen) if chosen in keys else 0].grab_focus()
+
+        self._recent_group.set_visible(bool(recent))
+        self._others_group.set_title("Other folders" if recent else "")
+        # The recent matches may be all there is; or not yet, or not all that could be found.
+        nothing = not others and (not recent or self._looking or error is not None)
+        looked = "Still looking for folders…" if self._looking else "No such folder in a running VM"
+        self._empty.set_label(error or looked)
+        self._nothing.set_visible(nothing)
+        self._others_group.set_visible(bool(others) or nothing)
+        self._up_to_date = True
+        if self._open_best and not self._looking:
+            self._open_first()
+
+    def _fill(
+        self, group: Adw.PreferencesGroup, rows: list[FolderRow], found: list[Folder]
+    ) -> list[FolderRow]:
+        """Puts a row for each folder in the group, in place of the rows it had."""
+        for row in rows:
+            group.remove(row)
+        rows = [FolderRow(folder) for folder in found]
+        for row in rows:
+            row.connect("activated", lambda row: self._on_open(row.folder))
+            group.add(row)
+        return rows

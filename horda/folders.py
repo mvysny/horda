@@ -1,6 +1,6 @@
 """The folders in the VMs, and finding one by typing parts of its path."""
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from gi.repository import GLib
@@ -60,6 +60,11 @@ class Folder:
     @property
     def name(self) -> str:
         return self.path.rsplit("/", 1)[-1]
+
+    @property
+    def key(self) -> tuple[str, str]:
+        """Tells it from any other folder, also once its VM is in another state."""
+        return self.vm.id, self.path
 
 
 @dataclass(frozen=True)
@@ -151,24 +156,58 @@ class Haystack:
         typed: str,
         on_found: Callable[[list[Folder], str | None], None],
     ) -> None:
-        argv = [
-            # The user's own fzf options are for fzf's screen, and some change what it prints.
-            "env", "-u", "FZF_DEFAULT_OPTS", "-u", "FZF_DEFAULT_OPTS_FILE",
-            "fzf", "--read0", "--print0", "--scheme=path", "--delimiter=\t", "--nth=2..",
-            f"--filter={typed}",
-        ]  # fmt: skip
+        def found(matches: list[tuple[int, bytes]], error: str | None) -> None:
+            folders = [Folder(self._vms[n], path.decode(errors="replace")) for n, path in matches]
+            on_found(folders, error)
 
-        def answered(answer: process.Answer) -> None:
-            found = answer.output.split(b"\0", MOST_FOUND)[:MOST_FOUND]
-            on_found([self._folder(line) for line in found if line], answer.error)
+        _filter(lines, typed, found)
 
-        # fzf's exit status 1 is "nothing matches". It prints some of the lines it got, never more.
-        most = max(lines.get_size(), process.MOST_BYTES)
-        process.ask(argv, answered, stdin=lines, fine=(0, 1), most=most)
 
-    def _folder(self, line: bytes) -> Folder:
-        number, _, path = line.partition(b"\t")
-        return Folder(self._vms[int(number)], path.decode(errors="replace"))
+def search(
+    folders: Sequence[Folder],
+    typed: str,
+    on_found: Callable[[list[Folder], str | None], None],
+) -> None:
+    """Finds among a few folders the way Haystack.search does; of two that match as well, the one
+    that comes first in `folders`, see R_fzf_filter.
+
+    `on_found` also gets what went wrong, if anything.
+    """
+    # A path can't hold a NUL, and one from the state file that does would end its line early.
+    lines = b"".join(
+        b"%d\t%s\0" % (i, folder.path.encode())
+        for i, folder in enumerate(folders)
+        if "\0" not in folder.path
+    )
+    _filter(
+        GLib.Bytes.new(lines),
+        typed,
+        lambda matches, error: on_found([folders[n] for n, _ in matches], error),
+    )
+
+
+def _filter(
+    lines: GLib.Bytes,
+    typed: str,
+    on_found: Callable[[list[tuple[int, bytes]], str | None], None],
+) -> None:
+    """The lines that match, each a number, a tab and a path, best first; as the number and the
+    path. `on_found` also gets what went wrong, if anything."""
+    argv = [
+        # The user's own fzf options are for fzf's screen, and some change what it prints.
+        "env", "-u", "FZF_DEFAULT_OPTS", "-u", "FZF_DEFAULT_OPTS_FILE",
+        "fzf", "--read0", "--print0", "--scheme=path", "--delimiter=\t", "--nth=2..",
+        f"--filter={typed}",
+    ]  # fmt: skip
+
+    def answered(answer: process.Answer) -> None:
+        found = answer.output.split(b"\0", MOST_FOUND)[:MOST_FOUND]
+        matches = (line.partition(b"\t") for line in found if line)
+        on_found([(int(number), path) for number, _, path in matches], answer.error)
+
+    # fzf's exit status 1 is "nothing matches". It prints some of the lines it got, never more.
+    most = max(lines.get_size(), process.MOST_BYTES)
+    process.ask(argv, answered, stdin=lines, fine=(0, 1), most=most)
 
 
 def _lines(listings: Iterable[bytes]) -> GLib.Bytes:

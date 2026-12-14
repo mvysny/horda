@@ -14,8 +14,7 @@ them: a VM's state changes, its id doesn't."""
 
 def opened(recent: Recent, folder: Folder) -> Recent:
     """The folder first, the others after it as they were, and no more than MOST."""
-    first = (folder.vm.id, folder.path)
-    return [first, *(other for other in recent if other != first)][:MOST]
+    return [folder.key, *(other for other in recent if other != folder.key)][:MOST]
 
 
 def shown(recent: Recent, vms: Iterable[VM], listings: Mapping[VM, Listing]) -> list[Folder]:

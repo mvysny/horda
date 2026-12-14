@@ -220,6 +220,7 @@ as they change by the week.
 - 200,000 folders, 6 MB, take 0.06 to 0.07 seconds. **[verified 2026-12-13, same]**
 - `--nth=2..` with `--delimiter` keeps the first field out of the search and still prints it. **[verified 2026-12-13, same]**
 - The matches come by score, and among equal scores by `--tiebreak`: length, chunk, pathname, begin, end or the input's order. Nothing gives a line a weight of its own. **[docs, `fzf --help`, fzf 0.75.0]**
+- With `--scheme=path`, two lines that tie on all of that come in the input's order: `work/shelf` and `work/shell` come as given, for `sh`, and `work/shop` before both, as it is shorter. **[verified 2026-12-14, fzf 0.75.0 and 0.67.0]**
 - Alt+C walks the folders itself, with `--walker=dir,follow,hidden`: through links, hidden ones too, and without `.git` and `node_modules`. **[src, fzf 0.75.0, shell/key-bindings.bash and `fzf --help`]**
 
 ## R_find_links — What does `find -L` do with links?
