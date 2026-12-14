@@ -3,6 +3,8 @@
 import subprocess
 import sys
 
+from gi.repository import GLib
+
 from horda import process
 from horda.boxes import LOCAL, REPORT_COMMAND, parse_report
 from horda.ssh import on_box
@@ -16,6 +18,19 @@ def test_a_missing_program_is_an_answer():
     assert answers == []
     wait_until(lambda: len(answers) == 2)
     assert "no-such-program" in answers[0].error and "no-such-program" in answers[1]
+
+
+def test_a_program_need_not_read_its_input():
+    # More than fits into a pipe, so that nothing depends on who is faster.
+    text = b"a line\n" * 100_000
+    answers = []
+    process.ask(["cat"], answers.append, stdin=GLib.Bytes.new(text))
+    wait_until(lambda: answers)
+    process.ask(
+        ["sh", "-c", "echo one; echo why >&2; exit 3"], answers.append, stdin=GLib.Bytes.new(text)
+    )
+    wait_until(lambda: len(answers) == 2)
+    assert answers == [process.Answer(text, None), process.Answer(b"one\n", "why")]
 
 
 def test_says_why_it_ended():

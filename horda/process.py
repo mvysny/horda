@@ -1,5 +1,6 @@
 """Runs programs without making the window wait for them. Every callback is on GTK's main loop."""
 
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -26,13 +27,30 @@ def ask(
     fine: tuple[int, ...] = (0,),
 ) -> None:
     """Runs a program to its end. An exit status outside `fine` is an error."""
-    flags = _PIPES if stdin is None else _PIPES | Gio.SubprocessFlags.STDIN_PIPE
+    launcher = Gio.SubprocessLauncher.new(_PIPES)
+    if stdin is not None:
+        launcher.take_stdin_fd(_file_with(stdin))
     try:
-        process = Gio.Subprocess.new(argv, flags)
+        process = launcher.spawnv(argv)
     except GLib.Error as e:
         GLib.idle_add(on_answer, Answer(b"", e.message))
         return
-    _collect(process, argv[0], on_answer, stdin, fine, None)
+    finally:
+        launcher.close()
+    _collect(process, argv[0], on_answer, fine, None)
+
+
+def _file_with(content: GLib.Bytes) -> int:
+    """An open file that exists only in memory.
+
+    Not a pipe: if the program ends without reading it all, writing to that fails, and what the
+    program said about the reason is lost.
+    """
+    fd = os.memfd_create("stdin")
+    with open(fd, "wb", closefd=False) as file:
+        file.write(content.get_data() or b"")
+    os.lseek(fd, 0, os.SEEK_SET)
+    return fd
 
 
 def follow(
@@ -64,7 +82,7 @@ def follow(
                 on_end(e.message)
             return
         if not piece:
-            _collect(process, argv[0], ended, None, (), stopped)
+            _collect(process, argv[0], ended, (), stopped)
             return
         *lines, unfinished = (unfinished + piece).split(b"\n")
         for line in lines:
@@ -87,7 +105,6 @@ def _collect(
     process: Gio.Subprocess,
     name: str,
     on_answer: Callable[[Answer], None],
-    stdin: GLib.Bytes | None,
     fine: tuple[int, ...],
     cancellable: Gio.Cancellable | None,
 ) -> None:
@@ -104,4 +121,4 @@ def _collect(
             error = said or f"{name} ended unexpectedly"
         on_answer(Answer(output.get_data() or b"", error))
 
-    process.communicate_async(stdin, cancellable, finished)
+    process.communicate_async(None, cancellable, finished)
