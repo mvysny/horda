@@ -16,11 +16,15 @@ CSS = f"""
 }}
 .horda-tab.pinned {{ padding: 0 9px; }}
 .horda-tab:hover {{ background-color: alpha(currentColor, 0.07); }}
-.horda-tab.shown {{ background-color: alpha(currentColor, 0.12); }}
+.horda-tab.shown {{
+  background-color: alpha(currentColor, 0.12);
+  background-image: linear-gradient(to top, currentColor 3px, transparent 3px);
+}}
 .horda-tab > button {{ min-width: 24px; min-height: 24px; padding: 0; }}
 """
-"""A tab looks like a flat button in a header bar, and the one that is shown like a pressed one.
-The bottom corners are less round, for the line under a tinted tab, see `TINT`."""
+"""A tab looks like a flat button in a header bar, and the one that is shown like a pressed one,
+on a line of the text's colour; a tinted tab's line is its VM's colour, see `TINT`. Not the accent
+colour for Projects: a VM may have that one. The bottom corners are less round, for the line."""
 
 TINTED = "horda-vm-"
 """The start of the class of a tinted tab, which ends with the colour's hex digits."""
