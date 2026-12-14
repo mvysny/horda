@@ -65,8 +65,8 @@ Get a checkout of this repository and start it:
 bin/horda
 ```
 
-There is no config file. Horda remembers the boxes you add, and the port on your computer and the
-colour it gave each VM, in `~/.local/state/horda/state.json`. What ssh should know about a box or a
+There is no config file. Horda remembers the boxes you add, the port on your computer and the
+colour it gave each VM, and how far the pages are zoomed, in `~/.local/state/horda/state.json`. What ssh should know about a box or a
 VM goes into `~/.ssh/config`, where a VM goes by its name in `virsh`; Horda leaves out its port
 forwards, `RemoteCommand` and `RequestTTY`. If your user is called differently in the VM `web`, for
 example:
@@ -94,6 +94,8 @@ Host web
 |---|---|---|
 | Alt+1 to Alt+9 | any tab | show the first to the ninth tab; Alt+1 is always Projects |
 | Alt+Left, Alt+Right | any tab | show the tab before or after, up to the first or the last |
+| Ctrl+= or Ctrl++, Ctrl+- | any tab | zoom every code-server page in or out, as a browser does; Projects stays as it is |
+| Ctrl+0 | any tab | zooms the pages back to 100 % |
 | letters | Projects | go into the search, also while a button has the focus |
 | Enter | the search | opens the first match, once all running VMs have answered |
 | Tab, then Up and Down | the search | go to the matches and through them; Enter opens one |
@@ -101,8 +103,9 @@ Host web
 
 Horda takes these keys and no others. Every other key goes to the page in the tab, so Ctrl+Tab,
 Ctrl+Page Up, Ctrl+Page Down and Ctrl+W belong to code-server, and code-server never gets the ones
-above. Alt+1 to Alt+9 go by the key's place on the keyboard, not by what it types: on a French or
-Czech keyboard they need no Shift.
+above. Alt+1 to Alt+9 and Ctrl+0 go by the key's place on the keyboard, not by what it types: on a
+French or Czech keyboard they need no Shift. Ctrl+= and Ctrl+- go by what the key types, with Shift
+or without.
 
 **Read an update before you run it.** Horda runs on the host and can reach every VM, so it is the one
 program an attacker in a VM would like to change: `git fetch`, then

@@ -17,11 +17,20 @@ from horda.ui.projects_tab import ProjectsTab
 DIGIT_KEYS = range(10, 19)
 """The keys 1 to 9 by their place, whatever the layout: Linux's key codes plus 8, as in X."""
 
+ZERO_KEY = 19
+"""The key 0 by its place, after the 9."""
+
+ZOOM_IN = (Gdk.KEY_equal, Gdk.KEY_plus, Gdk.KEY_KP_Add)
+ZOOM_OUT = (Gdk.KEY_minus, Gdk.KEY_KP_Subtract)
+
+ZOOMS = (0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.2, 1.33, 1.5, 1.7, 2.0, 2.4, 3.0)
+"""How far Ctrl+= and Ctrl+- zoom the pages, step by step, as browsers do."""
+
 
 class Window(Adw.ApplicationWindow):
     """A tab bar that starts with the projects, or what is wrong if the saved state is unusable.
 
-    A folder's tab has the colour of its VM.
+    A folder's tab has the colour of its VM. Every page is zoomed as far as the others.
     """
 
     def __init__(self, app: Adw.Application, state_path: Path) -> None:
@@ -35,6 +44,7 @@ class Window(Adw.ApplicationWindow):
         frame.add_top_bar(Adw.HeaderBar())
         self.set_content(frame)
         try:
+            self._zoom = state.zoom(state_path)
             self._colours = Colours(state_path, self._paint)
             projects = ProjectsTab(state_path, self._colours, self._open)
         except StateError as e:
@@ -47,11 +57,13 @@ class Window(Adw.ApplicationWindow):
         page.set_title("Projects")
         page.set_icon(Gio.ThemedIcon.new("view-list-symbolic"))
         frame.add_top_bar(Adw.TabBar(view=self._tabs, autohide=False))
-        frame.set_content(self._tabs)
+        self._toasts = Adw.ToastOverlay(child=self._tabs)
+        self._toast: Adw.Toast | None = None
+        frame.set_content(self._toasts)
         # Before the page in a tab gets the key, or code-server would keep it, see
         # R_webkit_code_server.
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
-        keys.connect("key-pressed", lambda _, key, code, held: self._switch(key, code, held))
+        keys.connect("key-pressed", lambda _, key, code, held: self._pressed(key, code, held))
         self.add_controller(keys)
         self.connect("move-focus", lambda *_: self._keep_focus_in_page())
 
@@ -77,6 +89,7 @@ class Window(Adw.ApplicationWindow):
             port, problem = self._port(vm)
             self._vms[vm.id] = CodeServer(vm, port), session
         tab = CodeTab(folder, *self._vms[vm.id])
+        tab.zoom(self._zoom)
         if problem is not None:
             tab.warn(problem)
         page = self._tabs.append(tab)
@@ -109,14 +122,21 @@ class Window(Adw.ApplicationWindow):
             )
             return given.get(vm.id) or local_port(vm, given.values()), problem
 
-    def _switch(self, key: int, code: int, held: Gdk.ModifierType) -> bool:
+    def _pressed(self, key: int, code: int, held: Gdk.ModifierType) -> bool:
+        """Takes the keys that are Horda's, and lets the others go on to the tab."""
+        held &= Gtk.accelerator_get_default_mod_mask()
+        if held == Gdk.ModifierType.ALT_MASK:
+            return self._switch(key, code)
+        if held & ~Gdk.ModifierType.SHIFT_MASK == Gdk.ModifierType.CONTROL_MASK:
+            return self._zoom_keys(key, code)
+        return False
+
+    def _switch(self, key: int, code: int) -> bool:
         """Alt+1 to Alt+9 and Alt+arrows change the tab.
 
         A digit by the key's place: on a French, Czech or Slovak keyboard, the key 1 types `&` or
         `+`, and the digit needs Shift. See R_gtk_keys.
         """
-        if held & Gtk.accelerator_get_default_mod_mask() != Gdk.ModifierType.ALT_MASK:
-            return False
         if key == Gdk.KEY_Left:
             self._tabs.select_previous_page()
         elif key == Gdk.KEY_Right:
@@ -128,3 +148,42 @@ class Window(Adw.ApplicationWindow):
         else:
             return False
         return True
+
+    def _zoom_keys(self, key: int, code: int) -> bool:
+        """Ctrl+= or Ctrl++ zooms every page in, Ctrl+- out, and Ctrl+0 back to 100 %.
+
+        Shift or not, by what the key types, as browsers do: `+` needs Shift on a US keyboard and
+        `=` on a German one. But 0 by the key's place, as on a French keyboard it types `à`. See
+        R_gtk_keys.
+        """
+        if key in ZOOM_IN:
+            level = next((step for step in ZOOMS if step > self._zoom), self._zoom)
+        elif key in ZOOM_OUT:
+            level = next((step for step in reversed(ZOOMS) if step < self._zoom), self._zoom)
+        elif code == ZERO_KEY or key == Gdk.KEY_KP_0:
+            level = 1.0
+        else:
+            return False
+        self._zoom_pages(level)
+        return True
+
+    def _zoom_pages(self, level: float) -> None:
+        """One zoom for all pages, as for tired eyes all are too small; one per VM could come
+        later. Says how far, as browsers do, and if it can't be kept, why."""
+        self._zoom = level
+        for page in self._tabs.get_pages():
+            tab = page.get_child()
+            if isinstance(tab, CodeTab):
+                tab.zoom(level)
+        said, timeout = f"Zoom {round(level * 100)} %", 2
+        try:
+            state.save_zoom(self._state_path, level)
+        except (StateError, OSError) as e:
+            said, timeout = f"{said}, gone once Horda ends: {e}", 0
+        # At once, instead of the toast before, which would otherwise be shown first.
+        if self._toast is not None:
+            self._toast.dismiss()
+        self._toast = Adw.Toast(
+            title=said, use_markup=False, timeout=timeout, priority=Adw.ToastPriority.HIGH
+        )
+        self._toasts.add_toast(self._toast)

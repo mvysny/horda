@@ -1,6 +1,8 @@
-"""What Horda remembers between two runs: the boxes the user added, each VM's port and colour."""
+"""What Horda remembers between two runs: the boxes the user added, each VM's port and colour, and
+how far the pages are zoomed."""
 
 import json
+import math
 import os
 import re
 from dataclasses import dataclass, replace
@@ -21,6 +23,7 @@ class _Saved:
     boxes: list[Box]
     ports: dict[str, int]
     colours: dict[str, str | None]
+    zoom: float
 
 
 def load(path: Path) -> list[Box]:
@@ -38,6 +41,11 @@ def colours(path: Path) -> dict[str, str | None]:
     return _read(path).colours
 
 
+def zoom(path: Path) -> float:
+    """How far every page is zoomed, 1 for 100 %."""
+    return _read(path).zoom
+
+
 def save(path: Path, added: list[Box]) -> None:
     """Replaces the boxes; the rest stays."""
     _write(path, replace(_read(path), boxes=added))
@@ -53,22 +61,30 @@ def save_colours(path: Path, given: dict[str, str | None]) -> None:
     _write(path, replace(_read(path), colours=given))
 
 
+def save_zoom(path: Path, level: float) -> None:
+    """Replaces the zoom; the rest stays."""
+    _write(path, replace(_read(path), zoom=level))
+
+
 def _read(path: Path) -> _Saved:
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
         added = [boxes.at(host) for host in saved["boxes"]]
         # The first versions had none of these.
         given, painted = saved.get("ports", {}), saved.get("colours", {})
+        level = saved.get("zoom", 1)
         if not all(isinstance(vm, str) and type(port) is int for vm, port in given.items()):
             raise ValueError("a port is no number")
         for vm, colour in painted.items():
             if not isinstance(vm, str) or not (colour is None or COLOUR.fullmatch(colour)):
                 raise ValueError("a colour is not #rrggbb")
+        if type(level) not in (int, float) or not 0 < level < math.inf:
+            raise ValueError("the zoom is no number above 0")
     except FileNotFoundError:
-        return _Saved([], {}, {})
+        return _Saved([], {}, {}, 1.0)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise StateError(f"Can't read {path}: {e!r}") from e
-    return _Saved(added, dict(given), dict(painted))
+    return _Saved(added, dict(given), dict(painted), float(level))
 
 
 def _write(path: Path, saved: _Saved) -> None:
@@ -76,6 +92,6 @@ def _write(path: Path, saved: _Saved) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     new = path.with_suffix(".new")
     hosts = [box.host for box in saved.boxes]
-    text = {"boxes": hosts, "ports": saved.ports, "colours": saved.colours}
+    text = {"boxes": hosts, "ports": saved.ports, "colours": saved.colours, "zoom": saved.zoom}
     new.write_text(json.dumps(text, indent=2), encoding="utf-8")
     os.replace(new, path)
