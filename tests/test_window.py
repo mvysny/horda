@@ -36,6 +36,7 @@ from tests.window import (
     rows,
     searched,
     tab,
+    tab_order,
     tabs,
     waiting,
     widgets,
@@ -249,7 +250,7 @@ def test_the_folders_opened_last_come_first(boxes, open_window, desktop, code_se
     for name in ("shop", "api", "shop"):
         open_folder(window, desktop, name)
         wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
-        desktop.press("Alt+1")
+        desktop.press("Alt+Home")
     wait_until(lambda: list(rows(window))[:3] == ["shop", "api", "web"])
     assert rows(window)["api"] == "web · ~/work/api"
     # Kept, and two keys away.
@@ -294,7 +295,7 @@ def test_a_recent_folder_starts_its_vm_and_its_tab_waits_until_it_booted(
         lambda: "web on tower is booting up…\nit has no network address yet" in labels(window)
     )
     # Opened again while it boots, it is the same tab.
-    desktop.press("Alt+1")
+    desktop.press("Alt+Home")
     wait_until(lambda: rows(window).get("shop") == "web on tower · ~/work/shop")
     # The focus is back in the search, not in the row: there, Tab would go on to the box.
     assert window.get_focus().get_ancestor(Gtk.SearchEntry) is not None
@@ -330,7 +331,7 @@ def test_says_when_it_can_not_keep_a_recent_folder(boxes, open_window, desktop, 
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: tabs(window))
-    desktop.press("Alt+1")
+    desktop.press("Alt+Home")
     wait_until(lambda: "folders opened last are gone once Horda ends: [Errno 21]" in labels(window))
     assert "shop" in rows(window)
 
@@ -365,7 +366,7 @@ def test_the_recent_matches_come_first_and_not_again_after_them(
     desktop.press("Enter")
     wait_until(lambda: page(window) == "/home/work/shop:")
     # Now it is a recent one too, and the best match.
-    desktop.press("Alt+1")
+    desktop.press("Alt+Home")
     desktop.type("sh")
     wait_until(lambda: groups(window) == [("Recent", ["shop", "shelf", "shell"])])
     desktop.type("x")
@@ -539,19 +540,22 @@ def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_
     for name in ("shop", "api"):
         open_folder(window, desktop, name)
         wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
-        desktop.press("Alt+1")
+        desktop.press("Alt+Home")
         wait_until(lambda: "web" in rows(window))
-    desktop.press("Alt+2")
+    # The digits count the tabs after Projects.
+    desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    desktop.press("Alt+Right")
+    desktop.press("Alt+PageDown")
     wait_until(lambda: page(window) == "/home/work/api:")
-    desktop.press("Alt+Left")
+    desktop.press("Alt+PageUp")
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
+    # A digit without a tab changes nothing; Alt+0 is Projects, as Alt+Home is.
+    desktop.press("Alt+3")
+    desktop.press("Alt+0")
+    wait_until(lambda: tab_order(window)[0] == "[Projects]")
     # Opened again, it is the tab from before.
-    desktop.press("Alt+1")
-    wait_until(lambda: "web" in rows(window))
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:x")
 
@@ -561,7 +565,7 @@ def open_tabs(window: Window, desktop: Desktop, *names: str) -> None:
     for name in names:
         open_folder(window, desktop, name)
         wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
-        desktop.press("Alt+1")
+        desktop.press("Alt+Home")
         wait_until(lambda: "web" in rows(window))
 
 
@@ -570,24 +574,24 @@ def titles(window: Window) -> list[str]:
     return [title for title, _ in tabs(window)]
 
 
-def test_shift_alt_arrows_move_the_tab_but_never_before_projects(
+def test_shift_alt_page_keys_move_the_tab_but_never_before_projects(
     boxes, open_window, desktop, code_server
 ):
     code_server(boxes.vm("local", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
-    desktop.press("Alt+3")
-    wait_until(lambda: page(window) == "/home/work/api:")
-    desktop.press("Shift+Alt+Left")
-    wait_until(lambda: titles(window) == ["api", "shop"])
-    desktop.press("Shift+Alt+Left")
-    desktop.press("Alt+1")
-    wait_until(lambda: "web" in rows(window))
-    desktop.press("Shift+Alt+Right")
     desktop.press("Alt+2")
     wait_until(lambda: page(window) == "/home/work/api:")
+    desktop.press("Shift+Alt+PageUp")
+    wait_until(lambda: titles(window) == ["api", "shop"])
+    desktop.press("Shift+Alt+PageUp")
+    desktop.press("Alt+Home")
+    wait_until(lambda: "web" in rows(window))
+    desktop.press("Shift+Alt+PageDown")
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/api:")
     assert titles(window) == ["api", "shop"]
-    desktop.press("Shift+Alt+Right")
+    desktop.press("Shift+Alt+PageDown")
     wait_until(lambda: titles(window) == ["shop", "api"])
     # The tab that moved is still shown, and its page has the keys.
     desktop.type("x")
@@ -616,7 +620,7 @@ def test_a_tab_dropped_off_the_tabs_stays_where_it_was_with_its_page(
     code_server(boxes.vm("local", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
-    desktop.press("Alt+2")
+    desktop.press("Alt+1")
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
     drag_tab(window, desktop, "shop", down=300)
@@ -644,6 +648,25 @@ def test_a_click_shows_a_tab_and_its_x_or_the_middle_button_closes_one(
     # The tab that was shown still is, and its page still has the keys.
     desktop.type("y")
     wait_until(lambda: page(window) == "/home/work/api:xy")
+
+
+def test_ctrl_alt_w_closes_the_tab_that_is_shown_but_never_projects(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api")
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: titles(window) == ["api"])
+    desktop.press("Alt+Home")
+    wait_until(lambda: tab_order(window)[0] == "[Projects]")
+    desktop.press("Ctrl+Alt+w")
+    # Once the letter is in the search, Ctrl+Alt+W has been and gone.
+    desktop.type("a")
+    wait_until(lambda: searched(window) == "a")
+    assert tab_order(window) == ["[Projects]", "api"]
 
 
 def test_the_tabs_follow_horda_in_the_title_bar_and_wrap_onto_more_rows(
@@ -678,6 +701,18 @@ def test_other_keys_that_change_tabs_elsewhere_go_to_the_page(
         desktop.press(f"Ctrl+{key}")
         pressed += f"^{key}"
         wait_until(lambda pressed=pressed: page(window) == f"/home/work/shop:{pressed}")
+    # And Alt with the arrows, which code-server shrinks and expands the selection with, and Alt+W,
+    # which finds whole words.
+    for keys, written in (
+        ("Alt+Left", "M-ArrowLeft"),
+        ("Alt+Right", "M-ArrowRight"),
+        ("Shift+Alt+Left", "M-ArrowLeft"),
+        ("Shift+Alt+Right", "M-ArrowRight"),
+        ("Alt+w", "M-w"),
+    ):
+        desktop.press(keys)
+        pressed += written
+        wait_until(lambda pressed=pressed: page(window) == f"/home/work/shop:{pressed}")
     # The page still has the keyboard, also after Ctrl+Shift+Tab.
     desktop.press("Ctrl+Shift+Tab")
     desktop.type("x")
@@ -692,10 +727,10 @@ def test_a_tab_that_connects_in_the_background_leaves_the_keyboard_alone(
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    desktop.press("Alt+1")
+    desktop.press("Alt+Home")
     open_folder(window, desktop, "camera")
     wait_until(lambda: "config.yaml: No such file" in labels(window))
-    desktop.press("Alt+2")
+    desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/shop:")
     # The next try connects, while the user types in another tab.
     server = code_server(phone)
@@ -747,7 +782,7 @@ def test_a_copy_of_a_vm_on_another_box_is_another_vm(boxes, open_window, desktop
     window = open_window("tower", "attic")
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    desktop.press("Alt+1")
+    desktop.press("Alt+Home")
     open_folder(window, desktop, "shed")
     wait_until(lambda: page(window) == "/home/work/shed:", 10)
     assert [server.logins for server in servers] == [1, 1]
@@ -762,7 +797,7 @@ def test_each_vm_has_a_colour_of_its_own_on_its_tabs(
     # In the order the VMs come, which is by name.
     wait_until(lambda: dots(window) == {"phone": PALETTE[0], "web": PALETTE[1]})
     for name in ("web", "phone"):
-        desktop.press("Alt+1")
+        desktop.press("Alt+Home")
         open_folder(window, desktop, f"{name}-app")
         wait_until(lambda name=name: page(window) == f"/home/work/{name}-app:", 10)
     assert tabs(window) == [
@@ -783,7 +818,7 @@ def test_the_user_changes_the_colour_of_a_vm_or_takes_it_away(
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
     assert tabs(window) == [("shop", PALETTE[0])]
-    desktop.press("Alt+1")
+    desktop.press("Alt+Home")
     wait_until(lambda: "web" in rows(window))
     pick_colour(window, desktop, "web", "No colour")
     wait_until(lambda: tabs(window) == [("shop", None)] and dots(window) == {"web": None})
@@ -844,17 +879,17 @@ def test_ctrl_plus_and_minus_zoom_every_page_and_the_zoom_is_kept(
     desktop.press("Ctrl+Shift+=")
     wait_until(lambda: zoom(window) == 1.2)
     # A new tab starts at it, also of another VM.
-    desktop.press("Alt+1")
+    desktop.press("Alt+Home")
     open_folder(window, desktop, "camera")
     wait_until(lambda: page(window) == "/home/work/camera:" and zoom(window) == 1.2, 10)
     # A key in one tab zooms the others.
     desktop.press("Ctrl+-")
     wait_until(lambda: zoom(window) == 1.1)
-    desktop.press("Alt+2")
+    desktop.press("Alt+1")
     wait_until(lambda: page(window).startswith("/home/work/shop:") and zoom(window) == 1.1)
     # The pages never saw the keys that zoom, only Shift on its own: they would write ^= or ^-.
     assert page(window) == "/home/work/shop:^Shift"
-    desktop.press("Alt+3")
+    desktop.press("Alt+2")
     wait_until(lambda: page(window) == "/home/work/camera:")
     for _ in range(9):
         desktop.press("Ctrl+-")
@@ -898,7 +933,7 @@ def test_a_new_tab_logs_in_with_a_changed_password(boxes, open_window, desktop, 
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
     server.change_password("a new one")
-    desktop.press("Alt+1")
+    desktop.press("Alt+Home")
     open_folder(window, desktop, "api")
     wait_until(lambda: page(window) == "/home/work/api:")
     assert server.logins == 2
@@ -925,7 +960,7 @@ def test_two_vms_whose_ports_would_be_the_same_get_ports_of_their_own(
         code_server(vm)
     window = open_window()
     for name in ("web", "phone"):
-        desktop.press("Alt+1")
+        desktop.press("Alt+Home")
         open_folder(window, desktop, f"{name}-app")
         wait_until(lambda name=name: page(window) == f"/home/work/{name}-app:", 10)
     assert len(set(state.ports(state_path).values())) == 2

@@ -23,6 +23,10 @@ DIGIT_KEYS = range(10, 19)
 ZERO_KEY = 19
 """The key 0 by its place, after the 9."""
 
+HOME_KEYS = (Gdk.KEY_Home, Gdk.KEY_KP_Home)
+PREVIOUS_KEYS = (Gdk.KEY_Page_Up, Gdk.KEY_KP_Page_Up)
+NEXT_KEYS = (Gdk.KEY_Page_Down, Gdk.KEY_KP_Page_Down)
+
 ZOOM_IN = (Gdk.KEY_equal, Gdk.KEY_plus, Gdk.KEY_KP_Add)
 ZOOM_OUT = (Gdk.KEY_minus, Gdk.KEY_KP_Subtract)
 
@@ -98,8 +102,9 @@ class Window(Adw.ApplicationWindow):
         tab.end(lambda closes: self._tabs.close_page_finish(page, closes))
         return True
 
-    def _open(self, folder: Folder) -> None:
-        """Shows the folder's tab, and makes it first if there is none."""
+    def _open(self, folder: Folder, position: int | None = None) -> None:
+        """Shows the folder's tab, and makes it first if there is none: at the end, or at
+        `position`."""
         for page in self._tabs.get_pages():
             tab = page.get_child()
             if isinstance(tab, CodeTab) and tab.shows(folder):
@@ -116,7 +121,7 @@ class Window(Adw.ApplicationWindow):
         tab.zoom(self._zoom)
         if problem is not None:
             tab.warn(problem)
-        page = self._tabs.append(tab)
+        page = self._tabs.append(tab) if position is None else self._tabs.insert(tab, position)
         page.set_title(folder.name)
         page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · ~/{folder.path}"))
         self._paint(vm)
@@ -161,6 +166,26 @@ class Window(Adw.ApplicationWindow):
         page = self._add_terminal(terminal, self._tabs.get_page_position(shown) + 1)
         self._tabs.set_selected_page(page)
 
+    def _open_code(self) -> None:
+        """From a terminal, shows the code-server of the folder it started in, as after its tab was
+        closed; opens it right after the terminal if it has no tab."""
+        shown = self._tabs.get_selected_page()
+        tab = shown.get_child()
+        if not isinstance(tab, TerminalTab):
+            return
+        if tab.folder.startswith("/"):
+            said = f"code-server opens folders in the home of {tab.vm.label} only, not {tab.where}"
+            self._toasts.add_toast(Adw.Toast(title=said, use_markup=False))
+            return
+        self._open(Folder(tab.vm, tab.folder), self._tabs.get_page_position(shown) + 1)
+
+    def _close_shown(self) -> None:
+        """As its close button does: a terminal asks first if something other than its shell runs.
+        Never Projects."""
+        shown = self._tabs.get_selected_page()
+        if not shown.get_pinned():
+            self._tabs.close_page(shown)
+
     def _found(self, vm: VM, sessions: list[Session], problem: str | None) -> None:
         """A tab for each session that has none yet, at the end, in the background, the oldest
         first; and if the VM didn't say which sessions it has, why."""
@@ -203,40 +228,52 @@ class Window(Adw.ApplicationWindow):
         """Takes the keys that are Horda's, and lets the others go on to the tab."""
         held &= Gtk.accelerator_get_default_mod_mask()
         if held == Gdk.ModifierType.ALT_MASK:
-            return self._switch(key, code)
+            return self._alt_keys(key, code)
         if held == Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SHIFT_MASK:
             return self._move_tab(key)
+        if held == Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK:
+            if Gdk.keyval_to_lower(key) != Gdk.KEY_w:
+                return False
+            self._close_shown()
+            return True
         if held & ~Gdk.ModifierType.SHIFT_MASK == Gdk.ModifierType.CONTROL_MASK:
             return self._zoom_keys(key, code)
         return False
 
-    def _switch(self, key: int, code: int) -> bool:
-        """Alt+1 to Alt+9 and Alt+arrows change the tab, Alt+T opens a terminal.
+    def _alt_keys(self, key: int, code: int) -> bool:
+        """Alt+1 to Alt+9 show the first to the ninth tab after Projects, Alt+0 and Alt+Home show
+        Projects, Alt+Page Up and Alt+Page Down the tab before or after. Alt+T opens a terminal,
+        Alt+I a terminal's code-server. Which keys and why: D_keys.
 
         A digit by the key's place: on a French, Czech or Slovak keyboard, the key 1 types `&` or
         `+`, and the digit needs Shift. See R_gtk_keys.
         """
-        if key == Gdk.KEY_Left:
+        letter = Gdk.keyval_to_lower(key)
+        if key in PREVIOUS_KEYS:
             self._tabs.select_previous_page()
-        elif key == Gdk.KEY_Right:
+        elif key in NEXT_KEYS:
             self._tabs.select_next_page()
+        elif key in HOME_KEYS or code == ZERO_KEY:
+            self._tabs.set_selected_page(self._tabs.get_nth_page(0))
         elif code in DIGIT_KEYS:
-            nth = DIGIT_KEYS.index(code)
+            nth = DIGIT_KEYS.index(code) + 1
             if nth < self._tabs.get_n_pages():
                 self._tabs.set_selected_page(self._tabs.get_nth_page(nth))
-        elif Gdk.keyval_to_lower(key) == Gdk.KEY_t:
+        elif letter == Gdk.KEY_t:
             self._open_terminal()
+        elif letter == Gdk.KEY_i:
+            self._open_code()
         else:
             return False
         return True
 
     def _move_tab(self, key: int) -> bool:
-        """Shift+Alt+Left and Shift+Alt+Right move the tab that is shown one place over, as
+        """Shift+Alt+Page Up and Shift+Alt+Page Down move the tab that is shown one place over, as
         dragging it does. Projects stays first, as it is pinned. See R_adw_tab_bar."""
         shown = self._tabs.get_selected_page()
-        if key == Gdk.KEY_Left:
+        if key in PREVIOUS_KEYS:
             self._tabs.reorder_backward(shown)
-        elif key == Gdk.KEY_Right:
+        elif key in NEXT_KEYS:
             self._tabs.reorder_forward(shown)
         else:
             return False

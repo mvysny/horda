@@ -10,7 +10,8 @@ from urllib.parse import parse_qs, urlsplit
 # with a second window and a second address for the first one, and adds to the title whether that
 # one is still there. `d` downloads a file, `f` follows a plain link that turns out to be one. `u`
 # opens the folder above, as VS Code opens another folder: at its address. A key with Ctrl is
-# taken, as VS Code takes Ctrl+Tab, and written as ^Tab.
+# taken, as VS Code takes Ctrl+Tab, and written as ^Tab. One with Alt is written as M-ArrowLeft
+# and left to WebKit, as VS Code leaves the Alt keys it has no use for.
 PAGE = """<!doctype html><title>{title}</title><script>
 setInterval(() => fetch("/alive").catch(() => {{}}), 100);
 function link() {{
@@ -21,7 +22,10 @@ function link() {{
 }}
 addEventListener("mousedown", link);
 addEventListener("keydown", event => {{
-  if (event.ctrlKey) {{
+  if (event.altKey) {{
+    if (!["Alt", "Shift"].includes(event.key)) document.title += "M-" + event.key;
+  }}
+  else if (event.ctrlKey) {{
     if (event.key != "Control") document.title += "^" + event.key;
     event.preventDefault();
   }}
