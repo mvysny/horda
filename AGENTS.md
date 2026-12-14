@@ -36,7 +36,7 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Module map
 
-- `bin/` — `horda` starts the app from its checkout, `check` is the gate, `testbed` runs the app without a screen.
+- `bin/` — `horda` starts the app from its checkout, `check` is the gate, `testbed` runs the app without a screen, `vms` keeps the real VMs to try it against.
 - `horda/` — what needs no window: the boxes and their VMs, the folders in a VM, the way to its code-server, the tmux session that a terminal shows, waking from a suspend, running programs here and over ssh, the saved state, each VM's colour, the terminals' themes (alacritty-theme's files, copied into `horda/alacritty-themes/`) and font, the folders opened last, the desktop entry that gives GNOME Horda's icon.
 - `horda/ui/` — the window, its tabs, Alt+A's menu and the preferences.
 - `tests/` — pytest; `desktop.py` is the headless compositor, `boxes.py` and `bin/` turn folders into boxes and VMs, each with a tmux of its own, `sshd.py` puts the real ssh in between, `code_server.py` is what listens in a VM.
@@ -56,6 +56,7 @@ Every fact lives in exactly one of these; the others link to it.
 - `bin/check` — the gate: pytest, mypy, ruff, the doc tripwires; CI runs it on Fedora (`.github/workflows/ci.yml`).
 - `python3 -m pytest tests/test_window.py -k typing` — only the tests whose name matches.
 - `bin/testbed type=shop wait="web on tower" shot=/tmp/found.png` — the app on this computer's own folders and code-server, over the real ssh, with pictures of it; `--help` has the steps.
+- `bin/vms lease`, `reset`, `ssh fedora`, `release --shutdown` — `horda-fedora` and `horda-ubuntu`, real VMs on the dev box from their cloud images, with a guest agent and SELinux as shipped; the agent's own to create, break and destroy, and no other VM; `--help` has the rest.
 - `ruff format . bin/horda bin/testbed` — format the code.
 - `bin/horda` — run it; needs a display.
 

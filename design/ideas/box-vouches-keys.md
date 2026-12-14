@@ -51,14 +51,18 @@ The name Horda keeps a key under, `web.tower`, doesn't change with the address, 
 
 - `Q_promise`: "Horda never accepts an ssh key", in AGENTS.md's invariants and the README's setup,
   becomes "Horda takes a VM's key from its box, and from nowhere else". The owner's call.
-- `Q_selinux`: in a Fedora VM, SELinux refuses the read unless `virt_qemu_ga_read_nonsecurity_files`
-  is on, which lets the agent read every file that isn't security-related. That gives the box
-  nothing it hasn't got, as it can read the VM's disk; but the README would ask for
-  `setsebool -P virt_qemu_ga_read_nonsecurity_files 1` in each Fedora VM, and the window could say so
-  when the read is refused. Not yet seen in a running VM that enforces SELinux.
-- `Q_taint`: virsh(1) strongly discourages `qemu-agent-command`, and libvirt 12 has a taint named
-  `custom-ga-command`. Does the command set it, with a line in the VM's log and a warning in
-  libvirtd's? Harmless but noisy; try it on a running VM.
+- `Q_selinux`: a Fedora VM refuses the read, as SELinux keeps the agent from `sshd_key_t`
+  (`R_qemu_ga_files`; seen on `horda-fedora` and on a VM of the owner's). Each Fedora VM then needs
+  a step of its own, and the window says which when the read is refused. Either
+  `setsebool -P virt_qemu_ga_read_nonsecurity_files 1`, which lets the agent read every file that
+  isn't security-related, the private host key among them: nothing the box hasn't got, as it can
+  read the VM's disk, but broad. Or a copy of the `.pub` files in a folder of their own under
+  `/etc`, `etc_t`, which the agent reads without the boolean: narrow, but Horda would read the
+  copy, which goes stale when the keys change. Stale fails safe, ssh refusing the VM's new key; a
+  systemd path unit that copies on each change keeps it fresh. Which, or both?
+- `Q_taint`: the first `qemu-agent-command` in each run of a VM taints it, one line in libvirtd's
+  log (`R_qemu_ga_files`), and virsh(1) strongly discourages the command; libvirt has no API for a
+  guest's files. Harmless, but on the owner's own VMs, each boot. Acceptable?
 - `Q_file`: how the file reaches ssh. `UserKnownHostsFile` replaces the user's setting, so Horda
   would list the user's files too, as `ssh -G` prints them; `GlobalKnownHostsFile` replaces the
   system's; `KnownHostsCommand` (OpenSSH 8.5) adds to both, but runs a command. The file lives under
