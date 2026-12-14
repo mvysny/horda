@@ -23,11 +23,8 @@ back to 100 %. For tired eyes, a small laptop screen, or a projector when showin
 - A window test: press Ctrl+= and ask the web view its zoom level; another tab, and a new one, have
   it too.
 
+- Only the pages zoom. The Projects tab is GTK, not a page, and stays as it is: the desktop's own
+  text scale is there for it.
+- Once it works, look whether VS Code's terminal, which draws on a canvas, stays sharp when zoomed.
+
 Not today: Ctrl and the mouse wheel.
-
-## Open questions
-
-- `Q_terminal_sharp`: does VS Code's terminal, which draws on a canvas, stay sharp when zoomed in
-  WebKit?
-- `Q_projects_tab`: does the Projects tab zoom too? It is GTK, not a page: a CSS font size on it, or
-  leave it to the desktop's own text scale.
