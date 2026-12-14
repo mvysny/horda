@@ -13,16 +13,35 @@ and open the doc comments it touches and delete what they already say.
 
 ---
 
-## D_own_launcher — Why a launcher of our own rather than an agent app or a browser window per VM?
+## D_own_launcher — Why a launcher of our own rather than an agent app, an IDE on the host, a sandbox for agents or a browser window per VM?
 
 Whatever connects to every VM at once is the one place where a taken-over VM could reach the others
 or the host, so it has to be small enough to read. Tabs over ssh are little code, and the hard parts
-exist already: code-server is the IDE, tmux keeps agents alive, ssh connects. Why not an agent app
-such as Orca: it does far more than open projects (chat, diffs, worktrees, an editor), it is young
-and releases daily, and its docs don't say what a taken-over VM could do through it. Why not a
-browser window per VM: the browser keeps shortcuts such as Ctrl+W for itself unless an extension
-takes them back, and something else would still have to start the VM, forward the port and find the
-project, so the launcher would be needed anyway.
+exist already: code-server is the IDE, tmux keeps agents alive, ssh connects. The IDE stays in the
+VM, and the host only shows its page.
+
+Why not an agent app such as Orca (`R_orca`): it does far more than open projects (chat, diffs,
+worktrees, an editor), it releases daily, it puts a server of its own on every machine it reaches and
+takes a host's key the first time it sees it, and its docs don't say what a taken-over VM could do
+through it. Why not one of the smaller apps that keep agents in tmux over ssh, AgentMux
+(`R_agentmux`) or agent-session-manager-desktop (`R_agent_session_manager`): neither starts a VM,
+and their editors are their own, not VS Code, so the VM would need code-server anyway and something
+else would have to start it; the second also installs a helper of its own on the machine.
+
+Why not an IDE on the host that reaches into the VM, VS Code with Remote - SSH: Microsoft itself
+warns that a compromised remote could run code on the local machine through it
+(`R_vscode_remote_ssh`), which is what Horda exists to prevent, and neither the extension nor its
+server is open source. DevPod (`R_devpod`) hands its workspaces to such an IDE on the host too.
+Coder Desktop (`R_coder_desktop`) needs a Coder server, and has no Linux version.
+
+Why not a sandbox for agents, vmforai (`R_vmforai`) or sadbox (`R_sadbox`): each runs its VMs on
+the computer it runs on, where Horda's are lasting places to work on several boxes; neither has VS
+Code; vmforai is a terminal app, and sadbox lives in a browser tab, which has the browser's problem
+below.
+
+Why not a browser window per VM: the browser keeps shortcuts such as Ctrl+W for itself unless an
+extension takes them back, and something else would still have to start the VM, forward the port and
+find the project, so the launcher would be needed anyway.
 
 ## D_python — Why Python rather than JavaScript, Vala, Kotlin or Ruby?
 

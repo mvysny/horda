@@ -13,6 +13,33 @@ VM and folder goes next to it, in a tmux session that outlives a lost connection
 is a tab again when Horda starts. The folders you opened last come first, also those in a VM that
 is off.
 
+## Why yet another agentic IDE?
+
+Horda isn't one. It has no editor, no agent chat and no diff viewer: the IDE is the code-server in
+each VM, with the extensions installed there, the agents run in tmux there, and Horda puts them side
+by side in one window. What it adds is what is around them: the VMs of all your boxes in one list, a
+button that starts one, a search for a folder in all of them at once, and a host that none of them
+can reach. It is a small Python program, so that you can read it before you run it.
+
+Other tools do a part of this:
+
+- **Agent apps,** such as Orca, AgentMux and agent-session-manager-desktop, show your projects on
+  other machines over ssh and keep the agents running there. The smaller two start no VM and run the
+  agents as you, with nothing between them and the rest of the machine. Orca is a whole IDE that
+  installs a server of its own on every machine it reaches, and can start a sandbox per worktree at a
+  cloud provider or in Docker. Their editors are their own, not VS Code.
+- **Sandboxes for agents,** such as vmforai and sadbox, keep each project in a VM of its own, which
+  they make on your computer; sadbox also decides what the VM may reach on the network. vmforai
+  works in a terminal and sadbox in a browser tab, and neither has VS Code.
+- **VS Code with Remote - SSH** gives you VS Code itself on another machine, but its window runs on
+  your computer, and Microsoft's own note says that "a compromised remote could use the VS Code
+  Remote connection to execute code on your local machine". DevPod connects the IDE on your computer
+  to a workspace elsewhere too, and so does Coder Desktop, which needs a Coder server and has no
+  Linux version.
+
+What each of them does, and where its docs say so, is in [design/research.md](design/research.md),
+from `R_vscode_remote_ssh` on, as the docs stood on 2026-12-14.
+
 ## The setup it expects
 
 Linux everywhere: there is no support for macOS or Windows.

@@ -1,10 +1,11 @@
 # Research
 
 What the things Horda stands on actually do: WebKitGTK, VTE, GTK and its compositor, code-server,
-ssh, virsh, fzf. About
+ssh, virsh, fzf; and what the tools nearest to Horda do, from `R_vscode_remote_ssh` on. About
 them, never about us; a choice goes to `decisions.md`. One claim per bullet, each with where it
 comes from: **[docs]**, **[src]**, **[verified <date>, <version>]** or **[unverified]**. Cite by
-slug, `R_<slug>`. Checked against Fedora 45.
+slug, `R_<slug>`. Checked against Fedora 45; the other tools against their docs on the date given,
+as they change by the week.
 
 ---
 
@@ -201,3 +202,73 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - Its tests look at the file it is at; the one that looks into a folder is `-empty`. `-prune` keeps it out of the folder it is at, so whether to go in has to be known from the folder alone. **[docs, find(1), findutils 4.10.0]**
 - So stopping at a folder that holds a `pom.xml` takes `-exec test -e {}/pom.xml \;` at every folder, a process each. **[docs, same]**
 - In a home of 33,122 folders, 79 of them the outermost to hold `.git` or a build tool's file, listing every folder takes 0.35 seconds, and printing those files too 0.46. Testing each folder and stopping at those 79 walks 1,055 folders in 1.5 seconds. **[verified 2026-12-14, findutils 4.10.0, warm cache]**
+
+## R_vscode_remote_ssh — What runs where with VS Code's Remote - SSH, and what may the remote do?
+
+- It installs the VS Code Server on the remote machine, and most extensions run there; the window, and the extensions that change it such as themes, run on this computer. **[docs, code.visualstudio.com/docs/remote/ssh, 2026-12-14]**
+- Microsoft's own security note: "A compromised remote could use the VS Code Remote connection to execute code on your local machine." It says to connect only to machines you trust. **[docs, the extension's Marketplace page, 2026-12-14]**
+- The Remote Development extensions and the VS Code Server are not open source, and the server is "not intended or licensed for use by other clients". **[docs, code.visualstudio.com/docs/remote/faq, 2026-12-14]**
+
+## R_orca — What does Orca do with a remote machine?
+
+- It is a desktop app on Electron, for macOS, Windows and Linux. **[docs, orca.dev/docs/install; src: `electron.vite.config.ts`, 2026-12-14]**
+- Over ssh, it installs a server of its own on the machine at the first connection, and keeps it up to date. The terminals live in that server, so they outlive the app and a lost connection, and Orca attaches to them again. **[docs, orca.dev/docs/ssh, 2026-12-14]**
+- It connects with an ssh client of its own; the system's `ssh` is the fallback. **[docs, same]**
+- By default it accepts a host's key the first time, shows its fingerprint and remembers it; it refuses a key that changed, and follows `StrictHostKeyChecking` from the user's config. **[docs, same]**
+- It forwards the ports it sees listening on the machine. **[docs, same]**
+- Besides terminals it has an editor (Monaco), a diff viewer, a chat with the agent, and a git worktree per agent. **[docs, orca.dev/docs and its README, 2026-12-14]**
+- A worktree can start an environment of its own, a cloud sandbox, a VM or a Docker container, from a recipe in the repository, through the user's account at a provider. **[docs, orca.dev/docs/ways-to-run, 2026-12-14]**
+- Its docs don't say what a taken-over machine could do to this computer through Orca. **[docs, orca.dev/docs/ssh and orca.dev/docs/bots/security, 2026-12-14]**
+- It releases about every day: v1.4.305 to v1.4.310 came out from 11 to 14 December 2026, and its README says "We ship daily". **[docs, its releases page, 2026-12-14]**
+
+## R_devpod — What does DevPod do with a remote machine?
+
+- It is a desktop app on Tauri, for macOS, Windows and Linux. **[docs, github.com/loft-sh/devpod, 2026-12-14]**
+- It needs no server of its own. It makes a dev container on this computer's Docker, on a machine over ssh or in Kubernetes, or creates a cloud VM for it, and calls itself "the glue that connects your local IDE to a machine". **[docs, same, and devpod.sh/docs/managing-providers/what-are-providers]**
+- It opens VS Code or a JetBrains IDE on this computer; any other connects over ssh. **[docs, devpod.sh/docs/what-is-devpod, 2026-12-14]**
+- That VS Code reaches the container through Remote - SSH: **[unverified]**
+
+## R_coder_desktop — What does Coder Desktop need?
+
+- It runs on macOS and Windows; its docs name no Linux version. **[docs, coder.com/docs/user-guides/desktop, 2026-12-14]**
+- It needs a Coder deployment, v2.20.0 or later, and reaches its workspaces through a VPN tunnel, each as `<name>.coder`. **[docs, same]**
+- A workspace opens in VS Code or Cursor on this computer through Coder's extension, in a JetBrains IDE through Toolbox or Gateway, in any IDE over ssh, or in code-server in the browser. **[docs, coder.com/docs/user-guides/workspace-access, 2026-12-14]**
+
+## R_vmforai — What does vmforai do with libvirt VMs?
+
+- It is "a single Bash script with no dependencies beyond OpenSSH (and virsh for libvirt VMs, Python for the UI)"; the UI is a terminal one, in Textual, that shows the shells and agents of the VMs. It was called vmagents until 0.24. **[docs, github.com/emincan2000/vmforai, 2026-12-14]**
+- It creates, starts, stops and snapshots libvirt VMs, with `virsh` and `virt-install`, and `undo` goes back to a snapshot. **[docs, same]**
+- It reaches any other machine over ssh with `--host`, but neither starts nor stops it. The only libvirt URI its README names is the local `qemu:///system`. **[docs, same]**
+- An agent runs in tmux in the VM, and is there again once the connection is back. **[docs, same]**
+- A project goes into the VM as a copy, a git bundle, and comes back as a branch; the VM gets no ssh keys and no GitHub token. **[docs, same]**
+- `net restricted` limits the VM's network through a libvirt network filter and a proxy on the computer, which the VM can't change. **[docs, same]**
+- It keeps the hosts' keys in a `known_hosts` of its own and refuses a key that changed until `vmforai forget`. **[docs, same]**
+- It has no editor; `vmforai mount` shows a VM's folder on the computer through sshfs. **[docs, same]**
+- Its README doesn't say what a taken-over VM could do to the computer. **[docs, same]**
+
+## R_sadbox — How does sadbox keep an agent away from the computer?
+
+- Each project gets a microVM on the computer sadbox runs on: Cloud Hypervisor on KVM on Linux, Apple's `container` on Apple silicon. **[docs, sadbox.iamsaravana.com, 2026-12-14]**
+- The VM has no network card. It reaches out only through a proxy in sadbox's supervisor, which blocks every host until the user allows it, and logs the requests. **[docs, same]**
+- Secrets stay with the supervisor; the VM gets placeholders, which the proxy swaps for them on the way to the hosts they belong to. **[docs, same]**
+- The supervisor serves a dashboard to the browser at `localhost:7070`: a terminal (xterm.js), and an editor of its own with a git file tree, not VS Code. **[docs, same]**
+- Agents run in tmux in the VM, and go on when the browser tab is closed. **[docs, same]**
+- It starts, stops, restarts and rebuilds the VMs, and changes their memory and CPUs. **[docs, same]**
+- Linux x86_64 is tested in CI, on Ubuntu 24.04; the site said not yet by hand. **[docs, github.com/sgsaravana/sadbox and its site, 2026-12-14]**
+- It says the sandbox "limits some risk; it does not remove it". **[docs, its site, 2026-12-14]**
+
+## R_agentmux — What does AgentMux do on a remote host?
+
+- It is a desktop app in Go, on Wails 3 and React, for macOS, Windows and Linux; a server build serves the same UI to a browser. **[docs, github.com/tan-zhuo/AgentMux and its author's post of 2026-08-16, read 2026-12-14]**
+- It reaches hosts over ssh, through jump hosts too, and works on this computer as well. **[docs, same]**
+- Each agent runs in tmux on its host, so it outlives the app, a sleep and a lost connection. **[docs, same]**
+- Its editor is Monaco, over SFTP, where VS Code's extensions don't run; its author suggests code-server on the host, kept alive in tmux, for those. **[docs, the post]**
+- It starts no VMs and claims no sandbox: an agent runs as the user on its host. It pins the hosts' ssh keys, and keeps credentials encrypted with a key in the OS's keychain. **[docs, its README, 2026-12-14]**
+
+## R_agent_session_manager — What does agent-session-manager-desktop do?
+
+- It is a desktop app in Go, on Wails 2, Svelte and xterm.js, for Linux, macOS and Windows. **[docs, github.com/izll/agent-session-manager-desktop, 2026-12-14]**
+- A session is a tmux session, on this computer or on a server over ssh, where it installs a helper of its own, `asmgrd`, at the first connection. **[docs, same]**
+- A session has tabs, agents and shells, each a tmux window with a folder of its own; sessions outlive the app. **[docs, same]**
+- Its editor is CodeMirror 6, beside a file browser. **[docs, same]**
+- It starts no VMs; agents run as the user, on this computer or on the server. It refuses a server whose ssh key changed. **[docs, same]**

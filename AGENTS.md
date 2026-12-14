@@ -17,10 +17,10 @@ list of projects and the connections; ssh, code-server and tmux do the rest.
 
 | File | Owns | Loaded |
 |---|---|---|
-| `README.md` | the pitch, the setup Horda expects, install, how to run | — |
+| `README.md` | the pitch, how Horda differs from the tools nearest to it, the setup Horda expects, install, how to run | — |
 | `AGENTS.md` (this) | promises, invariants, the module map, conventions, commands | every turn |
 | `design/decisions.md` | why this and not that — `D_` entries, FAQ-shaped | lazy |
-| `design/research.md` | what WebKit, GTK, ssh, virsh and fzf actually do — `R_` entries, each claim with provenance | lazy |
+| `design/research.md` | what WebKit, GTK, ssh, virsh and fzf actually do, and the tools nearest to Horda — `R_` entries, each claim with provenance | lazy |
 | `design/ideas/` | what comes next, one file per idea, deleted on graduation | transient |
 | doc comments | what one symbol does and why it is shaped so | at the symbol |
 
