@@ -47,10 +47,16 @@ project. The less a VM holds, the less an accident in it can cost.
 
 ## Install
 
-On your computer, from Fedora's own packages:
+On your computer, from your distribution's own packages. On Fedora:
 
 ```
 sudo dnf install python3-gobject gtk4 libadwaita webkitgtk6.0 python3-pyyaml openssh-clients fzf
+```
+
+On Ubuntu 26.04:
+
+```
+sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit-6.0 python3-yaml openssh-client fzf libglib2.0-bin
 ```
 
 Get a checkout of this repository and start it:
