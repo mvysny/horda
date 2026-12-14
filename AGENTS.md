@@ -28,7 +28,7 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Invariants
 
-- **Whatever comes from a VM is untrusted.** It is shown as plain text, never as markup, and never becomes part of a command but as base64 (`D_terminal_folder`).
+- **Whatever comes from a VM is untrusted.** It is shown as plain text, never as markup, and never becomes part of a command but as base64 (`D_terminal_folder`), or as a hostname checked to be one, for ssh's key (`D_key_by_hostname`).
 - **Commands name a box only as `boxes.at` accepted it, a VM only by its UUID, and a tmux session only by Horda's own name or tmux's id.** Any other name would need quoting for a shell that may be bash or fish.
 - **Horda never accepts an ssh key.** ssh refuses an unknown one, and the window says how the user accepts it. See `D_strict_host_keys`.
 - **Nothing waits on GTK's main loop.** A VM that is off takes seconds to fail; run programs through `process.ask`, which answers later.

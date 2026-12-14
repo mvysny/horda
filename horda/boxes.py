@@ -147,15 +147,20 @@ def start_command(vm: VM) -> str:
     return f"virsh list --state-running --uuid | grep -qx {vm.uuid} || virsh start {vm.uuid}"
 
 
-def address_command(vm: VM) -> str:
-    """Prints the VM's addresses: those libvirt gave out, then, for a bridged VM, those seen."""
+def locate_command(vm: VM) -> str:
+    """Prints the VM's addresses: those libvirt gave out, then, for a bridged VM, those seen. Then
+    a line `name` and the hostname that the VM's guest agent gives, if it answers in time.
+
+    The VM's own words come last, where they can't pass for an address. Ends as the last list does.
+    """
     ask = f"virsh domifaddr {vm.uuid} --source"
-    return f"{ask} lease; {ask} arp"
+    agent = f"timeout 5 virsh domhostname {vm.uuid} --source agent 2>/dev/null"
+    return f"{ask} lease; {ask} arp; listed=$?; echo name; {agent}; exit $listed"
 
 
 def parse_address(output: str) -> str | None:
     """The first address that another machine can connect to, if there is one yet."""
-    for word in output.split():
+    for word in _split(output)[0].split():
         try:
             address = ipaddress.ip_interface(word).ip
         except ValueError:
@@ -163,3 +168,25 @@ def parse_address(output: str) -> str | None:
         if not address.is_link_local and not address.is_loopback:
             return str(address)
     return None
+
+
+# Labels of letters, digits and hyphens, joined by dots, as RFC 1123 has them.
+_HOSTNAME = re.compile(r"(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))*")
+
+
+def parse_hostname(output: str) -> str | None:
+    """The hostname that the VM gave, in lower case as ssh keeps names, if it is one.
+
+    It is the VM's word: anything but letters, digits, hyphens and dots is no hostname.
+    """
+    name = _split(output)[1].strip().lower()
+    return name if len(name) <= 253 and _HOSTNAME.fullmatch(name) else None
+
+
+def _split(output: str) -> tuple[str, str]:
+    """What virsh listed, and what the VM said after the first line `name`, which is Horda's."""
+    lines = output.splitlines()
+    if "name" not in lines:
+        return output, ""
+    at = lines.index("name")
+    return "\n".join(lines[:at]), "\n".join(lines[at + 1 :])

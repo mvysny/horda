@@ -10,7 +10,7 @@ import pytest
 
 from horda.boxes import LOCAL, VM, State
 from horda.shell import MARK, NO_TMUX, Session, create, parse_sessions
-from horda.ssh import in_sh, in_vm
+from horda.ssh import Route, in_sh, in_vm
 from tests.desktop import wait_until
 
 SHELLS = ["bash", "fish"]
@@ -40,7 +40,9 @@ def run_in_vm(shell: str, command: str, home: Path, tmux: Path, path: str = "/us
     said = home.parent / "said"
     login_shell.write_text(f'#!/bin/sh\necho "$(pwd -P) ${MARK}" > {said}\nexec sleep 600\n')
     login_shell.chmod(0o755)
-    remote = in_vm(VM(LOCAL, "0-web", "web", State.RUNNING), "10.0.0.7", in_sh(command))[-1]
+    remote = in_vm(
+        VM(LOCAL, "0-web", "web", State.RUNNING), Route("10.0.0.7", "web"), in_sh(command)
+    )[-1]
     env = {"HOME": str(home), "PATH": path, "SHELL": str(login_shell), "TMUX_TMPDIR": str(tmux)}
     return subprocess.run([program, "-c", remote], env=env, cwd=home).returncode
 

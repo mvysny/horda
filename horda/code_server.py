@@ -117,7 +117,7 @@ class CodeServer:
         self._attempt = 0
         self._stop: Callable[[], None] | None = None
         self._retry = 0
-        self._address = ""
+        self._route: ssh.Route | None = None
         self._forwarding = False
         self._fresh = False
         """Whether `settings` were read for this connection and nobody used them yet."""
@@ -159,7 +159,8 @@ class CodeServer:
             self._fresh = False
             on_read(self.settings)
             return
-        command = ssh.in_vm(self.vm, self._address, SETTINGS_COMMAND)
+        assert self._route is not None
+        command = ssh.in_vm(self.vm, self._route, SETTINGS_COMMAND)
         on_answer = self._unless_stopped(partial(self._read_again, on_read))
         process.ask(command, on_answer, most=MOST_SETTINGS)
 
@@ -194,14 +195,14 @@ class CodeServer:
 
         return call
 
-    def _located(self, address: str) -> None:
-        command = ssh.in_vm(self.vm, address, SETTINGS_COMMAND)
-        on_answer = self._unless_stopped(partial(self._got_settings, address))
+    def _located(self, route: ssh.Route) -> None:
+        command = ssh.in_vm(self.vm, route, SETTINGS_COMMAND)
+        on_answer = self._unless_stopped(partial(self._got_settings, route))
         process.ask(command, on_answer, most=MOST_SETTINGS)
 
-    def _got_settings(self, address: str, answer: process.Answer) -> None:
+    def _got_settings(self, route: ssh.Route, answer: process.Answer) -> None:
         if answer.error is not None:
-            self._lost(ssh.advice_for_vm(self.vm, address, answer.error))
+            self._lost(ssh.advice_for_vm(self.vm, route, answer.error))
             return
         try:
             self.settings = parse_settings(answer.output)
@@ -210,11 +211,11 @@ class CodeServer:
         except (ValueError, OSError) as e:
             self._lost(str(e))
             return
-        self._address, self._forwarding, self._fresh = address, False, True
+        self._route, self._forwarding, self._fresh = route, False, True
         # The loop ends when its output has nowhere to go any more.
         command = ssh.in_sh("while echo ready; do sleep 5; done")
         self._stop = process.follow(
-            ssh.in_vm(self.vm, address, command, str(self._control)), self._got_line, self._lost
+            ssh.in_vm(self.vm, route, command, str(self._control)), self._got_line, self._lost
         )
 
     def _got_line(self, line: str) -> None:

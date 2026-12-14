@@ -133,12 +133,14 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - It has no pointer until the first pointer call either: `ensure_virtual_device` makes it then. If that call is the first move of a click, the window sometimes gets none of the click, neither the moves nor the button; a second click gets there. **[src: `src/backends/meta-remote-desktop-session.c`, mutter 51.2; verified 2026-12-14, same]**
 - GTK's Broadway backend garbles keys sent to a web page: typed text lands in the wrong order and shortcuts are lost. **[verified 2026-12-13, GTK 4.24.2]**
 
-## R_virsh_lists — What does `virsh` print when it lists VMs and addresses?
+## R_virsh_lists — What does `virsh` print when it lists VMs, their addresses and their hostnames?
 
 - `virsh list --all --uuid --name` prints a UUID, a space and the name per VM, then an empty line. **[verified 2026-12-13, libvirt 12.6.0, its test driver]**
 - `--inactive` and `--state-running` narrow the list down; with `--uuid` alone there is nothing to translate in it, unlike the state in the usual table. **[verified 2026-12-13, same]**
 - If it can't reach libvirt it prints an empty line and `error:` lines to stderr, and exits with 1. **[verified 2026-12-13, same]**
 - `virsh domifaddr` prints a table with addresses like `192.168.122.3/24`. `--source lease` knows only addresses that libvirt gave out, `--source arp` any that the box has seen, with `/0`. **[verified 2026-09-21, in the virtui project]**
+- `virsh domhostname <vm> --source agent` asks the VM's guest agent, `--source lease` libvirt's DHCP leases; each prints the hostname and an empty line. The lease's is the Hostname column of `virsh net-dhcp-leases default`, the name that the VM sent when it asked for its address. **[verified 2026-12-14, libvirt 12.6.0, a VM on the network `default` with a guest agent]**
+- For a VM that is off it prints `error: failed to get hostname` and the reason to stderr, and exits with 1. **[verified 2026-12-14, libvirt 12.0.0]**
 
 ## R_ssh_jump — How does ssh reach a VM through its box?
 
@@ -146,6 +148,12 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - The same through `ProxyCommand=ssh … -W '[%h]:%p' -- tower` works with fish as the login shell on both, and `%h` is the `HostName` given with `-o`. **[verified 2026-12-13, same]**
 - With `HostKeyAlias`, ssh looks up the key under that name and not under the address, and refuses a machine there that has another key. **[verified 2026-12-13, same]**
 - With `LogLevel=ERROR` the greeting that the other side can send before the login isn't printed, but a refused key or login still is. **[verified 2026-12-13, same]**
+
+## R_ssh_known_hosts — Under which name does ssh look a key up, and how can a script do the same?
+
+- ssh looks the key up under `HostKeyAlias` in lower case: with `HostKeyAlias=Flow` it says that no key is known for `flow`. **[verified 2026-12-14, OpenSSH 10.2p1]**
+- `ssh -G <host>` prints `userknownhostsfile` and `globalknownhostsfile`, each with its files, `~` expanded, split by spaces. **[verified 2026-12-14, same]**
+- `ssh-keygen -F <name> -f <file>` exits with 0 if the file has a key for the name, 1 if not, and 255 if there is no such file. It finds hashed names too, but only as written: `Web.local` doesn't find `web.local`. **[verified 2026-12-14, same]**
 
 ## R_ssh_forward — What does ssh do with the forwards in `~/.ssh/config`, and how else does a port get added?
 

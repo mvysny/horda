@@ -1,6 +1,6 @@
 import pytest
 
-from horda.boxes import LOCAL, VM, State, at, parse_address, parse_report
+from horda.boxes import LOCAL, VM, State, at, parse_address, parse_hostname, parse_report
 
 TOWER = at("tower")
 WEB, PHONE, OLD = (f"00000000-0000-0000-0000-00000000000{i}" for i in (1, 2, 3))
@@ -57,6 +57,40 @@ def test_a_box_that_is_not_linux_is_an_error():
 )
 def test_finds_the_address(printed, address):
     assert parse_address(printed) == address
+
+
+LISTED = " vnet0 52:54:00:aa:bb:cc ipv4 192.168.122.3/24\n\n"
+
+
+def test_what_the_vm_says_is_no_address():
+    assert parse_address("\nname\n10.6.6.6\n") is None
+    assert parse_address(f"{LISTED}name\n10.6.6.6\nname\n10.6.6.7\n") == "192.168.122.3"
+
+
+@pytest.mark.parametrize(
+    ("said", "hostname"),
+    [
+        ("web\n\n", "web"),
+        ("Web-Dev\n\n", "web-dev"),
+        ("web.example.com\n", "web.example.com"),
+        ("", None),
+        ("-oProxyCommand=x\n", None),
+        ("web dev\n", None),
+        ("web;reboot\n", None),
+        ("$(id)\n", None),
+        ("web\nname\nphone\n", None),
+        ("-web\n", None),
+        ("web.\n", None),
+        ("a" * 64 + "\n", None),
+        ("αβ\n", None),
+    ],
+)
+def test_takes_only_a_hostname_from_the_vm(said, hostname):
+    assert parse_hostname(f"{LISTED}name\n{said}") == hostname
+
+
+def test_a_vm_whose_agent_was_not_asked_has_no_hostname():
+    assert parse_hostname(LISTED) is None
 
 
 @pytest.mark.parametrize("host", ["tower", "dev@tower.lan", "dev@192.168.1.5", " tower "])

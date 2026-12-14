@@ -107,22 +107,22 @@ class VMRow(Adw.ActionRow):
         self._asking = True
         ssh.locate(self.vm, self._located, self._failed)
 
-    def _located(self, address: str) -> None:
-        command = ssh.in_vm(self.vm, address, folders.LIST_COMMAND)
-        process.ask(command, partial(self._got_folders, address), most=folders.MOST_LISTED)
+    def _located(self, route: ssh.Route) -> None:
+        command = ssh.in_vm(self.vm, route, folders.LIST_COMMAND)
+        process.ask(command, partial(self._got_folders, route), most=folders.MOST_LISTED)
 
-    def _got_folders(self, address: str, answer: process.Answer) -> None:
+    def _got_folders(self, route: ssh.Route, answer: process.Answer) -> None:
         # What find listed is kept only if find itself failed in part. Any other failure, such as
         # ssh's 255 for a lost connection, may have cut the list short.
         partly = answer.status == folders.FIND_PARTLY and answer.output
         if answer.error is not None and not partly:
-            self._failed(ssh.advice_for_vm(self.vm, address, answer.error))
+            self._failed(ssh.advice_for_vm(self.vm, route, answer.error))
             return
         self._asking = False
         if self.vm.state is State.RUNNING and not self._sessions_asked:
             self._sessions_asked = True
-            command = ssh.in_vm(self.vm, address, ssh.in_sh(shell.LIST_COMMAND))
-            process.ask(command, partial(self._got_sessions, address))
+            command = ssh.in_vm(self.vm, route, ssh.in_sh(shell.LIST_COMMAND))
+            process.ask(command, partial(self._got_sessions, route))
         if self.vm.state is State.RUNNING:
             self._retry_seconds = RETRY_SECONDS
             changed = answer.output != self.listing or self.problem is not None
@@ -130,8 +130,8 @@ class VMRow(Adw.ActionRow):
             if changed:
                 self._changed()
 
-    def _got_sessions(self, address: str, answer: process.Answer) -> None:
-        problem = answer.error and ssh.advice_for_vm(self.vm, address, answer.error)
+    def _got_sessions(self, route: ssh.Route, answer: process.Answer) -> None:
+        problem = answer.error and ssh.advice_for_vm(self.vm, route, answer.error)
         if problem and answer.status in (ssh.FAILED, None):
             # Asked again with the folders, as for a VM that doesn't answer for a moment.
             self._sessions_asked = False

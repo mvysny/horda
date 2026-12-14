@@ -14,7 +14,7 @@ _BIN = Path(__file__).parent / "bin"
 # What the commands need. Nothing else is on the PATH: no real ssh, and no real virsh either.
 _TOOLS = (  # noqa: SIM905
     "sh bash base64 env cat cut dirname echo fzf find grep head id ps python3 readlink rm sed sleep"
-    " tmux"
+    " timeout tmux"
 ).split()
 
 
@@ -36,8 +36,11 @@ class Boxes:
         folder.mkdir(parents=True, exist_ok=True)
         return folder
 
-    def vm(self, host: str, name: str, *folders: str, state: str = "running") -> Path:
-        """`vm("tower", "web", "work/shop")` is a running VM with one project."""
+    def vm(
+        self, host: str, name: str, *folders: str, state: str = "running", hostname: str = ""
+    ) -> Path:
+        """`vm("tower", "web", "work/shop")` is a running VM with one project. With a `hostname`, it
+        has a guest agent, which gives that."""
         self._vms += 1
         vm = self.box(host) / name
         (vm / "home").mkdir(parents=True)
@@ -47,6 +50,8 @@ class Boxes:
         (vm / "state").write_text(f"{state}\n")
         (vm / "address").write_text(f"192.168.122.{self._vms}")
         (vm / "tmux-dir").write_text(str(self.tmux / str(self._vms)))
+        if hostname:
+            (vm / "hostname").write_text(f"{hostname}\n")
         return vm
 
     def tmux_in(self, vm: Path, *args: str) -> str:

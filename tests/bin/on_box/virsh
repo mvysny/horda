@@ -1,7 +1,8 @@
 #!/bin/bash
 # Stands in for virsh on the box $FAKE_BOX, a folder with a folder per VM; see `boxes` in
 # conftest.py. Prints what virsh 12.6 prints, its blank last line too. A file `cannot-start` in a
-# VM's folder makes `start` fail, `ends-at-once` makes it work but leaves the VM off.
+# VM's folder makes `start` fail, `ends-at-once` makes it work but leaves the VM off. A file
+# `hostname` is what the VM's guest agent says; without one, the VM has no agent.
 cd "$FAKE_BOXES/${FAKE_BOX:-local}" || exit 1
 [ ! -e broken ] || { printf '\nerror: failed to connect to the <hypervisor>\n' >&2; exit 1; }
 shopt -s nullglob
@@ -23,5 +24,10 @@ case "$*" in
     [ ! -s "$vm/address" ] || echo " vnet0      52:54:00:aa:bb:cc    ipv4         $(cat "$vm/address")/24"
     echo ;;
   "domifaddr "*) echo ;;
+  "domhostname "*" --source agent")
+    vm="$(vm_with "$2")"
+    [ -e "$vm/hostname" ] || { echo 'error: failed to get hostname' >&2; exit 1; }
+    cat "$vm/hostname"
+    echo ;;
   *) echo "the fake virsh doesn't know: $*" >&2; exit 1 ;;
 esac

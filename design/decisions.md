@@ -57,7 +57,34 @@ say, and ssh already has a way to ask. So Horda passes `StrictHostKeyChecking=ye
 kept under the VM's name and its box's, such as `web.tower`, not under an address: every box hands out
 the same `192.168.122.x`, and tomorrow another VM may have it. A name that ssh doesn't take as it is
 gets part of the UUID as well, `web-1-3f2a9c01.tower` for `web 1`: else `web-1` would be another VM's
-key name too.
+key name too. A key that the user accepted for the VM's hostname can stand in for one under that
+name, see `D_key_by_hostname`.
+
+## D_key_by_hostname — Why may a key accepted for `web.local` stand for the VM, and only on its guest agent's word?
+
+Whoever reaches a VM as `web.local`, through mDNS, has accepted its key under that name already, and
+ssh doesn't link it to Horda's `web.tower`: each VM would need a second acceptance. So when the VM's
+guest agent gives its hostname, and ssh knows a key under that hostname with `.local` but none under
+Horda's name, Horda has ssh check the key under the hostname's name instead (`ssh.locate`). ssh still
+checks the key; Horda only picks which of the user's acceptances it is checked against. Horda's own
+name comes first: a clone keeps its original's hostname, and with a key of its own ssh refuses it
+under that name, so the window says to accept the key under Horda's name, which counts from then on.
+
+Why only the agent's word: libvirt's DHCP lease has the hostname too (`R_virsh_lists`), but nothing
+on libvirt's default network stops a VM from asking for an address with another VM's MAC. A
+taken-over VM could give its own hostname for the other VM, and answer at the address in its place
+with its own key, which the user accepted under its own hostname. The agent answers from inside the
+VM, over a channel of that VM's own. A VM that lies about its own hostname gains nothing: it would
+have to show the key of the VM it names, and at most passes the connection on to that VM, whose
+folders then show in the liar's row, while the liar sees encrypted bytes only. Why not check that
+`web.local` resolves to the VM's address: on mDNS any machine on the network answers for any name,
+so it proves nothing a liar couldn't fake, and every box would need mDNS. Why not tell ssh the
+hostname as the host, so that a `Host web.local` section in `~/.ssh/config` applies too: the VM would
+choose the section of the user's config that applies to it.
+
+The hostname is the VM's word: Horda takes only letters, digits, hyphens and dots, in lower case as
+ssh keeps names (`boxes.parse_hostname`), and passes it as an argument, to ssh and to the script that
+looks it up (`R_ssh_known_hosts`), never in a command's text.
 
 ## D_code_server_password — Why does Horda log in with the password from code-server's own settings?
 

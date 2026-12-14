@@ -20,7 +20,8 @@ development tools and no agents; those live in the VMs.
 
 **ssh has to know every box and every VM already.** Horda never accepts a new key by itself. When ssh
 refuses one, Horda shows the command that connects there in a terminal, where you can compare the key
-and accept it, once.
+and accept it, once. A key you accepted for `web.local`, as `ssh web.local` does, counts too, if `web`
+is the VM's hostname and qemu-guest-agent runs in it.
 
 **Each box,** which is a machine that has VMs. Your computer is one if it has `virsh`; any other is
 added in Horda by its hostname. A box needs:

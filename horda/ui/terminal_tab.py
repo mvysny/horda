@@ -125,10 +125,8 @@ class TerminalTab(Gtk.Box):
         self._end(False, done)
 
     def _end(self, whatever_runs: bool, done: Callable[[bool], None]) -> None:
-        def located(address: str) -> None:
-            command = ssh.in_vm(
-                self.vm, address, ssh.in_sh(shell.end(self._session, whatever_runs))
-            )
+        def located(route: ssh.Route) -> None:
+            command = ssh.in_vm(self.vm, route, ssh.in_sh(shell.end(self._session, whatever_runs)))
             process.ask(command, answered, fine=(0, shell.RUNNING))
 
         def answered(answer: process.Answer) -> None:
@@ -204,13 +202,13 @@ class TerminalTab(Gtk.Box):
         # words stay readable, should it be gone; once attached, tmux draws it all again.
         self._terminal.reset(False, False)
 
-        def located(address: str) -> None:
+        def located(route: ssh.Route) -> None:
             if attempt != self._attempt:
                 return
             if self._created:
-                self._start(address)
+                self._start(route)
             else:
-                self._create(address)
+                self._create(route)
 
         def lost(problem: str) -> None:
             if attempt == self._attempt:
@@ -218,7 +216,7 @@ class TerminalTab(Gtk.Box):
 
         ssh.locate(self.vm, located, lost)
 
-    def _create(self, address: str) -> None:
+    def _create(self, route: ssh.Route) -> None:
         attempt = self._attempt
         assert self.mark is not None
         command = shell.create(self.folder, self._follow, self.mark)
@@ -229,15 +227,15 @@ class TerminalTab(Gtk.Box):
             if answer.status == shell.NO_TMUX:
                 self._say(f"{self.vm.label} has no tmux, which Horda's terminals need.")
             elif answer.error is not None:
-                problem = ssh.advice_for_vm(self.vm, address, answer.error)
+                problem = ssh.advice_for_vm(self.vm, route, answer.error)
                 self._say(f"{self.vm.label}: {problem}", retry=answer.status in (ssh.FAILED, None))
             else:
                 self._created = True
-                self._start(address)
+                self._start(route)
 
-        process.ask(ssh.in_vm(self.vm, address, ssh.in_sh(command)), answered)
+        process.ask(ssh.in_vm(self.vm, route, ssh.in_sh(command)), answered)
 
-    def _start(self, address: str) -> None:
+    def _start(self, route: ssh.Route) -> None:
         attempt = self._attempt
 
         def started(terminal: Vte.Terminal, pid: int, error: GLib.Error | None, *_: object) -> None:
@@ -252,7 +250,7 @@ class TerminalTab(Gtk.Box):
         # Below what an earlier connection left, if anything. Horda's own text, never the VM's.
         if self._terminal.get_cursor_position()[0] > 0:
             self._terminal.feed(b"\r\n")
-        argv = ssh.login(self.vm, address, shell.attach(self._session))
+        argv = ssh.login(self.vm, route, shell.attach(self._session))
         self._terminal.spawn_async(
             Vte.PtyFlags.DEFAULT, None, argv, None, GLib.SpawnFlags.SEARCH_PATH,
             None, None, -1, None, started, None,

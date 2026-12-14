@@ -62,6 +62,7 @@ class RealSsh:
         stand_in.unlink()  # a link, and writing would go through it
         stand_in.write_text(f'#!/bin/sh\nexec {_real("ssh")} -F {self._config} "$@"\n')
         stand_in.chmod(0o755)
+        (boxes.bin / "ssh-keygen").symlink_to(_real("ssh-keygen"))
 
     def box(self, host: str) -> None:
         """Lets Horda in to a box."""
@@ -75,10 +76,12 @@ class RealSsh:
         known: bool = True,
         lets_in: bool = True,
         greeting: str = "",
+        known_as: str = "",
     ) -> None:
         """Lets Horda in to a VM, and to its box. No two VMs can have the same name.
 
-        `known` is whether ssh has seen the VM's key before. `greeting` is sent before the login.
+        `known` is whether ssh has seen the VM's key before, and `known_as` the name it keeps it
+        under, if not the one Horda gives it. `greeting` is sent before the login.
         """
         host = vm.parent.name
         if host != "local" and host not in self._sshds:
@@ -87,8 +90,13 @@ class RealSsh:
         # The VM's own tmux, also where the VM is this computer, with its owner's tmux.
         tmux = (vm / "tmux-dir").read_text()
         environment = {"HOME": home or str(vm / "home"), "TMUX_TMPDIR": tmux}
-        self._listen(key_name, vm.name, environment, known, lets_in, greeting)
+        self._listen(key_name, vm.name, environment, known, lets_in, greeting, known_as)
         (vm / "address").write_text(_THIS_COMPUTER)
+
+    def know(self, name: str) -> None:
+        """ssh knows the key of another machine under this name."""
+        key = self._make_key(f"other-{name}-key")
+        self._know(name, key)
 
     def config(self, text: str) -> None:
         """Adds to what stands in for ~/.ssh/config, as the user may have written it."""
@@ -117,6 +125,7 @@ class RealSsh:
         known: bool = True,
         lets_in: bool = True,
         greeting: str = "",
+        known_as: str = "",
     ) -> None:
         with socket.create_server(("127.0.0.1", 0)) as free:
             port = free.getsockname()[1]
@@ -134,8 +143,7 @@ class RealSsh:
             )
         )
         if known:
-            with (self._folder / "known_hosts").open("a") as known_hosts:
-                known_hosts.write(f"{key_name} {Path(f'{key}.pub').read_text()}")
+            self._know(known_as or key_name, key)
         with self._config.open("a") as ssh_config:
             ssh_config.write(f"Host {host}\n  HostName 127.0.0.1\n  Port {port}\n")
             ssh_config.write(f"  HostKeyAlias {key_name}\n")
@@ -148,6 +156,13 @@ class RealSsh:
         while "Server listening" not in (said := log.read_text()):
             assert sshd.poll() is None and time.monotonic() < deadline, f"no sshd:\n{said}"
             time.sleep(0.01)
+
+    def _know(self, name: str, key: Path) -> None:
+        """Hashed, as ssh writes names on Debian and Ubuntu."""
+        known_hosts = self._folder / "known_hosts"
+        with known_hosts.open("a") as known:
+            known.write(f"{name} {Path(f'{key}.pub').read_text()}")
+        subprocess.run([_real("ssh-keygen"), "-q", "-H", "-f", known_hosts], check=True)
 
     def _make_key(self, name: str) -> Path:
         key = self._folder / name

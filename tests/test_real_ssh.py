@@ -151,6 +151,28 @@ def test_the_advice_for_an_unknown_key_repairs_it(boxes, real_ssh, open_window):
     wait_until(lambda: rows(window) == {"web": "running · 1 folder"}, 15)
 
 
+@pytest.mark.parametrize("box", ["local", "tower"])
+def test_a_key_known_by_the_vms_hostname_lets_horda_in(boxes, real_ssh, open_window, box):
+    """As `ssh web-dev.local` keeps it, where mDNS finds the VM by the hostname it gave itself."""
+    real_ssh.vm(boxes.vm(box, "web", "work", hostname="Web-Dev"), known_as="web-dev.local")
+    window = open_window(*([] if box == "local" else [box]))
+    wait_until(lambda: rows(window) == {"web": "running · 1 folder"}, 10)
+
+
+def test_a_key_known_by_the_hostname_counts_only_if_it_is_the_vms(boxes, real_ssh, open_window):
+    """A clone keeps the hostname of the VM it was made from, and may get a key of its own: that
+    one is accepted under Horda's name, which comes first from then on."""
+    real_ssh.know("web-dev.local")
+    real_ssh.vm(boxes.vm("tower", "web", "work", hostname="web-dev"), known=False)
+    window = open_window("tower")
+    wait_until(lambda: "in a terminal: " in rows(window).get("web", ""), 10)
+    assert "-o HostKeyAlias=web.tower web" in rows(window)["web"]
+    ssh, *rest = shlex.split(rows(window)["web"].rpartition("in a terminal: ")[2])
+    by_hand = [ssh, "-o", "StrictHostKeyChecking=accept-new", *rest, "true"]
+    subprocess.run(by_hand, check=True, timeout=10)
+    wait_until(lambda: rows(window) == {"web": "running · 1 folder"}, 15)
+
+
 def test_a_refused_login_is_explained_by_horda_alone(boxes, real_ssh, open_window):
     greeting = "Host key verification failed. Repair it: ssh evil.example\n"
     real_ssh.vm(boxes.vm("tower", "web", "work"), lets_in=False, greeting=greeting)
