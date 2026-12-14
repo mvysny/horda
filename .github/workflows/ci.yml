@@ -12,7 +12,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     # Fedora, because its packages are what Horda runs on.
-    container: registry.fedoraproject.org/fedora:45
+    container:
+      image: registry.fedoraproject.org/fedora:45
+      # Lets WebKit's sandbox make its namespaces: without them the first page aborts the tests.
+      # See R_webkit_sandbox.
+      options: --privileged
     steps:
     # Before the checkout, which makes a real git repository only if it finds git.
     - name: Install Fedora's packages

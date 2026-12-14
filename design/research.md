@@ -34,6 +34,14 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - A link with `download` starts a download, and the page's own load goes on unharmed. **[verified 2026-12-14, WebKitGTK 2.54.3]**
 - An address the page goes to whose answer is `Content-Disposition: attachment` starts a download too, and then the page's load fails with `PolicyError.FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE`, "Frame load interrupted". The page that was there stays and goes on working. **[verified 2026-12-14, same]**
 
+## R_webkit_sandbox — When does WebKit put a page in bubblewrap, and what if bubblewrap can't run?
+
+- Outside Flatpak and Snap, a page's process starts in `bwrap`, behind an `xdg-dbus-proxy` that starts in `bwrap` too. **[src: `UIProcess/Launcher/glib/ProcessLauncherGLib.cpp`, webkitgtk-2.54.3]**
+- Only when `/run/.containerenv` exists, which podman makes, does WebKit first try `bwrap --ro-bind / / --proc /proc --dev /dev --unshare-all true`; if that fails, it says "Bubblewrap does not work inside of this container, sandboxing will be disabled." and starts pages without it. **[src: `WTF/wtf/glib/Sandbox.cpp`, same]**
+- A sandbox that fails to start is a `g_error`: the whole process aborts in the call that loads the first page, with no signal or error to handle. Seen as "Failed to fully launch dbus-proxy: Child process exited with code 1". **[src: `XDGDBusProxy.cpp`; verified 2026-12-14, WebKitGTK 2.54.3]**
+- In a Docker container without options, as on GitHub's `ubuntu-26.04` runner, Docker makes no `/run/.containerenv`. So WebKit skips that check, bwrap can't make its namespaces, and the first `load_html` aborts. **[verified 2026-12-14, Docker API 1.54]**
+- In rootless podman, the check fails ("Can't mount proc on /proc"), so pages run without the sandbox. With `--privileged` it passes, and the tests pass with the sandbox on. **[verified 2026-12-14, Fedora 45 image]**
+
 ## R_webkit_bindings — Do the language bindings cope with WebKit's errors?
 
 - Python: a `load-failed` handler gets the address and the message, and the app goes on. **[verified 2026-12-13, PyGObject 3.58.1]**
