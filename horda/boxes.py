@@ -147,6 +147,13 @@ def start_command(vm: VM) -> str:
     return f"virsh list --state-running --uuid | grep -qx {vm.uuid} || virsh start {vm.uuid}"
 
 
+def shutdown_command(vm: VM) -> str:
+    """Asks the VM's system to shut down, as its power button does, and doesn't wait for it: it
+    takes its time, or ignores the request (`R_virsh_shutdown`). Unless the VM doesn't run, as when
+    it is off already."""
+    return f"! virsh list --state-running --uuid | grep -qx {vm.uuid} || virsh shutdown {vm.uuid}"
+
+
 def locate_command(vm: VM) -> str:
     """Prints the VM's addresses: those libvirt gave out, then, for a bridged VM, those seen. Then
     a line `name` and the hostname that the VM's guest agent gives, if it answers in time.

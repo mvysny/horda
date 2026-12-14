@@ -35,6 +35,12 @@ def meters(window: Window) -> str:
     return " ".join(w.get_text() for w in widgets(window) if isinstance(w, Gtk.ProgressBar))
 
 
+def waiting(window: Window) -> bool:
+    """Whether a bar without a text is shown, as for a VM that shuts down."""
+    bars = (w for w in widgets(window) if isinstance(w, Gtk.ProgressBar))
+    return any(not bar.get_show_text() for bar in bars)
+
+
 def searched(window: Window) -> str:
     """What is in the search."""
     return next(w.get_text() for w in widgets(window) if isinstance(w, Gtk.SearchEntry))

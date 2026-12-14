@@ -36,6 +36,7 @@ from tests.window import (
     searched,
     tab,
     tabs,
+    waiting,
     widgets,
     zoom,
 )
@@ -186,6 +187,39 @@ def test_a_vm_that_ends_at_once_can_be_started_again(boxes, open_window, desktop
     wait_until(lambda: rows(window) == {"web": "starting…"})
     wait_until(lambda: rows(window) == {"web": "off"})
     assert start.get_sensitive()
+
+
+def test_shuts_a_vm_down_and_waits_until_it_is_off(boxes, open_window, desktop):
+    web = boxes.vm("tower", "web", "work/shop")
+    window = open_window("tower")
+    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
+    assert not waiting(window)
+    button(window, "Shut web down").grab_focus()
+    desktop.press("Enter")
+    wait_until(lambda: (web / "asked-to-shut-down").exists())
+    assert rows(window) == {"web": "shutting down…"} and waiting(window)
+    # The VM takes its time: still the same when it is reported as neither running nor off.
+    (web / "state").write_text("in shutdown\n")
+    wait_until(lambda: all(w.get_tooltip_text() != "Shut web down" for w in widgets(window)))
+    assert rows(window) == {"web": "shutting down…"} and waiting(window)
+    (web / "state").write_text("off\n")
+    wait_until(lambda: rows(window) == {"web": "off"})
+    assert not waiting(window)
+    button(window, "Start web").grab_focus()
+    desktop.press("Enter")
+    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
+
+
+def test_says_why_a_vm_does_not_shut_down(boxes, open_window, desktop):
+    (boxes.vm("tower", "web", "work/shop") / "cannot-shut-down").touch()
+    window = open_window("tower")
+    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
+    shutdown = button(window, "Shut web down")
+    shutdown.grab_focus()
+    desktop.press("Enter")
+    wait_until(lambda: "It didn't shut down: error: Failed to shutdown" in rows(window)["web"])
+    assert rows(window)["web"].startswith("running · 2 folders\n") and not waiting(window)
+    assert shutdown.get_sensitive()
 
 
 def vm_id(vm: Path) -> str:

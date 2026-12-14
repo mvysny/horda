@@ -14,11 +14,12 @@ from horda.ui.dot import dot, ring
 RETRY_SECONDS = 2
 """How soon to ask again a VM that didn't answer; each further time waits twice as long."""
 MOST_RETRY_SECONDS = 60
+PULSE_MILLISECONDS = 100
 
 
 class VMRow(Adw.ActionRow):
-    """What the VM is doing, a button to start it, and its colour, which the user may change.
-    While it runs, the row knows its folders.
+    """What the VM is doing, buttons to start it and to shut it down, and its colour, which the
+    user may change. While it runs, the row knows its folders.
 
     `on_folders` is called whenever `listing` or `problem` changed. `on_sessions` gets the VM's
     tmux sessions, and what tmux complained about, once: when it first answered.
@@ -47,9 +48,26 @@ class VMRow(Adw.ActionRow):
         self._just_started = False
         """virsh started the VM and the box hasn't reported since. Its next report is shown even
         if the VM is as it was: off, if it ended before that report."""
-        self._start = Gtk.Button(label="Start", valign=Gtk.Align.CENTER)
+        self._shutting_down = False
+        """The VM was asked to shut down, and the box hasn't reported it off since."""
+        self._shutdown_problem: str | None = None
+        """Why virsh didn't ask the VM to shut down, until the VM changes."""
+        # Their tooltips name the VM, see _describe.
+        self._start = Gtk.Button(
+            icon_name="media-playback-start-symbolic",
+            valign=Gtk.Align.CENTER,
+            css_classes=["flat", "success"],
+        )
         self._start.connect("clicked", lambda _: self._start_vm())
-        self.add_suffix(self._start)
+        self._waiting = _Pulsing(valign=Gtk.Align.CENTER, width_request=60)
+        self._shutdown = Gtk.Button(
+            icon_name="media-playback-stop-symbolic",
+            valign=Gtk.Align.CENTER,
+            css_classes=["flat", "error"],
+        )
+        self._shutdown.connect("clicked", lambda _: self._shut_down())
+        for suffix in (self._start, self._waiting, self._shutdown):
+            self.add_suffix(suffix)
 
         self._colours = colours
         self._colour_problem: str | None = None
@@ -90,6 +108,9 @@ class VMRow(Adw.ActionRow):
         self._just_started = False
         self.vm = vm
         self._start.set_sensitive(True)
+        # Not when it is shutting down, which may be a state of its own for a moment.
+        self._shutting_down = self._shutting_down and vm.state is not State.OFF
+        self._shutdown_problem = None
         self.listing = self.problem = None
         self._retry_seconds = RETRY_SECONDS
         self._changed()
@@ -177,6 +198,22 @@ class VMRow(Adw.ActionRow):
         elif not self._start.get_sensitive():
             self._just_started = True
 
+    def _shut_down(self) -> None:
+        self.grab_focus()  # as for the start: the button may go away
+        self._shutdown.set_sensitive(False)
+        self._shutting_down = True
+        self._shutdown_problem = None
+        self._describe()
+        process.ask(ssh.on_box(self.vm.box, boxes.shutdown_command(self.vm)), self._asked_down)
+
+    def _asked_down(self, answer: process.Answer) -> None:
+        # Again, for a VM that doesn't listen: the user may ask once more.
+        self._shutdown.set_sensitive(True)
+        if answer.error is not None:
+            self._shutting_down = False
+            self._shutdown_problem = answer.error
+            self._describe()
+
     def _choose_colour(self) -> None:
         dialog = Gtk.ColorDialog(title=f"The colour of {self.vm.label}'s tabs", with_alpha=False)
         initial = None
@@ -216,8 +253,15 @@ class VMRow(Adw.ActionRow):
     def _describe(self) -> None:
         self.set_title(self.vm.name)
         self._start.set_visible(self.vm.state is State.OFF)
+        self._waiting.set_visible(self._shutting_down)
+        self._shutdown.set_visible(self.vm.state is State.RUNNING)
+        # Texts, not markup.
+        self._start.set_tooltip_text(f"Start {self.vm.name}")
+        self._shutdown.set_tooltip_text(f"Shut {self.vm.name} down")
         about = self.vm.state.value
-        if self.vm.state is State.RUNNING:
+        if self._shutting_down:
+            about = "shutting down…"
+        elif self.vm.state is State.RUNNING:
             if self.listing is not None:
                 count = self.listing.count
                 about += f" · {count} folder{'s' * (count != 1)}"
@@ -229,6 +273,29 @@ class VMRow(Adw.ActionRow):
                 about += " · looking for folders…"
             if self.problem is not None:
                 about += f": {self.problem}"
+        if self._shutdown_problem is not None:
+            about += f"\nIt didn't shut down: {self._shutdown_problem}"
         if self._colour_problem is not None:
             about += f"\nIts colour is gone once Horda ends: {self._colour_problem}"
         self.set_subtitle(about)
+
+
+class _Pulsing(Gtk.ProgressBar):
+    """A bar that says something is under way, but not how far it got: it pulses while it is on
+    the screen."""
+
+    def __init__(self, **properties: object) -> None:
+        super().__init__(visible=False, **properties)
+        self._timer = 0
+        self.connect("map", lambda _: self._go())
+
+    def _go(self) -> None:
+        if not self._timer:  # still there, if it was gone and back within a pulse
+            self._timer = GLib.timeout_add(PULSE_MILLISECONDS, self._pulse)
+
+    def _pulse(self) -> bool:
+        if not self.get_mapped():
+            self._timer = 0
+            return False
+        self.pulse()
+        return True

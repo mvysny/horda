@@ -1,8 +1,10 @@
 #!/bin/bash
 # Stands in for virsh on the box $FAKE_BOX, a folder with a folder per VM; see `boxes` in
 # conftest.py. Prints what virsh 12.6 prints, its blank last line too. A file `cannot-start` in a
-# VM's folder makes `start` fail, `ends-at-once` makes it work but leaves the VM off. A file
-# `hostname` is what the VM's guest agent says; without one, the VM has no agent.
+# VM's folder makes `start` fail, `ends-at-once` makes it work but leaves the VM off. `shutdown`
+# only asks, as the real one does: it leaves `asked-to-shut-down`, and the test turns the VM off,
+# unless a file `cannot-shut-down` makes it fail. A file `hostname` is what the VM's guest agent
+# says; without one, the VM has no agent.
 cd "$FAKE_BOXES/${FAKE_BOX:-local}" || exit 1
 [ ! -e broken ] || { printf '\nerror: failed to connect to the <hypervisor>\n' >&2; exit 1; }
 shopt -s nullglob
@@ -17,6 +19,11 @@ case "$*" in
     vm="$(vm_with "$2")"
     [ ! -e "$vm/cannot-start" ] || { printf '\nerror: Failed to start domain\n' >&2; exit 1; }
     [ -e "$vm/ends-at-once" ] || echo running > "$vm/state" ;;
+  "shutdown "*)
+    vm="$(vm_with "$2")"
+    [ ! -e "$vm/cannot-shut-down" ] || { printf "error: Failed to shutdown domain '%s'\n" "$2" >&2; exit 1; }
+    : > "$vm/asked-to-shut-down"
+    printf "Domain '%s' is being shutdown\n\n" "$2" ;;
   "domifaddr "*" --source lease")
     vm="$(vm_with "$2")"
     echo " Name       MAC address          Protocol     Address"

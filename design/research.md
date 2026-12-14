@@ -169,6 +169,12 @@ as they change by the week.
 - `virsh domhostname <vm> --source agent` asks the VM's guest agent, `--source lease` libvirt's DHCP leases; each prints the hostname and an empty line. The lease's is the Hostname column of `virsh net-dhcp-leases default`, the name that the VM sent when it asked for its address. **[verified 2026-12-14, libvirt 12.6.0, a VM on the network `default` with a guest agent]**
 - For a VM that is off it prints `error: failed to get hostname` and the reason to stderr, and exits with 1. **[verified 2026-12-14, libvirt 12.0.0]**
 
+## R_virsh_shutdown — What does `virsh shutdown` do to a VM?
+
+- It asks the VM's system to shut down, and returns as soon as it asked, rather than once the VM is off. The system may ignore the request; the disks are left in a stable state, unlike after `virsh destroy`, which pulls the power cord. **[docs, libvirt's `virDomainShutdown`, python3-libvirt 12.0.0]**
+- Without `--mode`, the hypervisor picks how it asks, among them ACPI's power button and the guest agent. **[docs, virsh(1), libvirt 12.0.0]**
+- It prints `Domain '<vm>' is being shutdown` and an empty line, and exits with 0. A VM that doesn't run makes it print `error: Failed to shutdown domain` and the reason to stderr, and exit with 1. **[verified 2026-12-14, libvirt 12.0.0, its test driver]**
+
 ## R_ssh_jump — How does ssh reach a VM through its box?
 
 - `-J tower` starts a second ssh for `tower` and passes neither `BatchMode` nor `ConnectTimeout` on to it, so that one may still ask for a password. **[verified 2026-12-13, OpenSSH 10.6p1]**

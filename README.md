@@ -7,19 +7,20 @@ working with AI coding agents safely: code, build tools and agents stay inside t
 build script or a misled agent can't reach the rest of your computer. Horda owns the window, the
 list of projects and the connections; ssh, code-server and tmux do the rest.
 
-**Today** it shows your VMs and how busy the machines are that run them, starts a VM, finds a folder
-in any running VM as you type, and opens it in that VM's code-server, in a tab; a terminal in the same
-VM and folder goes next to it, in a tmux session that outlives a lost connection and the window, and
-is a tab again when Horda starts. The folders you opened last come first, also those in a VM that
-is off.
+**Today** it shows your VMs and how busy the machines are that run them, starts a VM and shuts it
+down, finds a folder in any running VM as you type, and opens it in that VM's code-server, in a
+tab; a terminal in the same VM and folder goes next to it, in a tmux session that outlives a lost
+connection and the window, and is a tab again when Horda starts. The folders you opened last come
+first, also those in a VM that is off.
 
 ## Why yet another agentic IDE?
 
 Horda isn't one. It has no editor, no agent chat and no diff viewer: the IDE is the code-server in
 each VM, with the extensions installed there, the agents run in tmux there, and Horda puts them side
-by side in one window. What it adds is what is around them: the VMs of all your boxes in one list, a
-button that starts one, a search for a folder in all of them at once, and a host that none of them
-can reach. It is a small Python program, so that you can read it before you run it.
+by side in one window. What it adds is what is around them: the VMs of all your boxes in one list,
+buttons that start and shut down each one, a search for a folder in all of them at once, and a host
+that none of them can reach. It is a small Python program, so that you can read it before you run
+it.
 
 Other tools do a part of this:
 
@@ -60,7 +61,7 @@ added in Horda by its hostname. A box needs:
   `libvirt`. Horda shows what `virsh list --all` shows. If your VMs are missing there, put
   `uri_default = "qemu:///system"` into `~/.config/libvirt/libvirt.conf` on the box,
 - [virtui](https://github.com/mvysny/virtui), running. It gives each VM the memory it needs and takes
-  back what it doesn't; Horda starts VMs and leaves their memory to virtui.
+  back what it doesn't; Horda starts and shuts down VMs, and leaves their memory to virtui.
 
 **Each VM:**
 
@@ -135,7 +136,10 @@ Host web
   Every terminal takes the theme you choose at once, also with the arrow keys, so you can look
   through them. Until you pick one, it is Catppuccin Latte.
 - **A link** in code-server opens in your normal browser. A download is refused: use `scp`.
-- **Start** a VM with its button. Its folders can be found as soon as it answers.
+- **Start** a VM with the green ▶ in its row. Its folders can be found as soon as it answers.
+- **Shut a VM down** with the red ■: its system is asked to shut down, as by its power button,
+  and a bar moves until the VM is off. Its tmux sessions end with it. A VM that ignores the
+  request goes on running; the ■ asks again.
 - **A colour** per VM, as a dot on its tabs, says at a glance in which VM a tab is. A new VM gets
   the colour that the fewest others have; the dot in front of its name changes it or takes it away.
 - **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.
