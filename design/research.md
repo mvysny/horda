@@ -40,7 +40,9 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - Only when `/run/.containerenv` exists, which podman makes, does WebKit first try `bwrap --ro-bind / / --proc /proc --dev /dev --unshare-all true`; if that fails, it says "Bubblewrap does not work inside of this container, sandboxing will be disabled." and starts pages without it. **[src: `WTF/wtf/glib/Sandbox.cpp`, same]**
 - A sandbox that fails to start is a `g_error`: the whole process aborts in the call that loads the first page, with no signal or error to handle. Seen as "Failed to fully launch dbus-proxy: Child process exited with code 1". **[src: `XDGDBusProxy.cpp`; verified 2026-12-14, WebKitGTK 2.54.3]**
 - In a Docker container without options, as on GitHub's `ubuntu-26.04` runner, Docker makes no `/run/.containerenv`. So WebKit skips that check, bwrap can't make its namespaces, and the first `load_html` aborts. **[verified 2026-12-14, Docker API 1.54]**
-- In rootless podman, the check fails ("Can't mount proc on /proc"), so pages run without the sandbox. With `--privileged` it passes, and the tests pass with the sandbox on. **[verified 2026-12-14, Fedora 45 image]**
+- In Docker with `--privileged`, pages start in bwrap. Then the process that runs a page isn't a child of the app; `bwrap` is. **[verified 2026-12-14, GitHub's `ubuntu-26.04` runner]**
+- In rootless podman on an Ubuntu 26.04 host, the check fails inside the tests even with `--privileged` ("No permissions to create a new namespace"), though the same command succeeds from a shell there. So pages run without the sandbox. Why: **[unverified]**
+- `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS` set to anything but `0` starts pages without the sandbox, and without the check. **[src: `UIProcess/glib/WebProcessPoolGLib.cpp`, webkitgtk-2.54.3]**
 
 ## R_webkit_bindings — Do the language bindings cope with WebKit's errors?
 
