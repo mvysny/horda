@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Horda</title>
+  <!-- A horde of agents, each peeking out of a crate of its own: one crate a VM, in the colours
+       that Horda gives its VMs. Each crate: its base, its face, a highlight, the slot, the eyes. -->
+  <g transform="translate(41 14)">
+    <rect y="4" width="46" height="44" rx="9" fill="#613583"/>
+    <rect width="46" height="44" rx="9" fill="#9141ac"/>
+    <rect x="6" y="6" width="34" height="2.5" rx="1.25" fill="#ffffff" opacity=".25"/>
+    <rect x="7" y="13" width="32" height="17" rx="8.5" fill="#241f31"/>
+    <circle cx="17" cy="21.5" r="5" fill="#ffffff"/>
+    <circle cx="29" cy="21.5" r="5" fill="#ffffff"/>
+    <circle cx="17" cy="22" r="2.4" fill="#241f31"/>
+    <circle cx="29" cy="22" r="2.4" fill="#241f31"/>
+  </g>
+  <g transform="translate(16 62)">
+    <rect y="4" width="46" height="44" rx="9" fill="#1a5fb4"/>
+    <rect width="46" height="44" rx="9" fill="#3584e4"/>
+    <rect x="6" y="6" width="34" height="2.5" rx="1.25" fill="#ffffff" opacity=".25"/>
+    <rect x="7" y="13" width="32" height="17" rx="8.5" fill="#241f31"/>
+    <circle cx="17" cy="21.5" r="5" fill="#ffffff"/>
+    <circle cx="29" cy="21.5" r="5" fill="#ffffff"/>
+    <circle cx="19" cy="22" r="2.4" fill="#241f31"/>
+    <circle cx="31" cy="22" r="2.4" fill="#241f31"/>
+  </g>
+  <g transform="translate(66 62)">
+    <rect y="4" width="46" height="44" rx="9" fill="#a83f00"/>
+    <rect width="46" height="44" rx="9" fill="#ed5b00"/>
+    <rect x="6" y="6" width="34" height="2.5" rx="1.25" fill="#ffffff" opacity=".25"/>
+    <rect x="7" y="13" width="32" height="17" rx="8.5" fill="#241f31"/>
+    <circle cx="17" cy="21.5" r="5" fill="#ffffff"/>
+    <circle cx="29" cy="21.5" r="5" fill="#ffffff"/>
+    <circle cx="15" cy="22" r="2.4" fill="#241f31"/>
+    <circle cx="27" cy="22" r="2.4" fill="#241f31"/>
+  </g>
+</svg>

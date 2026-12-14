@@ -4,7 +4,7 @@ from pathlib import Path
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, WebKit
 
-from horda import state
+from horda import desktop_entry, state
 from horda.boxes import VM
 from horda.code_server import CodeServer, local_port
 from horda.colours import Colours
@@ -63,6 +63,12 @@ class Window(Adw.ApplicationWindow):
         self._toasts = Adw.ToastOverlay(child=self._tabs)
         self._toast: Adw.Toast | None = None
         frame.set_content(self._toasts)
+        # Before the window is shown, which is when GNOME looks for its entry.
+        try:
+            desktop_entry.write(app.get_application_id())
+        except OSError as e:
+            said = f"GNOME shows no icon for Horda, as its desktop entry can't be written: {e}"
+            self._toasts.add_toast(Adw.Toast(title=said, use_markup=False, timeout=0))
         # Before the page in a tab gets the key, or code-server would keep it, see
         # R_webkit_code_server.
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)

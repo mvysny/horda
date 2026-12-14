@@ -16,6 +16,7 @@ from horda import state
 from horda.boxes import LOCAL, VM, State, at
 from horda.code_server import local_port
 from horda.colours import PALETTE
+from horda.desktop_entry import CHECKOUT, entry
 from horda.ui import vm_row
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
@@ -37,11 +38,19 @@ from tests.window import (
     zoom,
 )
 
-from gi.repository import Adw, Gdk, Gtk  # isort: skip - after horda.ui, which picks the versions
+from gi.repository import Adw, Gdk, GLib, Gtk  # isort: skip - after horda.ui, which picks the versions
 
 
 def focus_new_box(window: Window) -> None:
     next(w for w in widgets(window) if isinstance(w, Adw.EntryRow)).grab_focus()
+
+
+def test_tells_gnome_its_icon_through_a_desktop_entry_of_this_checkout(open_window):
+    entries = Path(GLib.get_user_data_dir()) / "applications"
+    entries.mkdir(parents=True, exist_ok=True)
+    (entries / "local.HordaTest.desktop").write_text(entry(Path("/a/checkout/elsewhere")))
+    open_window()
+    assert (entries / "local.HordaTest.desktop").read_text() == entry(CHECKOUT)
 
 
 def test_shows_the_vms_of_this_computer_and_of_other_boxes(boxes, open_window):

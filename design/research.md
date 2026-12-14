@@ -124,6 +124,17 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - Dropped on the bar, it goes where it was dropped; elsewhere in the window, last. **[verified 2026-12-14, same]**
 - Dropped outside the window, the `TabView` emits `create-window`. Without a handler, libadwaita logs "AdwTabView::create-window handler must not return NULL" and puts the tab back where it was. **[verified 2026-12-14, same]**
 
+## R_gnome_app_icon — Where does GNOME take a window's icon from?
+
+- From the desktop entry it matched the window to: the dash, Alt+Tab and the overview show that entry's `Icon`. A window matched to none gets the generic `application-x-executable`. **[src: gnome-shell 50.0, `src/shell-app.c`]**
+- Never from the window itself. Mutter implements no `xdg-toplevel-icon-v1`, the protocol through which GTK 4.20 and later send the icon of `Gtk.Window.set_icon_name()`, and GNOME Shell's maintainers decline to show window icons (mutter issue 4100). The X11 fallback went in GNOME 46. **[src: mutter 50, gnome-shell MR 3056; verified 2026-12-14, Ubuntu 26.04's libmutter-18 names no such interface, while its GTK 4.22 does]**
+- On Wayland, the window's app id, which GTK takes from the `GApplication`'s id, is looked up as an entry's `StartupWMClass`, then as the entry's file name, `<app id>.desktop`, among those in `$XDG_DATA_HOME/applications` and `$XDG_DATA_DIRS`. **[src: gnome-shell 50.0, `src/shell-window-tracker.c`; mutter 50.0, `meta-wayland-xdg-shell.c`]**
+- An entry that appears while the window is open is matched to it, after GNOME Shell's 5 seconds of waiting for more changes. **[src: gnome-shell 50.0, `src/shell-app-system.c`, `src/shell-app-cache.c`, since 43.1; verified 2026-12-14, `gnome-shell --headless` 50.1 on Ubuntu 26.04: `org.gnome.Shell.Introspect` named Horda's window `window:1` for 6 s, then `local.Horda.desktop`, at once on the next start, and the dash showed the entry's icon]**
+- An entry with `NoDisplay=true` is matched as well; one with `Hidden=true` isn't. **[src: GLib, `gio/gappinfo.c`]**
+- `Icon` may be an absolute path, and GIO makes a file icon of it, which GNOME Shell loads as SVG by its suffix. **[docs: desktop entry spec; src: GLib `gio/gdesktopappinfo.c`, gnome-shell `src/st/st-icon-theme.c`]**
+- GIO splits `Exec` by a shell's quoting: a path in double quotes, with `"`, `` ` ``, `$` and `\` escaped by a backslash, stays one word. **[docs: desktop entry spec; verified 2026-12-14, Ubuntu 26.04's GLib]**
+- GIO refuses an entry whose `Exec` names a program it can't find, and looks for it before it replaces the field codes: a `%` in the path, which the spec says to double, makes the entry unusable either way. **[src: GLib, `gio/gdesktopappinfo.c`; verified 2026-12-14, same]**
+
 ## R_headless_keys — How can a test press keys without a screen?
 
 - `mutter --headless --wayland` takes key codes through D-Bus, `org.gnome.Mutter.RemoteDesktop`, and GTK and WebKit see ordinary key presses. **[verified 2026-12-13, mutter 51.2]**

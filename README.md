@@ -68,6 +68,10 @@ Get a checkout of this repository and start it:
 bin/horda
 ```
 
+At every start, Horda writes `~/.local/share/applications/local.Horda.desktop`, the desktop entry
+through which GNOME shows Horda's icon. With it, Horda is also in GNOME's app grid, and can be pinned
+to the dash. If you move the checkout, start `bin/horda` from its new place once.
+
 There is no config file. Horda remembers the boxes you add, the port on your computer and the
 colour it gave each VM, how far the pages are zoomed, and the folders you opened last, in
 `~/.local/state/horda/state.json`. What ssh should know about a box or a

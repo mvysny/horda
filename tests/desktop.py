@@ -51,6 +51,8 @@ class Desktop:
         os.environ.update(
             XDG_RUNTIME_DIR=str(runtime),
             XDG_CACHE_HOME=str(runtime / "cache"),
+            # Where the window writes its desktop entry, instead of among the user's applications.
+            XDG_DATA_HOME=str(runtime / "data"),
             DBUS_SESSION_BUS_ADDRESS=address,
             # logind's too, which `wake` plays.
             DBUS_SYSTEM_BUS_ADDRESS=address,
