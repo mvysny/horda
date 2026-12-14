@@ -133,18 +133,31 @@ class Desktop:
                 self.press(char)
 
     def click(self) -> None:
-        """Clicks about the middle of the screen, where the page of a tab is.
+        """Clicks about the middle of the screen, where the page of a tab is."""
+        self.point()
+        for down in (True, False):
+            self.button(down)
 
-        The compositor only takes moves: so from the corner to (700, 600). The window has to take
-        the moves in before the click. See R_headless_keys.
+    def point(self) -> None:
+        """Puts the pointer about the middle of the screen, at (700, 600).
+
+        The compositor only takes moves: so from the corner, in twenty of them. See
+        R_headless_keys.
         """
-        moves = [(-5000.0, -5000.0)] + [(35.0, 30.0)] * 20
-        for move in moves:
-            self._move(*move)
+        self._move(-5000.0, -5000.0)
+        self.move(700.0, 600.0, 20)
+
+    def move(self, x: float, y: float, steps: int) -> None:
+        """Moves the pointer this far in so many steps, and waits for the window to take them in:
+        before that, a click or another move may go elsewhere. See R_headless_keys."""
+        for _ in range(steps):
+            self._move(x / steps, y / steps)
         later = time.monotonic() + 0.3
         wait_until(lambda: time.monotonic() > later)
-        for down in (True, False):
-            self._remote("NotifyPointerButton", GLib.Variant("(ib)", (_LEFT_BUTTON, down)))
+
+    def button(self, down: bool) -> None:
+        """Presses the left button, or lets it go."""
+        self._remote("NotifyPointerButton", GLib.Variant("(ib)", (_LEFT_BUTTON, down)))
 
     def _move(self, x: float, y: float) -> None:
         self._remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (x, y)))

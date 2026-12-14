@@ -18,11 +18,12 @@ from horda.code_server import local_port
 from horda.colours import PALETTE
 from horda.ui import vm_row
 from horda.ui.window import Window
-from tests.desktop import wait_until
+from tests.desktop import Desktop, wait_until
 from tests.window import (
     button,
     colour_dialog,
     dots,
+    drag_tab,
     labels,
     meters,
     open_folder,
@@ -439,6 +440,73 @@ def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_
     desktop.press("Alt+1")
     wait_until(lambda: "web" in rows(window))
     open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:x")
+
+
+def open_tabs(window: Window, desktop: Desktop, *names: str) -> None:
+    """Opens these folders of the VM web, in this order, and goes back to Projects."""
+    for name in names:
+        open_folder(window, desktop, name)
+        wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
+        desktop.press("Alt+1")
+        wait_until(lambda: "web" in rows(window))
+
+
+def test_shift_alt_arrows_move_the_tab_but_never_before_projects(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api")
+    desktop.press("Alt+3")
+    wait_until(lambda: page(window) == "/home/work/api:")
+    desktop.press("Shift+Alt+Left")
+    wait_until(lambda: [title for title, _ in tabs(window)] == ["api · web", "shop · web"])
+    desktop.press("Shift+Alt+Left")
+    desktop.press("Alt+1")
+    wait_until(lambda: "web" in rows(window))
+    desktop.press("Shift+Alt+Right")
+    desktop.press("Alt+2")
+    wait_until(lambda: page(window) == "/home/work/api:")
+    assert [title for title, _ in tabs(window)] == ["api · web", "shop · web"]
+    desktop.press("Shift+Alt+Right")
+    wait_until(lambda: [title for title, _ in tabs(window)] == ["shop · web", "api · web"])
+    # The tab that moved is still shown, and its page has the keys.
+    desktop.type("x")
+    wait_until(lambda: page(window) == "/home/work/api:x")
+
+
+def test_the_pointer_drags_a_tab_to_another_place(boxes, open_window, desktop, code_server):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api", "work/docs"))
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api", "docs")
+    drag_tab(window, desktop, "shop · web", "docs · web")
+    wait_until(
+        lambda: [title for title, _ in tabs(window)] == ["api · web", "docs · web", "shop · web"]
+    )
+    drag_tab(window, desktop, "docs · web", "api · web")
+    wait_until(
+        lambda: [title for title, _ in tabs(window)] == ["docs · web", "api · web", "shop · web"]
+    )
+    # The tab that was dragged is shown, and its page has the keys.
+    desktop.type("x")
+    wait_until(lambda: page(window) == "/home/work/docs:x")
+
+
+def test_a_tab_dragged_out_of_the_bar_comes_back_with_its_page(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api")
+    desktop.press("Alt+2")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    # Dropped onto the page, it goes last. Its page ended while it was out, and the other tab kept
+    # the VM connected all along: the page loads anew all the same.
+    drag_tab(window, desktop, "shop · web", down=300)
+    wait_until(lambda: [title for title, _ in tabs(window)] == ["api · web", "shop · web"])
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
 
 

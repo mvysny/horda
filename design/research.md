@@ -116,6 +116,14 @@ slug, `R_<slug>`. Checked against Fedora 45.
 
 - `PrepareForSleep` on `org.freedesktop.login1.Manager`, object `/org/freedesktop/login1`, from `org.freedesktop.login1` on the system bus: with true before the suspend, with false once the computer woke up. **[docs, org.freedesktop.login1(5)]**
 
+## R_adw_tab_drag — What does `Adw.TabBar` do with a tab that is dragged?
+
+- Dragged along the bar, a tab moves there, with no code of the app's. **[verified 2026-12-14, libadwaita 1.10.0, mutter 51.2]**
+- `TabView.reorder_backward()` and `reorder_forward()` move a page one place, never past a pinned one, and a pinned one never past the unpinned ones. **[docs; verified 2026-12-14, libadwaita 1.10.0]**
+- Dragged well out of the bar, a tab leaves the `TabView` until it is dropped: its child is unmapped and unrealized, and realized again when it is back. 30 px down from a bar 40 px high is not far enough; 300 px is. **[verified 2026-12-14, libadwaita 1.10.0, mutter 51.2]**
+- Dropped on the bar, it goes where it was dropped; elsewhere in the window, last. **[verified 2026-12-14, same]**
+- Dropped outside the window, the `TabView` emits `create-window`. Without a handler, libadwaita logs "AdwTabView::create-window handler must not return NULL" and puts the tab back where it was. **[verified 2026-12-14, same]**
+
 ## R_headless_keys — How can a test press keys without a screen?
 
 - `mutter --headless --wayland` takes key codes through D-Bus, `org.gnome.Mutter.RemoteDesktop`, and GTK and WebKit see ordinary key presses. **[verified 2026-12-13, mutter 51.2]**

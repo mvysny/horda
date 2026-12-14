@@ -10,6 +10,7 @@ from tests.boxes import Boxes
 from tests.desktop import Desktop, wait_until
 from tests.window import (
     button,
+    drag_tab,
     labels,
     open_folder,
     page,
@@ -365,6 +366,29 @@ def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, des
     wait_until(lambda: f"\n{vm / 'home/work/api'}\n" in terminal(window))
     assert len(boxes.tmux_in(vm, "list-sessions").splitlines()) == 3
     assert len(tab_order(window)) == 4
+
+
+def test_a_terminal_dragged_out_of_the_bar_comes_back_to_its_session(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("u")
+    wait_until(lambda: page(window) == "/home/work:")
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "x=be''fore; echo $x")
+    wait_until(lambda: "\nbefore\n" in terminal(window))
+    # Out of the tab view while it is dragged, which ends its connection.
+    drag_tab(window, desktop, "work · web", down=300)
+    wait_until(lambda: len((vm / "terminals").read_text().split()) == 2)
+    wait_until(lambda: tab_order(window) == ["Projects", "shop · web", "[work · web]"])
+    wait_until(lambda: prompted(window))
+    enter(desktop, "echo $x-again")
+    wait_until(lambda: "\nbefore-again\n" in terminal(window))
+    assert "ended" not in labels(window)
 
 
 def test_copies_and_pastes_with_ctrl_shift(boxes, open_window, desktop, code_server):
