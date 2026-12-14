@@ -1,5 +1,5 @@
-"""What Horda remembers between two runs: the boxes the user added, each VM's port and colour, and
-how far the pages are zoomed."""
+"""What Horda remembers between two runs: the boxes the user added, each VM's port and colour, how
+far the pages are zoomed, and the folders opened last."""
 
 import json
 import math
@@ -24,6 +24,7 @@ class _Saved:
     ports: dict[str, int]
     colours: dict[str, str | None]
     zoom: float
+    recent: list[tuple[str, str]]
 
 
 def load(path: Path) -> list[Box]:
@@ -46,6 +47,11 @@ def zoom(path: Path) -> float:
     return _read(path).zoom
 
 
+def recent(path: Path) -> list[tuple[str, str]]:
+    """The folders opened last, see horda.recent."""
+    return _read(path).recent
+
+
 def save(path: Path, added: list[Box]) -> None:
     """Replaces the boxes; the rest stays."""
     _write(path, replace(_read(path), boxes=added))
@@ -66,6 +72,11 @@ def save_zoom(path: Path, level: float) -> None:
     _write(path, replace(_read(path), zoom=level))
 
 
+def save_recent(path: Path, given: list[tuple[str, str]]) -> None:
+    """Replaces the folders opened last; the rest stays."""
+    _write(path, replace(_read(path), recent=given))
+
+
 def _read(path: Path) -> _Saved:
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
@@ -73,6 +84,7 @@ def _read(path: Path) -> _Saved:
         # The first versions had none of these.
         given, painted = saved.get("ports", {}), saved.get("colours", {})
         level = saved.get("zoom", 1)
+        opened = [(folder["vm"], folder["path"]) for folder in saved.get("recent", [])]
         if not all(isinstance(vm, str) and type(port) is int for vm, port in given.items()):
             raise ValueError("a port is no number")
         for vm, colour in painted.items():
@@ -80,11 +92,13 @@ def _read(path: Path) -> _Saved:
                 raise ValueError("a colour is not #rrggbb")
         if type(level) not in (int, float) or not 0 < level < math.inf:
             raise ValueError("the zoom is no number above 0")
+        if not all(isinstance(vm, str) and isinstance(path, str) for vm, path in opened):
+            raise ValueError("a recent folder is no VM and path")
     except FileNotFoundError:
-        return _Saved([], {}, {}, 1.0)
+        return _Saved([], {}, {}, 1.0, [])
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise StateError(f"Can't read {path}: {e!r}") from e
-    return _Saved(added, dict(given), dict(painted), float(level))
+    return _Saved(added, dict(given), dict(painted), float(level), opened)
 
 
 def _write(path: Path, saved: _Saved) -> None:
@@ -92,6 +106,13 @@ def _write(path: Path, saved: _Saved) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     new = path.with_suffix(".new")
     hosts = [box.host for box in saved.boxes]
-    text = {"boxes": hosts, "ports": saved.ports, "colours": saved.colours, "zoom": saved.zoom}
+    recent = [{"vm": vm, "path": folder} for vm, folder in saved.recent]
+    text = {
+        "boxes": hosts,
+        "ports": saved.ports,
+        "colours": saved.colours,
+        "zoom": saved.zoom,
+        "recent": recent,
+    }
     new.write_text(json.dumps(text, indent=2), encoding="utf-8")
     os.replace(new, path)

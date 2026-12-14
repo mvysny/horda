@@ -6,13 +6,18 @@ from pathlib import Path
 
 from gi.repository import Adw, GLib, Gtk, WebKit
 
-from horda import process
+from horda import boxes, process, ssh
+from horda.boxes import State
 from horda.code_server import CodeServer, Settings
 from horda.folders import Folder
 
 
 class CodeTab(Gtk.Box):
     """code-server's page, logged in. Until there is one, and if it goes away, the reason.
+
+    A folder in a VM that is off opens all the same: the tab starts the VM, and says that it boots
+    until it answers. At once rather than once the VM answers, as a tab that came by itself later
+    would take the keys typed in another one.
 
     The page comes from the VM, so it gets nothing from Horda but the keys pressed in it: no
     downloads, and a link opens in the normal browser. It runs only while ssh holds the port, see
@@ -25,6 +30,10 @@ class CodeTab(Gtk.Box):
         self._server = server
         self._loaded = False
         self._stop: Callable[[], None] | None = None
+        self._starting = folder.vm.state is State.OFF
+        """The VM is off, and the tab has yet to start it."""
+        self._booting = False
+        """The tab started the VM, which hasn't answered since."""
 
         self._banner = Adw.Banner(use_markup=False)
         self._banner.connect("button-clicked", lambda banner: banner.set_revealed(False))
@@ -64,6 +73,10 @@ class CodeTab(Gtk.Box):
         self.connect("realize", lambda _: self._listen())
         self.connect("unrealize", lambda _: self._close())
 
+    def shows(self, folder: Folder) -> bool:
+        """Whether this is the folder's tab, also if its VM was off when the tab opened."""
+        return (self.folder.vm.id, self.folder.path) == (folder.vm.id, folder.path)
+
     def zoom(self, level: float) -> None:
         """Zooms the page, 1 for 100 %: text, pictures and layout, as Ctrl+= in a browser."""
         self._web.set_zoom_level(level)
@@ -75,8 +88,26 @@ class CodeTab(Gtk.Box):
         self._banner.set_revealed(True)
 
     def _listen(self) -> None:
+        if self._starting:
+            self._start_vm()
+            return
         self._stop = self._server.listen(self._server_changed)
         self._server_changed()
+
+    def _start_vm(self) -> None:
+        vm = self.folder.vm
+        self._say(f"Starting {vm.label}…")
+        process.ask(ssh.on_box(vm.box, boxes.start_command(vm)), self._started)
+
+    def _started(self, answer: process.Answer) -> None:
+        if not self.get_realized():
+            return  # the tab was closed meanwhile
+        if answer.error is not None:
+            self._failed(f"{self.folder.vm.label} didn't start: {answer.error}")
+            return
+        self._starting = False
+        self._booting = True
+        self._listen()
 
     def _close(self) -> None:
         """The tab or the window was closed."""
@@ -93,6 +124,7 @@ class CodeTab(Gtk.Box):
 
     def _server_changed(self) -> None:
         if self._server.connected:
+            self._booting = False
             if not self._loaded:
                 self._load()
             return
@@ -100,7 +132,13 @@ class CodeTab(Gtk.Box):
         # cookie. Ended at once: in a moment, another program may have the port.
         self._loaded = False
         self._web.terminate_web_process()
-        if self._server.problem is None:  # connecting anew, as code-server listens elsewhere now
+        if self._booting:
+            booting = f"{self.folder.vm.label} is booting up…"
+            # Why it doesn't answer yet, as it might never: such as an unknown key.
+            if self._server.problem is not None:
+                booting += f"\n{self._server.problem}"
+            self._say(booting)
+        elif self._server.problem is None:  # connecting anew, as code-server listens elsewhere now
             self._say(f"Connecting to {self.folder.vm.label}…")
         else:
             self._say(f"{self.folder.vm.label}: {self._server.problem}\nTrying again…")
@@ -108,6 +146,9 @@ class CodeTab(Gtk.Box):
     def _try_again(self) -> None:
         """Loads only while ssh holds the port: anything else that listens there would get the
         password. Otherwise the next connection loads."""
+        if self._starting:
+            self._start_vm()
+            return
         self._say(f"Connecting to {self.folder.vm.label}…")
         self._server_changed()
 

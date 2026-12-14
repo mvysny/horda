@@ -176,6 +176,96 @@ def test_a_vm_that_ends_at_once_can_be_started_again(boxes, open_window, desktop
     assert start.get_sensitive()
 
 
+def vm_id(vm: Path) -> str:
+    """As VM.id has it."""
+    uuid = (vm / "uuid").read_text().strip()
+    return uuid if vm.parent.name == "local" else f"{uuid}@{vm.parent.name}"
+
+
+def test_the_folders_opened_last_come_first(boxes, open_window, desktop, code_server):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    window = open_window()
+    for name in ("shop", "api", "shop"):
+        open_folder(window, desktop, name)
+        wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
+        desktop.press("Alt+1")
+    wait_until(lambda: list(rows(window))[:3] == ["shop", "api", "web"])
+    assert rows(window)["api"] == "web · ~/work/api"
+    # Kept, and two keys away.
+    window.destroy()
+    window = open_window()
+    wait_until(lambda: list(rows(window))[:2] == ["shop", "api"])
+    desktop.press("Tab")
+    desktop.press("Enter")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+
+
+def test_leaves_out_a_recent_folder_that_is_gone(boxes, open_window, state_path):
+    web = boxes.vm("local", "web", "work/shop")
+    recent = [(vm_id(web), "work/shop"), (vm_id(web), "work/api"), ("0-gone", "work/old")]
+    state.save_recent(state_path, recent)
+    window = open_window()
+    wait_until(lambda: rows(window).get("web") == "running · 2 folders")
+    assert list(rows(window)) == ["shop", "web"]
+
+
+def test_a_recent_folder_starts_its_vm_and_its_tab_waits_until_it_booted(
+    boxes, open_window, desktop, code_server, state_path
+):
+    web = boxes.vm("tower", "web", "work/shop", state="off")
+    code_server(web)
+    address = (web / "address").read_text()
+    (web / "address").write_text("")  # it boots, and has none yet
+    state.save_recent(state_path, [(vm_id(web), "work/shop")])
+    window = open_window("tower")
+    wait_until(lambda: rows(window).get("shop") == "web on tower · ~/work/shop · off")
+    desktop.press("Tab")
+    desktop.press("Enter")
+    wait_until(
+        lambda: "web on tower is booting up…\nit has no network address yet" in labels(window)
+    )
+    # Opened again while it boots, it is the same tab.
+    desktop.press("Alt+1")
+    wait_until(lambda: rows(window).get("shop") == "web on tower · ~/work/shop")
+    # The focus is back in the search, not in the row: there, Tab would go on to the box.
+    assert window.get_focus().get_ancestor(Gtk.SearchEntry) is not None
+    desktop.press("Tab")
+    desktop.press("Enter")
+    wait_until(lambda: "booting up" in labels(window))
+    assert list(tabs(window)) == ["shop · web"]
+    (web / "address").write_text(address)
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+
+
+def test_says_why_the_vm_of_a_recent_folder_does_not_start(
+    boxes, open_window, desktop, code_server, state_path
+):
+    web = boxes.vm("local", "web", "work/shop", state="off")
+    code_server(web)
+    (web / "cannot-start").touch()
+    state.save_recent(state_path, [(vm_id(web), "work/shop")])
+    window = open_window()
+    wait_until(lambda: "shop" in rows(window))
+    desktop.press("Tab")
+    desktop.press("Enter")
+    wait_until(lambda: "web didn't start: error: Failed to start domain" in labels(window))
+    (web / "cannot-start").unlink()
+    button(window, "Try again").activate()
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+
+
+def test_says_when_it_can_not_keep_a_recent_folder(boxes, open_window, desktop, state_path):
+    boxes.vm("local", "web", "work/shop")
+    # Where the file is written before it replaces the old one.
+    state_path.with_suffix(".new").mkdir(parents=True)
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: tabs(window))
+    desktop.press("Alt+1")
+    wait_until(lambda: "folders opened last are gone once Horda ends: [Errno 21]" in labels(window))
+    assert "shop" in rows(window)
+
+
 def test_waits_for_a_vm_that_is_still_booting(boxes, open_window):
     web = boxes.vm("tower", "web", "work")
     address = (web / "address").read_text()

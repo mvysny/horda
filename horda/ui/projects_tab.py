@@ -11,13 +11,15 @@ from horda.colours import Colours
 from horda.folders import Folder
 from horda.ui.box_group import BoxGroup
 from horda.ui.folder_list import FolderList
+from horda.ui.recent_group import RecentGroup
 
 
 class ProjectsTab(Gtk.Box):
-    """The boxes and their VMs; as soon as something is typed, the matching folders instead.
+    """The folders opened last, the boxes and their VMs; as soon as something is typed, the
+    matching folders instead.
 
-    `on_open` gets the folder the user picked. Keeps the boxes the user adds in the file at
-    `state_path`; raises StateError if that file is unusable.
+    `on_open` gets the folder the user picked. Keeps the boxes the user adds, and the folders opened
+    last, in the file at `state_path`; raises StateError if that file is unusable.
     """
 
     def __init__(
@@ -49,6 +51,7 @@ class ProjectsTab(Gtk.Box):
         self.add_controller(escape)
         self._problems = Gtk.Label(wrap=True, xalign=0, visible=False, css_classes=["error"])
         self._folders = FolderList(self._open)
+        self._recent = RecentGroup(state_path, self._open)
         self._on_open = on_open
 
         self._boxes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
@@ -63,6 +66,7 @@ class ProjectsTab(Gtk.Box):
         add.add(self._new_box)
         add.add(self._new_box_problem)
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
+        page.append(self._recent)
         page.append(self._boxes)
         page.append(add)
 
@@ -135,11 +139,16 @@ class ProjectsTab(Gtk.Box):
 
     def _open(self, folder: Folder) -> None:
         self._search.set_text("")
+        # The tab view gives the focus back to where it was, and that has to be the search, also
+        # if the folder was a recent one: in a row, Enter would open it again, not search.
+        self._search.grab_focus()
         self._on_open(folder)
+        self._recent.opened(folder)
 
     def _folders_changed(self) -> None:
         listings = {vm: found for group in self._groups for vm, found in group.listings.items()}
         self._folders.set_listings(listings, any(group.looking for group in self._groups))
+        self._recent.set_vms((vm for group in self._groups for vm in group.vms), listings)
         self._show_problems()
 
     def _show_problems(self) -> None:

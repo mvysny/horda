@@ -4,19 +4,22 @@ from collections.abc import Callable, Mapping
 
 from gi.repository import Adw, Gtk
 
-from horda.boxes import VM
+from horda.boxes import VM, State
 from horda.folders import Folder, Haystack
 
 
 class FolderRow(Adw.ActionRow):
-    """One folder: its name, its VM and where it is."""
+    """One folder: its name, its VM and where it is, and whether the VM is off."""
 
     def __init__(self, folder: Folder) -> None:
         # Without use_markup=False, a folder called "<b>" in a VM would be read as markup.
         super().__init__(use_markup=False, activatable=True)
         self.folder = folder
         self.set_title(folder.name)
-        self.set_subtitle(f"{folder.vm.label} · ~/{folder.path}")
+        about = f"{folder.vm.label} · ~/{folder.path}"
+        if folder.vm.state is not State.RUNNING:
+            about += f" · {folder.vm.state.value}"
+        self.set_subtitle(about)
 
 
 class FolderList(Gtk.ListBox):
