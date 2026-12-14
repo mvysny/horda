@@ -128,8 +128,12 @@ sessions would pile up out of sight. A lost connection connects again by itself,
 less and less often, and every terminal connects again at once when this computer wakes up
 (`R_logind_sleep`): ssh takes up to 15 seconds to notice that a connection is dead.
 
-Why one session a tab rather than one per project, with a tmux window a tab: Horda would have to
-follow which window is which, and tmux's own keys would move between them behind the tab bar's back.
+Why one session a tab rather than one session for all, or one per project, with a tmux window a
+tab: a session has one current window for all the clients attached to it, so every tab would show
+the same terminal; a window whose shell ends leaves its clients showing another window, so its tab
+would show another terminal instead of closing; and tmux's own keys would move between the windows
+behind the tab bar's back (`R_tmux`). A grouped session for each tab has a current window of its
+own, but that is a session a tab again, with a list of windows shared besides.
 Why not tmux's control mode (`-CC`), with which iTerm2 shows tmux's windows as tabs of its own: Horda
 would read what the VM prints, on the host, as a terminal does, which `D_terminal_escapes` rules
 out. Why not let VTE scroll back, with tmux drawing on the normal screen (`smcup@:rmcup@`): tmux

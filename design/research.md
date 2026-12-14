@@ -100,6 +100,9 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - The server, not the client, writes to a client's terminal: when the client is killed, the server still switches the terminal back to its normal screen. Only a killed server, or a terminal that is gone, leaves it on tmux's own screen. **[verified 2026-12-14, tmux 3.8, VTE 0.84.1]**
 - When the server starts, it takes the environment of the client that started it as its global environment, which every session's panes get. `new-session -e NAME=value` puts a variable into that session's environment alone. **[docs, tmux(1); verified 2026-12-14, tmux 3.6 and 3.8]**
 - A session's id is `$` and a number, which the server gives out; as a target, `$3` names the session by its id, and `=name` by exactly that name, where `name` alone may match the start of another one. **[docs, tmux(1); verified 2026-12-14, tmux 3.6]**
+- A session has one current window for all the clients attached to it: `select-window` changes it for every one of them. **[verified 2026-12-14, tmux 3.6]**
+- When a session's current window ends, its clients stay attached and show another of its windows. **[verified 2026-12-14, same]**
+- The sessions of a group, made by `new-session -t`, share their windows, and each has a current window of its own. **[docs, tmux(1)]**
 - An empty `default-command`, the default, starts `default-shell` as a login shell. **[docs, tmux(1)]**
 - Without a config, `mouse` is off in Ubuntu 26.04's tmux 3.6 and on in Fedora 45's 3.8; `history-limit` is 2000 lines. **[verified 2026-12-14, tmux 3.6 and 3.8]**
 
