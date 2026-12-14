@@ -1,9 +1,12 @@
 """Terminal tabs, in the whole window: Alt+T, and the shell in the VM that it opens."""
 
+import os
+import signal
 from pathlib import Path
 
 from horda.colours import PALETTE
 from horda.ui.window import Window
+from tests.boxes import Boxes
 from tests.desktop import Desktop, wait_until
 from tests.window import (
     button,
@@ -90,7 +93,7 @@ def test_a_terminal_whose_shell_is_gone_passes_on_its_folder(
     open_shop(window, desktop)
     (vm / "unknown-key").touch()
     desktop.press("Alt+t")
-    wait_until(lambda: "The connection to web ended." in labels(window))
+    wait_until(lambda: "Host key verification failed." in labels(window))
     (vm / "unknown-key").unlink()
     desktop.press("Alt+t")
     wait_until(lambda: tab_order(window)[1:] == ["shop · web", "shop · web", "[shop · web]"])
@@ -160,34 +163,116 @@ def test_says_when_ssh_fails_and_connects_again(boxes, open_window, desktop, cod
     open_shop(window, desktop)
     (vm / "unknown-key").touch()
     desktop.press("Alt+t")
-    wait_until(lambda: "The connection to web ended." in labels(window))
-    assert "Host key verification failed." in terminal(window)
+    wait_until(lambda: "Host key verification failed." in labels(window))
+    # With how to accept the key, and it tries again by itself.
+    assert "in a terminal: ssh " in labels(window)
+    assert "Connecting again…" in labels(window)
     (vm / "unknown-key").unlink()
     button(window, "Connect again").activate()
     wait_until(lambda: prompted(window))
-    wait_until(lambda: "The connection to web ended." not in labels(window))
-    # What ssh said stays, above the new shell.
-    assert "Host key verification failed." in terminal(window)
+    wait_until(lambda: "Host key verification failed." not in labels(window))
 
 
-def test_connects_again_to_a_terminal_as_it_was_before_the_lost_connection(
+def cut(boxes: Boxes, vm: Path) -> None:
+    """Ends the terminals' connections to the VM, as a suspend of this computer would."""
+    (vm / "cut").touch()
+    for client in boxes.tmux_in(vm, "list-clients", "-F", "#{client_name}").split():
+        boxes.tmux_in(vm, "detach-client", "-t", client)
+
+
+def test_a_lost_connection_comes_back_to_the_session_as_it_was(
     boxes, open_window, desktop, code_server
 ):
-    """An editor's screen of its own, its hidden cursor and its mouse go with the connection."""
-    code_server(boxes.vm("local", "web", "work/shop"))
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
     window = open_window()
     open_shop(window, desktop)
     desktop.press("Alt+t")
     wait_until(lambda: prompted(window))
     enter(desktop, "echo before")
     wait_until(lambda: "\nbefore\n" in terminal(window))
-    enter(desktop, r"printf '\e[?1049h\e[?25l\e[?1000h%s\n' edit''ing; exit 255")
-    wait_until(lambda: "The connection to web ended." in labels(window))
-    assert "before" not in terminal(window)
-    button(window, "Connect again").activate()
+    shell = (vm / "shell").read_text()
+    cut(boxes, vm)
+    wait_until(lambda: len((vm / "terminals").read_text().split()) == 2)
+    wait_until(lambda: "\nbefore\n" in terminal(window) and prompted(window))
+    enter(desktop, "echo after")
+    wait_until(lambda: "\nafter\n" in terminal(window))
+    assert (vm / "shell").read_text() == shell
+    assert "The connection to web ended." not in labels(window)
+
+
+def test_keeps_trying_until_it_connects(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
     wait_until(lambda: prompted(window))
-    assert "\nbefore\n" in terminal(window)
-    assert "editing" not in terminal(window)
+    (vm / "unknown-key").touch()
+    cut(boxes, vm)
+    wait_until(lambda: "The connection to web ended. Connecting again…" in labels(window))
+    # At once, after a second, after two more, and so on.
+    wait_until(lambda: len((vm / "terminals").read_text().split()) == 1)
+    wait_until(lambda: "Host key verification failed." in terminal(window))
+    (vm / "unknown-key").unlink()
+    wait_until(lambda: prompted(window) and "Connecting again" not in labels(window), 10)
+
+
+def test_connects_again_on_waking_up(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = (vm / "shell").read_text()
+    desktop.wake()
+    wait_until(lambda: len((vm / "terminals").read_text().split()) == 2)
+    wait_until(lambda: prompted(window))
+    enter(desktop, "echo awake")
+    wait_until(lambda: "\nawake\n" in terminal(window))
+    assert (vm / "shell").read_text() == shell
+
+
+def test_says_when_detached(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    for client in boxes.tmux_in(vm, "list-clients", "-F", "#{client_name}").split():
+        boxes.tmux_in(vm, "detach-client", "-t", client)
+    wait_until(lambda: "Detached from the session in web, which goes on." in labels(window))
+    button(window, "Connect again").activate()
+    wait_until(lambda: prompted(window) and "Detached" not in labels(window))
+
+
+def test_says_when_the_session_is_gone(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "echo last words")
+    wait_until(lambda: "\nlast words\n" in terminal(window))
+    # As when the VM restarts: tmux's server, which writes to the terminal, doesn't get to put it
+    # right, and its client, stopped, can't either.
+    (vm / "slow").touch()
+    (vm / "cut").touch()
+    clients = [int(pid) for pid in boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}").split()]
+    for client in clients:
+        os.kill(client, signal.SIGSTOP)
+    os.kill(int(boxes.tmux_in(vm, "display-message", "-p", "#{pid}")), signal.SIGKILL)
+    for client in clients:
+        os.kill(client, signal.SIGKILL)
+    wait_until(lambda: "The session in web is gone" in labels(window), 10)
+    assert "last words" in terminal(window)
+    # Nothing left to end.
+    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
+    view.close_page(view.get_selected_page())
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop · web]"])
 
 
 def test_closing_the_tab_ends_the_shell(boxes, open_window, desktop, code_server):
@@ -203,6 +288,46 @@ def test_closing_the_tab_ends_the_shell(boxes, open_window, desktop, code_server
     view.close_page(view.get_selected_page())
     wait_until(lambda: page(window) == "/home/work/shop:")
     wait_until(lambda: not shell.exists())
+    assert boxes.tmux_in(vm, "list-sessions") == ""
+
+
+def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = Path("/proc", (vm / "shell").read_text().strip())
+    enter(desktop, "sleep 600")
+    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
+    terminal_page = view.get_selected_page()
+    view.close_page(terminal_page)
+    wait_until(lambda: "Still running: sleep" in labels(window))
+    assert "End the session in web?" in labels(window)
+    button(window, "Cancel").activate()
+    wait_until(lambda: "Still running" not in labels(window))
+    assert tab_order(window) == ["Projects", "shop · web", "[shop · web]"]
+    assert shell.exists()
+    view.close_page(terminal_page)
+    wait_until(lambda: "Still running: sleep" in labels(window))
+    button(window, "End the session").activate()
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: not shell.exists())
+
+
+def test_closing_horda_leaves_the_session(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = Path("/proc", (vm / "shell").read_text().strip())
+    window.destroy()
+    wait_until(lambda: boxes.tmux_in(vm, "list-clients") == "")
+    assert shell.exists()
+    assert boxes.tmux_in(vm, "list-sessions").startswith("horda-")
 
 
 def test_copies_and_pastes_with_ctrl_shift(boxes, open_window, desktop, code_server):

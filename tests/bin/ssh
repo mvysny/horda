@@ -3,8 +3,10 @@
 # really runs, with the VM's home as its home. A file `slow` in the VM's folder makes it take a
 # second to answer, `connection-lost` breaks the connection after a few bytes. A connection with
 # -M -S <socket> forwards the ports that `-S <socket> -O forward -L …` asks for, see forward.py.
-# Without a command it is a login to bash, which reads a pipe, as with the real ssh -T. With -t, the
-# login shell is `login`. A command runs in the home folder, as sshd's do.
+# Without a command it is a login to bash, which reads a pipe, as with the real ssh -T. The login
+# shell is `login`. A command runs in the home folder, as sshd's do, with the VM's own tmux. With -t,
+# each connection adds a line to the VM's file `terminals`; and if the VM has a file `cut` when the
+# command ends, ssh ends as if it lost the connection, and takes the file away.
 address="" box="" control="" master="" operation="" forward="" terminal=""
 while [ "$1" != "--" ]; do
   case "$1" in
@@ -21,7 +23,7 @@ done
 host="$2"
 [ $# -ge 3 ] || set -- "$1" "$2" 'cat | bash --norc --noprofile'
 fake="$(dirname "$(readlink -f "$0")")"
-[ -z "$terminal" ] || export SHELL="$fake/login"
+export SHELL="$fake/login"
 [ "$operation" != forward ] || exec python3 "$fake/forward.py" --ask "$control" "$forward"
 if [ -z "$address" ]; then
   [ -d "$FAKE_BOXES/$host" ] || { echo "ssh: Could not resolve hostname $host" >&2; exit 255; }
@@ -37,11 +39,28 @@ for vm in "$FAKE_BOXES/${box:-local}"/*/; do
     fi
     export HOME="${vm%/}/home"
     cd "$HOME" || exit 255
+    unset TMUX
+    TMUX_TMPDIR="$(cat "$vm/tmux-dir")"
+    export TMUX_TMPDIR
     [ ! -e "$vm/slow" ] || sleep 1
     if [ -e "$vm/connection-lost" ]; then
       bash -c "$3" | head -c 10
       echo "Connection to $address closed by remote host." >&2
       exit 255
+    fi
+    if [ -n "$terminal" ]; then
+      echo $$ >> "$vm/terminals"
+      # Not exec'd, so as to end as a lost connection; and like ssh, it passes a hangup on.
+      bash -c "$3" <&0 &
+      trap 'kill -HUP $! 2>/dev/null' HUP
+      wait $!
+      status=$?
+      if [ -e "$vm/cut" ]; then
+        rm "$vm/cut"
+        echo "Connection to $address closed by remote host." >&2
+        exit 255
+      fi
+      exit $status
     fi
     [ -n "$master" ] || exec bash -c "$3"
     echo $$ > "$vm/forwarding"

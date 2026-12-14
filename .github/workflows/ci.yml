@@ -24,7 +24,7 @@ jobs:
         dnf -y install --setopt=install_weak_deps=False
         python3-gobject gtk4 libadwaita webkitgtk6.0 vte291-gtk4 python3-pyyaml openssh-clients fzf
         openssh-server python3-pytest python3-mypy ruff mutter dbus-daemon
-        git-core findutils diffutils fish procps-ng
+        git-core findutils diffutils fish procps-ng tmux
 
     - name: Let the tests log in to this container with a key, as sshd refuses a locked account
       run: usermod -p '*' root

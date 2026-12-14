@@ -7,8 +7,9 @@ list of projects and the connections; ssh, code-server and tmux do the rest.
 
 **Today** it shows your VMs and how busy the machines are that run them, starts a VM, finds a folder
 in any running VM as you type, and opens it in that VM's code-server, in a tab; a terminal in the same
-VM and folder goes next to it. The folders you opened last come first, also those in a VM that is
-off. Terminals that outlive the window come next, see `design/ideas/`.
+VM and folder goes next to it, in a tmux session that outlives a lost connection and the window. The
+folders you opened last come first, also those in a VM that is off. A tab for each session when
+Horda starts comes next, see `design/ideas/`.
 
 ## The setup it expects
 
@@ -39,7 +40,7 @@ added in Horda by its hostname. A box needs:
   in as. Horda reads its address and its password from `~/.config/code-server/config.yaml` and logs
   you in. Keep `auth: password`: other users of your computer can reach the forwarded port too. Keep
   `cert: false`, as ssh encrypts already,
-- for what comes next: tmux, so that agents and terminals survive a closed window.
+- tmux, which keeps each terminal's shell, and the agent in it, running while Horda is away.
 
 A VM doesn't need fzf: it only lists its folders, and Horda searches the lists of all VMs at once.
 
@@ -88,7 +89,9 @@ Host web
   the VM answers. A folder that is gone, or whose VM or box is, is left out.
 - **A terminal** opens with Alt+T, right after the tab you are in, logged in to the same VM, in the
   folder that tab shows; from a terminal, where its shell is now. Its title names the folder it
-  started in. It closes when its shell ends, and closing it, or Horda, ends the shell and what runs
+  started in. It is a tmux session in the VM, which goes on when the connection is lost, when your
+  computer sleeps and when Horda ends; the tab connects again by itself. It closes when its shell
+  ends. Closing it ends the session, and asks first if something other than the shell still runs
   in it.
 - **A link** in code-server opens in your normal browser. A download is refused: use `scp`.
 - **Start** a VM with its button. Its folders can be found as soon as it answers.

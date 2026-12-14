@@ -62,6 +62,7 @@ def main() -> None:
             run(steps, desktop, Path(folder))
         finally:
             ssh.stop()
+            boxes.stop()
             desktop.stop()
 
 

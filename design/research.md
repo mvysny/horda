@@ -92,6 +92,27 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - `pgrep` can't match the environment. `ps -p` takes several processes in one argument, apart by commas or spaces but not newlines, and `--sort=start_time` lists the oldest first. **[verified 2026-12-14, procps-ng 4.0.4]**
 - Among 111 processes, one `grep -l` over every `/proc/*/environ` takes 5 ms, a `grep` for each process 100 ms. **[verified 2026-12-14, GNU grep]**
 
+## R_tmux — What does tmux do with its sessions, its clients and their terminals?
+
+- `attach-session` ends with 0 when the session ends, as its shell exits or `kill-session` or `kill-server` ends it, and also when the client is detached, from inside or by `detach-client`. It says which on its way out: `[exited]`, `[server exited]`, `[detached (from session x)]`. **[verified 2026-12-14, tmux 3.6 and 3.8]**
+- It ends with 1 if there is no such session, `can't find session: x`, or no server, `no sessions`. **[verified 2026-12-14, tmux 3.6]**
+- A client that gets SIGHUP ends with 1, and its session goes on. **[verified 2026-12-14, same]**
+- The server, not the client, writes to a client's terminal: when the client is killed, the server still switches the terminal back to its normal screen. Only a killed server, or a terminal that is gone, leaves it on tmux's own screen. **[verified 2026-12-14, tmux 3.8, VTE 0.84.1]**
+- When the server starts, it takes the environment of the client that started it as its global environment, which every session's panes get. `new-session -e NAME=value` puts a variable into that session's environment alone. **[docs, tmux(1); verified 2026-12-14, tmux 3.6 and 3.8]**
+- A session's id is `$` and a number, which the server gives out; as a target, `$3` names the session by its id, and `=name` by exactly that name, where `name` alone may match the start of another one. **[docs, tmux(1); verified 2026-12-14, tmux 3.6]**
+- An empty `default-command`, the default, starts `default-shell` as a login shell. **[docs, tmux(1)]**
+- Without a config, `mouse` is off in Ubuntu 26.04's tmux 3.6 and on in Fedora 45's 3.8; `history-limit` is 2000 lines. **[verified 2026-12-14, tmux 3.6 and 3.8]**
+
+## R_tmux_scrolling — How does a terminal that shows tmux scroll back?
+
+- tmux draws on the terminal's own screen for programs (`smcup`), which in VTE has no scrollback. **[verified 2026-12-14, tmux 3.8, VTE 0.84.1]**
+- With `mouse on`, the wheel over VTE puts tmux into copy mode, scrolled back through the pane's history. **[verified 2026-12-14, same]**
+- With `terminal-overrides ',xterm-256color:smcup@:rmcup@'` and the status bar off, tmux draws on the normal screen, and the lines that scroll off go into VTE's scrollback; but not all of them, as tmux redraws the screen rather than scrolling it line by line. Of the 277 lines that `seq 1 300` scrolled off in one go, 25 got there. Each attach puts the whole screen there once more. **[verified 2026-12-14, same]**
+
+## R_logind_sleep — What does logind say around a suspend?
+
+- `PrepareForSleep` on `org.freedesktop.login1.Manager`, object `/org/freedesktop/login1`, from `org.freedesktop.login1` on the system bus: with true before the suspend, with false once the computer woke up. **[docs, org.freedesktop.login1(5)]**
+
 ## R_headless_keys — How can a test press keys without a screen?
 
 - `mutter --headless --wayland` takes key codes through D-Bus, `org.gnome.Mutter.RemoteDesktop`, and GTK and WebKit see ordinary key presses. **[verified 2026-12-13, mutter 51.2]**

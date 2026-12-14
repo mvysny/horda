@@ -40,27 +40,16 @@ close its tabs, and see on the way that nothing important still runs.
   prints, on the host, which `D_terminal_escapes` rules out.
 - tmux becomes a must in each VM (README). A VM without it: the tab says so.
 
-## Scrolling back — try both
+## Scrolling back
 
-tmux draws on the alternate screen: VTE's 10,000 lines stay empty, and its wheel sends arrow keys,
-which go through the shell's history.
-
-- `mouse on`: the wheel scrolls tmux's copy mode; selecting for the clipboard needs Shift+drag, as
-  VTE ignores OSC 52 (`R_vte`).
-- `terminal-overrides ',*:smcup@:rmcup@'`: tmux draws on the normal screen, so its lines go into
-  VTE's own scrollback. Good with one window per session; what came before a reattach isn't there.
-
-Both are fine, and beat a killed terminal. Both are a server's options, so they change the owner's
-own sessions too, which is fine: there are no others.
+Tried both: `mouse on` won; `smcup@:rmcup@` loses most of a fast output (`R_tmux_scrolling`).
 
 ## Steps
 
-1. tmux behind every terminal tab; close ends the session, quit detaches; connecting again by
-   itself, and on waking.
+1. ~~tmux behind every terminal tab; close ends the session, quit detaches; connecting again by
+   itself, and on waking.~~ Done: `D_terminal_tmux`.
 2. A tab for every session of every running VM, at start.
 
 ## Open
 
-- `Q_detach`: tmux's own detach (prefix d) ends the client with 0, as the session's end does. Tell
-  them apart by asking tmux after the client ends, and show a banner instead of closing?
 - `Q_code_tabs`: code tabs don't come back after a restart. Not now: terminals first.

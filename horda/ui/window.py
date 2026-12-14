@@ -68,6 +68,7 @@ class Window(Adw.ApplicationWindow):
         keys.connect("key-pressed", lambda _, key, code, held: self._pressed(key, code, held))
         self.add_controller(keys)
         self.connect("move-focus", lambda *_: self._keep_focus_in_page())
+        self._tabs.connect("close-page", lambda _, page: self._closing(page))
 
     def _keep_focus_in_page(self) -> None:
         """Ctrl+Tab and Ctrl+Shift+Tab reach the page, and then WebKit moves the focus out of it
@@ -75,6 +76,14 @@ class Window(Adw.ApplicationWindow):
         focus = self.get_focus()
         if isinstance(focus, WebKit.WebView) and focus.get_mapped():
             self.stop_emission_by_name("move-focus")
+
+    def _closing(self, page: Adw.TabPage) -> bool:
+        """A terminal's tab closes once its session has ended; any other at once."""
+        tab = page.get_child()
+        if not isinstance(tab, TerminalTab):
+            return False
+        tab.end(lambda closes: self._tabs.close_page_finish(page, closes))
+        return True
 
     def _open(self, folder: Folder) -> None:
         """Shows the folder's tab, and makes it first if there is none."""

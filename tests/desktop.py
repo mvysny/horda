@@ -13,6 +13,7 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 REMOTE = "org.gnome.Mutter.RemoteDesktop"
+_LOGIND = "org.freedesktop.login1"
 
 # A bus that can start nothing: with the usual service folders, GNOME's portals and gvfs would come
 # up and leave mounts behind.
@@ -51,6 +52,8 @@ class Desktop:
             XDG_RUNTIME_DIR=str(runtime),
             XDG_CACHE_HOME=str(runtime / "cache"),
             DBUS_SESSION_BUS_ADDRESS=address,
+            # logind's too, which `wake` plays.
+            DBUS_SYSTEM_BUS_ADDRESS=address,
             WAYLAND_DISPLAY="horda-test",
             GDK_BACKEND="wayland",
             GSK_RENDERER="cairo",
@@ -74,6 +77,7 @@ class Desktop:
         self.press("Shift")
         # Nor a pointer until the first move: made by a click's moves, it may miss the click.
         self._move(-5000.0, -5000.0)
+        self._logind: Gio.DBusConnection | None = None
 
     def set_up_gtk(self) -> None:
         """Tells GTK what GNOME's settings daemon would: the font's DPI. Once GTK is imported.
@@ -90,6 +94,26 @@ class Desktop:
             process.wait()
         self._log.close()
         self._folder.cleanup()
+
+    def wake(self) -> None:
+        """Says what logind says once this computer woke up from a suspend."""
+        if self._logind is None:
+            flags = (
+                Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
+                | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
+            )
+            self._logind = Gio.DBusConnection.new_for_address_sync(
+                os.environ["DBUS_SYSTEM_BUS_ADDRESS"], flags, None, None
+            )
+            self._logind.call_sync(
+                "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                "RequestName", GLib.Variant("(su)", (_LOGIND, 0)), None,
+                Gio.DBusCallFlags.NONE, 5000, None,
+            )  # fmt: skip
+        self._logind.emit_signal(
+            None, "/org/freedesktop/login1", f"{_LOGIND}.Manager", "PrepareForSleep",
+            GLib.Variant("(b)", (False,)),
+        )  # fmt: skip
 
     def press(self, combination: str) -> None:
         """Presses keys together, as in "Alt+2"."""

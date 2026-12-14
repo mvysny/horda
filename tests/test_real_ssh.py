@@ -52,6 +52,29 @@ def test_a_terminal_logs_in_to_the_vm(boxes, real_ssh, open_window, desktop, cod
     wait_until(lambda: len(tab_order(window)) == 2, 10)
 
 
+def test_a_terminal_outlives_its_connection(boxes, real_ssh, open_window, desktop, code_server):
+    """A crash of the network, or a suspend: the session goes on, and the tab finds it again."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    desktop.press("Alt+t")
+    wait_until(lambda: terminal(window).strip(), 10)
+    desktop.type("x=be''fore; echo $x")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^before$", terminal(window), re.MULTILINE), 10)
+    client = boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}")
+    real_ssh.cut("web.tower")
+    wait_until(lambda: boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}") not in ("", client))
+    # Typed into the same shell, which still knows the variable.
+    wait_until(lambda: re.search(r"^before$", terminal(window), re.MULTILINE), 10)
+    desktop.type("echo $x-again")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^before-again$", terminal(window), re.MULTILINE), 10)
+
+
 def test_a_terminal_starts_in_the_folder_also_if_the_home_ends_with_a_slash(
     boxes, real_ssh, open_window, desktop, code_server
 ):

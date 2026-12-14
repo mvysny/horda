@@ -105,10 +105,34 @@ messages go into a banner, never into the terminal, where an error that quotes t
 as escape sequences. Why not filter what the VM prints: a filter has to read it as a terminal does, which is
 more code on the host than all of Horda, and it would still pass most of it on.
 
+## D_terminal_tmux — Why is a terminal a tmux session, and why does closing its tab end it?
+
+A terminal tab shows a tmux session in its VM, one session a tab, so the shell and the agent in it
+outlive the connection: a suspend of this computer, a crash of the network, Horda's own end. Horda
+makes the session first, without a terminal, and then attaches to it, at first as at every later
+connection; that way it knows a session that is gone, after a restart of the VM, from one that was
+never made, and says so instead of making another one. The tab bar lists the sessions, so tmux's
+status bar is off; its mouse is on, as the wheel would otherwise not scroll back at all
+(`R_tmux_scrolling`).
+
+Closing the tab ends the session, after asking if something other than its shell still runs in it;
+quitting Horda only detaches. Why not detach on close: the close button would close nothing, and
+sessions would pile up out of sight. A lost connection connects again by itself, at once and then
+less and less often, and every terminal connects again at once when this computer wakes up
+(`R_logind_sleep`): ssh takes up to 15 seconds to notice that a connection is dead.
+
+Why one session a tab rather than one per project, with a tmux window a tab: Horda would have to
+follow which window is which, and tmux's own keys would move between them behind the tab bar's back.
+Why not tmux's control mode (`-CC`), with which iTerm2 shows tmux's windows as tabs of its own: Horda
+would read what the VM prints, on the host, as a terminal does, which `D_terminal_escapes` rules
+out. Why not let VTE scroll back, with tmux drawing on the normal screen (`smcup@:rmcup@`): tmux
+redraws the screen rather than passing the output on, so VTE's scrollback loses most of a fast
+output and gets the whole screen once more at every attach (`R_tmux_scrolling`).
+
 ## D_terminal_folder — Why does a new terminal look in the VM for its folder rather than hear it from the shell?
 
 A terminal opens in the folder that the tab it was opened from shows, and from a terminal where that
-terminal's shell is now. Each terminal's shell has a mark of Horda's own in its environment, and the
+terminal's shell is now. Each session's shell has a mark of Horda's own in its environment, and the
 new terminal's command looks in the VM for the oldest process with that mark, which is the shell, and
 goes to its folder (`R_shell_folder`). Where the shell is never leaves the VM, and the command holds
 nothing of it. Why not the folder that the shell reports (OSC 7), which VTE keeps: fish 4 reports it,
