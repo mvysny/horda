@@ -276,6 +276,16 @@ def test_says_when_the_session_is_gone(boxes, open_window, desktop, code_server)
     wait_until(lambda: tab_order(window) == ["Projects", "[shop · web]"])
 
 
+def runs(pid: str) -> bool:
+    """Whether the process hasn't ended. One that outlived its parent, tmux's server, may stay a
+    zombie: in a container whose first process, as in CI's, never waits for its orphans."""
+    try:
+        stat = Path("/proc", pid, "stat").read_text()
+    except FileNotFoundError:
+        return False
+    return stat.rpartition(")")[2].split()[0] != "Z"
+
+
 def test_closing_the_tab_ends_the_shell(boxes, open_window, desktop, code_server):
     vm = boxes.vm("local", "web", "work/shop")
     code_server(vm)
@@ -283,12 +293,12 @@ def test_closing_the_tab_ends_the_shell(boxes, open_window, desktop, code_server
     open_shop(window, desktop)
     desktop.press("Alt+t")
     wait_until(lambda: prompted(window))
-    shell = Path("/proc", (vm / "shell").read_text().strip())
-    assert shell.exists()
+    shell = (vm / "shell").read_text().strip()
+    assert runs(shell)
     view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
     view.close_page(view.get_selected_page())
     wait_until(lambda: page(window) == "/home/work/shop:")
-    wait_until(lambda: not shell.exists())
+    wait_until(lambda: not runs(shell))
     assert boxes.tmux_in(vm, "list-sessions") == ""
 
 
@@ -299,7 +309,7 @@ def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, deskto
     open_shop(window, desktop)
     desktop.press("Alt+t")
     wait_until(lambda: prompted(window))
-    shell = Path("/proc", (vm / "shell").read_text().strip())
+    shell = (vm / "shell").read_text().strip()
     enter(desktop, "sleep 600")
     view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
     terminal_page = view.get_selected_page()
@@ -309,12 +319,12 @@ def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, deskto
     button(window, "Cancel").activate()
     wait_until(lambda: "Still running" not in labels(window))
     assert tab_order(window) == ["Projects", "shop · web", "[shop · web]"]
-    assert shell.exists()
+    assert runs(shell)
     view.close_page(terminal_page)
     wait_until(lambda: "Still running: sleep" in labels(window))
     button(window, "End the session").activate()
     wait_until(lambda: page(window) == "/home/work/shop:")
-    wait_until(lambda: not shell.exists())
+    wait_until(lambda: not runs(shell))
 
 
 def test_closing_horda_leaves_the_session(boxes, open_window, desktop, code_server):
@@ -324,7 +334,7 @@ def test_closing_horda_leaves_the_session(boxes, open_window, desktop, code_serv
     open_shop(window, desktop)
     desktop.press("Alt+t")
     wait_until(lambda: prompted(window))
-    shell = Path("/proc", (vm / "shell").read_text().strip())
+    shell = (vm / "shell").read_text().strip()
     # The tab bar lists the sessions, and the wheel scrolls back.
     session = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
     assert session.startswith("horda-")
@@ -332,7 +342,7 @@ def test_closing_horda_leaves_the_session(boxes, open_window, desktop, code_serv
     assert boxes.tmux_in(vm, "show-options", "-v", "-t", session, "mouse") == "on\n"
     window.destroy()
     wait_until(lambda: boxes.tmux_in(vm, "list-clients") == "")
-    assert shell.exists()
+    assert runs(shell)
     assert boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip() == session
 
 
