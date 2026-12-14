@@ -8,7 +8,8 @@ from urllib.parse import parse_qs, urlsplit
 # The title says what a test wants to know. The page keeps asking its server, as code-server's does.
 # `l` or a click opens a link the way VS Code does, an empty window first. Then it tries for more,
 # with a second window and a second address for the first one, and adds to the title whether that
-# one is still there. `d` downloads a file.
+# one is still there. `d` downloads a file. A key with Ctrl is taken, as VS Code takes Ctrl+Tab,
+# and written as ^Tab.
 PAGE = """<!doctype html><title>{title}</title><script>
 setInterval(() => fetch("/alive").catch(() => {{}}), 100);
 function link() {{
@@ -19,7 +20,11 @@ function link() {{
 }}
 addEventListener("mousedown", link);
 addEventListener("keydown", event => {{
-  if (event.key == "l") link();
+  if (event.ctrlKey) {{
+    if (event.key != "Control") document.title += "^" + event.key;
+    event.preventDefault();
+  }}
+  else if (event.key == "l") link();
   else if (event.key == "d") {{
     const a = document.createElement("a"); a.href = "/file"; a.download = "evil.sh"; a.click();
   }}

@@ -33,6 +33,18 @@ def meters(window: Window) -> str:
     return " ".join(w.get_text() for w in widgets(window) if isinstance(w, Gtk.ProgressBar))
 
 
+def searched(window: Window) -> str:
+    """What is in the search."""
+    return next(w.get_text() for w in widgets(window) if isinstance(w, Gtk.SearchEntry))
+
+
+def row(window: Window, title: str) -> Adw.ActionRow:
+    """The VM or the folder of this name."""
+    return next(
+        w for w in widgets(window) if isinstance(w, Adw.ActionRow) and w.get_title() == title
+    )
+
+
 def button(window: Window, name: str) -> Gtk.Button:
     """A visible button with this label or tooltip."""
     buttons = (w for w in widgets(window) if isinstance(w, Gtk.Button))

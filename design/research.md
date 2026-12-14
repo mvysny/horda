@@ -34,6 +34,15 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - Python: a `load-failed` handler gets the address and the message, and the app goes on. **[verified 2026-12-13, PyGObject 3.58.1]**
 - Ruby: the process ended with a segmentation fault after a `load-failed` handler ran. **[verified 2026-12-13, ruby-gnome 4.4.0]**
 
+## R_gtk_keys — Where do the keys go in a window of tabs with web pages?
+
+- `Adw.TabView` has keys of its own, all on by default, which it takes before a page in a tab sees them: Ctrl+Tab and Ctrl+Shift+Tab, Ctrl+Page Up and Down and Ctrl+Home and End, these four with Shift to move the tab, and Alt+0 to Alt+9. `shortcuts=NONE` turns them off. **[docs; verified 2026-12-14, libadwaita 1.10.0]**
+- A `WebKit.WebView` has a hidden `Gtk.TextView` as its first child and passes every key on to it as well. After the page got Ctrl+Tab or Ctrl+Shift+Tab, that view emits `move-focus` on the window, and the focus goes into it or out of the page. **[verified 2026-12-14, WebKitGTK 2.54.3]**
+- Tab and Shift+Tab that the page doesn't take move the focus the same way, without `move-focus`. **[verified 2026-12-14, same]**
+- `grab_focus()` works on a widget that isn't shown, such as a page in a tab in the background, and then it gets the keys. **[verified 2026-12-14, GTK 4.24.2]**
+- A `Gtk.SearchEntry` with a key capture widget gets the letters typed anywhere in it, but the focus stays where it was, so Enter goes there. `search-started` comes with the first letter in an empty entry. **[verified 2026-12-14, same]**
+- A key event's keycode is the key's place, Linux's code plus 8; its keyval follows the layout. On a French keyboard the key 1 types `&`, and `1` only with Shift. **[docs, xkeyboard-config]**
+
 ## R_headless_keys — How can a test press keys without a screen?
 
 - `mutter --headless --wayland` takes key codes through D-Bus, `org.gnome.Mutter.RemoteDesktop`, and GTK and WebKit see ordinary key presses. **[verified 2026-12-13, mutter 51.2]**

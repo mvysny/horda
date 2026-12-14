@@ -29,5 +29,7 @@ for vm in "$FAKE_BOXES/${box:-local}"/*/; do
     exec python3 "$(dirname "$(readlink -f "$0")")/forward.py" "$forward" bash -c "$3"
   fi
 done
+# A line for each time, so that a test can count the tries.
+echo "$address" >> "$FAKE_BOXES/refused"
 echo "ssh: connect to host $address port 22: Connection refused" >&2
 exit 255

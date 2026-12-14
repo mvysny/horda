@@ -108,7 +108,10 @@ class CodeTab(Gtk.Box):
     def _load(self) -> None:
         self._loaded = True
         self._pages.set_visible_child_name("web")
-        self._web.grab_focus()
+        # Not in a tab in the background: a hidden page would take the keys typed in another one.
+        # The tab takes the focus when it is shown.
+        if self.get_mapped():
+            self._web.grab_focus()
         settings, origin = self._server.settings, self._server.origin
         assert settings is not None
         query = self._server.query(self.folder)

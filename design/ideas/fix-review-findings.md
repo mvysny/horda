@@ -7,28 +7,6 @@ after the last.
 
 Suggested order: the sections from top to bottom, one commit each.
 
-## Keys and focus
-
-- **After Start, Enter doesn't open the match.** Key capture puts the letters into the search without
-  moving the focus there, so Enter goes to whatever has it. The test for Start stops before Enter.
-  *Fix:* move the focus to the search entry when a search starts, without selecting its text.
-- **A tab in the background takes the keyboard.** `CodeTab._load()` always grabs the focus, also when
-  the connection arrives while the user types in another tab. *Fix:* only if the tab is mapped; the
-  `map` handler does the rest.
-- **Ctrl+Home, Ctrl+End and Ctrl+Tab change Horda's tab** instead of reaching code-server, as do
-  Ctrl+PageUp and Ctrl+PageDown, because Adw.TabView has shortcuts of its own, all on by default. README
-  promises that all other keys go to code-server. *Fix:*
-  `set_shortcuts(Adw.TabViewShortcuts.NONE)`, as `Window._switch` has the keys Horda wants.
-- **Escape does nothing once the focus is in the matches.** Only the search entry's `stop-search` is
-  handled. *Fix:* handle Escape for the whole of `ProjectsTab`.
-- **The selection jumps back to the first match.** Any change in any VM rebuilds `FolderList`, and an
-  unreachable VM reports a change at every retry, so Enter opens the wrong folder. *Fix:* in
-  `VMRow._failed`, call `_changed()` only if something did change, and keep the focused folder when the
-  list is rebuilt.
-- **Alt+1 to Alt+9 where digits need Shift,** on French, Czech or Slovak keyboards: `Window._switch`
-  compares the typed character, which is `&` or `+` there. *Not reproduced:* the test compositor has
-  only a US keyboard. *Fix:* compare the key's place, the `code` that the handler gets and drops.
-
 ## Finding folders
 
 - **One failed refresh hides all folders of a running VM.** The first letter typed asks every VM again,

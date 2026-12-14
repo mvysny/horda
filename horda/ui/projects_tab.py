@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from pathlib import Path
 
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, Gdk, Gtk
 
 from horda import boxes, state
 from horda.boxes import Box
@@ -30,9 +30,19 @@ class ProjectsTab(Gtk.Box):
         self._search = Gtk.SearchEntry(placeholder_text="Type to find a folder in a running VM")
         self._search.connect("search-changed", lambda _: self._typed())
         self._search.connect("activate", lambda _: self._open_best())
-        self._search.connect("stop-search", lambda _: self._search.set_text(""))  # Escape
-        # Also while a button has the focus, such as the Start that was just clicked.
+        self._search.connect("stop-search", lambda _: self._stop_search())  # Escape
+        # Also while a button has the focus, such as the Start that was just clicked. The focus
+        # stays there, so it follows the first letter: then Enter opens the best match.
         self._search.set_key_capture_widget(self)
+        self._search.connect(
+            "search-started", lambda _: self._search.get_delegate().grab_focus_without_selecting()
+        )
+        # Escape in the matches too, which the search doesn't see.
+        escape = Gtk.EventControllerKey()
+        escape.connect(
+            "key-pressed", lambda _, key, code, held: key == Gdk.KEY_Escape and self._stop_search()
+        )
+        self.add_controller(escape)
         self._problems = Gtk.Label(wrap=True, xalign=0, visible=False, css_classes=["error"])
         self._folders = FolderList(self._open)
         self._on_open = on_open
@@ -105,6 +115,14 @@ class ProjectsTab(Gtk.Box):
         self._folders.set_typed(typed)
         self._pages.set_visible_child_name("folders" if typed else "boxes")
         self._show_problems()
+
+    def _stop_search(self) -> bool:
+        """Back to the boxes, with the focus in the search. False if there was no search."""
+        if not self._search.get_text():
+            return False
+        self._search.set_text("")
+        self._search.grab_focus()
+        return True
 
     def _open_best(self) -> None:
         self._typed()  # "search-changed" comes a moment late, and Enter may be faster

@@ -13,9 +13,10 @@ import pytest
 from horda import state
 from horda.boxes import LOCAL, VM, State, at
 from horda.code_server import local_port
+from horda.ui import vm_row
 from horda.ui.window import Window
 from tests.desktop import wait_until
-from tests.window import button, labels, meters, open_folder, page, rows, widgets
+from tests.window import button, labels, meters, open_folder, page, row, rows, searched, widgets
 
 from gi.repository import Adw  # isort: skip - after horda.ui, which picks the versions
 
@@ -70,6 +71,47 @@ def test_typing_finds_folders_in_all_vms(boxes, open_window, desktop):
     wait_until(lambda: "web" in rows(window))
 
 
+def test_escape_goes_back_from_the_matches_too(boxes, open_window, desktop):
+    boxes.vm("local", "web", "work/shop")
+    window = open_window()
+    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
+    desktop.type("shop")
+    wait_until(lambda: "shop" in rows(window))
+    desktop.press("Tab")
+    wait_until(lambda: window.get_focus() == row(window, "shop"))
+    desktop.press("Escape")
+    wait_until(lambda: "web" in rows(window))
+    # The focus went back, so typing searches again.
+    desktop.type("shop")
+    wait_until(lambda: "shop" in rows(window))
+
+
+def test_the_chosen_match_stays_chosen_while_the_vms_change(
+    boxes, open_window, desktop, code_server, monkeypatch
+):
+    monkeypatch.setattr(vm_row, "RETRY_SECONDS", 0)  # a VM that doesn't answer is asked at once
+    code_server(boxes.vm("local", "web", "work/shop", "work/shed"))
+    phone = boxes.vm("local", "phone")
+    shutil.rmtree(phone / "home")
+    window = open_window()
+    wait_until(lambda: "Connection refused" in rows(window).get("phone", ""))
+    wait_until(lambda: rows(window).get("web") == "running · 3 folders")
+    desktop.type("sh")
+    wait_until(lambda: "shed" in rows(window))
+    chosen = row(window, "shed")
+    chosen.grab_focus()
+    # Asked again, and refused as before: nothing changed.
+    refused = boxes.root / "refused"
+    tries = refused.read_text().count("\n")
+    wait_until(lambda: refused.read_text().count("\n") > tries + 1)
+    assert window.get_focus() == chosen
+    # It answers, with another match.
+    (phone / "home" / "work" / "shell").mkdir(parents=True)
+    wait_until(lambda: "shell" in rows(window))
+    desktop.press("Enter")
+    wait_until(lambda: page(window) == "/home/work/shed:")
+
+
 def test_typing_notices_new_folders(boxes, open_window, desktop):
     home = boxes.vm("local", "web", "work") / "home"
     window = open_window()
@@ -79,16 +121,19 @@ def test_typing_notices_new_folders(boxes, open_window, desktop):
     wait_until(lambda: "shop" in rows(window))
 
 
-def test_starts_a_vm_and_finds_its_folders(boxes, open_window, desktop):
-    boxes.vm("tower", "web", "work/shop", state="off")
+def test_starts_a_vm_and_opens_its_folder(boxes, open_window, desktop, code_server):
+    code_server(boxes.vm("tower", "web", "work/shop", state="off"))
     window = open_window("tower")
     wait_until(lambda: rows(window) == {"web": "off"})
     button(window, "Start").grab_focus()
     desktop.press("Enter")
     wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
-    # The button had the focus and is gone; typing still searches.
+    # The button had the focus and is gone; typing still searches, and Enter opens.
     desktop.type("shop")
     wait_until(lambda: "shop" in rows(window))
+    assert searched(window) == "shop"
+    desktop.press("Enter")
+    wait_until(lambda: page(window) == "/home/work/shop:")
 
 
 def test_says_why_a_vm_does_not_start(boxes, open_window, desktop):
@@ -222,6 +267,44 @@ def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_
     desktop.press("Alt+1")
     wait_until(lambda: "web" in rows(window))
     open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:x")
+
+
+def test_other_keys_that_change_tabs_elsewhere_go_to_the_page(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    pressed = ""
+    for key in ("Home", "End", "Tab", "PageUp", "PageDown"):
+        desktop.press(f"Ctrl+{key}")
+        pressed += f"^{key}"
+        wait_until(lambda pressed=pressed: page(window) == f"/home/work/shop:{pressed}")
+    # The page still has the keyboard, also after Ctrl+Shift+Tab.
+    desktop.press("Ctrl+Shift+Tab")
+    desktop.type("x")
+    wait_until(lambda: page(window).endswith("x"))
+
+
+def test_a_tab_that_connects_in_the_background_leaves_the_keyboard_alone(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    phone = boxes.vm("local", "phone", "work/camera")
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.press("Alt+1")
+    open_folder(window, desktop, "camera")
+    wait_until(lambda: "config.yaml: No such file" in labels(window))
+    desktop.press("Alt+2")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    # The next try connects, while the user types in another tab.
+    server = code_server(phone)
+    wait_until(lambda: server.logins == 1, 10)
+    desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
 
 

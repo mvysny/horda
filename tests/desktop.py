@@ -32,8 +32,9 @@ _BUS = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuratio
 # Linux key codes, which follow the keys' places on a US keyboard.
 _ROWS = {2: "1234567890-=", 16: "qwertyuiop[]", 30: "asdfghjkl;'`", 44: "zxcvbnm,./"}
 KEYS = {key: first + i for first, row in _ROWS.items() for i, key in enumerate(row)}
-KEYS |= {"Escape": 1, "Backspace": 14, "Enter": 28, "Ctrl": 29, "Shift": 42, "Alt": 56, " ": 57}
-KEYS |= {"Home": 102, "Up": 103, "Left": 105, "Right": 106, "End": 107, "Down": 108}
+KEYS |= {"Escape": 1, "Backspace": 14, "Tab": 15, "Enter": 28, "Ctrl": 29, "Shift": 42, "Alt": 56}
+KEYS |= {" ": 57, "Home": 102, "Up": 103, "PageUp": 104, "Left": 105, "Right": 106, "End": 107}
+KEYS |= {"Down": 108, "PageDown": 109}
 _LEFT_BUTTON = 0x110  # BTN_LEFT, from linux/input-event-codes.h
 
 

@@ -10,6 +10,9 @@ from horda.state import StateError
 from horda.ui.code_tab import CodeTab, browser_session
 from horda.ui.projects_tab import ProjectsTab
 
+DIGIT_KEYS = range(10, 19)
+"""The keys 1 to 9 by their place, whatever the layout: Linux's key codes plus 8, as in X."""
+
 
 class Window(Adw.ApplicationWindow):
     """A tab bar that starts with the projects, or what is wrong if the saved state is unusable."""
@@ -18,7 +21,9 @@ class Window(Adw.ApplicationWindow):
         super().__init__(application=app, title="Horda", default_width=1280, default_height=800)
         self._state_path = state_path
         self._vms: dict[str, tuple[CodeServer, WebKit.NetworkSession]] = {}
-        self._tabs = Adw.TabView()
+        # Without its own keys, such as Ctrl+Tab and Ctrl+Home: they belong to code-server, and
+        # _switch has those Horda wants. See R_gtk_keys.
+        self._tabs = Adw.TabView(shortcuts=Adw.TabViewShortcuts.NONE)
         frame = Adw.ToolbarView()
         frame.add_top_bar(Adw.HeaderBar())
         self.set_content(frame)
@@ -38,8 +43,16 @@ class Window(Adw.ApplicationWindow):
         # Before the page in a tab gets the key, or code-server would keep it, see
         # R_webkit_code_server.
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
-        keys.connect("key-pressed", lambda _, key, code, held: self._switch(key, held))
+        keys.connect("key-pressed", lambda _, key, code, held: self._switch(key, code, held))
         self.add_controller(keys)
+        self.connect("move-focus", lambda *_: self._keep_focus_in_page())
+
+    def _keep_focus_in_page(self) -> None:
+        """Ctrl+Tab and Ctrl+Shift+Tab reach the page, and then WebKit moves the focus out of it
+        all the same: the page would get no more keys. See R_gtk_keys."""
+        focus = self.get_focus()
+        if isinstance(focus, WebKit.WebView) and focus.get_mapped():
+            self.stop_emission_by_name("move-focus")
 
     def _open(self, folder: Folder) -> None:
         """Shows the folder's tab, and makes it first if there is none."""
@@ -58,17 +71,22 @@ class Window(Adw.ApplicationWindow):
         page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · ~/{folder.path}"))
         self._tabs.set_selected_page(page)
 
-    def _switch(self, key: int, held: Gdk.ModifierType) -> bool:
-        """Alt+1 to Alt+9 and Alt+arrows change the tab."""
+    def _switch(self, key: int, code: int, held: Gdk.ModifierType) -> bool:
+        """Alt+1 to Alt+9 and Alt+arrows change the tab.
+
+        A digit by the key's place: on a French, Czech or Slovak keyboard, the key 1 types `&` or
+        `+`, and the digit needs Shift. See R_gtk_keys.
+        """
         if held & Gtk.accelerator_get_default_mod_mask() != Gdk.ModifierType.ALT_MASK:
             return False
         if key == Gdk.KEY_Left:
             self._tabs.select_previous_page()
         elif key == Gdk.KEY_Right:
             self._tabs.select_next_page()
-        elif Gdk.KEY_1 <= key <= Gdk.KEY_9:
-            if key - Gdk.KEY_1 < self._tabs.get_n_pages():
-                self._tabs.set_selected_page(self._tabs.get_nth_page(key - Gdk.KEY_1))
+        elif code in DIGIT_KEYS:
+            nth = DIGIT_KEYS.index(code)
+            if nth < self._tabs.get_n_pages():
+                self._tabs.set_selected_page(self._tabs.get_nth_page(nth))
         else:
             return False
         return True

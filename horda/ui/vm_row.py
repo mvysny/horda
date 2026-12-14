@@ -77,8 +77,10 @@ class VMRow(Adw.ActionRow):
         self._asking = False
         if self.vm.state is not State.RUNNING:
             return
-        self.listing, self.problem = None, problem
-        self._changed()
+        # Not at every try: the matches are found anew at each change.
+        if (self.listing, self.problem) != (None, problem):
+            self.listing, self.problem = None, problem
+            self._changed()
         GLib.timeout_add_seconds(self._retry_seconds, self._retry)
         self._retry_seconds = min(self._retry_seconds * 2, MOST_RETRY_SECONDS)
 

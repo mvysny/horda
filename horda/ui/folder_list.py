@@ -71,10 +71,16 @@ class FolderList(Gtk.ListBox):
             # A slower answer to what was typed before must not replace the present one.
             if search != self._search:
                 return
+            # The match the user went to with the keys stays chosen; if it is gone, the best one.
+            focused = self.get_focus_child()
+            chosen = isinstance(focused, FolderRow) and focused.is_focus()
             self.remove_all()
             self.set_placeholder(self._empty)  # remove_all() removes that too
             for folder in folders:
                 self.append(FolderRow(folder))
+            if chosen and folders:
+                nth = folders.index(focused.folder) if focused.folder in folders else 0
+                self.get_row_at_index(nth).grab_focus()
             self._empty.set_label(error or "No such folder in a running VM")
             self._up_to_date = True
             if self._open_best:
