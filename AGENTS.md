@@ -32,7 +32,7 @@ Every fact lives in exactly one of these; the others link to it.
 - **Commands name a box only as `boxes.at` accepted it, and a VM only by its UUID.** Any other name would need quoting for a shell that may be bash or fish.
 - **Horda never accepts an ssh key.** ssh refuses an unknown one, and the window says how the user accepts it. See `D_strict_host_keys`.
 - **Nothing waits on GTK's main loop.** A VM that is off takes seconds to fail; run programs through `process.ask`, which answers later.
-- **GTK, Adw and WebKit are imported only after `horda.ui`.** That package picks their versions, and the first import decides.
+- **GTK, Adw, WebKit and VTE are imported only after `horda.ui`.** That package picks their versions, and the first import decides.
 
 ## Module map
 
@@ -43,7 +43,7 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Conventions
 
-- **Python 3.11+, GTK 4, libadwaita, WebKitGTK, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
+- **Python 3.11+, GTK 4, libadwaita, WebKitGTK, VTE, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
 - **Linux everywhere,** on the host, the boxes and the VMs: GNU tools and `/proc` are there, and nothing is done for macOS or Windows.
 - **Type hints everywhere in `horda/`, checked by `mypy --strict`.** PyGObject has no type information, so GTK calls are covered by the window tests instead.
 - **Tests drive the real window with real keys;** only the boxes and VMs are stand-ins. No mocks.

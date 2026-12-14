@@ -6,7 +6,7 @@ import subprocess
 import pytest
 
 from horda.boxes import LOCAL, VM, State, at
-from horda.ssh import advice_for_box, advice_for_vm, forward, host_name, in_vm, on_box
+from horda.ssh import advice_for_box, advice_for_vm, forward, host_name, in_vm, login, on_box
 
 UUID = "00000000-0000-0000-0000-000000000001"
 
@@ -37,6 +37,17 @@ def test_a_vm_gets_nothing_to_reach_out_with(box, control):
     # Nor what ~/.ssh/config may add: a terminal, or a command in the place of Horda's.
     assert options["requesttty"] == "false"
     assert "remotecommand" not in options
+
+
+@needs_ssh
+@pytest.mark.parametrize("box", [LOCAL, at("tower")])
+def test_a_login_gets_a_terminal_and_nothing_else(box):
+    options = understood(login(VM(box, UUID, "web", State.RUNNING), "10.0.0.7"))
+    assert options["requesttty"] == "true"
+    assert "remotecommand" not in options  # the login shell, not what ~/.ssh/config says
+    assert options["forwardagent"] == options["forwardx11"] == "no"
+    assert options["clearallforwardings"] == options["batchmode"] == "yes"
+    assert options["stricthostkeychecking"] == "true"
 
 
 @needs_ssh

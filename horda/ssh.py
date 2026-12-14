@@ -10,10 +10,10 @@ _SSH = [
     "ssh",
     # Whatever ~/.ssh/config says: a taken-over VM could use a forwarded agent to log in elsewhere.
     "-a", "-x",
-    # Nor a terminal, which would end each line with a carriage return, nor a command of its own
-    # in the place of Horda's.
-    "-T", "-o", "RemoteCommand=none",
-    # There is no terminal to ask for a password on, so fail instead of hanging.
+    # Nor a command of its own in the place of Horda's, or of the login shell.
+    "-o", "RemoteCommand=none",
+    # Fail instead of asking for a password: mostly there is no terminal to ask on, and where there
+    # is one, the other connections to the VM would fail all the same.
     "-o", "BatchMode=yes",
     # Horda never decides whether a key is the right one; `advice` says how the user does.
     "-o", "StrictHostKeyChecking=yes",
@@ -23,6 +23,9 @@ _SSH = [
     # Only errors: the other side's greeting could pose as one, with advice of its own.
     "-o", "LogLevel=ERROR",
 ]  # fmt: skip
+
+# Nor a terminal, whatever ~/.ssh/config says, as it would end each line with a carriage return.
+_NO_TERMINAL = "-T"
 
 # Nor a shared connection: VMs on two boxes can have the same address, and would share it.
 _ALONE = ["-S", "none"]
@@ -36,7 +39,7 @@ def on_box(box: Box, command: str) -> list[str]:
     """Runs a `sh` command on a box, which may be this computer."""
     if box.host is None:
         return ["sh", "-c", command]
-    return [*_SSH, *_ALONE, *_NO_FORWARDS, "--", box.host, in_sh(command)]
+    return [*_SSH, _NO_TERMINAL, *_ALONE, *_NO_FORWARDS, "--", box.host, in_sh(command)]
 
 
 def in_sh(command: str) -> str:
@@ -54,12 +57,22 @@ def in_vm(vm: VM, address: str, command: str, control: str | None = None) -> lis
     ssh is told the VM's name and, separately, its address, so a `Host` section in ~/.ssh/config
     applies to the VM by name. With a `control` socket, `forward` can add a port to the connection.
     """
+    return [*_to_vm(vm, address, control), _NO_TERMINAL, "--", host_name(vm), command]
+
+
+def login(vm: VM, address: str) -> list[str]:
+    """Logs in to a VM as `ssh web` does in a terminal, for a terminal to run: a login shell in the
+    home folder."""
+    return [*_to_vm(vm, address, None), "-t", "--", host_name(vm)]
+
+
+def _to_vm(vm: VM, address: str, control: str | None) -> list[str]:
     argv = [*_SSH, *(_ALONE if control is None else ["-M", "-S", control]), *_route(vm, address)]
     if vm.box.host is not None:
         # Not ProxyJump: it doesn't pass BatchMode on, see R_ssh_jump.
-        proxy = [*_SSH, *_ALONE, "-W", "'[%h]:%p'", "--", vm.box.host]
+        proxy = [*_SSH, _NO_TERMINAL, *_ALONE, "-W", "'[%h]:%p'", "--", vm.box.host]
         argv += ["-o", "ProxyCommand=" + " ".join(proxy)]
-    return [*argv, *_NO_FORWARDS, "--", host_name(vm), command]
+    return [*argv, *_NO_FORWARDS]
 
 
 def forward(control: str, port: str) -> list[str]:

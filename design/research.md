@@ -1,7 +1,7 @@
 # Research
 
-What the things Horda stands on actually do: WebKitGTK, GTK and its compositor, code-server, ssh,
-virsh, fzf. About
+What the things Horda stands on actually do: WebKitGTK, VTE, GTK and its compositor, code-server,
+ssh, virsh, fzf. About
 them, never about us; a choice goes to `decisions.md`. One claim per bullet, each with where it
 comes from: **[docs]**, **[src]**, **[verified <date>, <version>]** or **[unverified]**. Cite by
 slug, `R_<slug>`. Checked against Fedora 45.
@@ -47,6 +47,18 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - `grab_focus()` works on a widget that isn't shown, such as a page in a tab in the background, and then it gets the keys. **[verified 2026-12-14, GTK 4.24.2]**
 - A `Gtk.SearchEntry` with a key capture widget gets the letters typed anywhere in it, but the focus stays where it was, so Enter goes there. `search-started` comes with the first letter in an empty entry. **[verified 2026-12-14, same]**
 - A key event's keycode is the key's place, Linux's code plus 8; its keyval follows the layout. On a French keyboard the key 1 types `&`, and `1` only with Shift. **[docs, xkeyboard-config]**
+- A `Vte.Terminal` takes Tab, Shift+Tab, Ctrl+Tab and Ctrl+Shift+Tab itself, and keeps the focus. **[verified 2026-12-14, VTE 0.84.1]**
+
+## R_vte — What does VTE do with the program it runs, and with what that program prints?
+
+- OSC 52, which asks the terminal to set or read the clipboard, is ignored, for the primary selection too: nothing is set, and a request to read gets no answer. **[verified 2026-12-14, VTE 0.84.1]**
+- `CSI 21 t` and `CSI 20 t`, which ask for the title, get an empty one back, `ESC ] l ESC \`, whatever the program set. **[verified 2026-12-14, same]**
+- Links (OSC 8), sixel pictures and OSC 777's notifications are off until the app turns them on: `allow-hyperlink`, `enable-sixel` and `enable-legacy-osc777` are false. **[verified 2026-12-14, same]**
+- The title (OSC 2) and the folder (OSC 7) that a program sets are kept as properties, and `termprop-changed` tells of them. **[verified 2026-12-14, same]**
+- Questions about the terminal itself are answered to the program: its kind (`CSI c`), its colours (OSC 10), its settings (DECRQSS). **[verified 2026-12-14, same]**
+- `child-exited` gives the status as waitpid() does: `exit 255` is 65280, an end by SIGTERM is 15. **[verified 2026-12-14, same]**
+- `spawn_async` gives the program `TERM=xterm-256color`, `COLORTERM=truecolor` and `VTE_VERSION`, and the rest of the app's environment. **[verified 2026-12-14, same]**
+- Unless told otherwise it keeps 512 lines to scroll back through, and its font is `monospace` at 10 points. **[verified 2026-12-14, same]**
 
 ## R_headless_keys — How can a test press keys without a screen?
 

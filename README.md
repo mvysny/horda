@@ -6,8 +6,8 @@ build script or a misled agent can't reach the rest of your computer. Horda owns
 list of projects and the connections; ssh, code-server and tmux do the rest.
 
 **Today** it shows your VMs and how busy the machines are that run them, starts a VM, finds a folder
-in any running VM as you type, and opens it in that VM's code-server, in a tab. Terminals come next,
-see `design/ideas/`.
+in any running VM as you type, and opens it in that VM's code-server, in a tab; a terminal in the same
+VM goes next to it. Terminals that outlive the window come next, see `design/ideas/`.
 
 ## The setup it expects
 
@@ -50,13 +50,13 @@ project. The less a VM holds, the less an accident in it can cost.
 On your computer, from your distribution's own packages. On Fedora:
 
 ```
-sudo dnf install python3-gobject gtk4 libadwaita webkitgtk6.0 python3-pyyaml openssh-clients fzf
+sudo dnf install python3-gobject gtk4 libadwaita webkitgtk6.0 vte291-gtk4 python3-pyyaml openssh-clients fzf
 ```
 
 On Ubuntu 26.04:
 
 ```
-sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit-6.0 python3-yaml openssh-client fzf libglib2.0-bin
+sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit-6.0 gir1.2-vte-3.91 python3-yaml openssh-client fzf libglib2.0-bin
 ```
 
 Get a checkout of this repository and start it:
@@ -82,6 +82,9 @@ Host web
   Escape goes back to the boxes.
 - **Enter** opens the first match once all running VMs have answered, a click any other one. Alt+1
   to Alt+9 and Alt+arrows change the tab; all other keys go to code-server.
+- **Alt+T** opens a terminal right after the tab you are in, logged in to the same VM, in your home
+  folder there. It closes when its shell ends, and closing it, or Horda, ends the shell and what
+  runs in it. Ctrl+Shift+C and Ctrl+Shift+V copy and paste.
 - **A link** in code-server opens in your normal browser. A download is refused: use `scp`.
 - **Start** a VM with its button. Its folders can be found as soon as it answers.
 - **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.

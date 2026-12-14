@@ -6,7 +6,7 @@ from pathlib import Path
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 
-from gi.repository import Adw, Gio, GLib, Gtk, WebKit  # isort: skip - after horda.ui, which picks the versions
+from gi.repository import Adw, Gio, GLib, Gtk, Vte, WebKit  # isort: skip - after horda.ui, which picks the versions
 
 
 def widgets(parent: Gtk.Widget) -> Iterator[Gtk.Widget]:
@@ -56,6 +56,25 @@ def page(window: Window) -> str:
     return next((w.get_title() for w in widgets(window) if isinstance(w, WebKit.WebView)), "")
 
 
+def terminal(window: Window) -> str:
+    """What the terminal that is shown shows."""
+    shown = (w for w in widgets(window) if isinstance(w, Vte.Terminal))
+    return "\n".join(w.get_text_format(Vte.Format.TEXT) for w in shown)
+
+
+def prompted(window: Window) -> bool:
+    """Whether bash, as the stand-in for ssh starts it, waits for a command; `#` if root runs it."""
+    return terminal(window).rstrip().endswith(("$", "#"))
+
+
+def tabs(window: Window) -> list[str]:
+    """The titles of the tabs in their order, the one that is shown in brackets."""
+    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
+    shown = view.get_selected_page()
+    pages = (view.get_nth_page(i) for i in range(view.get_n_pages()))
+    return [f"[{p.get_title()}]" if p == shown else p.get_title() for p in pages]
+
+
 def open_folder(window: Window, desktop: Desktop, name: str) -> None:
     """Types its name and Enter at once, also before the VMs have answered."""
     desktop.type(name)
@@ -63,9 +82,9 @@ def open_folder(window: Window, desktop: Desktop, name: str) -> None:
 
 
 def text(window: Window) -> str:
-    """Everything there is to read, in the web page too."""
+    """Everything there is to read, in the web page and the terminal too."""
     words = "return document.title + '\\n' + (document.body?.innerText ?? '')"
-    return "\n".join([labels(window), meters(window), *_ask_pages(window, words)])
+    return "\n".join([labels(window), meters(window), *_ask_pages(window, words), terminal(window)])
 
 
 def save_png(window: Window, path: Path) -> None:

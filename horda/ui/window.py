@@ -11,6 +11,7 @@ from horda.folders import Folder
 from horda.state import StateError
 from horda.ui.code_tab import CodeTab, browser_session
 from horda.ui.projects_tab import ProjectsTab
+from horda.ui.terminal_tab import TerminalTab
 
 DIGIT_KEYS = range(10, 19)
 """The keys 1 to 9 by their place, whatever the layout: Linux's key codes plus 8, as in X."""
@@ -24,7 +25,7 @@ class Window(Adw.ApplicationWindow):
         self._state_path = state_path
         self._vms: dict[str, tuple[CodeServer, WebKit.NetworkSession]] = {}
         # Without its own keys, such as Ctrl+Tab and Ctrl+Home: they belong to code-server, and
-        # _switch has those Horda wants. See R_gtk_keys.
+        # _pressed has those Horda wants. See R_gtk_keys.
         self._tabs = Adw.TabView(shortcuts=Adw.TabViewShortcuts.NONE)
         frame = Adw.ToolbarView()
         frame.add_top_bar(Adw.HeaderBar())
@@ -45,7 +46,7 @@ class Window(Adw.ApplicationWindow):
         # Before the page in a tab gets the key, or code-server would keep it, see
         # R_webkit_code_server.
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
-        keys.connect("key-pressed", lambda _, key, code, held: self._switch(key, code, held))
+        keys.connect("key-pressed", lambda _, key, code, held: self._pressed(key, code, held))
         self.add_controller(keys)
         self.connect("move-focus", lambda *_: self._keep_focus_in_page())
 
@@ -94,8 +95,24 @@ class Window(Adw.ApplicationWindow):
             )
             return given.get(vm.id) or local_port(vm, given.values()), problem
 
-    def _switch(self, key: int, code: int, held: Gdk.ModifierType) -> bool:
-        """Alt+1 to Alt+9 and Alt+arrows change the tab.
+    def _open_terminal(self) -> None:
+        """In the VM of the tab that is shown, right after it. Not from the projects: no VM."""
+        shown = self._tabs.get_selected_page()
+        tab = shown.get_child()
+        if isinstance(tab, CodeTab):
+            vm = tab.folder.vm
+        elif isinstance(tab, TerminalTab):
+            vm = tab.vm
+        else:
+            return
+        page = self._tabs.insert(TerminalTab(vm), self._tabs.get_page_position(shown) + 1)
+        page.set_title(f"~ · {vm.name}")
+        page.set_icon(Gio.ThemedIcon.new("utilities-terminal-symbolic"))
+        page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · ~"))
+        self._tabs.set_selected_page(page)
+
+    def _pressed(self, key: int, code: int, held: Gdk.ModifierType) -> bool:
+        """Alt+1 to Alt+9 and Alt+arrows change the tab, Alt+T opens a terminal.
 
         A digit by the key's place: on a French, Czech or Slovak keyboard, the key 1 types `&` or
         `+`, and the digit needs Shift. See R_gtk_keys.
@@ -110,6 +127,8 @@ class Window(Adw.ApplicationWindow):
             nth = DIGIT_KEYS.index(code)
             if nth < self._tabs.get_n_pages():
                 self._tabs.set_selected_page(self._tabs.get_nth_page(nth))
+        elif Gdk.keyval_to_lower(key) == Gdk.KEY_t:
+            self._open_terminal()
         else:
             return False
         return True

@@ -3,7 +3,9 @@
 # really runs, with the VM's home as its home. A file `slow` in the VM's folder makes it take a
 # second to answer, `connection-lost` breaks the connection after a few bytes. A connection with
 # -M -S <socket> forwards the ports that `-S <socket> -O forward -L …` asks for, see forward.py.
-address="" box="" control="" master="" operation="" forward=""
+# Without a command it is a login to bash. With -t, bash has the terminal, prompts, and writes its
+# process number into the VM's file `shell`; without, it reads a pipe, as with the real ssh -T.
+address="" box="" control="" master="" operation="" forward="" terminal=""
 while [ "$1" != "--" ]; do
   case "$1" in
     HostName=*) address="${1#HostName=}" ;;
@@ -12,10 +14,16 @@ while [ "$1" != "--" ]; do
     -S) control="$2" ;;
     -O) operation="$2" ;;
     -L) forward="$2" ;;
+    -t) terminal=yes ;;
   esac
   shift
 done
 host="$2"
+if [ $# -lt 3 ] && [ -n "$terminal" ]; then
+  set -- "$1" "$2" 'cd && echo $$ > ../shell && exec bash --norc --noprofile -i'
+elif [ $# -lt 3 ]; then
+  set -- "$1" "$2" 'cd && cat | bash --norc --noprofile'
+fi
 fake="$(dirname "$(readlink -f "$0")")"
 [ "$operation" != forward ] || exec python3 "$fake/forward.py" --ask "$control" "$forward"
 if [ -z "$address" ]; then

@@ -91,3 +91,16 @@ listens: its ssh would then hold the user's own ports while a tab is open, and t
 it. Why not a config made from what `ssh -G` prints, without the forwards: that output isn't meant to
 be read back as a config, and every option ssh adds would have to pass through it. Why not only say
 which line of the config is in the way: the tab still couldn't connect.
+
+## D_terminal_escapes — Why may what a VM prints drive a terminal on the host?
+
+A terminal tab is what `ssh web` in GNOME's terminal is, and that terminal is VTE as well: the VM's
+programs need colours, a cursor that moves and whole screens of their own, such as an editor's, so
+what they print goes to VTE as it is. What could reach the host stays off (`R_vte`): VTE ignores a
+request to set or read the clipboard, answers a request for the title with an empty one, so that a
+title can't be typed back to the shell as a command, and Horda leaves links, pictures and
+notifications off. Horda doesn't use the title or the folder that a program sets: the tab's title
+would be the VM's words, and the folder would end up in a command. Its own messages go into a
+banner, never into the terminal, where an error that quotes the VM would be read as escape
+sequences. Why not filter what the VM prints: a filter has to read it as a terminal does, which is
+more code on the host than all of Horda, and it would still pass most of it on.
