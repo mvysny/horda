@@ -1,11 +1,12 @@
 """Horda's only window."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, WebKit
 
 from horda import desktop_entry, state
-from horda.boxes import VM
+from horda.boxes import VM, State
 from horda.code_server import CodeServer, local_port
 from horda.colours import Colours
 from horda.folders import Folder
@@ -181,7 +182,10 @@ class Window(Adw.ApplicationWindow):
             said = f"code-server opens folders in the home of {tab.vm.label} only, not {tab.where}"
             self._toasts.add_toast(Adw.Toast(title=said, use_markup=False))
             return
-        self._open(Folder(tab.vm, tab.folder), self._tabs.get_page_position(shown) + 1)
+        # It runs, as the session is there. The terminal may have its VM from a folder's tab that
+        # started it, and so as it was then, off: a new tab would start it again.
+        vm = replace(tab.vm, state=State.RUNNING)
+        self._open(Folder(vm, tab.folder), self._tabs.get_page_position(shown) + 1)
 
     def _close_shown(self) -> None:
         """As its close button does: a terminal asks first if something other than its shell runs.

@@ -376,6 +376,33 @@ def test_alt_i_shows_the_code_server_of_the_folder_the_terminal_started_in(
     assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
 
 
+def test_alt_i_knows_that_the_vm_runs_also_after_the_tab_that_started_it(
+    boxes, open_window, desktop, code_server, state_path
+):
+    web = boxes.vm("local", "web", "work/shop", state="off")
+    code_server(web)
+    state.save_recent(state_path, [((web / "uuid").read_text().strip(), "work/shop")])
+    window = open_window()
+    wait_until(lambda: rows(window).get("shop") == "web · ~/work/shop · off")
+    desktop.press("Tab")
+    desktop.press("Enter")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: tab_order(window) == ["Projects", "[>_ shop]"])
+    # Without an address for a moment, the new tab says so, rather than that the VM boots.
+    address = (web / "address").read_text()
+    (web / "address").write_text("")
+    desktop.press("Alt+i")
+    wait_until(lambda: "web: it has no network address yet\nTrying again…" in labels(window))
+    assert "booting" not in labels(window)
+    (web / "address").write_text(address)
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+
+
 def test_alt_i_says_why_not_from_a_terminal_outside_the_home(
     boxes, open_window, desktop, code_server
 ):
