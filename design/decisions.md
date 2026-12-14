@@ -245,9 +245,14 @@ window's buttons, a row of tabs takes a header bar's height off every page for n
 title bar is Horda's name, the tabs, and the window's buttons (`title_bar.TitleBar`).
 
 Every tab stays in sight: each is as wide as its title, and they wrap onto more rows when they
-don't fit. A title can then name the whole folder, `~/work/acme/api · web`, where the folder's own
-name would give `api · web` to every `api`. The window's buttons stay beside the first row, so they
-don't move when the tabs wrap.
+don't fit. The window's buttons stay beside the first row, so they don't move when the tabs wrap.
+
+A title is the folder's own name, `api`, and the VM's colour tints the tab, a line of it under the
+one that is shown. The whole folder and the VM's name, `~/work/acme/api · web`, made every tab
+long, and the colour already says the VM; a dot of it in front said so less at a glance than the
+tint does. Two folders of the same name then look alike, which is rare among the projects one
+works on: the tooltip tells them apart. A terminal's tab is titled as its folder's is, so it has a
+terminal's icon; a folder's tab has none, so that the terminals stand out.
 
 Why not `Adw.TabBar`: it keeps its tabs on one row and scrolls them (`R_adw_tab_bar`), so a tab
 that doesn't fit is out of sight, which wrapping is there to prevent. It takes action widgets at

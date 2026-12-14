@@ -302,7 +302,7 @@ def test_a_recent_folder_starts_its_vm_and_its_tab_waits_until_it_booted(
     desktop.press("Tab")
     desktop.press("Enter")
     wait_until(lambda: "booting up" in labels(window))
-    assert titles(window) == ["~/work/shop · web"]
+    assert titles(window) == ["shop"]
     (web / "address").write_text(address)
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
 
@@ -583,16 +583,16 @@ def test_shift_alt_page_keys_move_the_tab_but_never_before_projects(
     desktop.press("Alt+2")
     wait_until(lambda: page(window) == "/home/work/api:")
     desktop.press("Shift+Alt+PageUp")
-    wait_until(lambda: titles(window) == ["~/work/api · web", "~/work/shop · web"])
+    wait_until(lambda: titles(window) == ["api", "shop"])
     desktop.press("Shift+Alt+PageUp")
     desktop.press("Alt+Home")
     wait_until(lambda: "web" in rows(window))
     desktop.press("Shift+Alt+PageDown")
     desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/api:")
-    assert titles(window) == ["~/work/api · web", "~/work/shop · web"]
+    assert titles(window) == ["api", "shop"]
     desktop.press("Shift+Alt+PageDown")
-    wait_until(lambda: titles(window) == ["~/work/shop · web", "~/work/api · web"])
+    wait_until(lambda: titles(window) == ["shop", "api"])
     # The tab that moved is still shown, and its page has the keys.
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/api:x")
@@ -602,22 +602,16 @@ def test_the_pointer_drags_a_tab_to_another_place(boxes, open_window, desktop, c
     code_server(boxes.vm("local", "web", "work/shop", "work/api", "work/docs"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api", "docs")
-    drag_tab(window, desktop, "~/work/shop · web", "~/work/docs · web")
-    wait_until(
-        lambda: titles(window) == ["~/work/api · web", "~/work/docs · web", "~/work/shop · web"]
-    )
-    drag_tab(window, desktop, "~/work/docs · web", "~/work/api · web")
-    wait_until(
-        lambda: titles(window) == ["~/work/docs · web", "~/work/api · web", "~/work/shop · web"]
-    )
+    drag_tab(window, desktop, "shop", "docs")
+    wait_until(lambda: titles(window) == ["api", "docs", "shop"])
+    drag_tab(window, desktop, "docs", "api")
+    wait_until(lambda: titles(window) == ["docs", "api", "shop"])
     # The tab that was dragged is shown, and its page has the keys.
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/docs:x")
     # Onto Projects, it goes right after it: Projects stays first.
-    drag_tab(window, desktop, "~/work/shop · web", "Projects")
-    wait_until(
-        lambda: titles(window) == ["~/work/shop · web", "~/work/docs · web", "~/work/api · web"]
-    )
+    drag_tab(window, desktop, "shop", "Projects")
+    wait_until(lambda: titles(window) == ["shop", "docs", "api"])
 
 
 def test_a_tab_dropped_off_the_tabs_stays_where_it_was_with_its_page(
@@ -629,11 +623,11 @@ def test_a_tab_dropped_off_the_tabs_stays_where_it_was_with_its_page(
     desktop.press("Alt+1")
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
-    drag_tab(window, desktop, "~/work/shop · web", down=300)
+    drag_tab(window, desktop, "shop", down=300)
     # A page loaded anew would have lost the x.
     desktop.type("y")
     wait_until(lambda: page(window) == "/home/work/shop:xy")
-    assert titles(window) == ["~/work/shop · web", "~/work/api · web"]
+    assert titles(window) == ["shop", "api"]
 
 
 def test_a_click_shows_a_tab_and_its_x_or_the_middle_button_closes_one(
@@ -642,15 +636,15 @@ def test_a_click_shows_a_tab_and_its_x_or_the_middle_button_closes_one(
     code_server(boxes.vm("local", "web", "work/shop", "work/api", "work/docs"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api", "docs")
-    click(window, desktop, tab(window, "~/work/api · web"))
+    click(window, desktop, tab(window, "api"))
     wait_until(lambda: page(window) == "/home/work/api:")
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/api:x")
-    shop = tab(window, "~/work/shop · web")
+    shop = tab(window, "shop")
     click(window, desktop, next(w for w in widgets(shop) if isinstance(w, Gtk.Button)))
-    wait_until(lambda: titles(window) == ["~/work/api · web", "~/work/docs · web"])
-    click(window, desktop, tab(window, "~/work/docs · web"), middle=True)
-    wait_until(lambda: titles(window) == ["~/work/api · web"])
+    wait_until(lambda: titles(window) == ["api", "docs"])
+    click(window, desktop, tab(window, "docs"), middle=True)
+    wait_until(lambda: titles(window) == ["api"])
     # The tab that was shown still is, and its page still has the keys.
     desktop.type("y")
     wait_until(lambda: page(window) == "/home/work/api:xy")
@@ -665,24 +659,25 @@ def test_ctrl_alt_w_closes_the_tab_that_is_shown_but_never_projects(
     desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.press("Ctrl+Alt+w")
-    wait_until(lambda: titles(window) == ["~/work/api · web"])
+    wait_until(lambda: titles(window) == ["api"])
     desktop.press("Alt+Home")
     wait_until(lambda: tab_order(window)[0] == "[Projects]")
     desktop.press("Ctrl+Alt+w")
     # Once the letter is in the search, Ctrl+Alt+W has been and gone.
     desktop.type("a")
     wait_until(lambda: searched(window) == "a")
-    assert tab_order(window) == ["[Projects]", "~/work/api · web"]
+    assert tab_order(window) == ["[Projects]", "api"]
 
 
 def test_the_tabs_follow_horda_in_the_title_bar_and_wrap_onto_more_rows(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api", "work/docs"))
+    names = ("shop-storefront", "billing-payments", "user-documentation")
+    code_server(boxes.vm("local", "web", *(f"work/{name}" for name in names)))
     window = open_window()
     window.set_default_size(600, 500)
     wait_until(lambda: window.get_width() == 600)
-    open_tabs(window, desktop, "shop", "api", "docs")
+    open_tabs(window, desktop, *names)
     shown = [tab(window, title) for title in ["Projects", *titles(window)]]
     places = [shown_tab.compute_bounds(window)[1] for shown_tab in shown]
     name = next(w for w in widgets(window) if isinstance(w, Gtk.Label) and w.get_label() == "Horda")
@@ -806,8 +801,8 @@ def test_each_vm_has_a_colour_of_its_own_on_its_tabs(
         open_folder(window, desktop, f"{name}-app")
         wait_until(lambda name=name: page(window) == f"/home/work/{name}-app:", 10)
     assert tabs(window) == [
-        ("~/work/web-app · web", PALETTE[1]),
-        ("~/work/phone-app · phone", PALETTE[0]),
+        ("web-app", PALETTE[1]),
+        ("phone-app", PALETTE[0]),
     ]
     assert sorted(state.colours(state_path).values()) == sorted(PALETTE[:2])
 
@@ -822,30 +817,28 @@ def test_the_user_changes_the_colour_of_a_vm_or_takes_it_away(
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    assert tabs(window) == [("~/work/shop · web", PALETTE[0])]
+    assert tabs(window) == [("shop", PALETTE[0])]
     desktop.press("Alt+Home")
     wait_until(lambda: "web" in rows(window))
     pick_colour(window, desktop, "web", "No colour")
-    wait_until(
-        lambda: tabs(window) == [("~/work/shop · web", None)] and dots(window) == {"web": None}
-    )
+    wait_until(lambda: tabs(window) == [("shop", None)] and dots(window) == {"web": None})
     pick_colour(window, desktop, "web", "Pick a colour automatically")
-    wait_until(lambda: tabs(window) == [("~/work/shop · web", PALETTE[0])])
+    wait_until(lambda: tabs(window) == [("shop", PALETTE[0])])
     pick_colour(window, desktop, "web", "Pick a colour automatically")
-    wait_until(lambda: tabs(window) == [("~/work/shop · web", PALETTE[1])])
+    wait_until(lambda: tabs(window) == [("shop", PALETTE[1])])
     # Escape leaves the colour as it was.
     pick_colour(window, desktop, "web", "Choose a colour…")
     dialog = colour_dialog()
     desktop.press("Escape")
     wait_until(lambda: not dialog.get_visible())
-    assert tabs(window) == [("~/work/shop · web", PALETTE[1])]
+    assert tabs(window) == [("shop", PALETTE[1])]
     pick_colour(window, desktop, "web", "Choose a colour…")
     dialog = colour_dialog()
     chosen = Gdk.RGBA()
     chosen.parse("#123456")
     dialog.set_rgba(chosen)
     dialog.response(Gtk.ResponseType.OK)
-    wait_until(lambda: tabs(window) == [("~/work/shop · web", "#123456")])
+    wait_until(lambda: tabs(window) == [("shop", "#123456")])
     assert dots(window) == {"web": "#123456"}
 
 
