@@ -130,7 +130,8 @@ Host web
   started in. It is a tmux session in the VM, which goes on when the connection is lost, when your
   computer sleeps and when Horda ends; the tab connects again by itself. It closes when its shell
   ends. Closing it ends the session, and asks first if something other than the shell still runs
-  in it.
+  in it. Alt+I in it shows code-server again on the folder it started in, right after it if its
+  tab was closed.
 - **Every tmux session** in a running VM has a tab once Horda starts, also one you started by hand.
 - **Preferences**, the button at the bottom of Projects, set how the terminals look, with a few
   lines to try it on. The font is any monospace one on your computer, at any size, from GTK's font
@@ -150,15 +151,17 @@ Host web
   as `~/work/shop · web`. They wrap onto more rows when they don't fit, so every one stays in
   sight; the window's buttons stay beside the first row.
 - **Move a tab** by dragging it onto another one, or with the keys below. Projects stays first.
-- **Close a tab** with its `×`, or click it with the middle button.
+- **Close a tab** with its `×`, with Ctrl+Alt+W, or click it with the middle button.
 
 ### Keys
 
 | Keys | Where | What they do |
 |---|---|---|
-| Alt+1 to Alt+9 | any tab | show the first to the ninth tab; Alt+1 is always Projects |
-| Alt+Left, Alt+Right | any tab | show the tab before or after, up to the first or the last |
-| Shift+Alt+Left, Shift+Alt+Right | a folder or a terminal | move the tab one place back or on; never before Projects |
+| Alt+1 to Alt+9 | any tab | show the first to the ninth tab after Projects |
+| Alt+0, Alt+Home | any tab | show Projects |
+| Alt+Page Up, Alt+Page Down | any tab | show the tab before or after, up to the first or the last |
+| Shift+Alt+Page Up, Shift+Alt+Page Down | a folder or a terminal | move the tab one place back or on; never before Projects |
+| Ctrl+Alt+W | a folder or a terminal | closes the tab, as its `×` does |
 | Ctrl+= or Ctrl++, Ctrl+- | any tab | zoom every code-server page and terminal in or out, as a browser does; Projects stays as it is |
 | Ctrl+0 | any tab | zooms the pages and terminals back to 100 % |
 | letters | Projects | go into the search, also while a button has the focus |
@@ -166,13 +169,15 @@ Host web
 | Tab, then Up and Down | the search | go to the matches, or to the recent folders, and through them; Enter opens one |
 | Escape | Projects | empties the search and goes back to the boxes |
 | Alt+T | a folder or a terminal | opens a terminal in the same VM and folder, right after the tab |
+| Alt+I | a terminal | shows code-server on the folder the terminal started in |
 | Ctrl+Shift+C, Ctrl+Shift+V | a terminal | copy and paste |
 
 Horda takes these keys and no others. Every other key goes to the page or the terminal in the tab,
-so Ctrl+Tab, Ctrl+Page Up, Ctrl+Page Down and Ctrl+W belong to code-server or the shell, and neither
-gets the ones above. Alt+1 to Alt+9 and Ctrl+0 go by the key's place on the keyboard, not by what it
-types: on a French or Czech keyboard they need no Shift. Ctrl+= and Ctrl+- go by what the key types,
-with Shift or without.
+so Ctrl+Tab, Ctrl+Page Up, Ctrl+Page Down and Ctrl+W belong to code-server or the shell, and so do
+Alt with the arrows, a word back and on in a shell, and Shift+Alt with them, which shrink and
+expand code-server's selection. Neither gets the ones above. Alt+0 to Alt+9 and Ctrl+0 go by the
+key's place on the keyboard, not by what it types: on a French or Czech keyboard they need no
+Shift. Ctrl+= and Ctrl+- go by what the key types, with Shift or without.
 
 **Read an update before you run it.** Horda runs on the host and can reach every VM, so it is the one
 program an attacker in a VM would like to change: `git fetch`, then

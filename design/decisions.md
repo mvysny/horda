@@ -259,3 +259,32 @@ button, and the look of a tab, which follows a flat button in a header bar; and 
 dragged out of the bar out of its view until it was dropped, so that its page loaded anew and its
 terminal connected again (`R_adw_tab_bar`); that is gone too. And many tabs take rows off the page,
 where scrolled they would take one.
+
+## D_keys — Why does Horda take Alt with the digits, Home and the page keys, rather than Alt with the arrows, or Alt+P for Projects?
+
+Horda takes its keys before any tab sees them, so each one is taken from code-server, from the
+shell, from an agent in a terminal and from whatever else runs there (`R_code_server_keys`,
+`R_terminal_keys`); and GNOME keeps some for itself (`R_gnome_keys`).
+
+Alt+1 to Alt+9 count the tabs after Projects, the tabs one goes between all day. They take
+code-server's editors by their place, and bash's count for the next command. Alt+0 and Alt+Home
+show Projects: the tab before the first, and the browsers' key for the home page. Why not Alt+P:
+it is Claude Code's model picker, fish's pager, bash's search of the history and code-server's
+Find: keep the case.
+
+Alt+Page Up and Alt+Page Down show the tab before or after, and Shift with them moves it: a level
+above code-server's Ctrl+Page Up and Ctrl+Page Down, which do the same with its editors. They take
+only code-server's scrolling by a page without moving the cursor. Why not Alt with the arrows: in a
+shell they move by a word, and code-server shrinks and expands the selection with Shift+Alt and
+the arrows.
+
+Alt+T opens a terminal, though it takes Claude Code's extended thinking, bash's and fish's
+transpose words and code-server's Terminal menu: all are rare, and Horda's terminal stands in for
+code-server's. Alt+I, for IDE, shows a terminal's code-server again, and takes nothing but nano's
+auto indent. Why not Alt+C: fzf changes into a folder with it.
+
+Ctrl+Alt+W closes the tab as its `×` does: a terminal asks first if something other than its shell
+still runs. Why not Alt+W: code-server finds whole words with it, nano the next match.
+
+Left for keys to come, free in every tab but nano's: Alt with A, J, K, M or Q. In bash and nano, a
+key that Horda takes can still be typed as Esc and then the key; in fish and Claude Code it can't.

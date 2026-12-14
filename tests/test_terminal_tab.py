@@ -43,10 +43,10 @@ def test_opens_a_shell_in_the_folder_right_after_the_tab(boxes, open_window, des
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+1")
+    desktop.press("Alt+Home")
     open_folder(window, desktop, "api")
     wait_until(lambda: page(window) == "/home/work/api:")
-    desktop.press("Alt+2")
+    desktop.press("Alt+1")
     desktop.press("Alt+t")
     wait_until(
         lambda: (
@@ -183,7 +183,7 @@ def test_a_terminal_has_the_colour_of_its_vm(boxes, open_window, desktop, code_s
             tabs(window) == [("~/work/shop · web", PALETTE[0]), ("~/work/shop · web", PALETTE[0])]
         )
     )
-    desktop.press("Alt+1")
+    desktop.press("Alt+Home")
     wait_until(lambda: "web" in rows(window))
     pick_colour(window, desktop, "web", "No colour")
     wait_until(lambda: tabs(window) == [("~/work/shop · web", None), ("~/work/shop · web", None)])
@@ -338,8 +338,7 @@ def test_closing_the_tab_ends_the_shell(boxes, open_window, desktop, code_server
     wait_until(lambda: prompted(window))
     shell = (vm / "shell").read_text().strip()
     assert runs(shell)
-    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
-    view.close_page(view.get_selected_page())
+    desktop.press("Ctrl+Alt+w")
     wait_until(lambda: page(window) == "/home/work/shop:")
     wait_until(lambda: not runs(shell))
     assert boxes.tmux_in(vm, "list-sessions") == ""
@@ -363,11 +362,54 @@ def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, deskto
     wait_until(lambda: "Still running" not in labels(window))
     assert tab_order(window) == ["Projects", "~/work/shop · web", "[~/work/shop · web]"]
     assert runs(shell)
-    view.close_page(terminal_page)
+    # Ctrl+Alt+W asks as its close button does.
+    wait_until(window.is_active)  # takes the keys again after the dialog
+    desktop.press("Ctrl+Alt+w")
     wait_until(lambda: "Still running: sleep" in labels(window))
     button(window, "End the session").activate()
     wait_until(lambda: page(window) == "/home/work/shop:")
     wait_until(lambda: not runs(shell))
+
+
+def test_alt_i_shows_the_code_server_of_the_folder_the_terminal_started_in(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "cd ../api")
+    # Its tab was closed: it comes back right after the terminal.
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: tab_order(window) == ["Projects", "[~/work/shop · web]"])
+    desktop.press("Alt+i")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    assert tab_order(window) == ["Projects", "~/work/shop · web", "[~/work/shop · web]"]
+    # It has a tab: that one is shown.
+    desktop.press("Shift+Alt+PageUp")
+    desktop.press("Alt+2")
+    wait_until(lambda: prompted(window))
+    desktop.press("Alt+i")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    assert tab_order(window) == ["Projects", "[~/work/shop · web]", "~/work/shop · web"]
+
+
+def test_alt_i_says_why_not_from_a_terminal_outside_the_home(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    boxes.tmux_in(vm, "new-session", "-d", "-s", "elsewhere", "-c", str(vm))
+    window = open_window()
+    wait_until(lambda: len(tab_order(window)) == 2, 10)
+    desktop.press("Alt+1")
+    wait_until(lambda: prompted(window))
+    desktop.press("Alt+i")
+    wait_until(lambda: f"in the home of web only, not {vm}" in labels(window))
+    assert len(tab_order(window)) == 2
 
 
 def test_closing_horda_leaves_the_session(boxes, open_window, desktop, code_server):
@@ -410,7 +452,7 @@ def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, des
     assert view.get_nth_page(2).get_tooltip() == "web · ~/work/api"
     assert tabs(window) == [("~/work/shop · web", PALETTE[0]), ("~/work/api · web", PALETTE[0])]
     # The same shell as before.
-    desktop.press("Alt+2")
+    desktop.press("Alt+1")
     wait_until(lambda: prompted(window))
     enter(desktop, "echo $x-again")
     wait_until(lambda: "\nbefore-again\n" in terminal(window))
@@ -521,7 +563,7 @@ def test_a_terminal_zooms_with_the_pages(boxes, open_window, desktop, code_serve
     desktop.press("Ctrl+=")
     wait_until(lambda: shell.get_font_scale() == 1.2 and shell.get_char_height() > height)
     # A key in another tab zooms it too.
-    desktop.press("Alt+2")
+    desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.press("Ctrl+0")
     wait_until(lambda: shell.get_font_scale() == 1)
@@ -537,7 +579,7 @@ def test_every_terminal_has_the_colours_that_the_user_picks(
     wait_until(lambda: prompted(window))
     shell = shown_terminal(window)
     assert background(shell) == "#eff1f5"  # Catppuccin Latte, until the user picks another theme
-    desktop.press("Alt+1")
+    desktop.press("Alt+Home")
     open_preferences(window, desktop)
     # The list opens at the theme of the terminals, and the arrows pick the next one at once.
     wait_until(lambda: focused_theme(window) == "Catppuccin Latte" and in_sight(window))
@@ -552,7 +594,7 @@ def test_every_terminal_has_the_colours_that_the_user_picks(
     wait_until(lambda: not preferences_open(window))
     assert state.theme(state_path) == "zenburn"
     # A new terminal has the colours, and so has every terminal once Horda starts again.
-    desktop.press("Alt+3")
+    desktop.press("Alt+2")
     wait_until(lambda: window.get_focus() == shell)
     desktop.press("Alt+t")
     wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
@@ -560,7 +602,7 @@ def test_every_terminal_has_the_colours_that_the_user_picks(
     window.destroy()
     window = open_window()
     wait_until(lambda: len(tab_order(window)) == 3, 10)
-    desktop.press("Alt+2")
+    desktop.press("Alt+1")
     wait_until(lambda: prompted(window))
     assert background(shown_terminal(window)) == "#3a3a3a"
 
@@ -591,7 +633,7 @@ def test_every_terminal_has_the_font_that_the_user_picks(
     wait_until(lambda: prompted(window))
     shell = shown_terminal(window)
     assert font(shell) == "Adwaita Mono 11"  # GNOME's, until the user picks another font
-    desktop.press("Alt+1")
+    desktop.press("Alt+Home")
     open_preferences(window, desktop)
     assert font(preview(window)) == "Adwaita Mono 11"
     fonts = open_fonts(window, desktop)
@@ -612,14 +654,14 @@ def test_every_terminal_has_the_font_that_the_user_picks(
     wait_until(lambda: window.is_active() and window.get_focus() == button(window, "DejaVu"))
     desktop.press("Escape")
     wait_until(lambda: not preferences_open(window))
-    desktop.press("Alt+3")
+    desktop.press("Alt+2")
     desktop.press("Alt+t")
     wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
     assert font(shown_terminal(window)) == "DejaVu Sans Mono 11"
     window.destroy()
     window = open_window()
     wait_until(lambda: len(tab_order(window)) == 3, 10)
-    desktop.press("Alt+2")
+    desktop.press("Alt+1")
     wait_until(lambda: prompted(window))
     assert font(shown_terminal(window)) == "DejaVu Sans Mono 11"
 
