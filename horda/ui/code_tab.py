@@ -141,7 +141,12 @@ class CodeTab(Gtk.Box):
         # Broken off by a lost connection, whose own problem is shown instead, without Try again.
         if not self._server.connected:
             return True
-        if not error.matches(WebKit.NetworkError.quark(), WebKit.NetworkError.CANCELLED):
+        # Nor when the page went elsewhere first, or an address turned out to be a download: the
+        # page stays, and browser_session refused the download and said so. See R_webkit_downloads.
+        went_elsewhere = error.matches(WebKit.NetworkError.quark(), WebKit.NetworkError.CANCELLED)
+        interrupted = WebKit.PolicyError.FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE
+        downloads = error.matches(WebKit.PolicyError.quark(), interrupted)
+        if not went_elsewhere and not downloads:
             self._failed(
                 f"code-server doesn't answer at {settings.host}:{settings.port} in "
                 f"{self.folder.vm.label}. Is its service running?\n{error.message}"

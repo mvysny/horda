@@ -29,6 +29,11 @@ slug, `R_<slug>`. Checked against Fedora 45.
 - After `run_dispose()` on that view, `closed` is true for the page that opened it. **[verified 2026-12-14, same]**
 - `terminate_web_process()` ends the page at once and emits `web-process-terminated` with `TERMINATED_BY_API`. **[docs]**
 
+## R_webkit_downloads — What becomes of a page when it downloads a file?
+
+- A link with `download` starts a download, and the page's own load goes on unharmed. **[verified 2026-12-14, WebKitGTK 2.54.3]**
+- An address the page goes to whose answer is `Content-Disposition: attachment` starts a download too, and then the page's load fails with `PolicyError.FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE`, "Frame load interrupted". The page that was there stays and goes on working. **[verified 2026-12-14, same]**
+
 ## R_webkit_bindings — Do the language bindings cope with WebKit's errors?
 
 - Python: a `load-failed` handler gets the address and the message, and the app goes on. **[verified 2026-12-13, PyGObject 3.58.1]**

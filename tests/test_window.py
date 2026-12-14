@@ -147,6 +147,19 @@ def test_says_why_a_vm_does_not_start(boxes, open_window, desktop):
     wait_until(lambda: "didn't start: error: Failed to start" in rows(window)["web"])
 
 
+def test_a_vm_that_ends_at_once_can_be_started_again(boxes, open_window, desktop):
+    # Off before the start and off at the next report: nothing changed but the row.
+    (boxes.vm("tower", "web", state="off") / "ends-at-once").touch()
+    window = open_window("tower")
+    wait_until(lambda: rows(window) == {"web": "off"})
+    start = button(window, "Start")
+    start.grab_focus()
+    desktop.press("Enter")
+    wait_until(lambda: rows(window) == {"web": "starting…"})
+    wait_until(lambda: rows(window) == {"web": "off"})
+    assert start.get_sensitive()
+
+
 def test_waits_for_a_vm_that_is_still_booting(boxes, open_window):
     web = boxes.vm("tower", "web", "work")
     address = (web / "address").read_text()
@@ -499,13 +512,17 @@ def test_a_link_opens_in_the_normal_browser(boxes, open_window, desktop, code_se
     assert opened.read_text() == "open https://example.com/docs?a=1&b\n"
 
 
-def test_a_page_can_not_put_files_on_this_computer(boxes, open_window, desktop, code_server):
+@pytest.mark.parametrize("key", ["d", "f"], ids=["download", "link"])
+def test_a_page_can_not_put_files_on_this_computer(boxes, open_window, desktop, code_server, key):
     code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    desktop.type("d")
+    desktop.type(key)
     wait_until(lambda: "Horda doesn't download files" in labels(window))
+    # The page stays, and still takes keys.
+    desktop.type("x")
+    wait_until(lambda: page(window) == "/home/work/shop:x")
 
 
 def web_processes() -> set[str]:

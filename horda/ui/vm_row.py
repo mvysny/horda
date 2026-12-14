@@ -31,6 +31,9 @@ class VMRow(Adw.ActionRow):
         self._on_folders = on_folders
         self._asking = False
         self._retry_seconds = RETRY_SECONDS
+        self._just_started = False
+        """virsh started the VM and the box hasn't reported since. Its next report is shown even
+        if the VM is as it was: off, if it ended before that report."""
         self._start = Gtk.Button(label="Start", valign=Gtk.Align.CENTER)
         self._start.connect("clicked", lambda _: self._start_vm())
         self.add_suffix(self._start)
@@ -39,8 +42,9 @@ class VMRow(Adw.ActionRow):
 
     def update(self, vm: VM) -> None:
         """Takes the same VM in its present state."""
-        if vm == self.vm:
+        if vm == self.vm and not self._just_started:
             return
+        self._just_started = False
         self.vm = vm
         self._start.set_sensitive(True)
         self.listing = self.problem = None
@@ -107,10 +111,13 @@ class VMRow(Adw.ActionRow):
         process.ask(ssh.on_box(self.vm.box, boxes.start_command(self.vm)), self._started)
 
     def _started(self, answer: process.Answer) -> None:
-        # If it worked, the box's next report says so, and update() is called.
         if answer.error is not None:
             self._start.set_sensitive(True)
             self.set_subtitle(f"didn't start: {answer.error}")
+        # It worked, so the box's next report puts the row right, even one that says off as
+        # before. Unless a report from while virsh started the VM said running, and did already.
+        elif not self._start.get_sensitive():
+            self._just_started = True
 
     def _changed(self) -> None:
         self._describe()
