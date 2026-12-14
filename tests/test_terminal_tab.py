@@ -2,6 +2,7 @@
 
 import os
 import signal
+import time
 from pathlib import Path
 
 from horda import state
@@ -436,6 +437,34 @@ def test_closing_horda_leaves_the_session(boxes, open_window, desktop, code_serv
     wait_until(lambda: boxes.tmux_in(vm, "list-clients") == "")
     assert runs(shell)
     assert boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip() == session
+
+
+def test_a_touchpad_scrolls_back_about_as_far_as_the_fingers_moved(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "for i in {1..300}; do echo $i; done")
+    wait_until(lambda: "\n300\n" in terminal(window))
+    session = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
+
+    def scrolled() -> int:
+        """How many lines tmux's copy mode is scrolled back, -1 if not in it."""
+        lines = "#{?pane_in_mode,#{scroll_position},-1}"
+        return int(boxes.tmux_in(vm, "display-message", "-p", "-t", session, lines))
+
+    desktop.point()
+    desktop.scroll(-100)
+    wait_until(lambda: scrolled() > 0)
+    later = time.monotonic() + 0.5
+    wait_until(lambda: time.monotonic() > later)
+    # 100 px are 10 clicks of the wheel: the first starts copy mode, and each other one scrolls 5
+    # lines. A VTE that scales them itself makes them 5 or 6. Each pixel a click would be 495.
+    assert 0 < scrolled() <= 50
 
 
 def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, desktop, code_server):

@@ -1,29 +1,29 @@
-# A touchpad scrolls the terminal far too fast
+# A touchpad scrolls the tabs far too fast
 
-Two fingers on a touchpad scroll Horda's tabs many times as far as Thunderbird or Alacritty do.
+Two fingers on a touchpad scrolled Horda's tabs many times as far as Thunderbird or Alacritty do.
 GTK 4 gives a touchpad's scroll in pixels, and VTE and WebKitGTK both take each pixel for a click
 of the wheel; see R_touchpad_scrolling for the numbers.
 
-The code tabs are set right already: `code_tab.TOUCHPAD` rewrites a touchpad's `wheelDeltaY`,
-which VS Code reads, and leaves the wheel's alone. What is left:
+Both are set right in Horda now, each a workaround with an end:
 
-## The terminal
+- the code tabs by `code_tab.TOUCHPAD`, which rewrites a touchpad's `wheelDeltaY`, which VS Code
+  reads, and leaves the wheel's alone;
+- the terminals, on a VTE older than its fix, by `terminal_tab._scroll_by_clicks`, which makes GTK
+  hand VTE one click for every 10 px.
 
-VTE 0.84.1 sends tmux a wheel event for every pixel, and tmux scrolls 5 lines for each: a 20 px
-nudge scrolls 100 lines. VTE has the fix, dividing by the cell's height (vte#2720), on its 0.84
-branch since 2026-12-05, after 0.84.3; Fedora 45 ships 0.84.1.
+What is left:
 
-- **Wait for it.** Once Fedora's `vte291-gtk4` has it, nothing is left to do. Check with
-  `Desktop.scroll(20)` over a terminal tab: tmux should get about one wheel event, not 20.
-- **Or set it right in Horda until then.** A `Gtk.EventControllerScroll` on `TerminalTab`, in the
-  capture phase, takes a touchpad's scroll (`get_unit()` is `SURFACE`) before VTE, adds up the
-  pixels, and for every cell's height sends tmux what VTE sends for a click, `ESC [ < 64 ; col ;
-  row M` up and 65 down (SGR, 1006, which tmux asks for), with `feed_child`. Horda would have to
-  know where the pointer is in cells, and that tmux asked for the mouse at all: while the banner
-  shows a lost connection, nobody did. Fiddly, and thrown away with the next VTE.
-- `Q_terminal_wait`: wait for Fedora's VTE, or the workaround now?
-- A test either way: `Desktop.scroll` over a terminal tab, counting what tmux gets, or how far its
-  copy mode went.
+## The VTE with the fix
+
+VTE has it (vte#2720) on its 0.84 branch and master since 2026-12-05. `_vte_scales_touchpad`
+guesses that 0.84.4 and 0.85.1 are the first releases with it, as the next ones from those
+branches.
+
+- Once one is out, check that guess against its NEWS, and then, on it, that 20 px over a terminal
+  send tmux about one wheel event, with `Desktop.scroll`.
+  `test_a_touchpad_scrolls_back_about_as_far_as_the_fingers_moved` passes with either.
+- `_scroll_by_clicks` stays as long as a distro Horda runs on ships an older VTE: Ubuntu 26.04 has
+  0.84.0, Fedora 45 0.84.1.
 
 ## The code tab's script, once WebKit is fixed
 
@@ -36,5 +36,5 @@ tells: the test passes either way.
 
 ## On graduation
 
-R_touchpad_scrolling gets the first VTE release with the fix, as Fedora ships it, and the line
-about WebKit main once that changes.
+R_touchpad_scrolling gets the first VTE release with the fix, and the line about WebKit main once
+that changes; the workarounds go, with their tests' comments.

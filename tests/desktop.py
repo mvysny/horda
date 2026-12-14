@@ -166,14 +166,15 @@ class Desktop:
         self._remote("NotifyPointerButton", GLib.Variant("(ib)", (button, down)))
 
     def scroll(self, pixels: int) -> None:
-        """Scrolls down so far with two fingers on a touchpad, 2 px at a time, and lifts them.
-        GTK gets it in pixels, as from a real one. See R_headless_keys."""
-        for _ in range(pixels // 2):
-            self._remote("NotifyPointerAxis", GLib.Variant("(ddu)", (0.0, 2.0, _FINGER)))
+        """Scrolls down so far with two fingers on a touchpad, up if negative, 2 px at a time, and
+        lifts them. GTK gets it in pixels, as from a real one. See R_headless_keys."""
+        step = 2.0 if pixels > 0 else -2.0
+        for _ in range(abs(pixels) // 2):
+            self._remote("NotifyPointerAxis", GLib.Variant("(ddu)", (0.0, step, _FINGER)))
         self._remote("NotifyPointerAxis", GLib.Variant("(ddu)", (0.0, 0.0, _FINGER | _LIFTED)))
 
     def wheel(self, clicks: int) -> None:
-        """Turns the mouse wheel down so many clicks."""
+        """Turns the mouse wheel down so many clicks, up if negative."""
         self._remote("NotifyPointerAxisDiscrete", GLib.Variant("(ui)", (_VERTICAL, clicks)))
 
     def _move(self, x: float, y: float) -> None:

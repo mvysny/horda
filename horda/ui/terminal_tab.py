@@ -23,6 +23,26 @@ MOST_NAMES = 5
 """Of what still runs in a session, how many programs the question to end it names."""
 
 
+def _vte_scales_touchpad() -> bool:
+    """Whether VTE itself makes a touchpad's pixels into clicks of the wheel, one for each cell's
+    height: from 0.84.4 on, and among the development releases from 0.85.1. See
+    R_touchpad_scrolling."""
+    version = (Vte.get_major_version(), Vte.get_minor_version(), Vte.get_micro_version())
+    return version >= (0, 85, 1) or (0, 84, 4) <= version < (0, 85, 0)
+
+
+def _scroll_by_clicks(terminal: Vte.Terminal) -> None:
+    """Has GTK give VTE a touchpad's scroll as clicks of the wheel, one for every 10 px. Older VTEs
+    take each pixel for a click: 20 px would scroll tmux back 100 lines, now 5. A click of the
+    wheel stays one. See R_touchpad_scrolling."""
+    # GTK keeps this list up to date, at a cost, only for as long as it lives.
+    controllers = terminal.observe_controllers()
+    for i in range(controllers.get_n_items()):
+        controller = controllers.get_item(i)
+        if isinstance(controller, Gtk.EventControllerScroll):
+            controller.set_flags(controller.get_flags() | Gtk.EventControllerScrollFlags.DISCRETE)
+
+
 class TerminalTab(Gtk.Box):
     """A tmux session in the VM, as `ssh -t web tmux attach` in a terminal shows it: a new one,
     whose login shell starts in `folder`, or where the shell of the terminal marked `follow` is; or
@@ -75,6 +95,8 @@ class TerminalTab(Gtk.Box):
         self._terminal = Vte.Terminal(
             vexpand=True, scrollback_lines=10_000, scroll_on_output=False, scroll_on_keystroke=True
         )
+        if not _vte_scales_touchpad():
+            _scroll_by_clicks(self._terminal)
         self._terminal.connect("child-exited", lambda _, status: self._ended(status))
         self.append(self._banner)
         self.append(self._terminal)
