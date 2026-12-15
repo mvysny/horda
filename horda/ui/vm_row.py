@@ -13,7 +13,7 @@ from horda.colours import Colours
 from horda.guard import Guard
 from horda.state import StateError
 from horda.ui.dot import dot, ring
-from horda.ui.rows import Button, Row, Spinner
+from horda.ui.rows import Button, Row, Spinner, tooltip
 
 RETRY_SECONDS = 2
 """How soon to ask again a VM that didn't answer; each further time waits twice as long."""
@@ -83,7 +83,7 @@ class VMRow(Row):
         menu.addAction("Choose a colour…", self._choose_colour)
         menu.addAction("No colour", lambda: self._set_colour(None))
         self._colour = QToolButton(autoRaise=True)
-        self._colour.setToolTip(f"The colour of {vm.name}'s tabs")
+        self._colour.setToolTip(tooltip(f"The colour of {vm.name}'s tabs"))
         self._colour.setMenu(menu)
         self._colour.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._colour.setStyleSheet("QToolButton::menu-indicator { image: none; }")
@@ -243,7 +243,7 @@ class VMRow(Row):
         sign, colour = ICONS[state]
         said = state.value.capitalize()
         self._status.setText(sign)
-        self._status.setToolTip(said)
+        self._status.setToolTip(tooltip(said))
         self._status.setAccessibleName(said)
         self._status.setStyleSheet(f"color: {colour};" if colour else "color: palette(mid);")
         self.dim_title(state is not State.RUNNING)

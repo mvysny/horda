@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 import shiboken6
 from PySide6.QtCore import QPoint
-from PySide6.QtGui import QCursor
+from PySide6.QtGui import QCursor, Qt, QTextDocument
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QProgressBar,
+    QScrollArea,
     QToolButton,
     QWidget,
 )
@@ -72,7 +73,7 @@ def _about(row: Row) -> str:
         return f"{said} [{row.pill.text()}]"
     status = next((w for w in widgets(row) if w.objectName() == STATUS), None)
     if status is not None:
-        state = status.toolTip()
+        state = tip(status)
         return f"{state} · {said}" if said else state
     return said
 
@@ -129,7 +130,19 @@ def row(window: Window, title: str) -> Row:
 def button(window: Window, name: str) -> QAbstractButton:
     """A visible button with this text or tooltip."""
     buttons = (w for w in widgets(window) if isinstance(w, QAbstractButton))
-    return next(b for b in buttons if name in b.text() or name in b.toolTip())
+    return next(b for b in buttons if name in b.text() or name in tip(b))
+
+
+def tip(widget: QWidget) -> str:
+    """The widget's tooltip as Qt shows it: as markup if it looks like some, as `QToolTip` does,
+    else as it is."""
+    said = widget.toolTip()
+    document = QTextDocument()
+    if Qt.mightBeRichText(said):
+        document.setHtml(said)
+    else:
+        document.setPlainText(said)
+    return document.toPlainText()
 
 
 def shown(window: Window, text: str) -> bool:
@@ -317,6 +330,18 @@ def click(window: Window, desktop: Desktop, widget: QWidget, button: str = "left
     _point_at(window, desktop, widget)
     desktop.button(True, button)
     desktop.button(False, button)
+
+
+def scroll(window: Window, desktop: Desktop, widget: QWidget, pixels: int) -> None:
+    """Scrolls this far down with two fingers on a touchpad, over the middle of the widget."""
+    _point_at(window, desktop, widget)
+    desktop.scroll(pixels)
+
+
+def scrolled(window: Window) -> int:
+    """How far down the list shown in Projects is scrolled, in pixels."""
+    area = next(w for w in widgets(window) if isinstance(w, QScrollArea))
+    return area.verticalScrollBar().value()
 
 
 def drag_tab(

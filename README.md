@@ -223,4 +223,5 @@ and saves a picture. `bin/testbed --help` has the other steps.
 
 ## License
 
-MIT, see `LICENSE`.
+MIT, see `LICENSE`. The terminal themes in `horda/alacritty-themes/` are alacritty-theme's, under
+the Apache License 2.0 in the `LICENSE` beside them.

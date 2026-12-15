@@ -134,6 +134,9 @@ as they change by the week.
 - Deleting the last `QWebEnginePage` of a renderer process ends that process. **[verified 2026-12-15, same]**
 - mutter refuses a popup's keyboard grab, answering `popup_done` at once, if its serial is that of a key that is up again by the time the grab comes; Qt asks with the serial of the last key pressed. A menu that a key opens, while the window is busy for as long as the key is held, doesn't open. **[verified 2026-12-15, mutter 51.2, Qt 6.12.1, `WAYLAND_DEBUG`]**
 - A `QMenu` closes at a press of Alt on its own, as a menu bar's menu does. **[verified 2026-12-15, Qt 6.12.1]**
+- A tooltip is shown as markup if it starts like some, a tag Qt knows before the first line break, as a folder named `<u>shop` does; `setToolTip` has no switch for plain text. **[verified 2026-12-15, Qt 6.12.1, Horda's tests]**
+- Qt's Wayland asks for the focus for a window, as `requestActivate` asks or as the window is first shown, with the token in `XDG_ACTIVATION_TOKEN` if it is set, and then unsets it; without one, it asks the compositor for a token of its own, with the serial of the last input it had. **[src: qtbase v6.12.1, `qwaylandxdgshell.cpp`, `QWaylandXdgSurface::requestActivate`]**
+- mutter gives the focus to a window that asks with the token of a start made from another app's window, as GTK's launch context makes one; asking with a token of its own while another app's window has the focus, it gets none. **[verified 2026-12-15, mutter 51.2 headless, Qt 6.12.1, GTK 4.24.2]**
 
 ## R_gtk_keys — Where do the keys go in a window of tabs with web pages?
 
@@ -246,6 +249,7 @@ as they change by the week.
 - Qt's Wayland gives a touchpad's scroll a `pixelDelta` of its pixels, an `angleDelta` of 12 times that, and a scroll phase; a wheel's click an `angleDelta` of 120, a `pixelDelta` of 10 and `NoScrollPhase`. **[verified 2026-12-15, Qt 6.12.1, mutter 51.2]**
 - Qt WebEngine reads a wheel event's angle alone: a page gets `wheelDeltaY` of the angle and `deltaY` of 60 px for each 120 of it, `wheelScrollLines` lines of 20 px. 20 px of touchpad give `deltaY` 120 and `wheelDeltaY` -240, so a page scrolls 6 times as far as the finger went and VS Code reads two clicks; a click gives 60 and -120. **[verified 2026-12-15, Qt WebEngine 6.140.0]**
 - A `QWheelEvent` sent to the window's `QWindow` in place of the compositor's, with the angle of 2 for each pixel, reaches the page as 20 px of `deltaY` and -40 of `wheelDeltaY` for 20 px of touchpad. **[verified 2026-12-15, same]**
+- Sent so to anything but a page, it reaches the widget under the pointer alone: a label in a `QScrollArea` ignores it, and the scroll area never sees it. **[verified 2026-12-15, Qt 6.12.1, Horda's tests]**
 
 ## R_logind_sleep — What does logind say around a suspend?
 

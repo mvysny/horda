@@ -1,36 +1,33 @@
 """Starts the app: `bin/horda`, or `python3 -m horda` in the checkout."""
 
-import logging
+import os
 import sys
 from pathlib import Path
 
-from gi.repository import Gio, GLib
+from gi.repository import GLib
 from PySide6.QtCore import QAbstractEventDispatcher
 from PySide6.QtWidgets import QApplication
 
 from horda.gpu import Gpu
 from horda.state import StateError
 from horda.ui.window import Window  # and with it Qt WebEngine, before the QApplication is made
+from horda.unique import TOKEN, Unique
 
 APP_ID = "local.Horda"
 
 
 def main() -> None:
     state_path = Path(GLib.get_user_state_dir()) / "horda" / "state.json"
-    # One Horda: a second start shows the window of the first, through D-Bus, as GTK apps do.
-    unique = Gio.Application(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
-    try:
-        unique.register()
-    except GLib.Error as e:
-        logging.getLogger(__name__).warning("a second Horda may start: %s", e.message)
-    if unique.get_is_registered() and unique.get_is_remote():
-        sys.exit(unique.run([]))
+    unique = Unique(APP_ID)
+    if unique.remote:
+        unique.ask_first()
+        return
     app = QApplication([sys.argv[0], *chromium_flags(state_path)])
     app.setApplicationName("Horda")
     app.setDesktopFileName(APP_ID)
     check_loop()
     window = Window(state_path)
-    unique.connect("activate", lambda _: _raise(window))
+    unique.on_raise(lambda token: _raise(window, token))
     window.show()
     sys.exit(app.exec())
 
@@ -55,7 +52,11 @@ def check_loop() -> None:
         )
 
 
-def _raise(window: Window) -> None:
+def _raise(window: Window, token: str) -> None:
+    """Shows the window, and asks for the focus with the token of the start that asked: Qt's
+    Wayland takes it from the environment, once (R_qt_webengine)."""
+    if token:
+        os.environ[TOKEN] = token
     window.showNormal() if window.isMinimized() else window.show()
     window.raise_()
     window.activateWindow()

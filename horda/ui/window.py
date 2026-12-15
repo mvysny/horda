@@ -18,6 +18,7 @@ from PySide6.QtGui import (
     QWindow,
 )
 from PySide6.QtWebEngineCore import QWebEngineProfile
+from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QGridLayout, QRhiWidget, QVBoxLayout, QWidget
 
 from horda import desktop_entry, state
@@ -164,9 +165,14 @@ class Window(QWidget):
         click of 120, and Qt's Wayland makes 12 of that angle of each pixel of a touchpad: 20 px
         of the finger scrolled a page 120 px, and VS Code, which goes by `wheelDeltaY`, two
         clicks. A wheel's click, which has no scroll phase, goes on as it is. See
-        R_touchpad_scrolling."""
+        R_touchpad_scrolling.
+
+        Only a page's: Qt hands a wheel event sent here to the widget under the pointer alone,
+        never to the scroll area around it, so Projects wouldn't scroll."""
         touchpad = event.phase() != Qt.ScrollPhase.NoScrollPhase
         if self._rescaling or not touchpad or event.pixelDelta().isNull():
+            return False
+        if not self._over_page(event.position().toPoint()):
             return False
         # Qt WebEngine's pixels for an angle: wheelScrollLines lines of 20 px for each 120.
         per_pixel = 120 / (20 * (QApplication.wheelScrollLines() or 3))
@@ -183,6 +189,13 @@ class Window(QWidget):
         finally:
             self._rescaling = False
         return True
+
+    def _over_page(self, at: QPoint) -> bool:
+        """Whether this point of the window is in a code tab's web page."""
+        widget = self.childAt(at)
+        while widget is not None and not isinstance(widget, QWebEngineView):
+            widget = widget.parentWidget()
+        return widget is not None
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Ends every page, then the profiles they used, and stops watching the boxes."""

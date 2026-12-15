@@ -14,6 +14,7 @@ from horda.ssh import (
     forward,
     host_name,
     in_vm,
+    login,
     on_box,
     refusal,
 )
@@ -50,6 +51,16 @@ def test_a_vm_gets_nothing_to_reach_out_with(box, control):
 
 
 @needs_ssh
+@pytest.mark.parametrize("box", [LOCAL, at("tower")])
+def test_a_login_gets_a_terminal_and_nothing_else(box):
+    options = understood(login(VM(box, UUID, "web", State.RUNNING), WEB, "true"))
+    assert options["requesttty"] == "true"
+    assert "remotecommand" not in options  # the login shell, not what ~/.ssh/config says
+    assert options["forwardagent"] == options["forwardx11"] == "no"
+    assert options["clearallforwardings"] == options["batchmode"] == "yes"
+
+
+@needs_ssh
 def test_a_port_is_added_through_a_connection_of_horda_s_own():
     vm = VM(at("tower"), UUID, "web", State.RUNNING)
     assert "controlpath" not in understood(in_vm(vm, WEB, "ls"))  # none
@@ -62,20 +73,22 @@ def test_a_port_is_added_through_a_connection_of_horda_s_own():
 
 @needs_ssh
 @pytest.mark.parametrize("box", [LOCAL, at("tower")])
-def test_a_vms_key_is_never_checked_against_any_file(box):
+@pytest.mark.parametrize("terminal", [False, True])
+def test_a_vms_key_is_never_checked_against_any_file(box, terminal):
     """Nor warned about, where the user's files have another one: see D_vm_keys."""
     vm = VM(box, UUID, "web", State.RUNNING)
-    options = understood(in_vm(vm, WEB, "ls", "/run/x"))
+    options = understood(login(vm, WEB, "true") if terminal else in_vm(vm, WEB, "ls", "/run/x"))
     assert options["stricthostkeychecking"] == "false"
     assert options["userknownhostsfile"] == options["globalknownhostsfile"] == "/dev/null"
     assert "knownhostscommand" not in options  # none
 
 
 @needs_ssh
-def test_a_boxs_key_is_always_checked_also_on_the_way_to_a_vm():
+@pytest.mark.parametrize("terminal", [False, True])
+def test_a_boxs_key_is_always_checked_also_on_the_way_to_a_vm(terminal):
     """Whatever the box says of its VMs is worth what this check is worth: see D_vm_keys."""
     vm = VM(at("tower"), UUID, "web", State.RUNNING)
-    proxy = understood(in_vm(vm, WEB, "ls"))["proxycommand"]
+    proxy = understood(login(vm, WEB, "true") if terminal else in_vm(vm, WEB, "ls"))["proxycommand"]
     # As ssh runs it, with the VM's address and port.
     through = shlex.split(proxy.replace("%h", "10.0.0.7").replace("%p", "22"))
     for argv in (on_box(at("tower"), "true"), through):

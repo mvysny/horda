@@ -1,5 +1,7 @@
 """What Projects and the preferences are made of: rows in rounded lists, as GNOME draws its
-settings, labels that never read markup, and buttons that Enter presses too."""
+settings, labels and tooltips that never read markup, and buttons that Enter presses too."""
+
+import html
 
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QFont, QIcon, QKeyEvent, QMouseEvent, QPalette
@@ -45,6 +47,13 @@ def label(text: str = "", *, wrap: bool = False, error: bool = False) -> QLabel:
     return shown
 
 
+def tooltip(text: str) -> str:
+    """For `setToolTip`: `text` as it is, never markup, as it may come from a VM. Qt shows a
+    tooltip as markup as soon as it starts like some, such as a folder named `<u>shop`, and has no
+    switch for plain text; so this is markup that says the text, its spaces and lines kept."""
+    return f'<p style="white-space:pre-wrap">{html.escape(text, quote=False)}</p>'
+
+
 def heading(text: str) -> QLabel:
     shown = label(text)
     font = shown.font()
@@ -70,7 +79,7 @@ def tool_button(tip: str, *, text: str = "", icon: QIcon | None = None) -> QTool
     button.setText(text)
     if icon is not None:
         button.setIcon(icon)
-    button.setToolTip(tip)
+    button.setToolTip(tooltip(tip))
     button.setAutoRaise(True)
     button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     return button

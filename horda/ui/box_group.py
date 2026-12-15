@@ -10,7 +10,7 @@ from horda.boxes import VM, Box, Report
 from horda.colours import Colours
 from horda.folders import Listing
 from horda.guard import Guard
-from horda.ui.rows import Button, Group, dim, label
+from horda.ui.rows import Button, Group, dim, label, tooltip
 from horda.ui.vm_row import VMRow
 
 RECONNECT_SECONDS = 5
@@ -56,7 +56,7 @@ class BoxGroup(Group):
         if box.host is not None:
             remove = Button("\N{MINUS SIGN}")
             remove.setFlat(True)
-            remove.setToolTip(f"Forget {box.name}; nothing changes on it")
+            remove.setToolTip(tooltip(f"Forget {box.name}; nothing changes on it"))
             remove.clicked.connect(lambda: on_remove(self))
             line.addWidget(remove)
         self.set_header_suffix(beside_title)

@@ -389,7 +389,8 @@ where scrolled they would take one.
 A right click on a tab shows it and opens Alt+A's menu under it (`D_keys`), what can be done
 there. The window's menu, which a right click on a title bar opens, has nothing for a tab; and
 once it was closed by a click beside it, the tab took no more clicks (`R_gtk_drag`). The rest of
-the title bar still opens it.
+the title bar still opens it. On the `qt-webengine` branch nothing does: Qt's `QWindow` can start
+a move or a resize of the window, but has no call that opens its menu.
 
 ## D_keys — Why does Horda take Alt with the digits, Home and the page keys, rather than Alt with the arrows, or Alt+P for Projects?
 

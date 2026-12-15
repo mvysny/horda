@@ -87,6 +87,13 @@ def in_vm(vm: VM, route: Route, command: str, control: str | None = None) -> lis
     return [*_to_vm(vm, route, control), _NO_TERMINAL, "--", host_name(vm), command]
 
 
+def login(vm: VM, route: Route, command: str) -> list[str]:
+    """Logs in to a VM for a terminal to run, as `ssh -t web` does: `command`, for `sh`, has the
+    terminal, and ends by starting the login shell, see `shell.start`. sh takes the place of the
+    login shell that runs it."""
+    return [*_to_vm(vm, route, None), "-t", "--", host_name(vm), "exec " + in_sh(command)]
+
+
 def _to_vm(vm: VM, route: Route, control: str | None) -> list[str]:
     shared = _ALONE if control is None else ["-M", "-S", control]
     argv = [*_SSH, *_ANY_KEY, *shared, "-o", f"HostName={route.address}"]

@@ -48,12 +48,15 @@ from tests.window import (
     preferences_dialog,
     row,
     rows,
+    scroll,
+    scrolled,
     search,
     searched,
     shown,
     tab,
     tab_order,
     tabs,
+    tip,
     titles,
     waiting,
     web_processes,
@@ -572,12 +575,32 @@ def test_forgets_a_box(boxes, open_window, desktop, state_path):
     assert state.load(state_path) == []
 
 
-def test_a_folder_name_is_never_markup(boxes, open_window, desktop):
-    boxes.vm("local", "<i>web", "work/<b>bold & co")
+def test_two_fingers_scroll_projects_too(boxes, open_window, desktop):
+    """Window._touchpad hands on a page's scroll alone: Qt would give one it sent on to the row
+    under the pointer, never to the list around it."""
+    for n in range(25):
+        boxes.vm("local", f"vm{n:02}")
+    window = open_window()
+    wait_until(lambda: "vm24" in rows(window))
+    scroll(window, desktop, row(window, "vm03"), 100)
+    wait_until(lambda: scrolled(window) > 0)
+
+
+def test_a_folder_name_is_never_markup(boxes, open_window, desktop, code_server):
+    """Nor are the tooltips that name it: Qt shows one as markup if it starts like some."""
+    code_server(boxes.vm("local", "<i>web", "work/<b>bold & co"))
     window = open_window()
     wait_until(lambda: "<i>web" in labels(window) and "2 folders" in labels(window))
+    assert tip(button(window, "The colour of")) == "The colour of <i>web's tabs"
     desktop.type("bold")
     wait_until(lambda: "<b>bold & co" in labels(window))
+    desktop.press("Enter")
+    wait_until(lambda: titles(window) == ["<b>bold & co"])
+    assert tip(tab(window, "<b>bold & co")) == "<i>web · ~/work/<b>bold & co"
+    desktop.press("Alt+Home")
+    wait_until(lambda: "<b>bold & co" in rows(window))
+    forget = tip(button(window, "Forget <b>bold"))
+    assert forget == "Forget <b>bold & co; nothing changes in the VM"
 
 
 def test_does_not_overwrite_a_state_it_can_not_read(open_window, state_path):

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidgetItem,
 )
 
-from horda.ui.rows import heading, tool_button
+from horda.ui.rows import heading, tool_button, tooltip
 from horda.ui.tab_view import Page, TabView
 from horda.ui.tint import rgba, text_colour
 
@@ -199,7 +199,7 @@ class Tab(QFrame):
         metrics = self._title.fontMetrics()
         self._title.setText(metrics.elidedText(page.title, Qt.TextElideMode.ElideLeft, TITLE_WIDTH))
         self._title.setVisible(not (page.pinned and icon))
-        self.setToolTip(page.tooltip or page.title)
+        self.setToolTip(tooltip(page.tooltip or page.title))
         self._style()
 
     def mark_shown(self, shown: bool) -> None:
