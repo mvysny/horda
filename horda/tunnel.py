@@ -23,8 +23,7 @@ def dig(
     The port goes through the connection's own `control` socket, gone once the port is added, so
     nothing else uses the connection; see D_own_forward. Raises OSError if its folder can't be made.
     """
-    control.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    control.unlink(missing_ok=True)  # left behind by an ssh that was killed
+    ssh.fresh_socket(control)
     ended = forwarding = False
     stop_ssh: Callable[[], None] | None = None
 

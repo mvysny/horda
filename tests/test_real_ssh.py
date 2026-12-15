@@ -26,6 +26,33 @@ def test_opens_a_folder(boxes, real_ssh, open_window, desktop, code_server, box)
     assert server.logins == 1
 
 
+def test_a_box_is_logged_in_to_once(boxes, real_ssh, open_window, desktop, code_server):
+    """By its report's connection, which the VM's folders and code-server's connection go through:
+    see D_shared_connections."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    assert real_ssh.logins("tower") == 1
+
+
+def test_a_box_whose_connection_died_in_a_suspend_is_connected_to_anew(
+    boxes, real_ssh, open_window, desktop
+):
+    """The connections through it would wait until ssh noticed, 15 seconds and more."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    window = open_window("tower")
+    wait_until(lambda: rows(window) == {"web": "Running · 2 folders"}, 10)
+    real_ssh.freeze("tower")
+    desktop.wake()
+    wait_until(lambda: real_ssh.logins("tower") >= 2, 12)  # the report's connection, made anew
+    boxes.vm("tower", "phone", "work/camera")
+    wait_until(lambda: "phone" in rows(window), 10)
+
+
 def test_a_lost_connection_comes_back(boxes, real_ssh, open_window, desktop, code_server):
     vm = boxes.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)

@@ -34,8 +34,9 @@ port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
 
 - `Q_terminals`: VTE is GTK's alone, and qtermwidget has no Python bindings in Fedora or Ubuntu.
   Write bindings? Draw the terminals in a page? What the terminals need beyond a widget stays on
-  the branch: the tmux sessions (`horda/shell.py`, `horda/tmux.conf`), `ssh.login`, the themes
-  and the font, and waking from a suspend.
+  the branch: the tmux sessions (`horda/shell.py`, `horda/tmux.conf`), `ssh.login`, the connection
+  that a VM's terminals share (`horda/master.py`), the themes and the font, and waking from a
+  suspend.
 - `Q_updates`: Qt WebEngine's Chromium is said to trail Chromium's own by months, with security
   fixes brought back by Qt; how far, and how Fedora's updates follow. The page engine is where a VM
   could reach the host, so this weighs most.

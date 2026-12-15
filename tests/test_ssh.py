@@ -3,6 +3,7 @@
 import shlex
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -11,6 +12,7 @@ from horda.ssh import (
     Route,
     advice_for_box,
     advice_for_vm,
+    box_socket,
     forward,
     host_name,
     in_vm,
@@ -25,9 +27,19 @@ WEB = Route("10.0.0.7")
 needs_ssh = pytest.mark.skipif(shutil.which("ssh") is None, reason="no ssh here")
 
 
-def understood(argv: list[str]) -> dict[str, str]:
-    output = subprocess.run(["ssh", "-G", *argv[1:]], capture_output=True, text=True, check=True)
+def understood(argv: list[str], config: Path | None = None) -> dict[str, str]:
+    """With `config` in the place of ~/.ssh/config."""
+    files = [] if config is None else ["-F", str(config)]
+    output = subprocess.run(
+        ["ssh", "-G", *files, *argv[1:]], capture_output=True, text=True, check=True
+    )
     return dict(line.split(" ", 1) for line in output.stdout.splitlines() if " " in line)
+
+
+def proxied(argv: list[str]) -> list[str]:
+    """The ProxyCommand's own command line, as ssh runs it, with the VM's address and port."""
+    proxy = understood(argv)["proxycommand"]
+    return shlex.split(proxy.replace("%h", "10.0.0.7").replace("%p", "22"))
 
 
 @needs_ssh
@@ -66,9 +78,55 @@ def test_a_port_is_added_through_a_connection_of_horda_s_own():
     assert "controlpath" not in understood(in_vm(vm, WEB, "ls"))  # none
     options = understood(in_vm(vm, WEB, "ls", "/run/horda/1-x"))
     assert (options["controlmaster"], options["controlpath"]) == ("true", "/run/horda/1-x")
-    assert "-S none" in options["proxycommand"]
     asked = forward("/run/horda/1-x", "127.0.0.1:20001:127.0.0.1:8080")
     assert asked[asked.index("-F") + 1] == "none"  # nothing of ~/.ssh/config either
+
+
+@needs_ssh
+@pytest.mark.parametrize("terminal", [False, True])
+def test_a_boxs_connections_go_through_the_one_of_its_reports(terminal):
+    """The others go alone while it is down: see D_shared_connections."""
+    tower = at("tower")
+    socket = str(box_socket(tower))
+    report = understood(on_box(tower, "true", master=True))
+    assert (report["controlmaster"], report["controlpath"]) == ("true", socket)
+    vm = VM(tower, UUID, "web", State.RUNNING)
+    to_vm = login(vm, WEB, "true") if terminal else in_vm(vm, WEB, "ls")
+    for argv in (on_box(tower, "true"), proxied(to_vm)):
+        options = understood(argv)
+        assert (options["controlmaster"], options["controlpath"]) == ("false", socket)
+    # Of another box's, another one; none from this computer, which needs no ssh.
+    assert box_socket(at("dev@tower")) not in (box_socket(tower), None)
+    assert box_socket(LOCAL) is None
+
+
+@needs_ssh
+@pytest.mark.parametrize("terminal", [False, True])
+def test_a_terminals_sessions_go_through_the_vms_master(terminal):
+    """To the address the master was given, also where ssh goes alone: see D_shared_connections."""
+    vm = VM(at("tower"), UUID, "web", State.RUNNING)
+    via = "/run/horda/1-t"
+    options = understood(login(vm, WEB, "true", via) if terminal else in_vm(vm, WEB, "ls", via=via))
+    assert (options["controlmaster"], options["controlpath"]) == ("false", via)
+    assert options["hostname"] == "10.0.0.7"
+    assert options["escapechar"] == "none"  # whatever the master's, see R_ssh_master
+    assert understood(proxied(login(vm, WEB, "true", via)))["controlpath"] == str(
+        box_socket(vm.box)
+    )
+
+
+@needs_ssh
+def test_a_shared_connection_of_the_users_config_changes_nothing(tmp_path):
+    """Kept in the background, a master of Horda's would outlive its end; and the user's
+    ControlPath, named by the address, would mix up VMs of two boxes."""
+    config = tmp_path / "config"
+    config.write_text("Host *\n  ControlMaster auto\n  ControlPath /tmp/%C\n  ControlPersist yes\n")
+    tower = at("tower")
+    vm = VM(tower, UUID, "web", State.RUNNING)
+    for argv in (on_box(tower, "true", master=True), in_vm(vm, WEB, "ls", "/run/horda/1-x")):
+        assert understood(argv, config)["controlpersist"] == "no"
+    assert understood(on_box(tower, "true"), config)["controlmaster"] == "false"
+    assert "controlpath" not in understood(in_vm(vm, WEB, "ls"), config)
 
 
 @needs_ssh
@@ -88,10 +146,8 @@ def test_a_vms_key_is_never_checked_against_any_file(box, terminal):
 def test_a_boxs_key_is_always_checked_also_on_the_way_to_a_vm(terminal):
     """Whatever the box says of its VMs is worth what this check is worth: see D_vm_keys."""
     vm = VM(at("tower"), UUID, "web", State.RUNNING)
-    proxy = understood(login(vm, WEB, "true") if terminal else in_vm(vm, WEB, "ls"))["proxycommand"]
-    # As ssh runs it, with the VM's address and port.
-    through = shlex.split(proxy.replace("%h", "10.0.0.7").replace("%p", "22"))
-    for argv in (on_box(at("tower"), "true"), through):
+    through = proxied(login(vm, WEB, "true") if terminal else in_vm(vm, WEB, "ls"))
+    for argv in (on_box(at("tower"), "true"), on_box(at("tower"), "true", master=True), through):
         assert "/dev/null" not in " ".join(argv)
         options = understood(argv)
         assert options["stricthostkeychecking"] == "true"

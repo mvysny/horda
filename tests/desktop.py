@@ -1,6 +1,8 @@
 """A real GNOME compositor without a screen, so the tests press real keys in real windows."""
 
+import ctypes
 import os
+import signal
 import subprocess
 import tempfile
 import time
@@ -11,6 +13,9 @@ from gi.repository import Gio, GLib
 from PySide6.QtCore import QEventLoop, QTimer
 
 REMOTE = "org.gnome.Mutter.RemoteDesktop"
+_LOGIND = "org.freedesktop.login1"
+_PR_SET_PDEATHSIG = 1
+"""From linux/prctl.h."""
 
 # A bus that can start nothing: with the usual service folders, GNOME's portals and gvfs would come
 # up and leave mounts behind.
@@ -48,12 +53,15 @@ class Desktop:
         self._folder = tempfile.TemporaryDirectory(prefix="horda-")
         runtime = Path(self._folder.name)
         address = f"unix:path={runtime}/bus"
+        system = f"unix:path={runtime}/system-bus"
         os.environ.update(
             XDG_RUNTIME_DIR=str(runtime),
             XDG_CACHE_HOME=str(runtime / "cache"),
             # Where the window writes its desktop entry, instead of among the user's applications.
             XDG_DATA_HOME=str(runtime / "data"),
             DBUS_SESSION_BUS_ADDRESS=address,
+            # logind's, which `wake` plays.
+            DBUS_SYSTEM_BUS_ADDRESS=system,
             WAYLAND_DISPLAY="horda-test",
             QT_QPA_PLATFORM="wayland",
             GSETTINGS_BACKEND="memory",
@@ -64,7 +72,14 @@ class Desktop:
         self._log = (runtime / "log").open("wb")
         (runtime / "bus.conf").write_text(_BUS.format(address=address))
         self._bus = self._start("dbus-daemon", "--nofork", f"--config-file={runtime}/bus.conf")
+        (runtime / "system-bus.conf").write_text(_BUS.format(address=system))
+        # Chromium connects to it, and aborts if it ends first: so it ends with this process.
+        subprocess.Popen(
+            ["dbus-daemon", "--nofork", f"--config-file={runtime}/system-bus.conf"],
+            stdout=self._log, stderr=self._log, preexec_fn=_end_with_parent,
+        )  # fmt: skip
         self._wait_for(runtime / "bus")
+        self._wait_for(runtime / "system-bus")
         self._mutter = self._start(
             "mutter", "--headless", "--wayland", "--no-x11",
             "--wayland-display=horda-test", "--virtual-monitor=1400x950",
@@ -78,6 +93,7 @@ class Desktop:
         self.press("Shift")
         # Nor a pointer until the first move: made by a click's moves, it may miss the click.
         self._move(-5000.0, -5000.0)
+        self._logind: Gio.DBusConnection | None = None
 
     def stop(self) -> None:
         for process in (self._mutter, self._bus):
@@ -85,6 +101,26 @@ class Desktop:
             process.wait()
         self._log.close()
         self._folder.cleanup()
+
+    def wake(self) -> None:
+        """Says what logind says once this computer woke up from a suspend."""
+        if self._logind is None:
+            flags = (
+                Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
+                | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
+            )
+            self._logind = Gio.DBusConnection.new_for_address_sync(
+                os.environ["DBUS_SYSTEM_BUS_ADDRESS"], flags, None, None
+            )
+            self._logind.call_sync(
+                "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                "RequestName", GLib.Variant("(su)", (_LOGIND, 0)), None,
+                Gio.DBusCallFlags.NONE, 5000, None,
+            )  # fmt: skip
+        self._logind.emit_signal(
+            None, "/org/freedesktop/login1", f"{_LOGIND}.Manager", "PrepareForSleep",
+            GLib.Variant("(b)", (False,)),
+        )  # fmt: skip
 
     def press(self, combination: str, until: Callable[[], object] | None = None) -> None:
         """Presses keys together, as in "Alt+2"; and holds them down `until` that holds, as a hand
@@ -180,6 +216,11 @@ class Desktop:
                 log = Path(self._folder.name, "log").read_text(errors="replace")
                 raise TimeoutError(f"{path.name} didn't come up:\n{log}")
             time.sleep(0.05)
+
+
+def _end_with_parent() -> None:
+    """In a child that is about to run: SIGTERM once the thread that started it has ended."""
+    ctypes.CDLL(None, use_errno=True).prctl(_PR_SET_PDEATHSIG, signal.SIGTERM)
 
 
 def wait_until(condition: Callable[[], object], seconds: float = 5) -> None:
