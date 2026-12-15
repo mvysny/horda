@@ -24,7 +24,8 @@ the box whether it does.
    fingerprint ssh shows; for a stale key, the `ssh-keygen -f <file> -R web.tower` that ssh's own
    message prints; then the `ssh` that accepts it. Horda runs none of these. The accepted keys
    go to `~/.ssh/known_hosts.horda` (see Decided).
-3. **virtui's health check learns to add the filter:** a DHCP reservation in the network for the
+3. **virtui's health check learns to add the filter**
+   ([virtui#8](https://github.com/mvysny/virtui/issues/8)): a DHCP reservation in the network for the
    VM's MAC and address, and `<filterref filter='clean-traffic'><parameter name='IP' value='…'/>`
    in its interface, live and in its config.
 
