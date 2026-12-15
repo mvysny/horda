@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from horda.ui.action_menu import ActionMenu
 from horda.ui.tint import PILL, TINTED
 from horda.ui.title_bar import TitleBar
-from horda.ui.window import TERMINAL_ICON, Window
+from horda.ui.window import LAZYGIT_ICON, TERMINAL_ICON, Window
 from tests.desktop import Desktop, wait_until
 
 from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gtk, Vte, WebKit  # isort: skip - after horda.ui, which picks the versions
@@ -104,8 +104,8 @@ def tabs(window: Window) -> list[tuple[str, str | None]]:
 
 
 def said(tab: Gtk.Widget) -> str:
-    """What a tab in the title bar says: its title, after `>_ ` if its icon is a terminal's.
-    Projects shows only its icon, and its title as the tooltip."""
+    """What a tab in the title bar says: its title, after `>_ ` if its icon is a terminal's, or
+    after `⎇ ` if it is lazygit's. Projects shows only its icon, and its title as the tooltip."""
     label = next((w for w in widgets(tab) if isinstance(w, Gtk.Label)), None)
     if label is None:
         return tab.get_tooltip_text() or ""
@@ -113,7 +113,11 @@ def said(tab: Gtk.Widget) -> str:
 
 
 def _with_icon(title: str, icon: Gio.Icon | None) -> str:
-    return f">_ {title}" if icon is not None and icon.equal(TERMINAL_ICON) else title
+    if icon is not None and icon.equal(TERMINAL_ICON):
+        return f">_ {title}"
+    if icon is not None and icon.equal(LAZYGIT_ICON):
+        return f"⎇ {title}"
+    return title
 
 
 def _tabs(window: Window) -> list[Gtk.Widget]:
@@ -314,8 +318,8 @@ def prompted(window: Window) -> bool:
 
 
 def tab_order(window: Window) -> list[str]:
-    """The titles of the tabs in their order, after `>_ ` for a terminal, the one that is shown in
-    brackets."""
+    """The titles of the tabs in their order, after `>_ ` for a terminal and `⎇ ` for lazygit, the
+    one that is shown in brackets."""
     view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
     shown = view.get_selected_page()
     pages = (view.get_nth_page(i) for i in range(view.get_n_pages()))

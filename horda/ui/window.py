@@ -39,13 +39,18 @@ ZOOMS = (0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.2, 1.33, 1.5, 1.7, 2.0, 2.4, 3.0)
 TERMINAL_ICON = Gio.ThemedIcon.new("utilities-terminal-symbolic")
 """Adwaita's only terminal icon, among its legacy ones, which version 51 still has."""
 
+LAZYGIT_ICON = Gio.FileIcon.new(
+    Gio.File.new_for_path(str(Path(__file__).parent / "lazygit-symbolic.svg"))
+)
+"""Horda's own, as Adwaita has none for git; symbolic by its file's name, so GTK recolours it."""
+
 
 class Window(Adw.ApplicationWindow):
     """Tabs in the title bar, the projects first; or what is wrong if the saved state is unusable.
 
     A tab is titled with its folder's own name, and tinted with the colour of its VM; a terminal's
-    has a terminal's icon. Every page and every terminal is zoomed as far as the others, and every
-    terminal has the theme and the font of the preferences.
+    has a terminal's icon, and lazygit's a branch. Every page and every terminal is zoomed as far as
+    the others, and every terminal has the theme and the font of the preferences.
     """
 
     def __init__(self, app: Adw.Application, state_path: Path) -> None:
@@ -165,20 +170,25 @@ class Window(Adw.ApplicationWindow):
             )
             return given.get(vm.id) or local_port(vm, given.values()), problem
 
-    def _open_terminal(self) -> None:
+    def _open_terminal(self, lazygit: bool = False) -> None:
         """In the VM and the folder of the tab that is shown, right after it; from a terminal,
-        where its shell is now. Not from the projects: no VM.
+        where its shell is now. Not from the projects: no VM. With `lazygit`, lazygit runs there
+        rather than a shell.
         """
         shown = self._tabs.get_selected_page()
         tab = shown.get_child()
         if isinstance(tab, CodeTab):
-            terminal = TerminalTab(tab.folder.vm, tab.shown_folder())
+            terminal = TerminalTab(tab.folder.vm, tab.shown_folder(), lazygit=lazygit)
         elif isinstance(tab, TerminalTab):
-            terminal = TerminalTab(tab.vm, tab.folder, follow=tab.mark)
+            terminal = TerminalTab(tab.vm, tab.folder, follow=tab.mark, lazygit=lazygit)
         else:
             return
         page = self._add_terminal(terminal, self._tabs.get_page_position(shown) + 1)
         self._tabs.set_selected_page(page)
+
+    def _open_lazygit(self) -> None:
+        """Alt+A's G alone: no key of its own, see D_lazygit."""
+        self._open_terminal(lazygit=True)
 
     def _open_code(self) -> None:
         """From a terminal, shows the code-server of the folder it started in, as after its tab was
@@ -217,6 +227,7 @@ class Window(Adw.ApplicationWindow):
                 self._open_code if isinstance(tab, TerminalTab) else None,
                 "<Alt>i",
             ),
+            Action("Open in lazygit", self._open_lazygit if in_vm else None, "g"),
             Action("Close Tab", self._close_shown if in_vm else None, "<Control><Alt>w"),
             Action("Go to Projects", self._show_projects if in_vm else None, "<Alt>0"),
             Action("Preferences", lambda: Preferences(self._style).present(self), "comma"),
@@ -258,7 +269,7 @@ class Window(Adw.ApplicationWindow):
 
     def _add_terminal(self, terminal: TerminalTab, position: int | None = None) -> Adw.TabPage:
         """Its title names the folder it started in, which it keeps, and its icon says it is a
-        terminal."""
+        terminal, or lazygit, as its tooltip does too."""
         terminal.zoom(self._zoom)
         terminal.set_theme(self._style.theme)
         terminal.set_font(self._style.font)
@@ -268,8 +279,9 @@ class Window(Adw.ApplicationWindow):
             page = self._tabs.insert(terminal, position)
         vm, where = terminal.vm, terminal.where
         page.set_title(terminal.name)
-        page.set_icon(TERMINAL_ICON)
-        page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · {where}"))
+        page.set_icon(LAZYGIT_ICON if terminal.lazygit else TERMINAL_ICON)
+        program = " · lazygit" if terminal.lazygit else ""
+        page.set_tooltip(GLib.markup_escape_text(f"{vm.label} · {where}{program}"))
         self._paint(vm)
         return page
 

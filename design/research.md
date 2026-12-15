@@ -1,7 +1,7 @@
 # Research
 
 What the things Horda stands on actually do: WebKitGTK, VTE, GTK and its compositor, code-server,
-ssh, virsh, fzf; and what the tools nearest to Horda do, from `R_vscode_remote_ssh` on. About
+ssh, virsh, fzf, lazygit; and what the tools nearest to Horda do, from `R_vscode_remote_ssh` on. About
 them, never about us; a choice goes to `decisions.md`. One claim per bullet, each with where it
 comes from: **[docs]**, **[src]**, **[verified <date>, <version>]** or **[unverified]**. Cite by
 slug, `R_<slug>`. Checked against Fedora 45; the other tools against their docs on the date given,
@@ -172,6 +172,9 @@ as they change by the week.
 - When a session's current window ends, its clients stay attached and show another of its windows. **[verified 2026-12-14, same]**
 - The sessions of a group, made by `new-session -t`, share their windows, and each has a current window of its own. **[docs, tmux(1)]**
 - An empty `default-command`, the default, starts `default-shell` as a login shell. **[docs, tmux(1)]**
+- `new-session` with a command of one word runs it by `default-shell -c`, which may stay as the pane's process with the command under it, as fish 4.2.1 did; with several words, tmux runs them as they are, by the PATH, with no shell. **[verified 2026-12-15, tmux 3.6]**
+- `remain-on-exit failed` keeps a pane whose program ended with a status other than 0, showing what it printed and `Pane is dead (status 1, <time>)`; a program that ends with 0 still ends the pane, and with it the session. Given in `new-session`'s own list of commands, it holds also for a program that fails at once. **[verified 2026-12-15, tmux 3.6]**
+- tmux writes that line after a line feed on the pane's last row, which scrolls the pane up by one: the first line that the program printed leaves the screen, into the history. **[verified 2026-12-15, tmux 3.6]**
 - Without a config, `mouse` is off in Ubuntu 26.04's tmux 3.6 and on in Fedora 45's 3.8; `history-limit` is 2000 lines. **[verified 2026-12-14, tmux 3.6 and 3.8]**
 
 ## R_tmux_scrolling — How does a terminal that shows tmux scroll back?
@@ -180,6 +183,13 @@ as they change by the week.
 - With `mouse on`, the wheel over VTE puts tmux into copy mode, scrolled back through the pane's history. **[verified 2026-12-14, same]**
 - There each wheel event that tmux gets scrolls 5 lines: `send-keys -X -N 5 scroll-up`. **[verified 2026-12-14, tmux 3.8, `list-keys -T copy-mode`]**
 - With `terminal-overrides ',xterm-256color:smcup@:rmcup@'` and the status bar off, tmux draws on the normal screen, and the lines that scroll off go into VTE's scrollback; but not all of them, as tmux redraws the screen rather than scrolling it line by line. Of the 277 lines that `seq 1 300` scrolled off in one go, 25 got there. Each attach puts the whole screen there once more. **[verified 2026-12-14, same]**
+
+## R_lazygit — What does lazygit do with its folder, its processes and its end?
+
+- Run in a folder inside a repository, it opens the repository, and its own folder becomes the repository's top one; outside one, it asks `Not in a git repository. Create a new git repository? (y/N)`. **[verified 2026-12-15, lazygit 0.57.0, `/proc/<pid>/cwd`]**
+- `-p` takes the repository's own folder: given a folder inside it, lazygit ends with 1, saying `… is not a valid git repository`. **[verified 2026-12-15, same]**
+- Idle, also with a diff of 20,000 lines shown, it has no processes under it. **[verified 2026-12-15, same]**
+- `q` ends it with 0. **[verified 2026-12-15, same, by the session that ended with it]**
 
 ## R_touchpad_scrolling — What do GTK, VTE, WebKit and VS Code make of a touchpad's scroll?
 

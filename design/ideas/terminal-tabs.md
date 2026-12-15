@@ -9,8 +9,6 @@ Next:
 - **A mark for "this agent is done or waiting":** the agent rings the terminal bell, Horda marks the
   tab and shows a notification naming the VM. *Untested,* above all whether tmux passes it on.
 - **Files:** a key that starts a file manager on the host in the project's folder, over `sftp://`.
-- **Reviewing a diff:** lazygit in a terminal tab, or a review tool in the VM shown as a web tab. Not a
-  viewer of our own: Horda never looks inside its tabs.
 
 ## Further out
 

@@ -37,10 +37,16 @@ class Boxes:
         return folder
 
     def vm(
-        self, host: str, name: str, *folders: str, state: str = "running", hostname: str = ""
+        self,
+        host: str,
+        name: str,
+        *folders: str,
+        state: str = "running",
+        hostname: str = "",
+        lazygit: bool = False,
     ) -> Path:
         """`vm("tower", "web", "work/shop")` is a running VM with one project. With a `hostname`, it
-        has a guest agent, which gives that."""
+        has a guest agent, which gives that. With `lazygit`, the stand-in for it."""
         self._vms += 1
         vm = self.box(host) / name
         (vm / "home").mkdir(parents=True)
@@ -52,7 +58,15 @@ class Boxes:
         (vm / "tmux-dir").write_text(str(self.tmux / str(self._vms)))
         if hostname:
             (vm / "hostname").write_text(f"{hostname}\n")
+        if lazygit:
+            self.add_lazygit(vm)
         return vm
+
+    def add_lazygit(self, vm: Path) -> None:
+        """Into the VM's ~/.local/bin, where only its login shell looks."""
+        tools = vm / "home/.local/bin"
+        tools.mkdir(parents=True, exist_ok=True)
+        (tools / "lazygit").symlink_to(_BIN / "lazygit")
 
     def tmux_in(self, vm: Path, *args: str) -> str:
         """Asks the VM's tmux."""

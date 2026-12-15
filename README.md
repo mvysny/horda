@@ -71,7 +71,9 @@ added in Horda by its hostname. A box needs:
   in as. Horda reads its address and its password from `~/.config/code-server/config.yaml` and logs
   you in. Keep `auth: password`: other users of your computer can reach the forwarded port too. Keep
   `cert: false`, as ssh encrypts already,
-- tmux, which keeps each terminal's shell, and the agent in it, running while Horda is away.
+- tmux, which keeps each terminal's shell, and the agent in it, running while Horda is away,
+- if you want it, [lazygit](https://github.com/jesseduffield/lazygit), where your login shell finds
+  it, as in `~/.local/bin`.
 
 A VM doesn't need fzf: it only lists its folders, and Horda searches the lists of all VMs at once.
 
@@ -135,6 +137,11 @@ Host web
   still hold. It closes when its shell ends. Closing it ends the session, and asks first if
   something other than the shell still runs in it. Alt+I in it shows code-server again on the
   folder it started in, right after it if its tab was closed.
+- **lazygit** opens with Alt+A and then G, right after the tab you are in, in the folder where a
+  terminal would open; it has no key of its own. It runs in a tmux session as a terminal's shell
+  does, without a shell around it, so `q` closes its tab. If it fails as it starts, its tab stays
+  and shows what it said. What it copies stays in the VM, and a link it opens goes nowhere: neither
+  reaches your computer.
 - **Every tmux session** in a running VM has a tab once Horda starts, also one you started by hand.
 - **Preferences**, the button at the bottom of Projects, or Alt+A and then `,`, set how the
   terminals look, with a few lines to try it on. The font is any monospace one on your computer, at
@@ -159,14 +166,14 @@ Host web
   it away.
 - **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.
 - **The tabs** are in the title bar, after Horda's name, each titled with its folder's own name,
-  such as `shop`; a terminal's has a terminal's icon in front. The tooltip names the VM and the
-  whole folder. They wrap onto more rows when they don't fit, so every one stays in sight; the
-  window's buttons stay beside the first row.
+  such as `shop`; a terminal's has a terminal's icon in front, and lazygit's a branch. The tooltip
+  names the VM and the whole folder. They wrap onto more rows when they don't fit, so every one
+  stays in sight; the window's buttons stay beside the first row.
 - **Move a tab** by dragging it onto another one, or with the keys below. Projects stays first.
 - **Close a tab** with its `×`, with Ctrl+Alt+W, or click it with the middle button.
 - **The action menu**, Alt+A, opens under the tab you are in: a new terminal, code-server for a
-  terminal's folder, closing the tab, Projects and the preferences, each with its keys, so it
-  reminds you of them. What the tab can't do is greyed out. In the menu, the last of those keys
+  terminal's folder, lazygit, closing the tab, Projects and the preferences, each with its keys, so
+  it reminds you of them. What the tab can't do is greyed out. In the menu, the last of those keys
   alone does it too, such as T for Alt+T, and so do Enter on a line and a click; any other key of
   Horda's closes the menu and does what it does elsewhere. Escape or Alt+A closes it.
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from horda.boxes import LOCAL, VM, State
-from horda.shell import MARK, NO_TMUX, Session, create, parse_sessions
+from horda.shell import MARK, NO_LAZYGIT, NO_TMUX, Session, create, parse_sessions
 from horda.ssh import Route, in_sh, in_vm
 from tests.desktop import wait_until
 
@@ -29,10 +29,17 @@ def _tmux_env(folder: Path) -> dict[str, str]:
     return {"PATH": "/usr/bin:/bin", "TMUX_TMPDIR": str(folder)}
 
 
-def run_in_vm(shell: str, command: str, home: Path, tmux: Path, path: str = "/usr/bin:/bin") -> int:
+def run_in_vm(
+    shell: str,
+    command: str,
+    home: Path,
+    tmux: Path,
+    path: str = "/usr/bin:/bin",
+    same_login: bool = False,
+) -> int:
     """Runs the command as ssh does, by the VM's login shell, `shell`, in the home folder. tmux's
     login shell says where it is and what marks it, into the file `said` beside the home, and
-    stays, as does the session."""
+    stays, as does the session; with `same_login`, it is `shell` too."""
     program = shutil.which(shell)
     if program is None:
         pytest.skip(f"no {shell} here")
@@ -43,7 +50,8 @@ def run_in_vm(shell: str, command: str, home: Path, tmux: Path, path: str = "/us
     remote = in_vm(
         VM(LOCAL, "0-web", "web", State.RUNNING), Route("10.0.0.7", "web"), in_sh(command)
     )[-1]
-    env = {"HOME": str(home), "PATH": path, "SHELL": str(login_shell), "TMUX_TMPDIR": str(tmux)}
+    login = program if same_login else str(login_shell)
+    env = {"HOME": str(home), "PATH": path, "SHELL": login, "TMUX_TMPDIR": str(tmux)}
     return subprocess.run([program, "-c", remote], env=env, cwd=home).returncode
 
 
@@ -122,11 +130,40 @@ def test_says_when_the_vm_has_no_tmux(tmp_path, tmux):
     assert status == NO_TMUX
 
 
+@pytest.mark.parametrize("shell", SHELLS)
+def test_lazygit_is_where_the_login_shell_finds_it_and_takes_its_place(tmp_path, tmux, shell):
+    """As on Ubuntu, whose ~/.profile puts ~/.local/bin on the PATH, or with a fish whose config
+    does: the `sh` that runs the command doesn't look there."""
+    home = tmp_path.resolve() / "home"
+    (home / "work/shop").mkdir(parents=True)
+    (home / ".profile").write_text('PATH="$HOME/.local/bin:$PATH"\n')
+    (home / ".config/fish").mkdir(parents=True)
+    (home / ".config/fish/config.fish").write_text("set -gx PATH $HOME/.local/bin $PATH\n")
+    command = create("work/shop", None, "7a", lazygit=True)
+    assert run_in_vm(shell, command, home, tmux, same_login=True) == NO_LAZYGIT
+    said = home.parent / "said"
+    lazygit = home / ".local/bin/lazygit"
+    lazygit.parent.mkdir(parents=True)
+    lazygit.write_text(f'#!/bin/sh\necho "$(pwd -P) ${MARK} $$" > {said}\nexec sleep 600\n')
+    lazygit.chmod(0o755)
+    assert run_in_vm(shell, command, home, tmux, same_login=True) == 0
+    wait_until(lambda: said.exists() and said.read_text().endswith("\n"))
+    # Started by the login shell, which gave it its place.
+    panes = subprocess.run(
+        ["tmux", "list-panes", "-a", "-F", "#{pane_pid}"],
+        env=_tmux_env(tmux),
+        capture_output=True,
+        text=True,
+    )
+    assert said.read_text().split() == [f"{home}/work/shop", "7a", *panes.stdout.split()]
+
+
 def test_reads_the_sessions_the_oldest_first():
     listed = "\n".join(
         [
             "/home/me/",
             "$12 1700000100 horda-0a1b:/home/me/work/shop",
+            "$13 1700000200 horda-git-2c3d:/home/me/work/shop",
             "$3 1700000000 my notes:/srv/notes",
             "$4 1700000000 home:/home/me",
             # The rest of a folder with a line break in its name, and what isn't tmux's.
@@ -141,7 +178,10 @@ def test_reads_the_sessions_the_oldest_first():
         Session("$3", 1700000000, "my notes", "/srv/notes"),
         Session("$4", 1700000000, "home", ""),
         Session("$12", 1700000100, "horda-0a1b", "work/shop"),
+        Session("$13", 1700000200, "horda-git-2c3d", "work/shop"),
     ]
-    assert [session.mark for session in parse_sessions(listed)] == [None, None, "0a1b"]
+    sessions = parse_sessions(listed)
+    assert [session.mark for session in sessions] == [None, None, "0a1b", "2c3d"]
+    assert [session.lazygit for session in sessions] == [False, False, False, True]
     # No tmux, or no server.
     assert parse_sessions("") == []

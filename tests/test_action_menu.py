@@ -39,6 +39,7 @@ def test_alt_a_shows_under_the_tab_what_can_be_done_there_with_its_keys(
     assert menu(window) == [
         "New Terminal <Alt>t (greyed)",
         "Open in code-server <Alt>i (greyed)",
+        "Open in lazygit g (greyed)",
         "Close Tab <Control><Alt>w (greyed)",
         "Go to Projects <Alt>0 (greyed)",
         "Preferences comma",
@@ -54,6 +55,7 @@ def test_alt_a_shows_under_the_tab_what_can_be_done_there_with_its_keys(
     assert menu(window) == [
         "New Terminal <Alt>t",
         "Open in code-server <Alt>i (greyed)",
+        "Open in lazygit g",
         "Close Tab <Control><Alt>w",
         "Go to Projects <Alt>0",
         "Preferences comma",

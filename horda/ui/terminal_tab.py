@@ -46,7 +46,8 @@ def _scroll_by_clicks(terminal: Vte.Terminal) -> None:
 class TerminalTab(Gtk.Box):
     """A tmux session in the VM, as `ssh -t web tmux attach` in a terminal shows it: a new one,
     whose login shell starts in `folder`, or where the shell of the terminal marked `follow` is; or
-    the session that the VM listed, `listed`, which started in `folder`.
+    the session that the VM listed, `listed`, which started in `folder`. With `lazygit`, the new
+    session runs lazygit there instead of the shell, see D_lazygit.
 
     The session outlives the connection: a lost one connects again by itself, at once and then
     less and less often, and so does each terminal when this computer wakes up. The tab closes once
@@ -61,6 +62,7 @@ class TerminalTab(Gtk.Box):
         folder: str,
         follow: str | None = None,
         listed: shell.Session | None = None,
+        lazygit: bool = False,
     ) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.vm = vm
@@ -69,7 +71,12 @@ class TerminalTab(Gtk.Box):
         starts with `/`."""
         self.mark: str | None = shell.new_mark() if listed is None else listed.mark
         """What marks the session's shell, see `shell.create`; None in one made by hand."""
-        self._session = listed.target if listed is not None else shell.own(self.mark or "")
+        self.lazygit = lazygit if listed is None else listed.lazygit
+        """Whether the session runs lazygit rather than a shell."""
+        if listed is not None:
+            self._session = listed.target
+        else:
+            self._session = shell.own(self.mark or "", self.lazygit)
         self._created = listed is not None
         self._follow = follow
         self._pid: int | None = None
@@ -253,13 +260,16 @@ class TerminalTab(Gtk.Box):
     def _create(self, route: ssh.Route) -> None:
         attempt = self._attempt
         assert self.mark is not None
-        command = shell.create(self.folder, self._follow, self.mark)
+        command = shell.create(self.folder, self._follow, self.mark, self.lazygit)
 
         def answered(answer: process.Answer) -> None:
             if attempt != self._attempt:
                 return
             if answer.status == shell.NO_TMUX:
                 self._say(f"{self.vm.label} has no tmux, which Horda's terminals need.")
+            elif answer.status == shell.NO_LAZYGIT:
+                said = f"{self.vm.label} has no lazygit where its login shell looks."
+                self._say(said, button="Try again")
             elif answer.error is not None:
                 problem = ssh.advice_for_vm(self.vm, route, answer.error)
                 self._say(f"{self.vm.label}: {problem}", retry=answer.status in (ssh.FAILED, None))

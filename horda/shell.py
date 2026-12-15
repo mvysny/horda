@@ -1,6 +1,6 @@
-"""The tmux session that a terminal shows: where its shell starts in the VM, how the terminal
-attaches to it again, how the next terminal finds where its shell went, and how it ends. And the
-sessions that a VM has, each a terminal's."""
+"""The tmux session that a terminal shows: where its shell starts in the VM, or lazygit in its
+place, how the terminal attaches to it again, how the next terminal finds where its shell went, and
+how it ends. And the sessions that a VM has, each a terminal's."""
 
 import base64
 import re
@@ -14,6 +14,8 @@ terminal it belongs to."""
 
 NO_TMUX = 5
 """`create`'s exit status when the VM has no tmux."""
+NO_LAZYGIT = 7
+"""`create`'s exit status when the VM's login shell finds no lazygit."""
 
 DETACHED = 3
 """`attach`'s exit status when the terminal was detached from the session, which goes on."""
@@ -58,9 +60,15 @@ class Session:
 
     @property
     def mark(self) -> str | None:
-        """The mark of its shell, if `create` made it."""
-        made = re.fullmatch("horda-([0-9a-f]+)", self.name)
+        """The mark of its shell, or of its lazygit, if `create` made it."""
+        made = re.fullmatch("horda-(?:git-)?([0-9a-f]+)", self.name)
         return made.group(1) if made else None
+
+    @property
+    def lazygit(self) -> bool:
+        """Whether `create` made it for lazygit. A session named so by hand passes for one: that
+        changes only its tab's icon."""
+        return re.fullmatch("horda-git-[0-9a-f]+", self.name) is not None
 
 
 def parse_sessions(output: str) -> list[Session]:
@@ -88,12 +96,16 @@ def new_mark() -> str:
     return secrets.token_hex(8)
 
 
-def own(mark: str) -> str:
+def own(mark: str, lazygit: bool = False) -> str:
     """The target of the session that `create` made for this mark: by its whole name."""
-    return f"=horda-{mark}"
+    return f"={_name(mark, lazygit)}"
 
 
-def create(folder: str, follow: str | None, mark: str) -> str:
+def _name(mark: str, lazygit: bool) -> str:
+    return f"horda-git-{mark}" if lazygit else f"horda-{mark}"
+
+
+def create(folder: str, follow: str | None, mark: str, lazygit: bool = False) -> str:
     """A `sh` command that makes a session, without attaching to it, whose shell starts in
     `folder`, or where the shell marked `follow` is if it still runs. Its shell is the login shell,
     marked `mark`; it doesn't run yet when the command ends. See D_terminal_folder.
@@ -105,14 +117,17 @@ def create(folder: str, follow: str | None, mark: str) -> str:
 
     The mark goes into the session's environment, never into tmux's own: the first session starts
     tmux's server, and every later session, also one made by hand, would get the mark of the first.
+
+    With `lazygit`, the login shell only finds lazygit, as a terminal's shell would, and gives its
+    place to it; the session ends with lazygit, unless it failed. See D_lazygit.
     """
     assert all(re.fullmatch("[0-9a-f]+", each) for each in (follow or "0", mark))
     encoded = base64.b64encode(folder.encode()).decode()
     home = "" if folder.startswith("/") else "$HOME/"
-    steps = [
-        f"command -v tmux >/dev/null || exit {NO_TMUX}",
-        f'cd "{home}$(echo {encoded} | base64 -d)"',
-    ]
+    steps = [f"command -v tmux >/dev/null || exit {NO_TMUX}"]
+    if lazygit:
+        steps.append(f'"$SHELL" -l -c "command -v lazygit" >/dev/null 2>&1 || exit {NO_LAZYGIT}')
+    steps.append(f'cd "{home}$(echo {encoded} | base64 -d)"')
     if follow is not None:
         steps += [
             # The environment of every process at once: one by one takes ten times as long.
@@ -120,7 +135,13 @@ def create(folder: str, follow: str | None, mark: str) -> str:
             'for p in $(ps -o pid= --sort=start_time -p "$(echo $marked)" 2>/dev/null); do'
             " cd -P /proc/$p/cwd 2>/dev/null; break; done",
         ]
-    steps.append(f'exec tmux new-session -d -s horda-{mark} -c "$PWD" -e {MARK}={mark}')
+    name = _name(mark, lazygit)
+    new = f'exec tmux new-session -d -s {name} -c "$PWD" -e {MARK}={mark}'
+    if lazygit:
+        # Several words, which tmux runs as they are, rather than one, which it gives to `$SHELL -c`
+        # (R_tmux). The empty line keeps what a failed lazygit said in sight, see R_tmux.
+        new += f' "$SHELL" -l -c "echo; exec lazygit" ";" set -t ={name}: remain-on-exit failed'
+    steps.append(new)
     return "; ".join(steps)
 
 
@@ -172,5 +193,5 @@ def end(target: str, whatever_runs: bool) -> str:
 
 def _target(target: str) -> str:
     """Into `$t`: as base64, for the `$` of an id, though nothing else special gets in."""
-    assert re.fullmatch(r"=horda-[0-9a-f]+|\$[0-9]+", target)
+    assert re.fullmatch(r"=horda-(?:git-)?[0-9a-f]+|\$[0-9]+", target)
     return f"t=$(echo {base64.b64encode(target.encode()).decode()} | base64 -d)"

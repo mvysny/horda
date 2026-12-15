@@ -273,6 +273,44 @@ environment variable through ssh's `SetEnv`: sshd takes only those that its `Acc
 The title names the folder where the first terminal started, and keeps it: Horda doesn't know where
 the shell went.
 
+## D_lazygit — Why is lazygit a terminal tab whose session runs it in place of the shell, found by the login shell?
+
+code-server's own source control is too weak for reviewing what an agent changed, and Horda never
+looks inside its tabs, so it has no diff viewer of its own: it opens lazygit, a program in the VM.
+Alt+A and then G open it right after the tab, in the folder where Alt+T would open a terminal
+(`D_terminal_folder`); it has no key of its own (`D_keys`). Alt+T from its tab opens a terminal
+where lazygit is: the repository's top folder (`R_lazygit`). Why lazygit alone, rather than a
+program that the user names: Horda has no config file, and a program by its name keeps the command
+Horda's own words.
+
+Its tab is a terminal's, and its session is made as a terminal's is (`D_terminal_tmux`), so it
+connects again after a lost connection or a suspend, a half-written commit message survives both,
+and the tab comes back when Horda starts again. The session is named `horda-git-` and the mark, so
+that Horda then knows it for lazygit's and gives it lazygit's icon; a session named so by hand gets
+only that icon. Why not `ssh -t web lazygit` without tmux: a lost connection would end lazygit and
+the message, and the tab would need a second way to connect.
+
+lazygit takes the shell's place in the session: `q` ends the session and closes the tab, as a
+shell's `exit` does, and closing the tab asks only if lazygit started something, such as an editor
+for a commit message, as idle lazygit runs nothing (`R_lazygit`). tmux gets it as several words,
+which it runs as they are; one word would leave `$SHELL -c` around lazygit, and closing would
+always ask (`R_tmux`). The words are `"$SHELL" -l -c "echo; exec lazygit"`: lazygit is often in
+`~/.local/bin` or `~/go/bin`, which only a login shell puts on the PATH, as Ubuntu's `~/.profile`
+does, and not the `sh` that runs Horda's commands; the login shell then gives its place to
+lazygit. bash, fish and zsh read these words alike. Before the session is made, the same login
+shell is asked for lazygit, so that a VM without it says so in the tab's banner, which names the VM
+and tries again once lazygit is there.
+
+The pane stays when lazygit fails (`remain-on-exit failed`): lazygit that ends at once, as without
+git or with a broken config, would otherwise close its tab before what it said could be read. tmux's
+own line scrolls the pane up by one, so the empty line that `echo` prints keeps lazygit's first line
+in sight (`R_tmux`). Why not `lazygit -p` and the folder: it refuses a folder inside the repository,
+where lazygit run from that folder finds it (`R_lazygit`).
+
+lazygit's copying to the clipboard and its opening of links in a browser don't reach the host:
+VTE ignores the one (`R_vte`) and the VM has no screen for a browser. They stay off, as every
+terminal's do (`D_terminal_escapes`).
+
 ## D_projects — Why does the list of folders stop at a project, and put projects first?
 
 What gets opened is a project: code-server, an agent or a build runs in its root. A folder that
@@ -357,7 +395,9 @@ still runs. Why not Alt+W: code-server finds whole words with it, nano the next 
 Alt+A, for actions, opens a menu under the tab: what can be done there, each with its keys, as keys
 used once a week are forgotten; in the menu, the last key alone does it as well. It takes nano's
 mark, and code-server's key in a few of its panels. The preferences, opened now and then, get no
-key of their own, only `,` in the menu, as GNOME's apps have Ctrl+,.
+key of their own, only `,` in the menu, as GNOME's apps have Ctrl+,. Nor does lazygit, opened a
+few times a day: only G in the menu, as Alt+G is code-server's Go menu and bash's glob completion,
+and the free Alt keys are kept for what is used all day (`D_lazygit`).
 
 Left for keys to come, free in every tab but nano's: Alt with J, K, M or Q. In bash and nano, a
 key that Horda takes can still be typed as Esc and then the key; in fish and Claude Code it can't.

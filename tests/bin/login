@@ -1,6 +1,12 @@
 #!/bin/sh
 # Stands in for the login shell of a VM, once the stand-in for ssh has given it a terminal: bash,
 # without the settings of whoever runs the tests, prompting. It writes its process number into the
-# VM's file `shell`.
+# VM's file `shell`. Like Ubuntu's ~/.profile, it puts ~/.local/bin on the PATH, where sh doesn't
+# look. Given `-l -c command`, it runs the command rather than prompting.
+PATH="$HOME/.local/bin:$PATH"
+export PATH
+if [ "$1" = -l ] && [ "$2" = -c ]; then
+  exec bash --norc --noprofile -c "$3"
+fi
 echo $$ > "$HOME/../shell"
 exec bash --norc --noprofile -i
