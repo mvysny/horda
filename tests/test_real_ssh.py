@@ -12,7 +12,16 @@ import pytest
 from horda.boxes import VM, State, at
 from horda.code_server import local_port
 from tests.desktop import wait_until
-from tests.window import fetch, labels, open_folder, page, rows, tab_order, terminal
+from tests.window import (
+    fetch,
+    labels,
+    open_folder,
+    open_terminal,
+    page,
+    rows,
+    tab_order,
+    terminal,
+)
 
 
 @pytest.mark.parametrize("box", ["local", "tower"])
@@ -170,7 +179,8 @@ def test_a_box_whose_connection_died_in_a_suspend_is_connected_to_anew(
 
 
 def test_a_vms_terminals_share_one_login(boxes, real_ssh, open_window, desktop, code_server):
-    """Its master's, which the second terminal finds up: see D_shared_connections."""
+    """Its master's, which the second terminal, opened from the first, finds up: see
+    D_shared_connections."""
     vm = boxes.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     code_server(vm)
@@ -180,11 +190,7 @@ def test_a_vms_terminals_share_one_login(boxes, real_ssh, open_window, desktop, 
     before = real_ssh.logins("web.tower")
 
     def open_terminal_and_say(word: str) -> None:
-        """From the folder's tab, for each."""
-        desktop.press("Alt+1")
-        wait_until(lambda: page(window) == "/home/work/shop:", 10)
-        desktop.press("Alt+t")
-        wait_until(lambda: terminal(window).strip(), 10)
+        open_terminal(window, desktop)
         desktop.type(f"echo {word}''1")
         desktop.press("Enter")
         wait_until(lambda: re.search(f"^{word}1$", terminal(window), re.MULTILINE), 10)

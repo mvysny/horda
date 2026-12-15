@@ -334,9 +334,23 @@ def wheeled(window: Window) -> float:
 
 
 def terminal(window: Window) -> str:
-    """What the terminal that is shown shows."""
+    """What the terminal that is shown shows. Right after a key that opens or switches a tab, still
+    the old tab's, until GTK has handled the key: see `open_terminal`."""
     shown = (w for w in widgets(window) if isinstance(w, Vte.Terminal))
     return "\n".join(w.get_text_format(Vte.Format.TEXT) for w in shown)
+
+
+def open_terminal(window: Window, desktop: Desktop) -> None:
+    """Alt+T, and waits until the new terminal is shown and its program printed something. Keys
+    typed before that would be lost: a terminal drops them until ssh runs in it (R_vte)."""
+    before = {id(w) for w in widgets(window) if isinstance(w, Vte.Terminal)}
+    desktop.press("Alt+t")
+
+    def printed() -> bool:
+        shown = (w for w in widgets(window) if isinstance(w, Vte.Terminal) and id(w) not in before)
+        return any(w.get_text_format(Vte.Format.TEXT).strip() for w in shown)
+
+    wait_until(printed, 10)
 
 
 def prompted(window: Window) -> bool:

@@ -160,6 +160,7 @@ as they change by the week.
 - It keeps the screen of its own that a program switched to with `CSI ? 1049 h`, though DECRQM says 1049 is off. `CSI ? 1049 l` goes back to the normal screen, to where the cursor was before; on the normal screen it changes nothing. `47` and `1047` go back too, but keep the column of the program's cursor. **[verified 2026-12-14, same]**
 - `feed()` takes the text in a moment later, on the main loop; `reset()` acts at once. **[verified 2026-12-14, same]**
 - Shift+Page Up and Shift+Page Down go to a program on the screen of its own, as tmux is, which reads them as `S-PPage` and `S-NPage`. **[verified 2026-12-15, VTE 0.84.1, tmux 3.8]**
+- A terminal has no pty until `spawn_async` makes one, and drops the keys typed before that, focused or not: no `commit` signal, nothing reaches any program. **[verified 2026-12-15, VTE 0.84.1]**
 
 ## R_shell_folder — How can a program find out where a shell in another terminal is?
 
