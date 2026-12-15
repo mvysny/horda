@@ -288,6 +288,8 @@ as they change by the week.
 - `ssh -G <host>` prints `userknownhostsfile` and `globalknownhostsfile`, each with its files, `~` expanded, split by spaces. **[verified 2026-12-14, same]**
 - With two files in `UserKnownHostsFile`, the key in either lets the machine in, whichever file comes first, even when the other has another key under the same name. A `@revoked` line for the key in either refuses it. **[verified 2026-12-14, OpenSSH 10.6p1]**
 - `ssh-keygen -F <name> -f <file>` exits with 0 if the file has a key for the name, 1 if not, and 255 if there is no such file. It finds hashed names too, but only as written: `Web.local` doesn't find `web.local`. **[verified 2026-12-14, same]**
+- ssh adds a key that it accepts to the first file of `UserKnownHostsFile`, and makes the file if there is none; hashed, as Ubuntu's `/etc/ssh/ssh_config` has `HashKnownHosts yes`. **[verified 2026-12-15, OpenSSH 10.2p1]**
+- `UpdateHostKeys`, on unless `UserKnownHostsFile` or `VerifyHostKeyDNS` is set, adds the other keys that the machine offers after the login to `UserKnownHostsFile`, if its key was found there and not in `GlobalKnownHostsFile`. **[docs, ssh_config(5), OpenSSH 10.2p1]**
 
 ## R_ssh_forward — What does ssh do with the forwards in `~/.ssh/config`, and how else does a port get added?
 

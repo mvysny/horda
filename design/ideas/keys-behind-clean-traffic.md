@@ -15,12 +15,13 @@ the box whether it does.
    with `StrictHostKeyChecking=no` and `/dev/null` for `UserKnownHostsFile` and
    `GlobalKnownHostsFile`. No key is kept, nothing is accepted, and the hostname lookup of
    `D_key_by_hostname` isn't needed there.
-2. **Elsewhere, as today:** ssh checks the key against the user's files and refuses an unknown or
-   changed one. The window says what happened and names the VMs on the bridge without the filter. It
-   asks the box's admin to add it, with virtui; failing that, it says how to check the key by hand:
-   on the VM's own screen, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, compared with the
-   fingerprint ssh shows; `ssh-keygen -R web.tower` for a stale key; then the `ssh` that accepts it.
-   Horda runs none of these.
+2. **Elsewhere, as today:** ssh checks the key, under `web.tower`, and refuses an unknown or changed
+   one. The window says what happened and names the VMs on the bridge without the filter. It asks
+   the box's admin to add it, with virtui; failing that, it says how to check the key by hand: on
+   the VM's own screen, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, compared with the
+   fingerprint ssh shows; for a stale key, the `ssh-keygen -f <file> -R web.tower` that ssh's own
+   message prints; then the `ssh` that accepts it. Horda runs none of these. Where the accepted keys
+   go: `Q_known_hosts_file`.
 3. **virtui's health check learns to add the filter:** a DHCP reservation in the network for the
    VM's MAC and address, and `<filterref filter='clean-traffic'><parameter name='IP' value='…'/>`
    in its interface, live and in its config.
@@ -83,8 +84,8 @@ For the window's advice and virtui's:
 - **The box hands over the VM's key from its guest agent** (this file's former proposal). It works
   on any network with no admin, but Fedora's SELinux refuses the read (`R_qemu_ga_files`), each boot
   taints the VM, a `locate` takes nine more `virsh` calls, Horda keeps a known_hosts file of its own,
-  and it protects only Horda, not the admin's own ssh. Back as `Q_agent_fallback` if accepting by
-  hand proves too much.
+  and it protects only Horda, not the admin's own ssh. Not as a fallback either, where the network
+  isn't clean: accepting by hand there is what makes the filter worth asking for.
 - **vsock instead of the address:** the box would reach the VM by its CID, which only that VM
   answers. Each VM would need a vsock device, an sshd on vsock (systemd 256 sets one up by itself, as
   I recall) and socat on the box. Not tried.
@@ -93,28 +94,36 @@ For the window's advice and virtui's:
 
 The name Horda keeps a key under, `web.tower`, doesn't change with the address, so the lines for
 `*.tower` in `~/.ssh/known_hosts` can be copied to another computer as they are; in a hashed file,
-`ssh-keygen -F web.tower` finds them.
+`ssh-keygen -F web.tower` finds them. With `Q_known_hosts_file` as proposed, the whole of
+`~/.ssh/known_hosts.horda` can be copied.
+
+## Decided (2026-12-15)
+
+- The invariant "Horda never accepts an ssh key", in AGENTS.md and the README's setup, becomes:
+  "Horda accepts a VM's key only where every port of its bridge has `clean-traffic` with an address
+  of its own; elsewhere ssh refuses an unknown one, and the window says how the user accepts it."
+- The `web.local` lookup goes, `D_key_by_hostname` with it: where the network isn't clean, each VM
+  is accepted once under `web.tower`.
+- No guest agent, not even as a fallback.
+- An `IP` given, not learned: `CTRL_IP_LEARNING=dhcp` would spare the DHCP reservation, but a
+  learned address doesn't show in the binding, and Horda would dial the lease again.
+- While the VM boots, Horda waits for its lease as today, as a sign that it has booted, but dials
+  the filter's `IP`. A forged lease only makes it try too early; that connection fails and is
+  retried.
+- Naming who answers when ssh refuses a key (the box's ARP table, `bridge fdb show`,
+  `virsh domiflist`) comes later, if at all: a clearer message, not a defence.
+- The check runs in `locate`'s own `sh`; its time, with many VMs, is measured once it is built.
+- A rule against VMs answering DHCP, which `clean-traffic` lets through, is virtui's call: it only
+  keeps a VM off the network, never puts one in another's place.
 
 ## Open questions
 
-- `Q_promise`: "Horda never accepts an ssh key", in AGENTS.md's invariants and the README's setup,
-  becomes "Horda accepts a VM's key only where every port of its bridge has `clean-traffic` with an
-  address of its own". The wording, and how the README's setup asks for the filter.
-- `Q_booting`: with the address from the filter, Horda knows it before the VM has booted, where
-  today "it has no network address yet" covers that time. How does the window tell a VM still
-  booting from one that doesn't answer?
-- `Q_local_name`: on a network that isn't clean, keep the `web.local` lookup (`D_key_by_hostname`),
-  or drop it, so that the user accepts each VM once under `web.tower`?
-- `Q_mismatch`: when ssh refuses a key on a network that isn't clean, the window could name who
-  answers at the address: its MAC in the box's ARP table, that MAC's port in `bridge fdb show`, that
-  port's VM in `virsh domiflist`. Worth it, or only "the key changed"?
-- `Q_agent_fallback`: on a network that isn't clean, take the key from the guest agent rather than
-  from the user's hand?
-- `Q_learning_dhcp`: instead of a given `IP`, `CTRL_IP_LEARNING=dhcp` with `DHCPSERVER` set to the
-  network's own: the filter would allow what dnsmasq handed the VM, with no reservation to make. But
-  a learned address doesn't show in the binding, so Horda would dial the lease again. Not tried.
-- `Q_cost`: the check is three commands plus one `nwfilter-binding-dumpxml` per port. How long does
-  it take with twenty VMs, and can the bindings' XML come in one call?
-- `Q_dhcp_server`: should virtui also add a rule against VMs answering DHCP, which `clean-traffic`
-  lets through? Outside Horda's promise: it keeps VMs off the network, it doesn't put one in
-  another's place.
+- `Q_known_hosts_file`: where the keys accepted by hand go. Proposed: `~/.ssh/known_hosts.horda`,
+  listed first in `UserKnownHostsFile`, the user's own files after it, as `ssh -G` prints them, in
+  the connections and in the command that the window gives for accepting. ssh adds an accepted key
+  to the first file and makes it if there is none (`R_ssh_known_hosts`), so the user's file gets no
+  more `*.tower` lines; those accepted there before still count, as do the user's `@revoked` lines.
+  Setting `UserKnownHostsFile` also turns off `UpdateHostKeys`, which until then may add a VM's
+  other keys to the user's file. Why `~/.ssh` and not Horda's state folder: the file holds the
+  user's own acceptances, written by their own ssh at their command, never by Horda; it belongs
+  with ssh's other trust, in the same backups, and `~/.ssh` exists wherever ssh keys do.
