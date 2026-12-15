@@ -13,7 +13,9 @@ Seen on 2026-12-15, with Horda, a mail client and a browser open:
 - Later, with `GPUReclaim` at 7 GiB, the GPU buffers each process held, GTT and VRAM together, by
   the list below: three `WebKitWebProcess`es 1014, 515 and 463 MiB, GNOME Shell 804, the browser's
   two largest 262 and 226, the mail client 187, Horda's own process 95, the terminals 59 and 49. The
-  browser and the mail client are built on Gecko, not WebKit.
+  browser and the mail client are built on Gecko, not WebKit, and `pstree` put the largest web
+  process under Horda. They started at 07:41, the first with Horda, 09:08 and 09:34; why the later
+  two, as a new tab or a restart: not known, since Horda logs neither.
 
 Not known: whose buffers filled the pool. It keeps no owner, and the list tells what each process
 holds now, not what it freed. The browser and GNOME Shell draw with the GPU too. In Horda, the
