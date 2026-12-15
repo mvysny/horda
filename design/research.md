@@ -262,6 +262,19 @@ as they change by the week.
 - `virsh qemu-agent-command <vm> '<json>'` sends one such command to the VM's agent. virsh(1) counts it among the hypervisor-specific commands whose use it "strongly discourages". **[docs, virsh(1), libvirt 12.0.0]**
 - The first such command in a run of the VM taints it: libvirtd logs `Domain id=<n> name='<vm>' uuid=<uuid> is tainted: custom-ga-command`, once, however many follow. `virsh domhostname --source agent` taints nothing. **[verified 2026-12-14, libvirt 12.0.0]**
 
+## R_libvirt_spoofing — Can a VM take another VM's address on libvirt's network, and what does `clean-traffic` stop?
+
+- On the network `default` without a filter, a VM that adds another VM's address to its interface and announces it by gratuitous ARP moves the box's ARP entry for that address to its own MAC, and ssh from the box to the address reaches it. **[verified 2026-12-15, libvirt 12.0.0 and Linux 7.0 on the box, Fedora 45's and Ubuntu 26.04's cloud images]**
+- `clean-traffic` drops what the VM's port sends from a MAC other than the VM's, an IPv4 packet or an ARP whose sender address isn't in `$IP`, and any frame but IPv4 and ARP, IPv6 among them. It lets UDP from `0.0.0.0` out, as DHCP requests are, and has no rule about answering DHCP. **[src: `/usr/share/libvirt/nwfilter/clean-traffic.xml` and the filters it names, libvirt 12.0.0]**
+- `virsh update-device <vm> <file> --live`, with the interface's XML and a `<filterref>` in it, puts the filter on a running VM. **[verified 2026-12-15, same]**
+- Without `<parameter name='IP' value='…'/>`, `$IP` is the first IPv4 address the port sends from once it is made, at the VM's start or a hot-plug. libvirt takes one that another VM's filter has, learned or given: a VM started with another VM's address got it, and ssh from the box to that address reached it. **[verified 2026-12-15, same]**
+- That first address can come from the initramfs: Ubuntu 26.04's cloud image takes a DHCP lease there, before the system's own network settings, and the filter then drops whatever the system sends from another address. **[verified 2026-12-15, same]**
+- With the `IP` given, a VM that announces another VM's address, from its own MAC or from the other VM's, moves neither the box's ARP entry nor the bridge's entry for that MAC (`bridge fdb show`). **[verified 2026-12-15, same]**
+- libvirt takes an `IP` that another port's filter has already: with the same `IP` on two ports, either VM may use the address. **[verified 2026-12-15, same]**
+- `virsh nwfilter-binding-list` prints a `Port Dev` and a `Filter` column, a line per filtered port. `virsh nwfilter-binding-dumpxml <port>` gives the owner's name and UUID, the MAC and the parameters: the `IP` if it was given, never a learned one. **[verified 2026-12-15, same]**
+- A running VM's XML names its port, `vnet<n>`, and its bridge, `<source network='default' bridge='virbr0'/>`; the port gets a new number at each start and hot-plug. `/sys/class/net/<bridge>/brif/` lists the bridge's ports. **[verified 2026-12-15, same]**
+- A VM can get a lease from dnsmasq under another VM's MAC through `clean-traffic`, which doesn't look inside a DHCP request. **[unverified]**
+
 ## R_ssh_jump — How does ssh reach a VM through its box?
 
 - `-J tower` starts a second ssh for `tower` and passes neither `BatchMode` nor `ConnectTimeout` on to it, so that one may still ask for a password. **[verified 2026-12-13, OpenSSH 10.6p1]**
@@ -284,6 +297,7 @@ as they change by the week.
 - `ssh -F none -S <socket> -O forward -L <forward> -- <any>` adds a port to a connection that was started with `-M -S <socket>`, also one with `ClearAllForwardings=yes`. It ends with 0 once ssh listens there, and with 255 and `Port forwarding failed` if the port is taken. **[verified 2026-12-14, same]**
 - A master that is killed leaves its control socket behind. **[verified 2026-12-14, same]**
 - `RemoteCommand` in the config breaks a command given on the command line, and `RequestTTY force` gives a terminal without one here, which ends each line with a carriage return; `-o RemoteCommand=none` and `-T` on the command line win over both. **[verified 2026-12-14, same]**
+- With `StrictHostKeyChecking=no` and another key known under the name, ssh prints its "REMOTE HOST IDENTIFICATION HAS CHANGED" warning, even with `LogLevel=ERROR`, and logs in. It drops the `-L` of the command line, and with `ExitOnForwardFailure=yes` ends, but a port added afterwards with `-O forward` works. **[verified 2026-12-15, OpenSSH 10.2p1]**
 
 ## R_ssh_escape — What does ssh make of a `~` in what it gets to send?
 
