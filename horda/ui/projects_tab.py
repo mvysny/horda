@@ -102,11 +102,16 @@ class ProjectsTab(Gtk.Box):
         self.append(self._pages)
         self.append(preferences)
 
-        # Also when coming back from another tab: typing always goes to the search.
+        # Coming back from another tab, the tab view then gives the focus back to where it was,
+        # unless Alt+0 brought the user here, see focus_search.
         self.connect("map", lambda _: self._search.grab_focus())
 
         for box in [boxes.LOCAL] * boxes.has_virsh() + self._added:
             self._show_box(box)
+
+    def focus_search(self) -> None:
+        """Wherever the focus was in this tab: typing then finds a folder, and Enter opens it."""
+        self._search.grab_focus()
 
     def paint(self, vm: VM) -> None:
         """Gives the VM's folders its colour, which the user changed."""

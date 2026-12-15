@@ -342,7 +342,10 @@ class Window(Adw.ApplicationWindow):
         return None
 
     def _show_projects(self) -> None:
+        """With the focus in the search, as Projects is gone to for finding a folder: the tab view
+        would give it back to where it was, such as the new box's hostname. See R_gtk_keys."""
         self._tabs.set_selected_page(self._tabs.get_nth_page(0))
+        self._projects.focus_search()
 
     def _show_nth(self, nth: int) -> None:
         if nth < self._tabs.get_n_pages():

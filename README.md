@@ -192,7 +192,7 @@ Host web
 | Keys | Where | What they do |
 |---|---|---|
 | Alt+1 to Alt+9 | any tab | show the first to the ninth tab after Projects |
-| Alt+0, Alt+Home | any tab | show Projects |
+| Alt+0, Alt+Home | any tab | show Projects, with the focus in its search |
 | Alt+Page Up, Alt+Page Down | any tab | show the tab before or after, up to the first or the last |
 | Shift+Alt+Page Up, Shift+Alt+Page Down | a folder or a terminal | move the tab one place back or on; never before Projects |
 | Ctrl+Alt+W | a folder or a terminal | closes the tab, as its `×` does |

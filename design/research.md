@@ -100,6 +100,7 @@ as they change by the week.
 - A `WebKit.WebView` has a hidden `Gtk.TextView` as its first child and passes every key on to it as well. After the page got Ctrl+Tab or Ctrl+Shift+Tab, that view emits `move-focus` on the window, and the focus goes into it or out of the page. **[verified 2026-12-14, WebKitGTK 2.54.3]**
 - Tab and Shift+Tab that the page doesn't take move the focus the same way, without `move-focus`. **[verified 2026-12-14, same]**
 - `grab_focus()` works on a widget that isn't shown, such as a page in a tab in the background, and then it gets the keys. **[verified 2026-12-14, GTK 4.24.2]**
+- `set_selected_page()` from a page that has the focus gives it back to the widget that had it last in the page it shows, after that page's `map`: focus given there is lost, and given after `set_selected_page()` it stays. **[verified 2026-12-15, libadwaita 1.10.0]**
 - A `Gtk.SearchEntry` with a key capture widget gets the letters typed anywhere in it, but the focus stays where it was, so Enter goes there. `search-started` comes with the first letter in an empty entry. **[verified 2026-12-14, same]**
 - A key event's keycode is the key's place, Linux's code plus 8; its keyval follows the layout. On a French keyboard the key 1 types `&`, and `1` only with Shift. **[docs, xkeyboard-config]**
 - A `Vte.Terminal` takes Tab, Shift+Tab, Ctrl+Tab and Ctrl+Shift+Tab itself, and keeps the focus. **[verified 2026-12-14, VTE 0.84.1]**

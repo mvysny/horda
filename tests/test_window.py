@@ -566,6 +566,23 @@ def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_
     wait_until(lambda: page(window) == "/home/work/shop:x")
 
 
+def test_alt_0_puts_the_focus_in_the_search_wherever_it_was_in_projects(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    window = open_window()
+    open_tabs(window, desktop, "shop")
+    # Left from the new box's hostname, where the tab view would give the focus back.
+    focus_new_box(window)
+    desktop.press("Alt+1")
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
+    desktop.press("Alt+0")
+    wait_until(lambda: tab_order(window) == ["[Projects]", "shop"])
+    assert window.get_focus().get_ancestor(Gtk.SearchEntry) is not None
+    open_folder(window, desktop, "api")
+    wait_until(lambda: page(window) == "/home/work/api:")
+
+
 def test_shift_alt_page_keys_move_the_tab_but_never_before_projects(
     boxes, open_window, desktop, code_server
 ):
