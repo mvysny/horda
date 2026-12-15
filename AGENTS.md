@@ -9,7 +9,7 @@ list of projects and the connections; ssh, code-server and tmux do the rest.
 
 ## Promises
 
-- **The host stays out of reach.** Nothing a VM sends can run code on the host or reach another VM through Horda.
+- **The host stays out of reach.** Nothing a VM sends can run code on the host through Horda.
 - **It opens tabs and never looks inside them.** No agent chat, no diff viewer, no file tree: those are programs in the VM that a tab shows.
 - **Readable before it runs.** A small Python program run from its checkout, on Fedora's packages alone, with no build step.
 
