@@ -24,6 +24,11 @@ as they change by the week.
 - Opening a folder in a new window calls `open()` with the address of code-server's page, `?folder=` and the path, and `&payload=` for what the window should do then. **[src: same, the workspace provider's `open`]**
 - A link in Claude Code's chat goes to its extension, which runs in the VM, and the extension has VS Code open it with `vscode.env.openExternal`, or runs `$BROWSER` in the VM if that is set. Its "open in a new window", as for a worktree, is `vscode.openFolder` with `forceNewWindow`. **[src: anthropic.claude-code 2.1.346, `extension.js`, `webview/index.js`]**
 - A request from a page of another origin is refused, so the page of one VM can't use the code-server of another. **[src]**
+- VS Code's new look, `workbench.experimental.modernUI`, on by default, rounds a side bar's corners with `overflow: clip` and `overflow-clip-margin: border-box`; in an engine without `overflow-clip-margin`, an `@supports` rule does it with a `clip-path` instead. **[src: code-server 4.150.0, `workbench.css` and `workbench.js`]**
+- WebKitGTK has no `overflow-clip-margin`: `CSS.supports` says false for `border-box` and for `0px`. **[verified 2026-12-15, WebKitGTK 2.52.6 and 2.54.3]**
+- VS Code puts a menu inside the side bar it opens from, as a `position: fixed` box in a shadow root under its button. The `clip-path` cuts it at the side bar's edge, and the editor shows where the rest should be: the "…" of Changes in Source Control, with the GPU or without (`R_webkit_gpu`). **[verified 2026-12-15, WebKitGTK 2.52.6, code-server 4.150.0]**
+- The cut is that `clip-path`'s, not WebKit's drawing: Chromium given the same `clip-path` cuts the menu too, and WebKitGTK with `"workbench.experimental.modernUI": false` shows it whole. **[verified 2026-12-15, same; Chromium through Playwright]**
+- Firefox shows that menu whole. **[seen by the owner, from memory, 2026-12-15]**
 - Speed on a real screen, the clipboard, and panels of extensions: **[unverified]**
 
 ## R_code_server_keys — Which keys does code-server take, and which does it leave alone?
@@ -83,7 +88,8 @@ as they change by the week.
 
 - The setting `hardware-acceleration-policy` takes `ALWAYS`, the default, and `NEVER`; it isn't marked deprecated. **[verified 2026-12-15, WebKitGTK 2.54.3, by introspection]**
 - With `NEVER`, a page loads, runs its script and gets the keys, under `mutter --headless` with no GPU. **[verified 2026-12-15, WebKitGTK 2.54.3, mutter 51.2]**
-- What `NEVER` does on a real GPU to the speed, to glitches and to the GPU's memory, and whether a change reaches a page that is already running: **[unverified]**
+- With `NEVER`, a menu that opens from code-server's side bar is cut off as with `ALWAYS`: VS Code's CSS cuts it, not the drawing, see `R_webkit_code_server`. **[seen by the owner on their GPU, 2026-12-15; verified 2026-12-15, WebKitGTK 2.52.6 under Xvfb]**
+- What `NEVER` does on a real GPU to the speed and to the GPU's memory, and whether a change reaches a page that is already running: **[unverified]**
 
 ## R_webkit_sandbox — When does WebKit put a page in bubblewrap, and what if bubblewrap can't run?
 

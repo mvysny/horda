@@ -10,7 +10,11 @@ Seen in code tabs, 2026-12-15:
 - A long chat with Claude Code seems to get slower.
 - The GPU's memory fills up while Horda runs, see `gpu-memory.md`.
 
-Whether WebKit is to blame for each is open. The first could be WebKit drawing with the GPU.
+The first is VS Code's CSS meeting a gap in WebKit, not the GPU: where an engine has no
+`overflow-clip-margin`, as WebKit hasn't, VS Code's new look rounds the side bar with a `clip-path`,
+which cuts the menus that open from it too. `"workbench.experimental.modernUI": false` in
+code-server's settings shows them whole (R_webkit_code_server). Whether WebKit is to blame for the
+other two is open.
 
 ## What it would take
 
@@ -29,11 +33,11 @@ answer, 2026-12-15: stay with GTK 4 for now.
 
 ## Plan
 
-1. A while with the preferences' "Draw pages with the GPU" off (R_webkit_gpu). If the menu shows
-   and the GPU's memory stays low, the GPU drawing was to blame, not WebKit as such.
+1. A while with the preferences' "Draw pages with the GPU" off (R_webkit_gpu). If the GPU's memory
+   stays low, the GPU drawing was to blame, not WebKit as such. The menu stayed cut off with it off
+   (2026-12-15), as Why says.
 2. Then the same code-server in qutebrowser, which is Qt WebEngine, through an ssh forward of
-   code-server's port: the menu, a long Claude Code chat, and each process's GPU buffers as
-   `gpu-memory.md` lists them. Also in plain Chromium or Firefox, to tell whether the menu is
-   WebKit's bug.
+   code-server's port: a long Claude Code chat, and each process's GPU buffers as `gpu-memory.md`
+   lists them.
 3. Only if Qt WebEngine is clearly better: whether to move the whole window to Qt, after
    `Q_terminals` and `Q_updates`.
