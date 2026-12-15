@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 import shiboken6
 from PySide6.QtCore import QPoint
-from PySide6.QtGui import QCursor, Qt, QTextDocument
+from PySide6.QtGui import QCursor, QGuiApplication, Qt, QTextDocument
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -122,6 +122,13 @@ def focus() -> QWidget | None:
     return QApplication.focusWidget()
 
 
+def has_keys(window: Window) -> bool:
+    """Whether mutter gives the keys to the window. Not yet for a moment after a menu or a dialog
+    over it closed, whatever Qt's focus widget says: a key then goes to what is gone. See
+    R_qt_webengine."""
+    return QGuiApplication.focusWindow() is window.windowHandle()
+
+
 def row(window: Window, title: str) -> Row:
     """The VM or the folder of this name."""
     return next(w for w in _rows(window) if w.title() == title)
@@ -190,14 +197,14 @@ def menu(window: Window) -> list[str]:
 
 
 def menu_closed(window: Window) -> None:
-    """Waits until Alt+A's menu is closed and the focus is out of it: until then, the next key
-    would go to the menu."""
+    """Waits until Alt+A's menu is closed and the window has the keys again: until then, the next
+    key would go to the menu, or nowhere."""
+    wait_until(lambda: not menu(window) and has_keys(window))
 
-    def closed() -> bool:
-        shown = focus()
-        return not menu(window) and (shown is None or shown.window() is window)
 
-    wait_until(closed)
+def preferences_closed(window: Window) -> None:
+    """Waits until the preferences are closed and the window has the keys again."""
+    wait_until(lambda: preferences_dialog(window) is None and has_keys(window))
 
 
 def menu_points_at(window: Window, title: str) -> bool:
@@ -227,15 +234,14 @@ def colour(button: QToolButton) -> str | None:
 
 def pick_colour(window: Window, desktop: Desktop, vm: str, item: str) -> None:
     """Picks an item of the VM's colour menu, with the keys."""
-    wait_until(window.isActiveWindow)  # takes the keys again after a dialog
+    wait_until(lambda: has_keys(window))  # not at once after a menu or a dialog
     opener = button(window, f"The colour of {vm}'s tabs")
     assert isinstance(opener, QToolButton)
     opener.setFocus()
     wait_until(lambda: focus() is opener)
-    desktop.press(" ")
     shown = opener.menu()
     assert shown is not None
-    wait_until(shown.isVisible)
+    desktop.press(" ", until=shown.isVisible)  # see Desktop.press
 
     def active() -> str:
         line = shown.activeAction()

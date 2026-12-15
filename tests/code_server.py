@@ -84,6 +84,8 @@ class CodeServer:
                     handler.answer(200, "")
                 elif url.path == "/app/":
                     handler.answer(200, "the app")
+                elif url.path == "/favicon.ico":  # Chromium asks for it
+                    handler.answer(404, "")
                 elif password is not None and handler.headers["Cookie"] != "session=yes":
                     handler.answer(200, page("asks for the password"))
                 else:

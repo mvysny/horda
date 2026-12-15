@@ -11,6 +11,7 @@ from tests.window import (
     open_folder,
     open_tabs,
     page,
+    preferences_closed,
     preferences_dialog,
     searched,
     tab,
@@ -153,7 +154,7 @@ def test_enter_picks_a_line_and_the_menu_opens_the_preferences(
     desktop.press("Enter")
     wait_until(lambda: in_preferences(window))
     desktop.press("Escape")
-    wait_until(lambda: preferences_dialog(window) is None)
+    preferences_closed(window)
     desktop.type("shop")
     wait_until(lambda: searched(window) == "shop")
     desktop.press("Enter")
@@ -163,6 +164,6 @@ def test_enter_picks_a_line_and_the_menu_opens_the_preferences(
     desktop.press(",")
     wait_until(lambda: in_preferences(window))
     desktop.press("Escape")
-    wait_until(lambda: preferences_dialog(window) is None)
+    preferences_closed(window)
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")

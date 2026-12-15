@@ -45,6 +45,7 @@ from tests.window import (
     page,
     pick_colour,
     pills,
+    preferences_closed,
     preferences_dialog,
     row,
     rows,
@@ -1335,7 +1336,7 @@ def test_the_switch_in_the_preferences_counts_from_the_next_connection_and_is_ke
     desktop.press(" ")
     wait_until(lambda: state.only_clean(state_path))
     desktop.press("Escape")
-    wait_until(lambda: preferences_dialog(window) is None)
+    preferences_closed(window)
     # The connection that the row made stays; Horda's next one is refused.
     assert rows(window) == {"web": "Running · 2 folders"}
     close(window)
@@ -1365,7 +1366,7 @@ def test_the_gpu_switch_counts_from_the_next_start_and_is_kept(
     desktop.press(" ")
     wait_until(lambda: not state.pages_use_gpu(state_path))
     desktop.press("Escape")
-    wait_until(lambda: preferences_dialog(window) is None)
+    preferences_closed(window)
     assert Gpu(state_path).flags() == ["--disable-gpu"]
     # The pages of this run are as they were, and work.
     open_folder(window, desktop, "shop")
