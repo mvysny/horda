@@ -35,6 +35,7 @@ as they change by the week.
 - vscode.dev does the same in WebKit: the "…" of the Explorer's Outline section is cut at the side bar's edge, and code-server's Changes menu is cut too. **[verified 2026-12-15, Playwright's WebKit 27.2, with Safari's user agent for macOS]**
 - The cut is that `clip-path`'s, not WebKit's drawing: Chromium given the same `clip-path` cuts the menu too, and WebKitGTK with `"workbench.experimental.modernUI": false` shows it whole. **[verified 2026-12-15, same; Chromium through Playwright]**
 - Firefox shows that menu whole. **[seen by the owner, from memory, 2026-12-15]**
+- Scroll bars show up where there should be none, in a tooltip or elsewhere in the page, with the GPU or without (`R_webkit_gpu`). **[seen by the owner, 2026-12-15]** Which elements, and what in their CSS: **[unverified]**
 - Speed on a real screen, the clipboard, and panels of extensions: **[unverified]**
 
 ## R_code_server_keys — Which keys does code-server take, and which does it leave alone?
