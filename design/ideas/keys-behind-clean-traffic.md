@@ -133,22 +133,23 @@ The name Horda keeps a key under, `web.tower`, doesn't change with the address, 
 - A rule against VMs answering DHCP, which `clean-traffic` lets through, is virtui's call: it only
   keeps a VM off the network, never puts one in another's place.
 
-## Open questions
-
-- `Q_known_hosts_file`: where the keys accepted by hand go. Proposed: `~/.ssh/known_hosts.horda`,
-  listed first in `UserKnownHostsFile`, the user's own files after it, as `ssh -G` prints them, in
-  the connections and in the command that the window gives for accepting. ssh adds an accepted key
-  to the first file and makes it if there is none (`R_ssh_known_hosts`), so the user's file gets no
-  more `*.tower` lines; those accepted there before still count, as do the user's `@revoked` lines.
+- **Keys accepted by hand go to `~/.ssh/known_hosts.horda`.** It is listed first in
+  `UserKnownHostsFile`, the user's own files after it, as `ssh -G` prints them, in the connections
+  and in the command that the window gives for accepting. ssh adds an accepted key to the first
+  file and makes it if there is none (`R_ssh_known_hosts`), so the user's file gets no more
+  `*.tower` lines; those accepted there before still count, as do the user's `@revoked` lines.
   Setting `UserKnownHostsFile` also turns off `UpdateHostKeys`, which until then may add a VM's
   other keys to the user's file. Why `~/.ssh` and not Horda's state folder: the file holds the
   user's own acceptances, written by their own ssh at their command, never by Horda; it belongs
   with ssh's other trust, in the same backups, and `~/.ssh` exists wherever ssh keys do.
-- `Q_no_longer_clean`: keys seen while the network was clean aren't kept. When it stops being clean,
-  say because a VM without the filter joins the bridge, a VM reinstalled meanwhile shows a key other
-  than the one accepted by hand before, and ssh refuses it. Proposed: so be it. The refusal is right,
-  since nothing vouches for the key any more, and the window says the network isn't clean now and
-  names the VM without the filter: the remedy is the filter, not another acceptance. The other way:
-  Horda writes each key seen under the filter into `~/.ssh/known_hosts.horda`, and the change goes
-  unnoticed; but then that file no longer holds only the user's acceptances, and Horda writes to
-  `~/.ssh` after all.
+- **A network that stops being clean brings the key check back, and a key that doesn't match is
+  refused.** Keys seen while the network was clean aren't kept, so a VM reinstalled meanwhile shows
+  a key other than the one accepted before, once a VM without the filter joins the bridge. Nothing
+  vouches for that key any more. The window says the network isn't clean now, names the VM without
+  the filter, and says the VM's key differs from the one accepted before. The ways out are the
+  filter, after which the VM connects without asking, or checking the new key on the VM's own
+  screen, removing the old line with the `ssh-keygen -R` that ssh prints, and accepting the new
+  one. Why not have Horda write each key seen under the filter into `~/.ssh/known_hosts.horda`, so
+  the change goes unnoticed: that file would no longer hold only the user's acceptances, and Horda
+  would write to `~/.ssh` after all.
+- When the network is clean again, the old line no longer matters: no file is read there.
