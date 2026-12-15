@@ -64,7 +64,7 @@ class Window(Adw.ApplicationWindow):
         self._menu: ActionMenu | None = None
         """Alt+A's, while it is open."""
         frame = Adw.ToolbarView()
-        self._title_bar = TitleBar(self._tabs)
+        self._title_bar = TitleBar(self._tabs, self._show_menu)
         frame.add_top_bar(self._title_bar)
         self.set_content(frame)
         try:

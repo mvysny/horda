@@ -3,15 +3,19 @@
 from horda.ui.window import Window
 from tests.desktop import wait_until
 from tests.window import (
+    click,
     menu,
     menu_closed,
     menu_points_at,
     open_folder,
+    open_tabs,
     page,
     prompted,
     searched,
+    tab,
     tab_order,
     terminal,
+    titles,
     widgets,
 )
 
@@ -64,6 +68,41 @@ def test_alt_a_shows_under_the_tab_what_can_be_done_there_with_its_keys(
     # Neither Alt+A nor Escape reached the page, which has the keys again.
     desktop.press("Escape")
     menu_closed(window)
+    desktop.type("x")
+    wait_until(lambda: page(window) == "/home/work/shop:x")
+
+
+def test_a_right_click_shows_the_tab_and_the_menu_under_it(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api", "work/docs"))
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api", "docs")
+    click(window, desktop, tab(window, "api"), "right")
+    wait_until(lambda: menu(window))
+    assert tab_order(window) == ["Projects", "shop", "[api]", "docs"]
+    assert menu_points_at(window, "api")
+    # The menu is the tab's: W closes it.
+    desktop.press("w")
+    wait_until(lambda: titles(window) == ["shop", "docs"])
+    menu_closed(window)
+    click(window, desktop, tab(window, "Projects"), "right")
+    wait_until(lambda: menu(window))
+    assert tab_order(window) == ["[Projects]", "shop", "docs"]
+    assert menu_points_at(window, "Projects")
+    desktop.press("Escape")
+    menu_closed(window)
+    # A click beside the menu closes it, and the tab still takes clicks; after GNOME's window
+    # menu, closed so, it took none. See R_gtk_drag.
+    click(window, desktop, tab(window, "shop"), "right")
+    wait_until(lambda: menu(window))
+    desktop.button(True)
+    desktop.button(False)
+    menu_closed(window)
+    click(window, desktop, tab(window, "docs"))
+    wait_until(lambda: page(window) == "/home/work/docs:")
+    click(window, desktop, tab(window, "shop"))
+    wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
 

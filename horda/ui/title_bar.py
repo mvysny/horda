@@ -33,14 +33,16 @@ class TitleBar(Gtk.WindowHandle):
     beside the first row. See D_title_bar.
 
     A click shows a tab's page, its close button or the middle button closes it, and dragging
-    it onto another tab moves it to that one's place. The rest of the bar moves the window, as a
-    title bar does.
+    it onto another tab moves it to that one's place. A right click shows the page too, and then
+    calls `menu`, for the page's menu rather than the window's, see D_title_bar. The rest of the
+    bar moves the window, as a title bar does.
     """
 
-    def __init__(self, view: Adw.TabView) -> None:
+    def __init__(self, view: Adw.TabView, menu: Callable[[], None]) -> None:
         super().__init__()
         tint.style(self.get_display(), CSS)
         self._view = view
+        self._menu = menu
         self._tabs: dict[Adw.TabPage, _Tab] = {}
         self._strip = Adw.WrapBox(
             child_spacing=3,
@@ -77,7 +79,7 @@ class TitleBar(Gtk.WindowHandle):
         for page in pages:
             tab = self._tabs.get(page)
             if tab is None:
-                tab = self._tabs[page] = _Tab(self._view, page, self._move)
+                tab = self._tabs[page] = _Tab(self._view, page, self._move, self._menu)
                 self._strip.insert_child_after(tab, before)
             else:
                 self._strip.reorder_child_after(tab, before)
@@ -125,12 +127,14 @@ class _Tab(Gtk.Box):
         view: Adw.TabView,
         page: Adw.TabPage,
         move: Callable[[Adw.TabPage, Adw.TabPage], bool],
+        menu: Callable[[], None],
     ) -> None:
         super().__init__(
             spacing=6, css_classes=["horda-tab"], accessible_role=Gtk.AccessibleRole.TAB
         )
         self._view = view
         self._page = page
+        self._menu = menu
         icon = Gtk.Image()
         page.bind_property("icon", icon, "gicon", GObject.BindingFlags.SYNC_CREATE)
         page.bind_property(
@@ -192,10 +196,13 @@ class _Tab(Gtk.Box):
             return  # the close button's, which a claim here would cancel
         if button == Gdk.BUTTON_PRIMARY:
             self._view.set_selected_page(self._page)
+        elif button == Gdk.BUTTON_SECONDARY:
+            self._view.set_selected_page(self._page)
+            self._menu()
         elif button == Gdk.BUTTON_MIDDLE and not self._page.get_pinned():
             self._view.close_page(self._page)
         else:
-            return  # the window's menu, from the title bar
+            return  # the title bar's, as on the rest of it
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
 
     def _dragged(self, drag: Gtk.DragSource, x: float, y: float) -> Gdk.ContentProvider:

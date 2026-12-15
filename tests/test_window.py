@@ -32,6 +32,7 @@ from tests.window import (
     labels,
     meters,
     open_folder,
+    open_tabs,
     page,
     pick_colour,
     pills,
@@ -41,6 +42,7 @@ from tests.window import (
     tab,
     tab_order,
     tabs,
+    titles,
     waiting,
     wheeled,
     widgets,
@@ -564,20 +566,6 @@ def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_
     wait_until(lambda: page(window) == "/home/work/shop:x")
 
 
-def open_tabs(window: Window, desktop: Desktop, *names: str) -> None:
-    """Opens these folders of the VM web, in this order, and goes back to Projects."""
-    for name in names:
-        open_folder(window, desktop, name)
-        wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
-        desktop.press("Alt+Home")
-        wait_until(lambda: "web" in rows(window))
-
-
-def titles(window: Window) -> list[str]:
-    """Of the folders' and terminals' tabs, in their order."""
-    return [title for title, _ in tabs(window)]
-
-
 def test_shift_alt_page_keys_move_the_tab_but_never_before_projects(
     boxes, open_window, desktop, code_server
 ):
@@ -647,7 +635,7 @@ def test_a_click_shows_a_tab_and_its_x_or_the_middle_button_closes_one(
     shop = tab(window, "shop")
     click(window, desktop, next(w for w in widgets(shop) if isinstance(w, Gtk.Button)))
     wait_until(lambda: titles(window) == ["api", "docs"])
-    click(window, desktop, tab(window, "docs"), middle=True)
+    click(window, desktop, tab(window, "docs"), "middle")
     wait_until(lambda: titles(window) == ["api"])
     # The tab that was shown still is, and its page still has the keys.
     desktop.type("y")

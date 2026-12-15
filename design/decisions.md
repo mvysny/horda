@@ -386,6 +386,11 @@ dragged out of the bar out of its view until it was dropped, so that its page lo
 terminal connected again (`R_adw_tab_bar`); that is gone too. And many tabs take rows off the page,
 where scrolled they would take one.
 
+A right click on a tab shows it and opens Alt+A's menu under it (`D_keys`), what can be done
+there. The window's menu, which a right click on a title bar opens, has nothing for a tab; and
+once it was closed by a click beside it, the tab took no more clicks (`R_gtk_drag`). The rest of
+the title bar still opens it.
+
 ## D_keys — Why does Horda take Alt with the digits, Home and the page keys, rather than Alt with the arrows, or Alt+P for Projects?
 
 Horda takes its keys before any tab sees them, so each one is taken from code-server, from the

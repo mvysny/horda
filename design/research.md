@@ -235,6 +235,9 @@ as they change by the week.
 - Grouped with it by `Gtk.Gesture.group()`, a `Gtk.DragSource` on the same widget still drags after the claim. **[docs; verified 2026-12-14, same]**
 - Right after a `TabView` moves or closes a page, a widget's `compute_bounds()` gives its place before the change; the new one comes once the main loop has laid the window out again. **[verified 2026-12-14, same]**
 - `Gtk.WindowHandle` moves the window when dragged, and maximizes it on a double click, as a title bar does. `Gtk.WindowControls` shows the buttons that the desktop puts on its side, and `empty` tells when there are none. **[docs]**
+- A right click on a `Gtk.WindowHandle` opens the window's menu: GNOME Shell's, which has the keyboard until it closes, as the window is then not active. Plain `mutter --headless` shows none. **[verified 2026-12-15, gnome-shell 50.1 and GTK 4.22.4 on Ubuntu 26.04; mutter 51.2 and GTK 4.24.2]**
+- A tab that let a right click through to the `Gtk.WindowHandle` took no more clicks once that menu was closed by a click beside it. `gnome-shell --headless` doesn't do so, whether the click lands on the page or on another tab, and the right button is held for 0.5 s or not. **[seen by the owner on their GNOME desktop, 2026-12-15; not reproduced 2026-12-15, gnome-shell 50.1 and GTK 4.22.4 on Ubuntu 26.04]**
+- While an autohide `Gtk.Popover` is open, the rest of its window gets no pointer events: a click beside the popover only closes it. **[verified 2026-12-15, GTK 4.24.2 and mutter 51.2; GTK 4.22.4 and gnome-shell 50.1]**
 
 ## R_gnome_app_icon — Where does GNOME take a window's icon from?
 
@@ -261,6 +264,7 @@ as they change by the week.
 - It has no pointer until the first pointer call either: `ensure_virtual_device` makes it then. If that call is the first move of a click, the window sometimes gets none of the click, neither the moves nor the button; a second click gets there. **[src: `src/backends/meta-remote-desktop-session.c`, mutter 51.2; verified 2026-12-14, same]**
 - On its virtual monitor of 1400 × 950, a window of 1280 × 800 may reach below the screen, and the pointer stops at its edge: a click meant for the bottom of the window lands higher up. **[verified 2026-12-14, mutter 51.2]**
 - `NotifyPointerAxis` with flag 4, a finger, reaches GTK as a touchpad's scroll, in as many pixels as it says; flag 1 lifts the fingers. `NotifyPointerAxisDiscrete` on axis 0 reaches it as clicks of the wheel, down for a positive count. **[docs, mutter's `org.gnome.Mutter.RemoteDesktop.xml`; verified 2026-12-14, mutter 51.2, GTK 4.24.2]**
+- `gnome-shell --headless` takes the same calls. It opens its overview a few seconds after it starts, which Escape closes, and again whenever the pointer reaches the top left corner, unless `org.gnome.desktop.interface enable-hot-corners` is false: under `GSETTINGS_BACKEND=keyfile`, set in `$XDG_CONFIG_HOME/glib-2.0/settings/keyfile`. **[verified 2026-12-15, gnome-shell 50.1 on Ubuntu 26.04]**
 - GTK's Broadway backend garbles keys sent to a web page: typed text lands in the wrong order and shortcuts are lost. **[verified 2026-12-13, GTK 4.24.2]**
 
 ## R_virsh_lists — What does `virsh` print when it lists VMs, their addresses and their hostnames?

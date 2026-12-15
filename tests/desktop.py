@@ -38,8 +38,8 @@ KEYS |= {"\\": 43, " ": 57, "Home": 102, "Up": 103, "PageUp": 104, "Left": 105, 
 KEYS |= {"End": 107, "Down": 108, "PageDown": 109}
 # What Shift makes of a key on a US keyboard.
 _SHIFTED = dict(zip('~!@#$%^&*()_+{}|:"<>?', "`1234567890-=[]\\;',./", strict=True))
-_LEFT_BUTTON = 0x110  # BTN_LEFT, from linux/input-event-codes.h
-_MIDDLE_BUTTON = 0x112  # BTN_MIDDLE
+# BTN_LEFT, BTN_RIGHT and BTN_MIDDLE, from linux/input-event-codes.h.
+BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}
 # NotifyPointerAxis's flags, from mutter's D-Bus interface; NotifyPointerAxisDiscrete's axis.
 _LIFTED, _FINGER, _VERTICAL = 1, 4, 0
 
@@ -160,10 +160,9 @@ class Desktop:
         later = time.monotonic() + 0.3
         wait_until(lambda: time.monotonic() > later)
 
-    def button(self, down: bool, middle: bool = False) -> None:
-        """Presses the left button, or the middle one, or lets it go."""
-        button = _MIDDLE_BUTTON if middle else _LEFT_BUTTON
-        self._remote("NotifyPointerButton", GLib.Variant("(ib)", (button, down)))
+    def button(self, down: bool, button: str = "left") -> None:
+        """Presses a button of `BUTTONS`, or lets it go."""
+        self._remote("NotifyPointerButton", GLib.Variant("(ib)", (BUTTONS[button], down)))
 
     def scroll(self, pixels: int) -> None:
         """Scrolls down so far with two fingers on a touchpad, up if negative, 2 px at a time, and

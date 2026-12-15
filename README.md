@@ -180,7 +180,8 @@ Host web
   stays in sight; the window's buttons stay beside the first row.
 - **Move a tab** by dragging it onto another one, or with the keys below. Projects stays first.
 - **Close a tab** with its `×`, with Ctrl+Alt+W, or click it with the middle button.
-- **The action menu**, Alt+A, opens under the tab you are in: a new terminal, code-server for a
+- **The action menu**, Alt+A, opens under the tab you are in; a right click on a tab shows that tab
+  and opens the menu under it. It has a new terminal, code-server for a
   terminal's folder, lazygit, closing the tab, Projects and the preferences, each with its keys, so
   it reminds you of them. What the tab can't do is greyed out. In the menu, the last of those keys
   alone does it too, such as T for Alt+T, and so do Enter on a line and a click; any other key of

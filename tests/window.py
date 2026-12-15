@@ -103,6 +103,11 @@ def tabs(window: Window) -> list[tuple[str, str | None]]:
     return [(said(tab), _tint(tab)) for tab in titled]
 
 
+def titles(window: Window) -> list[str]:
+    """Of the folders' and terminals' tabs, in their order."""
+    return [title for title, _ in tabs(window)]
+
+
 def said(tab: Gtk.Widget) -> str:
     """What a tab in the title bar says: its title, after `>_ ` if its icon is a terminal's, or
     after `⎇ ` if it is lazygit's. Projects shows only its icon, and its title as the tooltip."""
@@ -191,11 +196,11 @@ def drag_tab(
     desktop.button(False)
 
 
-def click(window: Window, desktop: Desktop, widget: Gtk.Widget, middle: bool = False) -> None:
-    """Clicks the middle of the widget with the pointer, with the left button or the middle one."""
+def click(window: Window, desktop: Desktop, widget: Gtk.Widget, button: str = "left") -> None:
+    """Clicks the middle of the widget with the pointer, with a button of `desktop.BUTTONS`."""
     _point_at(window, desktop, widget)
-    desktop.button(True, middle)
-    desktop.button(False, middle)
+    desktop.button(True, button)
+    desktop.button(False, button)
 
 
 def _point_at(window: Window, desktop: Desktop, widget: Gtk.Widget) -> Graphene.Point:
@@ -331,6 +336,15 @@ def open_folder(window: Window, desktop: Desktop, name: str) -> None:
     """Types its name and Enter at once, also before the VMs have answered."""
     desktop.type(name)
     desktop.press("Enter")
+
+
+def open_tabs(window: Window, desktop: Desktop, *names: str) -> None:
+    """Opens these folders of the VM web, in this order, and goes back to Projects."""
+    for name in names:
+        open_folder(window, desktop, name)
+        wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
+        desktop.press("Alt+Home")
+        wait_until(lambda: "web" in rows(window))
 
 
 def fetch(address: str) -> bytes:
