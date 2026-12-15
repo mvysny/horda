@@ -2,7 +2,7 @@ from uuid import UUID
 
 from horda.boxes import LOCAL, VM, State, at
 from horda.folders import Folder, Listing
-from horda.recent import MOST, opened, shown
+from horda.recent import MOST, forgotten, opened, shown
 
 WEB = VM(LOCAL, str(UUID(int=1)), "web", State.RUNNING)
 PHONE = VM(at("tower"), str(UUID(int=2)), "phone", State.OFF)
@@ -13,6 +13,16 @@ def test_the_folder_opened_last_comes_first_and_only_once():
     recent = opened(recent, Folder(PHONE, "work/app"))
     recent = opened(recent, Folder(WEB, "work/shop"))
     assert recent == [(WEB.id, "work/shop"), (PHONE.id, "work/app")]
+
+
+def test_a_forgotten_folder_is_gone_and_the_others_stay_as_they_were():
+    recent = [(WEB.id, "work/shop"), (PHONE.id, "work/app"), (WEB.id, "work/api")]
+    assert forgotten(recent, Folder(PHONE, "work/app")) == [
+        (WEB.id, "work/shop"),
+        (WEB.id, "work/api"),
+    ]
+    # The same path in another VM is another folder.
+    assert forgotten(recent, Folder(WEB, "work/app")) == recent
 
 
 def test_keeps_no_more_than_the_most():

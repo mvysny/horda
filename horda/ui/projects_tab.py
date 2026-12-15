@@ -70,7 +70,7 @@ class ProjectsTab(Gtk.Box):
         self.add_controller(escape)
         self._problems = Gtk.Label(wrap=True, xalign=0, visible=False, css_classes=["error"])
         self._folders = FolderList(colours, self._open)
-        self._recent = RecentGroup(state_path, colours, self._open)
+        self._recent = RecentGroup(state_path, colours, self._open, self._forget)
         self._on_open = on_open
         self._on_sessions = on_sessions
 
@@ -189,6 +189,14 @@ class ProjectsTab(Gtk.Box):
         self._on_open(folder)
         self._recent.opened(folder)
         self._folders.set_recent(self._recent.shown)
+
+    def _forget(self, folder: Folder) -> None:
+        self._recent.forget(folder)
+        self._folders.set_recent(self._recent.shown)
+        if not self._recent.shown:
+            # The focus may have been in the last row, and letters reach the search only from
+            # inside the tab.
+            self._search.grab_focus()
 
     def _folders_changed(self) -> None:
         listings = {vm: found for group in self._groups for vm, found in group.listings.items()}

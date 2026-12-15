@@ -212,15 +212,23 @@ def click(window: Window, desktop: Desktop, widget: Gtk.Widget, button: str = "l
 
 def _point_at(window: Window, desktop: Desktop, widget: Gtk.Widget) -> Graphene.Point:
     """Moves the pointer to the middle of the widget, and says where that is in the window."""
-    # Where the pointer is in the window, as the test can't know where the window is on the screen.
+    # Where the pointer is in the window, as the test can't know where the window is on the screen;
+    # and again after each move, as a window that just opened still moves into its place under the
+    # pointer. See R_headless_keys.
     seen: list[tuple[float, float]] = []
     pointer = Gtk.EventControllerMotion(propagation_phase=Gtk.PropagationPhase.CAPTURE)
     pointer.connect("motion", lambda _, x, y: seen.append((x, y)))
     window.add_controller(pointer)
     desktop.point()
-    window.remove_controller(pointer)
     centre = _centre(window, widget)
-    desktop.move(centre.x - seen[-1][0], centre.y - seen[-1][1], 1)
+    for moves in range(6):
+        x, y = centre.x - seen[-1][0], centre.y - seen[-1][1]
+        if abs(x) < 1 and abs(y) < 1:
+            break
+        if moves == 5:
+            raise AssertionError(f"the pointer stays at {seen[-1]}, not at {centre.x, centre.y}")
+        desktop.move(x, y, 1)
+    window.remove_controller(pointer)
     return centre
 
 
