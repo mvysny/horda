@@ -62,6 +62,15 @@ as they change by the week.
 - A link with `download` starts a download, and the page's own load goes on unharmed. **[verified 2026-12-14, WebKitGTK 2.54.3]**
 - An address the page goes to whose answer is `Content-Disposition: attachment` starts a download too, and then the page's load fails with `PolicyError.FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE`, "Frame load interrupted". The page that was there stays and goes on working. **[verified 2026-12-14, same]**
 
+## R_webkit_network — Can a WebKitGTK page reach its server other than over TCP?
+
+- `WebKit.NetworkSession` takes proxy settings, a policy for TLS errors, tracking prevention, memory pressure settings and whether to keep credentials, and nothing that gives it a socket or a way to connect. No name in the WebKit namespace mentions a socket. **[verified 2026-12-15, WebKitGTK 2.54.3, by introspection]**
+- A proxy is a URI for each scheme (`NetworkProxySettings.add_proxy_for_scheme`), and GIO reaches it at a `GProxyAddress`, which is a `GInetSocketAddress`: over TCP. **[verified 2026-12-15, same, GLib of Fedora 45]**
+- libsoup 3 connects over any `GSocketConnectable`, a Unix socket too, with `SoupSession:remote-connectable`, but WebKit gives the app no way to its session. **[verified 2026-12-15, libsoup 3.8.1, by introspection]**
+- `WebContext.register_uri_scheme` hands the app every request for a scheme of its own, with the method, headers and body, and the app answers with a status, headers and data. **[verified 2026-12-15, WebKitGTK 2.54.3, by introspection]** A WebSocket opens only to `ws:`, `wss:`, `http:` or `https:`. **[docs: WHATWG WebSockets Standard]**
+- code-server's workbench talks to its server over a WebSocket. **[src: code-server 4.150.0, `routes/vscode.js`]**
+- ssh's `-L` listens on a Unix socket when it is given a path instead of a port. **[docs: ssh(1)]**
+
 ## R_webkit_zoom — What does WebKit's zoom do to a page, and what else scales it?
 
 - `set_zoom_level()` zooms as a browser does: the page's `devicePixelRatio` becomes the zoom, and its `innerWidth` shrinks by it. **[verified 2026-12-14, WebKitGTK 2.54.3]**

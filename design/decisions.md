@@ -118,7 +118,11 @@ frees the port a little before Horda hears of it, and a request of the page in t
 whatever took the port. Why not keep the port instead: a listener of Horda's own that passes
 connections on to a socket that only its ssh serves would leave no such moment, and the page would go
 on where it was, but it is more code on the host, which has to stay small enough to read. Why not
-`auth: none`: any user of the host could then edit code in the VM. Why not let code-server's page ask:
+`auth: none`: any user of the host could then edit code in the VM. Why not a Unix socket in place of
+the port, which only the user could reach, and no browser: ssh would listen on one, but a WebKitGTK
+page reaches its server over TCP only, and answering its requests through a scheme of Horda's own
+would leave out the WebSocket that code-server's page needs, and put a server into Horda
+(`R_webkit_network`). Why not let code-server's page ask:
 it still does if only the password's hash is in the file, but otherwise it is one question per VM and
 start for nothing. Why doesn't Horda start code-server: as a service in the VM it outlives the window,
 and the VM's owner decides its version and settings.
