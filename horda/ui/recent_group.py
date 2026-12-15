@@ -9,6 +9,7 @@ from horda import recent, state
 from horda.boxes import VM
 from horda.colours import Colours
 from horda.folders import Folder, Listing
+from horda.recent import Recent
 from horda.state import StateError
 from horda.ui.folder_list import FolderRow
 
@@ -17,18 +18,24 @@ class RecentGroup(Adw.PreferencesGroup):
     """The folders opened last, newest first, also those in a VM that is off: their tab starts it.
 
     Only those that can be opened, see recent.shown, and nothing at all if there are none. Each has
-    its VM's colour, from `colours`. `on_open` gets the folder the user picked. Keeps them in the
-    file at `state_path`; raises StateError if that file is unusable.
+    its VM's colour, from `colours`. `on_open` gets the folder the user picked, `on_forget` the one
+    they want off the list, with its x or Delete. Keeps them in the file at `state_path`; raises
+    StateError if that file is unusable.
     """
 
     def __init__(
-        self, state_path: Path, colours: Colours, on_open: Callable[[Folder], None]
+        self,
+        state_path: Path,
+        colours: Colours,
+        on_open: Callable[[Folder], None],
+        on_forget: Callable[[Folder], None],
     ) -> None:
         super().__init__(title="Recent", visible=False)
         self._state_path = state_path
         self._colours = colours
         self._recent = state.recent(state_path)
         self._on_open = on_open
+        self._on_forget = on_forget
         self._vms: list[VM] = []
         self._listings: Mapping[VM, Listing] = {}
         self._rows: list[FolderRow] = []
@@ -54,7 +61,15 @@ class RecentGroup(Adw.PreferencesGroup):
 
     def opened(self, folder: Folder) -> None:
         """Puts the folder first; if that can't be kept, says why."""
-        self._recent = recent.opened(self._recent, folder)
+        self._keep(recent.opened(self._recent, folder))
+
+    def forget(self, folder: Folder) -> None:
+        """Takes the folder off; if that can't be kept, says why. If the focus was in its row, it
+        goes to the row now in its place."""
+        self._keep(recent.forgotten(self._recent, folder))
+
+    def _keep(self, changed: Recent) -> None:
+        self._recent = changed
         problem = ""
         try:
             state.save_recent(self._state_path, self._recent)
@@ -67,17 +82,30 @@ class RecentGroup(Adw.PreferencesGroup):
     def _show(self) -> None:
         shown = recent.shown(self._recent, self._vms, self._listings)
         if shown != self.shown:
-            # The folder the user went to with the keys stays chosen, also once its VM runs. Not in
-            # a tab in the background: the row would keep the focus when that tab is shown again.
-            focused = (row for row in self._rows if row.is_focus() and row.get_mapped())
-            chosen = next((row.folder.key for row in focused), None)
+            # The folder the user went to with the keys stays chosen, also once its VM runs; if it
+            # is gone, the one now in its place. Not in a tab in the background: the row would keep
+            # the focus when that tab is shown again.
+            place = self._focused()
+            chosen = self._rows[place].folder.key if place is not None else None
             for row in self._rows:
                 self.remove(row)
-            self._rows = [FolderRow(folder, self._colours.of(folder.vm)) for folder in shown]
+            self._rows = [
+                FolderRow(folder, self._colours.of(folder.vm), self._on_forget) for folder in shown
+            ]
             for row in self._rows:
                 row.connect("activated", lambda row: self._on_open(row.folder))
                 self.add(row)
-            if chosen is not None and self._rows:
+            if place is not None and self._rows:
                 keys = [row.folder.key for row in self._rows]
-                self._rows[keys.index(chosen) if chosen in keys else 0].grab_focus()
+                place = keys.index(chosen) if chosen in keys else min(place, len(keys) - 1)
+                self._rows[place].grab_focus()
         self.set_visible(bool(self._rows) or self._problem.get_visible())
+
+    def _focused(self) -> int | None:
+        """Where the row is that has the focus, or its x; None if none does, or it isn't shown."""
+        root = self.get_root()
+        focus = root.get_focus() if root is not None else None
+        for place, row in enumerate(self._rows):
+            if focus is not None and row.get_mapped() and (focus == row or focus.is_ancestor(row)):
+                return place
+        return None

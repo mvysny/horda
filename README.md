@@ -135,7 +135,8 @@ Host web
   open it, or use the keys below.
 - **Recent:** the last 20 folders you opened, above the boxes, newest first. A folder in a VM that
   is off opens all the same: its tab starts the VM, says that it boots, and shows code-server once
-  the VM answers. A folder that is gone, or whose VM or box is, is left out.
+  the VM answers. A folder that is gone, or whose VM or box is, is left out. Its `×`, or Delete,
+  takes a folder off the list at once; it is back the next time you open it.
 - **A terminal** opens with Alt+T, right after the tab you are in, logged in to the same VM, in the
   folder that tab shows; from a terminal, where its shell is now. Its title names the folder it
   started in. It is a tmux session in the VM, which goes on when the connection is lost, when your
@@ -201,6 +202,7 @@ Host web
 | letters | Projects | go into the search, also while a button has the focus |
 | Enter | the search | opens the first match, once all running VMs have answered |
 | Tab, then Up and Down | the search | go to the matches, or to the recent folders, and through them; Enter opens one |
+| Delete | a recent folder above the boxes | takes it off Recent, as its `×` does |
 | Escape | Projects | empties the search and goes back to the boxes |
 | Alt+T | a folder or a terminal | opens a terminal in the same VM and folder, right after the tab |
 | Alt+I | a terminal | shows code-server on the folder the terminal started in |

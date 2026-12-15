@@ -17,6 +17,11 @@ def opened(recent: Recent, folder: Folder) -> Recent:
     return [folder.key, *(other for other in recent if other != folder.key)][:MOST]
 
 
+def forgotten(recent: Recent, folder: Folder) -> Recent:
+    """The others, as they were. Opened again, the folder is back."""
+    return [other for other in recent if other != folder.key]
+
+
 def shown(recent: Recent, vms: Iterable[VM], listings: Mapping[VM, Listing]) -> list[Folder]:
     """Those that can be opened: in a VM that a box reports, running or not, and among its
     folders once it has listed them, see Listing.has. A VM that is off has no listing, so its

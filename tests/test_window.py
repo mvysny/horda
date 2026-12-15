@@ -342,6 +342,50 @@ def test_says_when_it_can_not_keep_a_recent_folder(boxes, open_window, desktop, 
     assert "shop" in rows(window)
 
 
+def test_delete_or_the_x_forgets_a_recent_folder_at_once(boxes, open_window, desktop, state_path):
+    web = boxes.vm("local", "web", "work/shop", "work/api", "work/docs")
+    shop, api, docs = ((vm_id(web), f"work/{name}") for name in ("shop", "api", "docs"))
+    state.save_recent(state_path, [shop, api, docs])
+    window = open_window()
+    wait_until(lambda: rows(window).get("web") == "running · 4 folders")
+    assert list(rows(window)) == ["shop", "api", "docs", "web"]
+
+    # With the keys: the next one takes its place, and the focus, so Delete goes on down the list.
+    desktop.press("Tab")
+    wait_until(lambda: window.get_focus() == row(window, "shop"))
+    desktop.press("Delete")
+    wait_until(lambda: list(rows(window)) == ["api", "docs", "web"])
+    assert window.get_focus() == row(window, "api")
+    assert state.recent(state_path) == [api, docs]
+
+    # With the pointer: the focus stays where it was. Once the new rows are laid out, as the
+    # pointer goes by where they are, and a hand is slower than the window.
+    def laid_out() -> bool:
+        api, docs = (row(window, name).compute_bounds(window)[1] for name in ("api", "docs"))
+        return docs.get_y() >= api.get_y() + api.get_height() > 0
+
+    wait_until(laid_out)
+    click(window, desktop, button(window, "Forget docs"))
+    wait_until(lambda: list(rows(window)) == ["api", "web"])
+    assert window.get_focus() == row(window, "api")
+    assert state.recent(state_path) == [api]
+
+    # The last one: the group is gone, the focus is back in the search, and letters find folders,
+    # none of them a recent one.
+    desktop.press("Delete")
+    wait_until(lambda: list(rows(window)) == ["web"])
+    assert window.get_focus().get_ancestor(Gtk.SearchEntry) is not None
+    assert state.recent(state_path) == []
+    desktop.type("api")
+    wait_until(lambda: groups(window) == [("", ["api"])])
+
+    # Kept.
+    window.destroy()
+    window = open_window()
+    wait_until(lambda: rows(window).get("web") == "running · 4 folders")
+    assert list(rows(window)) == ["web"]
+
+
 def test_the_recent_matches_come_first_and_not_again_after_them(
     boxes, open_window, desktop, code_server, state_path
 ):

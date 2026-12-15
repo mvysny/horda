@@ -35,7 +35,7 @@ _ROWS = {2: "1234567890-=", 16: "qwertyuiop[]", 30: "asdfghjkl;'`", 44: "zxcvbnm
 KEYS = {key: first + i for first, row in _ROWS.items() for i, key in enumerate(row)}
 KEYS |= {"Escape": 1, "Backspace": 14, "Tab": 15, "Enter": 28, "Ctrl": 29, "Shift": 42, "Alt": 56}
 KEYS |= {"\\": 43, " ": 57, "Home": 102, "Up": 103, "PageUp": 104, "Left": 105, "Right": 106}
-KEYS |= {"End": 107, "Down": 108, "PageDown": 109}
+KEYS |= {"End": 107, "Down": 108, "PageDown": 109, "Delete": 111}
 # What Shift makes of a key on a US keyboard.
 _SHIFTED = dict(zip('~!@#$%^&*()_+{}|:"<>?', "`1234567890-=[]\\;',./", strict=True))
 # BTN_LEFT, BTN_RIGHT and BTN_MIDDLE, from linux/input-event-codes.h.

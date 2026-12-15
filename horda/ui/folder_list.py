@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Mapping
 
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, Gdk, Gtk
 
 from horda import folders
 from horda.boxes import VM, State
@@ -15,11 +15,19 @@ class FolderRow(Adw.ActionRow):
     """One folder: its name, where it is and whether its VM is off; at the end, its VM's name on a
     pill of the VM's colour, `#rrggbb` or None, which looks like the tab the folder opens in.
 
+    With `on_forget`, also an x after the pill: it, or Delete on the row, hands the folder to
+    `on_forget`, at once, as nothing is lost that opening the folder again wouldn't bring back.
+
     Not the name in the VM's colour: as text, a colour has to be darkened to be read on the light
     background, which turns orange into red; and a subtitle that is part coloured would be markup.
     """
 
-    def __init__(self, folder: Folder, colour: str | None) -> None:
+    def __init__(
+        self,
+        folder: Folder,
+        colour: str | None,
+        on_forget: Callable[[Folder], None] | None = None,
+    ) -> None:
         # Without use_markup=False, a folder called "<b>" in a VM would be read as markup.
         super().__init__(use_markup=False, activatable=True)
         self.folder = folder
@@ -30,6 +38,30 @@ class FolderRow(Adw.ActionRow):
         self.set_subtitle(about)
         self._pill = tint.pill(folder.vm.label, colour)
         self.add_suffix(self._pill)
+        if on_forget is not None:
+            forget = Gtk.Button(
+                icon_name="window-close-symbolic",
+                tooltip_text=f"Forget {folder.name}; nothing changes in the VM",
+                valign=Gtk.Align.CENTER,
+                # A click leaves the focus where it was, mostly in the search.
+                focus_on_click=False,
+                css_classes=["flat", "circular"],
+            )
+            forget.connect("clicked", lambda _: on_forget(folder))
+            self.add_suffix(forget)
+            delete = Gtk.EventControllerKey()
+            delete.connect("key-pressed", lambda _, key, code, held: self._deleted(key, held))
+            self.add_controller(delete)
+            self._on_forget = on_forget
+
+    def _deleted(self, key: int, held: Gdk.ModifierType) -> bool:
+        """Whether that was Delete, with no Ctrl, Alt or Shift; then the folder is forgotten."""
+        if key not in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete):
+            return False
+        if held & Gtk.accelerator_get_default_mod_mask():
+            return False
+        self._on_forget(self.folder)
+        return True
 
     def paint(self, colour: str | None) -> None:
         """The VM's colour, which the user changed."""
