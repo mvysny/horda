@@ -10,30 +10,53 @@ Seen on 2026-12-15, with Horda, a mail client and a browser open:
 - `GPUActive` 434 MiB, `GPUReclaim` 6.5 GiB; 14 GiB used, 14 GiB available.
 - The largest process was a `WebKitWebProcess`, 1.4 GiB resident, then the mail client with 0.9
   GiB. Whether a process's resident memory includes its GPU buffers: unknown.
+- Later, with `GPUReclaim` at 7 GiB, the GPU buffers each process held, GTT and VRAM together, by
+  the list below: three `WebKitWebProcess`es 1014, 515 and 463 MiB, GNOME Shell 804, the browser's
+  two largest 262 and 226, the mail client 187, Horda's own process 95, the terminals 59 and 49. The
+  browser and the mail client are built on Gecko, not WebKit.
 
-Not known: whose buffers filled the pool. It keeps no owner, and the browser and GNOME Shell draw
-with the GPU too. In Horda, the suspects are a code tab's web process, where WebKit draws the page
-with the GPU, and Horda's own process, where GTK draws the window and the terminals. A newer kernel
-is a suspect as well: this one has counters that came into Linux only in 2026-04.
+Not known: whose buffers filled the pool. It keeps no owner, and the list tells what each process
+holds now, not what it freed. The browser and GNOME Shell draw with the GPU too. In Horda, the
+suspects are a code tab's web process, where WebKit draws the page with the GPU, and Horda's own
+process, where GTK draws the window and the terminals, though it held little in the list. A newer
+kernel is a suspect as well: this one has counters that came into Linux only in 2026-04.
+
+## A suspect: the page starts anew
+
+A code tab ends its web process whenever ssh's connection to the VM drops, as after each suspend,
+and loads the page in a new one once ssh is back (D_code_server_password). It does the same when
+the tab is unrealized: closed, or dragged out of the bar. Each time, the old process's buffers go to
+the pool, up to a GiB by the list above, and the new process draws the page anew. A new buffer takes
+fresh pages before the pool's smaller ones (R_gpu_memory), so the pool may grow with every restart.
 
 ## How to tell
 
-1. Each process's GPU buffers, from its `fdinfo` (R_gpu_memory), taken every few minutes while
-   Horda runs. A buffer that WebKit's process shares with Horda's counts in both.
+1. Each process's GPU buffers in MiB, GTT then VRAM, from its `fdinfo` (R_gpu_memory), taken every
+   few minutes while Horda runs. A buffer that WebKit's process shares with Horda's counts in both.
+   Only GTT comes from the pool: on an iGPU, VRAM is RAM that the firmware set aside at boot.
 
    ```sh
    for p in /proc/[0-9]*; do
      awk -v name="$(cat $p/comm 2>/dev/null)" -v pid="${p##*/}" '
        FNR == 1 { id = "" }
        /^drm-client-id:/ { id = $2 }
-       /^drm-memory-(gtt|vram):/ && id != "" && !((id, $1) in seen) { seen[id, $1]; kib += $2 }
-       END { if (kib) printf "%7.0f MiB  %s %s\n", kib / 1024, pid, name }
+       /^drm-memory-(gtt|vram):/ && id != "" && !((id, $1) in seen) { seen[id, $1]; kib[$1] += $2 }
+       END {
+         gtt = kib["drm-memory-gtt:"] / 1024; vram = kib["drm-memory-vram:"] / 1024
+         if (gtt + vram) printf "%7.0f %7.0f  %s %s\n", gtt, vram, pid, name
+       }
      ' "$p"/fdinfo/* 2>/dev/null
    done | sort -rn | head
    ```
 
-   Tried only on made-up `fdinfo` files, not on amdgpu's own yet.
-2. Empty the pool with `echo 2 | sudo tee /proc/sys/vm/drop_caches`, close the browser, and work
+   Its sum of the two worked on amdgpu's own `fdinfo` (2026-12-15); the split, only on made-up
+   files.
+2. Whether a restart fills the pool: note `grep GPU /proc/meminfo` and the list, end a code tab's
+   page and let it load again, by suspending the laptop and waking it, or by closing the tab and
+   opening it again, then note both again; four times. If `GPUReclaim` grows each time by about the
+   old process's GTT and never falls back, the restarts fill it. `pstree -sp <pid>` tells whose a
+   web process is, and `ps -o pid,lstart -C WebKitWebProcess` when each started.
+3. Empty the pool with `echo 2 | sudo tee /proc/sys/vm/drop_caches`, close the browser, and work
    for an hour in code tabs only, noting `grep GPU /proc/meminfo` and the list above. Then the same
    with terminal tabs only. If the pool grows only with code tabs, it is WebKit.
 
@@ -42,6 +65,8 @@ is a suspect as well: this one has counters that came into Linux only in 2026-04
 - **Whether it matters at all.** The shrinker gives the pool back when memory runs short, so it may
   only look full. Try: with the pool at several GiB, fill the RAM with something else and watch
   whether `GPUReclaim` falls before swap fills up.
+- **If it is the restarts:** keeping the port, as D_code_server_password weighs, would let the page
+  live through a drop, and only closing a tab would end it.
 - **What WebKitGTK offers:** drawing a page without the GPU, or freeing what a hidden tab drew, and
   what each costs in speed.
 - **A cap for the one computer:** the `ttm` module's `page_pool_size`, on the kernel's command
