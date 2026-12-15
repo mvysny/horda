@@ -69,8 +69,9 @@ fresh pages before the pool's smaller ones (R_gpu_memory), so the pool may grow 
   whether `GPUReclaim` falls before swap fills up.
 - **If it is the restarts:** keeping the port, as D_code_server_password weighs, would let the page
   live through a drop, and only closing a tab would end it.
-- **What WebKitGTK offers:** drawing a page without the GPU, or freeing what a hidden tab drew, and
-  what each costs in speed.
+- **What WebKitGTK offers:** drawing a page without the GPU, which the preferences' "Draw pages
+  with the GPU" turns off from Horda's next start (R_webkit_gpu); step 3 with it off tells whether
+  the pool still grows. Also freeing what a hidden tab drew, and what each costs in speed.
 - **A cap for the one computer:** the `ttm` module's `page_pool_size`, on the kernel's command
   line. That is outside Horda.
 - **Qt's web view** (`qt-web-view.md`) only if Chromium is shown to keep less: it draws with the

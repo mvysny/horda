@@ -53,6 +53,8 @@ class CodeTab(Gtk.Box):
     own code-server, in another tab, see D_links; an app's page that code-server passes on opens at
     a port forwarded to the app, see D_app_ports. It runs only while ssh holds the port, see
     D_code_server_password.
+
+    Without `gpu`, the processor alone draws the page, see horda.gpu.
     """
 
     def __init__(
@@ -61,6 +63,8 @@ class CodeTab(Gtk.Box):
         server: CodeServer,
         session: WebKit.NetworkSession,
         on_open: Callable[[Folder], None],
+        *,
+        gpu: bool,
     ) -> None:
         """`on_open` gets a folder of the same VM that the page opened, as a window of its own."""
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
@@ -86,8 +90,11 @@ class CodeTab(Gtk.Box):
         self._web = WebKit.WebView(
             network_session=session, user_content_manager=scripts, vexpand=True
         )
+        settings = self._web.get_settings()
         # Every window.open() comes to _new_window, which decides; see D_links.
-        self._web.get_settings().set_javascript_can_open_windows_automatically(True)
+        settings.set_javascript_can_open_windows_automatically(True)
+        policy = WebKit.HardwareAccelerationPolicy
+        settings.set_hardware_acceleration_policy(policy.ALWAYS if gpu else policy.NEVER)
         self._web.connect("load-failed", self._load_failed)
         self._web.connect("web-process-terminated", lambda _, why: self._page_ended(why))
         self._web.connect("create", self._new_window)

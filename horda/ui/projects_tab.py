@@ -9,6 +9,7 @@ from horda import boxes, state
 from horda.boxes import VM, Box
 from horda.colours import Colours
 from horda.folders import Folder
+from horda.gpu import Gpu
 from horda.guard import Guard
 from horda.shell import Session
 from horda.terminal_style import TerminalStyle
@@ -38,6 +39,7 @@ class ProjectsTab(Gtk.Box):
         colours: Colours,
         style: TerminalStyle,
         guard: Guard,
+        gpu: Gpu,
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[Session], str | None], None],
     ) -> None:
@@ -96,7 +98,7 @@ class ProjectsTab(Gtk.Box):
             child=Adw.ButtonContent(icon_name="emblem-system-symbolic", label="Preferences"),
             halign=Gtk.Align.CENTER,
         )
-        preferences.connect("clicked", lambda _: Preferences(style, guard).present(self))
+        preferences.connect("clicked", lambda _: Preferences(style, guard, gpu).present(self))
         self.append(_clamped(self._search))
         self.append(_clamped(self._problems))
         self.append(self._pages)

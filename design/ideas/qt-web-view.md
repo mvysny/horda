@@ -1,5 +1,39 @@
 # Qt's web view, if WebKit turns out slow
 
-It is Chromium inside, and Fedora packages it. Speed on a real screen is still open, see
-`R_webkit_code_server`. Whether it keeps less of the GPU's memory than WebKit is open too, see
-`gpu-memory.md`.
+Qt WebEngine is Chromium inside, the engine VS Code is made for, as Electron is Chromium too.
+
+## Why
+
+Seen in code tabs, 2026-12-15:
+
+- Source Control, Changes, its "…" menu: the editor's pane covers it completely.
+- A long chat with Claude Code seems to get slower.
+- The GPU's memory fills up while Horda runs, see `gpu-memory.md`.
+
+Whether WebKit is to blame for each is open. The first could be WebKit drawing with the GPU.
+
+## What it would take
+
+A Qt view can't sit in a tab of a GTK window, so Horda's whole window would be Qt: the title bar,
+Alt+A's menu, Projects, the preferences, and the terminals (R_qt_webengine). That rules out a
+setting that switches engines: it would be two Hordas to read, test and keep alike. The owner's
+answer, 2026-12-15: stay with GTK 4 for now.
+
+- `Q_terminals`: VTE is GTK's alone, and qtermwidget has no Python bindings in Fedora or Ubuntu.
+  Write bindings? Draw the terminals in a page?
+- `Q_updates`: Qt WebEngine's Chromium is said to trail Chromium's own by months, with security
+  fixes brought back by Qt; how far, and how Fedora's updates follow. The page engine is where a VM
+  could reach the host, so this weighs most.
+- Ruby has Qt WebEngine only through one maintainer's gems from RubyGems (R_qt_webengine), not
+  through the distributions' packages.
+
+## Plan
+
+1. A while with the preferences' "Draw pages with the GPU" off (R_webkit_gpu). If the menu shows
+   and the GPU's memory stays low, the GPU drawing was to blame, not WebKit as such.
+2. Then the same code-server in qutebrowser, which is Qt WebEngine, through an ssh forward of
+   code-server's port: the menu, a long Claude Code chat, and each process's GPU buffers as
+   `gpu-memory.md` lists them. Also in plain Chromium or Firefox, to tell whether the menu is
+   WebKit's bug.
+3. Only if Qt WebEngine is clearly better: whether to move the whole window to Qt, after
+   `Q_terminals` and `Q_updates`.

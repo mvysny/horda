@@ -18,7 +18,7 @@ from horda.boxes import LOCAL, VM, State, at
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen, local_port
 from horda.colours import PALETTE
 from horda.desktop_entry import CHECKOUT, entry
-from horda.ui import projects_tab, vm_row
+from horda.ui import preferences, projects_tab, vm_row
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 from tests.window import (
@@ -28,6 +28,7 @@ from tests.window import (
     dots,
     drag_tab,
     fetch,
+    gpu,
     groups,
     labels,
     meters,
@@ -1268,9 +1269,55 @@ def test_says_when_it_can_not_keep_the_switch(boxes, open_window, desktop, state
     wait_until(lambda: "This is gone once Horda ends: [Errno 21]" in labels(window))
 
 
-def advanced_switch(window: Window, desktop: Desktop) -> Adw.SwitchRow:
+def test_the_gpu_switch_counts_from_the_next_start_and_is_kept(
+    boxes, open_window, desktop, code_server, state_path
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/app"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    assert gpu(window)
+    desktop.press("Alt+Home")
+    wait_until(lambda: "Preferences" in labels(window))
+    switch = advanced_switch(window, desktop, preferences.GPU)
+    assert switch.get_active()
+    desktop.press(" ")
+    wait_until(lambda: not state.pages_use_gpu(state_path))
+    desktop.press("Escape")
+    wait_until(lambda: not any(isinstance(w, Adw.PreferencesDialog) for w in widgets(window)))
+    # All the pages of a run are drawn the same way: the open one, and one opened now.
+    open_folder(window, desktop, "app")
+    wait_until(lambda: page(window) == "/home/work/app:")
+    assert gpu(window)
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    assert gpu(window)
+    window.destroy()
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    # Drawn and working all the same: the page has its script's title, and gets the keys.
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    assert not gpu(window)
+    desktop.press("x")
+    wait_until(lambda: page(window) == "/home/work/shop:x")
+    desktop.press("Alt+Home")
+    wait_until(lambda: "Preferences" in labels(window))
+    assert not advanced_switch(window, desktop, preferences.GPU).get_active()
+
+
+def test_says_when_it_can_not_keep_the_gpu_switch(boxes, open_window, desktop, state_path):
+    state_path.with_suffix(".new").mkdir(parents=True)
+    window = open_window()
+    advanced_switch(window, desktop, preferences.GPU)
+    desktop.press(" ")
+    wait_until(lambda: "Horda can't keep this, so it changes nothing: [Errno 21]" in labels(window))
+
+
+def advanced_switch(
+    window: Window, desktop: Desktop, title: str = preferences.ONLY_CLEAN
+) -> Adw.SwitchRow:
     """Opens the preferences at their Advanced page, from Projects, with the keys, and puts the
-    focus on the switch there."""
+    focus on the switch with that title there."""
     button(window, "Preferences").grab_focus()
     desktop.press(" ")
     wait_until(lambda: "Advanced" in labels(window))
@@ -1280,7 +1327,9 @@ def advanced_switch(window: Window, desktop: Desktop) -> Adw.SwitchRow:
     label.get_ancestor(Gtk.Button).grab_focus()
     desktop.press(" ")
     wait_until(lambda: any(isinstance(w, Adw.SwitchRow) for w in widgets(window)))
-    switch = next(w for w in widgets(window) if isinstance(w, Adw.SwitchRow))
+    switch = next(
+        w for w in widgets(window) if isinstance(w, Adw.SwitchRow) and w.get_title() == title
+    )
     switch.grab_focus()
     wait_until(lambda: window.get_focus() == switch)
     return switch

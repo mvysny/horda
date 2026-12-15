@@ -7,12 +7,14 @@ from horda.state import (
     font,
     load,
     only_clean,
+    pages_use_gpu,
     ports,
     recent,
     save,
     save_colours,
     save_font,
     save_only_clean,
+    save_pages_use_gpu,
     save_ports,
     save_recent,
     save_theme,
@@ -71,6 +73,16 @@ def test_remembers_whether_horda_connects_only_to_vms_whose_network_is_clean(tmp
     assert (only_clean(path), load(path)) == (False, [at("tower")])
 
 
+def test_remembers_whether_webkit_draws_the_pages_with_the_gpu(tmp_path):
+    path = tmp_path / "state.json"
+    assert pages_use_gpu(path) is True
+    save_pages_use_gpu(path, False)
+    save(path, [at("tower")])
+    assert pages_use_gpu(path) is False
+    save_pages_use_gpu(path, True)
+    assert (pages_use_gpu(path), load(path)) == (True, [at("tower")])
+
+
 def test_reads_the_first_version_which_had_no_ports_colours_zoom_theme_font_nor_recent(tmp_path):
     path = tmp_path / "state.json"
     path.write_text('{"boxes": ["tower"]}')
@@ -84,6 +96,7 @@ def test_reads_the_first_version_which_had_no_ports_colours_zoom_theme_font_nor_
     )
     assert recent(path) == []
     assert only_clean(path) is False
+    assert pages_use_gpu(path) is True
 
 
 def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
@@ -124,6 +137,8 @@ def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
         '{"boxes": [], "recent": [{"vm": null, "path": "work/shop"}]}',
         '{"boxes": [], "only_clean_networks": "yes"}',
         '{"boxes": [], "only_clean_networks": 1}',
+        '{"boxes": [], "pages_use_gpu": "no"}',
+        '{"boxes": [], "pages_use_gpu": 0}',
     ],
 )
 def test_says_which_file_is_broken(tmp_path, text):

@@ -157,8 +157,9 @@ Host web
   any size, from GTK's font dialog; until you pick one, it is the one GNOME gives terminals. The
   colours are the 180 themes of [alacritty-theme](https://github.com/alacritty/alacritty-theme),
   each with a swatch, and a search. Every terminal takes what you choose at once, a theme also with
-  the arrow keys, so you can look through them. Until you pick one, it is Catppuccin Latte. Enter
-  or Escape closes the preferences.
+  the arrow keys, so you can look through them. Until you pick one, it is Catppuccin Latte. Their
+  Advanced page can have WebKit draw code-server's pages without the GPU, from Horda's next start,
+  should a page glitch or the GPU's memory fill up. Enter or Escape closes the preferences.
 - **A link** in code-server opens in your normal browser, also one in an extension's panel, such as
   Claude Code's chat. A link to an app that runs in the VM, such as the `localhost:8080` that a web
   app opens as it starts, opens there too, at a port of Horda's that leads to the app: between

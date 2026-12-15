@@ -79,6 +79,12 @@ as they change by the week.
 - Without `gtk-xft-dpi`, which GNOME's settings daemon sets and `mutter --headless` doesn't, every web view after the first in the process has a zoom of NaN. Its page has a `devicePixelRatio` of Infinity and an `innerWidth` of 0, and `set_zoom_level()` changes nothing. Setting `gtk-xft-dpi` to 96 × 1024 before the first view fixes it. **[verified 2026-12-14, WebKitGTK 2.54.3, mutter 51.2]**
 - mutter's virtual monitor is 0 × 0 mm, so a DPI taken from the screen would be infinite. Whether that is where WebKit's Infinity comes from: **[unverified]**
 
+## R_webkit_gpu — Can WebKitGTK draw a page without the GPU?
+
+- The setting `hardware-acceleration-policy` takes `ALWAYS`, the default, and `NEVER`; it isn't marked deprecated. **[verified 2026-12-15, WebKitGTK 2.54.3, by introspection]**
+- With `NEVER`, a page loads, runs its script and gets the keys, under `mutter --headless` with no GPU. **[verified 2026-12-15, WebKitGTK 2.54.3, mutter 51.2]**
+- What `NEVER` does on a real GPU to the speed, to glitches and to the GPU's memory, and whether a change reaches a page that is already running: **[unverified]**
+
 ## R_webkit_sandbox — When does WebKit put a page in bubblewrap, and what if bubblewrap can't run?
 
 - Outside Flatpak and Snap, a page's process starts in `bwrap`, behind an `xdg-dbus-proxy` that starts in `bwrap` too. **[src: `UIProcess/Launcher/glib/ProcessLauncherGLib.cpp`, webkitgtk-2.54.3]**
@@ -93,6 +99,14 @@ as they change by the week.
 
 - Python: a `load-failed` handler gets the address and the message, and the app goes on. **[verified 2026-12-13, PyGObject 3.58.1]**
 - Ruby: the process ended with a segmentation fault after a `load-failed` handler ran. **[verified 2026-12-13, ruby-gnome 4.4.0]**
+
+## R_qt_webengine — What would Qt's web view, Chromium inside, take in place of WebKitGTK?
+
+- GTK 4 has no widget that shows another toolkit's window: GtkSocket and GtkPlug, which did it over X11's XEmbed, are gone. **[docs: GTK 4 migration guide]** Wayland has no protocol for one client to show its surface in another's window; xdg-foreign only ties a dialog to another client's window. **[docs: wayland-protocols]**
+- Fedora 45 packages Qt WebEngine for Python as `python3-pyside6`, with `QtWebEngineWidgets` and type stubs, and `python3-pyqt6-webengine`; Ubuntu 26.04 as `python3-pyside6.qtwebenginewidgets` and `python3-pyqt6.qtwebengine`. **[verified 2026-12-15, by `dnf repoquery` and `apt-cache`]**
+- qutebrowser, a browser built on PyQt6's WebEngine, is packaged in both. **[verified 2026-12-15, same]**
+- qtermwidget, Qt's terminal widget, is packaged in both as a C++ library only: neither packages the Python bindings that its source can build with sip. **[verified 2026-12-15, same; docs: qtermwidget's README]**
+- Ruby: neither distribution packages a binding for Qt. `ruby-qt6` on RubyGems, one maintainer's, has gems for Qt WebEngine's core and widgets, built against the system's Qt 6 with Rice; 6.3.0 came out on 2026-07-21. Nothing binds qtermwidget for Ruby. **[verified 2026-12-15, rubygems.org, the project's GitHub, `dnf repoquery`, `apt-cache`]**
 
 ## R_gtk_keys — Where do the keys go in a window of tabs with web pages?
 

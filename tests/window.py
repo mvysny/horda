@@ -305,6 +305,13 @@ def zoom(window: Window) -> float:
     return round(web.get_width() / width, 2) if width else 0  # 0 until the page is laid out
 
 
+def gpu(window: Window) -> bool:
+    """Whether WebKit draws the page that is shown with the GPU, as Horda told it."""
+    web = next(w for w in widgets(window) if isinstance(w, WebKit.WebView))
+    policy = web.get_settings().get_hardware_acceleration_policy()
+    return bool(policy == WebKit.HardwareAccelerationPolicy.ALWAYS)
+
+
 def wheeled(window: Window) -> float:
     """The clicks of the wheel that the page shown has seen, as VS Code reads them; down is
     negative. See tests.code_server.PAGE."""
