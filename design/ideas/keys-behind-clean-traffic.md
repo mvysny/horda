@@ -12,9 +12,11 @@ the box whether it does.
 1. **Where the network is clean, Horda takes whatever key the VM shows.** Clean means every port of
    the VM's bridge has `clean-traffic` with an `IP` of its own, and no other port has the VM's.
    Horda then dials that `IP`, read from the VM's filter and not from the DHCP lease, and runs ssh
-   with `StrictHostKeyChecking=no` and `/dev/null` for `UserKnownHostsFile` and
-   `GlobalKnownHostsFile`. No key is kept, nothing is accepted, and the hostname lookup of
-   `D_key_by_hostname` isn't needed there.
+   with `StrictHostKeyChecking=no`, `/dev/null` for `UserKnownHostsFile` and
+   `GlobalKnownHostsFile`, and `KnownHostsCommand=none`. No known key is consulted, so one that
+   contradicts the VM's, in the user's files or in Horda's, changes nothing: a reinstalled VM just
+   connects. No key is kept, nothing is accepted, and the hostname lookup of `D_key_by_hostname`
+   isn't needed there.
 2. **Elsewhere, as today:** ssh checks the key, under `web.tower`, and refuses an unknown or changed
    one. The window says what happened and names the VMs on the bridge without the filter. It asks
    the box's admin to add it, with virtui; failing that, it says how to check the key by hand: on
@@ -55,8 +57,9 @@ Each condition comes from what the test VMs did (`R_libvirt_spoofing`):
 - **No duplicates:** libvirt takes the same `IP` on two ports.
 - **The address from the filter, not the lease:** `clean-traffic` lets DHCP requests out whatever
   MAC they name, so a lease under `web`'s MAC may be `phone`'s doing (unverified).
-- **`/dev/null` for both files:** a stale key in the user's has ssh print "REMOTE HOST
-  IDENTIFICATION HAS CHANGED" at each connection, into terminals too. Port forwards survive it
+- **`/dev/null` for both files, and no `KnownHostsCommand`:** a stale key in the user's files, or
+  from a command in their config, has ssh print "REMOTE HOST IDENTIFICATION HAS CHANGED" at each
+  connection, into terminals too (`R_ssh_known_hosts`). Port forwards survive it
   (`R_ssh_forward`).
 
 ## What the filter costs a VM
@@ -127,3 +130,11 @@ The name Horda keeps a key under, `web.tower`, doesn't change with the address, 
   other keys to the user's file. Why `~/.ssh` and not Horda's state folder: the file holds the
   user's own acceptances, written by their own ssh at their command, never by Horda; it belongs
   with ssh's other trust, in the same backups, and `~/.ssh` exists wherever ssh keys do.
+- `Q_no_longer_clean`: keys seen while the network was clean aren't kept. When it stops being clean,
+  say because a VM without the filter joins the bridge, a VM reinstalled meanwhile shows a key other
+  than the one accepted by hand before, and ssh refuses it. Proposed: so be it. The refusal is right,
+  since nothing vouches for the key any more, and the window says the network isn't clean now and
+  names the VM without the filter: the remedy is the filter, not another acceptance. The other way:
+  Horda writes each key seen under the filter into `~/.ssh/known_hosts.horda`, and the change goes
+  unnoticed; but then that file no longer holds only the user's acceptances, and Horda writes to
+  `~/.ssh` after all.
