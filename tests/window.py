@@ -5,7 +5,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from horda.ui.action_menu import ActionMenu
-from horda.ui.title_bar import TINTED, TitleBar
+from horda.ui.tint import PILL, TINTED
+from horda.ui.title_bar import TitleBar
 from horda.ui.window import TERMINAL_ICON, Window
 from tests.desktop import Desktop, wait_until
 
@@ -23,9 +24,26 @@ def widgets(parent: Gtk.Widget) -> Iterator[Gtk.Widget]:
 
 
 def rows(window: Window) -> dict[str, str]:
-    """The VMs or the folders, whichever are shown, with what is said about each."""
+    """The VMs or the folders, whichever are shown, with what is said about each: a folder's ends
+    with its VM's name in brackets, from its pill."""
     shown = (w for w in widgets(window) if isinstance(w, Adw.ActionRow))
-    return {row.get_title(): row.get_subtitle() for row in shown}
+    return {row.get_title(): _about(row) for row in shown}
+
+
+def _about(row: Adw.ActionRow) -> str:
+    pill = _pill(row)
+    return row.get_subtitle() if pill is None else f"{row.get_subtitle()} [{pill.get_label()}]"
+
+
+def pills(window: Window) -> dict[str, str | None]:
+    """The folders that are shown, by name, with the colour of each one's pill."""
+    shown = (w for w in widgets(window) if isinstance(w, Adw.ActionRow))
+    return {row.get_title(): _tint(pill) for row in shown if (pill := _pill(row)) is not None}
+
+
+def _pill(row: Adw.ActionRow) -> Gtk.Label | None:
+    """The pill with the VM's name on a folder's row."""
+    return next((w for w in widgets(row) if w.has_css_class(PILL)), None)
 
 
 def groups(window: Window) -> list[tuple[str, list[str]]]:
@@ -140,9 +158,9 @@ def menu_points_at(window: Window, title: str) -> bool:
     )
 
 
-def _tint(tab: Gtk.Widget) -> str | None:
-    """`#rrggbb`, from the class that tints the tab; None if none does."""
-    found = (name for name in tab.get_css_classes() if name.startswith(TINTED))
+def _tint(tinted: Gtk.Widget) -> str | None:
+    """`#rrggbb`, from the class that tints a tab or a pill; None if none does."""
+    found = (name for name in tinted.get_css_classes() if name.startswith(TINTED))
     return next((f"#{name.removeprefix(TINTED)}" for name in found), None)
 
 

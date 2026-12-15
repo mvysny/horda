@@ -6,21 +6,34 @@ from gi.repository import Adw, Gtk
 
 from horda import folders
 from horda.boxes import VM, State
+from horda.colours import Colours
 from horda.folders import Folder, Haystack, Listing
+from horda.ui import tint
 
 
 class FolderRow(Adw.ActionRow):
-    """One folder: its name, its VM and where it is, and whether the VM is off."""
+    """One folder: its name, where it is and whether its VM is off; at the end, its VM's name on a
+    pill of the VM's colour, `#rrggbb` or None, which looks like the tab the folder opens in.
 
-    def __init__(self, folder: Folder) -> None:
+    Not the name in the VM's colour: as text, a colour has to be darkened to be read on the light
+    background, which turns orange into red; and a subtitle that is part coloured would be markup.
+    """
+
+    def __init__(self, folder: Folder, colour: str | None) -> None:
         # Without use_markup=False, a folder called "<b>" in a VM would be read as markup.
         super().__init__(use_markup=False, activatable=True)
         self.folder = folder
         self.set_title(folder.name)
-        about = f"{folder.vm.label} · ~/{folder.path}"
+        about = f"~/{folder.path}"
         if folder.vm.state is not State.RUNNING:
             about += f" · {folder.vm.state.value}"
         self.set_subtitle(about)
+        self._pill = tint.pill(folder.vm.label, colour)
+        self.add_suffix(self._pill)
+
+    def paint(self, colour: str | None) -> None:
+        """The VM's colour, which the user changed."""
+        tint.paint(self._pill, colour)
 
 
 class FolderList(Gtk.Box):
@@ -28,11 +41,12 @@ class FolderList(Gtk.Box):
     matches in two groups: under Recent those opened last, also in a VM that is off, as
     folders.search orders them; then the others, as Haystack.search orders them.
 
-    `on_open` gets the folder the user picked.
+    Each match has its VM's colour, from `colours`. `on_open` gets the folder the user picked.
     """
 
-    def __init__(self, on_open: Callable[[Folder], None]) -> None:
+    def __init__(self, colours: Colours, on_open: Callable[[Folder], None]) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=24)
+        self._colours = colours
         self._haystack = Haystack({})
         self._recent: list[Folder] = []
         self._looking = False
@@ -70,6 +84,12 @@ class FolderList(Gtk.Box):
             self._typed = typed
             self._open_best = False
             self._find()
+
+    def paint(self, vm: VM) -> None:
+        """Gives the VM's matches its colour, which the user changed."""
+        for row in self._recent_rows + self._other_rows:
+            if row.folder.vm.id == vm.id:
+                row.paint(self._colours.of(vm))
 
     def open_best(self) -> None:
         """Opens the first match; if what was typed is still being searched for, or folders are
@@ -136,7 +156,7 @@ class FolderList(Gtk.Box):
         """Puts a row for each folder in the group, in place of the rows it had."""
         for row in rows:
             group.remove(row)
-        rows = [FolderRow(folder) for folder in found]
+        rows = [FolderRow(folder, self._colours.of(folder.vm)) for folder in found]
         for row in rows:
             row.connect("activated", lambda row: self._on_open(row.folder))
             group.add(row)

@@ -32,6 +32,7 @@ from tests.window import (
     open_folder,
     page,
     pick_colour,
+    pills,
     row,
     rows,
     searched,
@@ -110,7 +111,7 @@ def test_typing_finds_folders_in_all_vms(boxes, open_window, desktop):
     wait_until(
         lambda: (
             rows(window)
-            == {"shop": "web · ~/work/shop", "shopping": "phone on tower · ~/work/shopping"}
+            == {"shop": "~/work/shop [web]", "shopping": "~/work/shopping [phone on tower]"}
         )
     )
     desktop.type("x")
@@ -253,7 +254,7 @@ def test_the_folders_opened_last_come_first(boxes, open_window, desktop, code_se
         wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
         desktop.press("Alt+Home")
     wait_until(lambda: list(rows(window))[:3] == ["shop", "api", "web"])
-    assert rows(window)["api"] == "web · ~/work/api"
+    assert rows(window)["api"] == "~/work/api [web]"
     # Kept, and two keys away.
     window.destroy()
     window = open_window()
@@ -289,7 +290,7 @@ def test_a_recent_folder_starts_its_vm_and_its_tab_waits_until_it_booted(
     (web / "address").write_text("")  # it boots, and has none yet
     state.save_recent(state_path, [(vm_id(web), "work/shop")])
     window = open_window("tower")
-    wait_until(lambda: rows(window).get("shop") == "web on tower · ~/work/shop · off")
+    wait_until(lambda: rows(window).get("shop") == "~/work/shop · off [web on tower]")
     desktop.press("Tab")
     desktop.press("Enter")
     wait_until(
@@ -297,7 +298,7 @@ def test_a_recent_folder_starts_its_vm_and_its_tab_waits_until_it_booted(
     )
     # Opened again while it boots, it is the same tab.
     desktop.press("Alt+Home")
-    wait_until(lambda: rows(window).get("shop") == "web on tower · ~/work/shop")
+    wait_until(lambda: rows(window).get("shop") == "~/work/shop [web on tower]")
     # The focus is back in the search, not in the row: there, Tab would go on to the box.
     assert window.get_focus().get_ancestor(Gtk.SearchEntry) is not None
     desktop.press("Tab")
@@ -351,7 +352,7 @@ def test_the_recent_matches_come_first_and_not_again_after_them(
     wait_until(
         lambda: groups(window) == [("Recent", ["shelf", "shell"]), ("Other folders", ["shop"])]
     )
-    assert rows(window)["shell"] == "attic · ~/work/shell · off"
+    assert rows(window)["shell"] == "~/work/shell · off [attic]"
 
     # Down goes on from the recent ones to the others; once they are laid out, as GTK goes by
     # where they are, and a hand is slower than the window.
@@ -432,7 +433,7 @@ def test_finds_folders_behind_links(boxes, open_window, desktop):
     window = open_window()
     wait_until(lambda: rows(window) == {"web": "running · 3 folders"})
     desktop.type("shop")
-    wait_until(lambda: rows(window) == {"shop": "web · ~/work/projects/shop"})
+    wait_until(lambda: rows(window) == {"shop": "~/work/projects/shop [web]"})
 
 
 def test_projects_come_first_and_the_folders_inside_them_are_left_out(boxes, open_window, desktop):
@@ -806,6 +807,17 @@ def test_each_vm_has_a_colour_of_its_own_on_its_tabs(
         ("phone-app", PALETTE[0]),
     ]
     assert sorted(state.colours(state_path).values()) == sorted(PALETTE[:2])
+    # The VM's name on its folders, on a pill tinted as its tabs: the recent ones, and the matches.
+    desktop.press("Alt+Home")
+    wait_until(lambda: pills(window) == {"phone-app": PALETTE[0], "web-app": PALETTE[1]})
+    desktop.type("app")
+    wait_until(
+        lambda: (
+            rows(window)
+            == {"phone-app": "~/work/phone-app [phone]", "web-app": "~/work/web-app [web]"}
+        )
+    )
+    assert pills(window) == {"phone-app": PALETTE[0], "web-app": PALETTE[1]}
 
 
 # What Gtk.ColorDialog shows is a ColorChooserDialog, whose calls are deprecated for an app's own
@@ -823,8 +835,10 @@ def test_the_user_changes_the_colour_of_a_vm_or_takes_it_away(
     wait_until(lambda: "web" in rows(window))
     pick_colour(window, desktop, "web", "No colour")
     wait_until(lambda: tabs(window) == [("shop", None)] and dots(window) == {"web": None})
+    assert pills(window) == {"shop": None}
     pick_colour(window, desktop, "web", "Pick a colour automatically")
     wait_until(lambda: tabs(window) == [("shop", PALETTE[0])])
+    assert pills(window) == {"shop": PALETTE[0]}
     pick_colour(window, desktop, "web", "Pick a colour automatically")
     wait_until(lambda: tabs(window) == [("shop", PALETTE[1])])
     # Escape leaves the colour as it was.
@@ -840,7 +854,7 @@ def test_the_user_changes_the_colour_of_a_vm_or_takes_it_away(
     dialog.set_rgba(chosen)
     dialog.response(Gtk.ResponseType.OK)
     wait_until(lambda: tabs(window) == [("shop", "#123456")])
-    assert dots(window) == {"web": "#123456"}
+    assert dots(window) == {"web": "#123456"} and pills(window) == {"shop": "#123456"}
 
 
 def test_a_vm_without_a_colour_gets_none_the_next_time(boxes, open_window, desktop):

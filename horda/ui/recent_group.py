@@ -7,6 +7,7 @@ from gi.repository import Adw, Gtk
 
 from horda import recent, state
 from horda.boxes import VM
+from horda.colours import Colours
 from horda.folders import Folder, Listing
 from horda.state import StateError
 from horda.ui.folder_list import FolderRow
@@ -15,14 +16,17 @@ from horda.ui.folder_list import FolderRow
 class RecentGroup(Adw.PreferencesGroup):
     """The folders opened last, newest first, also those in a VM that is off: their tab starts it.
 
-    Only those that can be opened, see recent.shown, and nothing at all if there are none.
-    `on_open` gets the folder the user picked. Keeps them in the file at `state_path`; raises
-    StateError if that file is unusable.
+    Only those that can be opened, see recent.shown, and nothing at all if there are none. Each has
+    its VM's colour, from `colours`. `on_open` gets the folder the user picked. Keeps them in the
+    file at `state_path`; raises StateError if that file is unusable.
     """
 
-    def __init__(self, state_path: Path, on_open: Callable[[Folder], None]) -> None:
+    def __init__(
+        self, state_path: Path, colours: Colours, on_open: Callable[[Folder], None]
+    ) -> None:
         super().__init__(title="Recent", visible=False)
         self._state_path = state_path
+        self._colours = colours
         self._recent = state.recent(state_path)
         self._on_open = on_open
         self._vms: list[VM] = []
@@ -41,6 +45,12 @@ class RecentGroup(Adw.PreferencesGroup):
         """Every VM that the boxes report, and the folders of those that listed them."""
         self._vms, self._listings = list(vms), listings
         self._show()
+
+    def paint(self, vm: VM) -> None:
+        """Gives the VM's folders its colour, which the user changed."""
+        for row in self._rows:
+            if row.folder.vm.id == vm.id:
+                row.paint(self._colours.of(vm))
 
     def opened(self, folder: Folder) -> None:
         """Puts the folder first; if that can't be kept, says why."""
@@ -63,7 +73,7 @@ class RecentGroup(Adw.PreferencesGroup):
             chosen = next((row.folder.key for row in focused), None)
             for row in self._rows:
                 self.remove(row)
-            self._rows = [FolderRow(folder) for folder in shown]
+            self._rows = [FolderRow(folder, self._colours.of(folder.vm)) for folder in shown]
             for row in self._rows:
                 row.connect("activated", lambda row: self._on_open(row.folder))
                 self.add(row)

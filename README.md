@@ -151,8 +151,9 @@ Host web
   and a bar moves until the VM is off. Its tmux sessions end with it. A VM that ignores the
   request goes on running; the ■ asks again.
 - **A colour** per VM tints its tabs, and a line of it marks the tab that is shown, so a glance
-  says in which VM a tab is. A new VM gets the colour that the fewest others have; the dot in
-  front of its name changes it or takes it away.
+  says in which VM a tab is. In Projects, each folder names its VM on a pill of that colour. A new
+  VM gets the colour that the fewest others have; the dot in front of its name changes it or takes
+  it away.
 - **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.
 - **The tabs** are in the title bar, after Horda's name, each titled with its folder's own name,
   such as `shop`; a terminal's has a terminal's icon in front. The tooltip names the VM and the

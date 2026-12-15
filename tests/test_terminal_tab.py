@@ -384,7 +384,7 @@ def test_alt_i_knows_that_the_vm_runs_also_after_the_tab_that_started_it(
     code_server(web)
     state.save_recent(state_path, [((web / "uuid").read_text().strip(), "work/shop")])
     window = open_window()
-    wait_until(lambda: rows(window).get("shop") == "web · ~/work/shop · off")
+    wait_until(lambda: rows(window).get("shop") == "~/work/shop · off [web]")
     desktop.press("Tab")
     desktop.press("Enter")
     wait_until(lambda: page(window) == "/home/work/shop:", 10)

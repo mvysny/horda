@@ -65,14 +65,16 @@ class Window(Adw.ApplicationWindow):
             self._zoom = state.zoom(state_path)
             self._style = TerminalStyle(state_path, self._restyle)
             self._colours = Colours(state_path, self._paint)
-            projects = ProjectsTab(state_path, self._colours, self._style, self._open, self._found)
+            self._projects = ProjectsTab(
+                state_path, self._colours, self._style, self._open, self._found
+            )
         except StateError as e:
             # Never start without the boxes: adding one would then overwrite the file.
             problem = GLib.markup_escape_text(f"{e}\nRepair the file or delete it.")
             frame.set_content(Adw.StatusPage(title="Which boxes were there?", description=problem))
             return
         # Pinned: always the first tab, and it can't be closed.
-        page = self._tabs.append_pinned(projects)
+        page = self._tabs.append_pinned(self._projects)
         page.set_title("Projects")
         page.set_icon(Gio.ThemedIcon.new("view-list-symbolic"))
         self._toasts = Adw.ToastOverlay(child=self._tabs)
@@ -139,7 +141,8 @@ class Window(Adw.ApplicationWindow):
         self._open(folder, self._tabs.get_page_position(self._tabs.get_page(tab)) + 1)
 
     def _paint(self, vm: VM) -> None:
-        """Tints the VM's tabs with its colour."""
+        """Tints the VM's tabs with its colour, and its folders' pills in Projects."""
+        self._projects.paint(vm)
         colour = self._colours.of(vm)
         for page in self._tabs.get_pages():
             shows = _vm_of(page.get_child())

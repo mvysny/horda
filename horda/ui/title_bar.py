@@ -1,11 +1,10 @@
 """The window's title bar, which holds the tabs."""
 
 from collections.abc import Callable
-from functools import cache
 
 from gi.repository import Adw, Gdk, GLib, GObject, Gtk, Pango
 
-from horda import state
+from horda.ui import tint
 
 TAB_HEIGHT = 34
 """As tall as a button in a header bar."""
@@ -23,22 +22,9 @@ CSS = f"""
 .horda-tab > button {{ min-width: 24px; min-height: 24px; padding: 0; }}
 """
 """A tab looks like a flat button in a header bar, and the one that is shown like a pressed one,
-on a line of the text's colour; a tinted tab's line is its VM's colour, see `TINT`. Not the accent
-colour for Projects: a VM may have that one. The bottom corners are less round, for the line."""
-
-TINTED = "horda-vm-"
-"""The start of the class of a tinted tab, which ends with the colour's hex digits."""
-
-TINT = """
-.horda-tab.{name} {{ background-color: alpha({colour}, 0.16); }}
-.horda-tab.{name}:hover {{ background-color: alpha({colour}, 0.24); }}
-.horda-tab.{name}.shown {{
-  background-color: alpha({colour}, 0.34);
-  background-image: linear-gradient(to top, {colour} 3px, transparent 3px);
-}}
-"""
-"""A tab tinted with its VM's colour, deeper under the pointer and deeper still when it is shown,
-which also stands on a line of the full colour."""
+on a line of the text's colour; a tinted tab's line is its VM's colour, see `tint.TINT`. Not the
+accent colour for Projects: a VM may have that one. The bottom corners are less round, for the
+line."""
 
 
 class TitleBar(Gtk.WindowHandle):
@@ -53,7 +39,7 @@ class TitleBar(Gtk.WindowHandle):
 
     def __init__(self, view: Adw.TabView) -> None:
         super().__init__()
-        _style(self.get_display())
+        tint.style(self.get_display(), CSS)
         self._view = view
         self._tabs: dict[Adw.TabPage, _Tab] = {}
         self._strip = Adw.WrapBox(
@@ -197,11 +183,7 @@ class _Tab(Gtk.Box):
             self.remove_css_class("shown")
 
     def paint(self, colour: str | None) -> None:
-        for name in self.get_css_classes():
-            if name.startswith(TINTED):
-                self.remove_css_class(name)
-        if colour is not None:
-            self.add_css_class(_tint(self.get_display(), colour))
+        tint.paint(self, colour)
 
     def _pressed(self, gesture: Gtk.GestureClick, x: float, y: float) -> None:
         button = gesture.get_current_button()
@@ -232,28 +214,3 @@ def _controls(side: Gtk.PackType) -> Gtk.WindowControls:
         GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.INVERT_BOOLEAN,
     )
     return controls
-
-
-@cache
-def _style(display: Gdk.Display) -> None:
-    """Once for each display, as every window adds it."""
-    _add(display, CSS)
-
-
-@cache
-def _tint(display: Gdk.Display, colour: str) -> str:
-    """The class of a tab tinted with `#rrggbb`; its style is added once for each display and
-    colour."""
-    # Checked again: it becomes part of the style sheet.
-    assert state.COLOUR.fullmatch(colour), colour
-    name = TINTED + colour.removeprefix("#")
-    _add(display, TINT.format(name=name, colour=colour))
-    return name
-
-
-def _add(display: Gdk.Display, css: str) -> None:
-    provider = Gtk.CssProvider()
-    provider.load_from_string(css)
-    Gtk.StyleContext.add_provider_for_display(
-        display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-    )

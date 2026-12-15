@@ -64,8 +64,8 @@ class ProjectsTab(Gtk.Box):
         )
         self.add_controller(escape)
         self._problems = Gtk.Label(wrap=True, xalign=0, visible=False, css_classes=["error"])
-        self._folders = FolderList(self._open)
-        self._recent = RecentGroup(state_path, self._open)
+        self._folders = FolderList(colours, self._open)
+        self._recent = RecentGroup(state_path, colours, self._open)
         self._on_open = on_open
         self._on_sessions = on_sessions
 
@@ -104,6 +104,11 @@ class ProjectsTab(Gtk.Box):
 
         for box in [boxes.LOCAL] * boxes.has_virsh() + self._added:
             self._show_box(box)
+
+    def paint(self, vm: VM) -> None:
+        """Gives the VM's folders its colour, which the user changed."""
+        self._recent.paint(vm)
+        self._folders.paint(vm)
 
     def _show_box(self, box: Box) -> None:
         group = BoxGroup(
