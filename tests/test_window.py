@@ -366,7 +366,7 @@ def test_delete_or_the_x_forgets_a_recent_folder_at_once(boxes, open_window, des
     shop, api, docs = ((vm_id(web), f"work/{name}") for name in ("shop", "api", "docs"))
     state.save_recent(state_path, [shop, api, docs])
     window = open_window()
-    wait_until(lambda: rows(window).get("web") == "running · 4 folders")
+    wait_until(lambda: rows(window).get("web") == "Running · 4 folders")
     assert list(rows(window)) == ["shop", "api", "docs", "web"]
 
     # With the keys: the next one takes its place, and the focus, so Delete goes on down the list.
@@ -401,7 +401,7 @@ def test_delete_or_the_x_forgets_a_recent_folder_at_once(boxes, open_window, des
     # Kept.
     window.destroy()
     window = open_window()
-    wait_until(lambda: rows(window).get("web") == "running · 4 folders")
+    wait_until(lambda: rows(window).get("web") == "Running · 4 folders")
     assert list(rows(window)) == ["web"]
 
 
