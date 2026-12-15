@@ -14,7 +14,8 @@ The first is VS Code's CSS meeting a gap in WebKit, not the GPU: where an engine
 `overflow-clip-margin`, as WebKit hasn't, VS Code's new look rounds the side bar with a `clip-path`,
 which cuts the menus of its sections' headers too, on vscode.dev in Safari's engine as well.
 `"workbench.experimental.modernUI": false` in code-server's settings shows them whole
-(R_webkit_code_server). Whether WebKit is to blame for the other two is open.
+(R_webkit_code_server). Reported as https://github.com/microsoft/vscode/issues/353621 (2026-12-15).
+Whether WebKit is to blame for the other two is open.
 
 ## What it would take
 
