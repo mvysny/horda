@@ -1,6 +1,6 @@
 # The GPU's memory fills up while Horda runs
 
-On a laptop with an AMD iGPU, `free` showed 16 of 29 GiB used and no process to blame. Most of it
+On the owner's older laptop, an AMD Renoir iGPU, `free` showed 16 of 29 GiB used and no process to blame. Most of it
 was `GPUReclaim`, 13.4 GiB, TTM's pool of freed GPU pages (R_gpu_memory). Its owner had never seen
 that before Horda. The pool stays after Horda quits, as it would whoever filled it, and
 `drop_caches` empties it.
@@ -20,10 +20,11 @@ Seen on 2026-12-15, with Horda, a mail client and a browser open:
 The pool keeps no owner, and the list tells what each process holds now, not what it freed. The
 browser and GNOME Shell draw with the GPU too, and so does GTK in Horda's own process, for the
 window and the terminals. The kernel is new: it has counters that came into Linux only in 2026-04.
+The pool filled on both of the owner's laptops, so it isn't one chip's doing.
 
 ## With the GPU and without, 2026-12-15
 
-On the same laptop, a Radeon 890M:
+Both on the owner's newer laptop, a Radeon 890M:
 
 - With the GPU, Horda ran about two hours without a suspend, and the pool reached about 7 GB.
 - With the preferences' "Draw pages with the GPU" off (R_webkit_gpu), one code tab with three
