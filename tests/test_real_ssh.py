@@ -200,6 +200,22 @@ def test_a_vms_terminals_share_one_login(boxes, real_ssh, open_window, desktop, 
     assert real_ssh.logins("web.tower") == before + 1
 
 
+def test_what_is_typed_before_ssh_runs_reaches_the_shell(
+    boxes, real_ssh, open_window, desktop, code_server
+):
+    """ssh reads it once it runs, and passes it on to tmux, which gives it to the shell."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    desktop.press("Alt+t")
+    desktop.type("echo ahea''d")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^ahead$", terminal(window), re.MULTILINE), 10)
+
+
 def test_a_vm_whose_connection_died_in_a_suspend_is_connected_to_anew(
     boxes, real_ssh, open_window, desktop, code_server
 ):

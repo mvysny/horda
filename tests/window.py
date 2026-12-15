@@ -341,8 +341,8 @@ def terminal(window: Window) -> str:
 
 
 def open_terminal(window: Window, desktop: Desktop) -> None:
-    """Alt+T, and waits until the new terminal is shown and its program printed something. Keys
-    typed before that would be lost: a terminal drops them until ssh runs in it (R_vte)."""
+    """Alt+T, and waits until the new terminal is shown and its program printed something: until
+    GTK has handled the key, `terminal` reads the tab it came from."""
     before = {id(w) for w in widgets(window) if isinstance(w, Vte.Terminal)}
     desktop.press("Alt+t")
 
