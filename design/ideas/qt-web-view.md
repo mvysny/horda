@@ -1,28 +1,36 @@
-# Qt's web view, if WebKit turns out slow
+# Qt's web view, in place of WebKit
 
 Qt WebEngine is Chromium inside, the engine VS Code is made for, as Electron is Chromium too.
 
 ## Why
 
-Seen in code tabs, 2026-12-15:
+Seen in code tabs, 2026-12-15. While WebKit draws the pages with the GPU, as it does unless the
+preferences' "Draw pages with the GPU" is off (R_webkit_gpu):
 
-- Source Control, Changes, its "…" menu: the editor's pane covers it completely.
-- A long chat with Claude Code seems to get slower.
-- The GPU's memory fills up while Horda runs, see `gpu-memory.md`.
+- The GPU's memory fills up: TTM's pool grows by GBs in a few hours.
+- The page stutters, and a long chat with Claude Code gets slower.
+- A click on a link in Claude Code's view scrolls the view instead of opening the link.
 
-The first is VS Code's CSS meeting a gap in WebKit, not the GPU: where an engine has no
-`overflow-clip-margin`, as WebKit hasn't, VS Code's new look rounds the side bar with a `clip-path`,
-which cuts the menus of its sections' headers too, on vscode.dev in Safari's engine as well.
-`"workbench.experimental.modernUI": false` in code-server's settings shows them whole
-(R_webkit_code_server). Reported as https://github.com/microsoft/vscode/issues/353621 (2026-12-15).
-Whether WebKit is to blame for the other two is open.
+With the GPU off, all three go and the page feels quicker, but the processor draws every page.
+With the GPU or without (R_webkit_code_server):
+
+- The "…" menus of the side bar's sections, as of Source Control's Changes, are cut off: VS Code's
+  CSS, which meets a gap in WebKit, on vscode.dev in Safari's engine as well.
+  `"workbench.experimental.modernUI": false` in code-server's settings shows them whole.
+- Scroll bars show up where there should be none, in tooltips and elsewhere.
+
+The owner's conclusion, 2026-12-15: glitches like these come with WebKitGTK, the engine that VS
+Code is least tried in. VS Code for the Web supports Chrome, Edge, Firefox and Safari
+(R_webkit_code_server); Qt WebEngine is Chromium, which draws with the GPU, as VS Code does every
+day in Electron. No more measuring of WebKit.
 
 ## What it would take
 
 A Qt view can't sit in a tab of a GTK window, so Horda's whole window would be Qt: the title bar,
 Alt+A's menu, Projects, the preferences, and the terminals (R_qt_webengine). That rules out a
 setting that switches engines: it would be two Hordas to read, test and keep alike. The owner's
-answer, 2026-12-15: stay with GTK 4 for now.
+answer, 2026-12-15, was at first to stay with GTK 4; later that day, after the glitches above, a
+port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
 
 - `Q_terminals`: VTE is GTK's alone, and qtermwidget has no Python bindings in Fedora or Ubuntu.
   Write bindings? Draw the terminals in a page?
@@ -34,11 +42,6 @@ answer, 2026-12-15: stay with GTK 4 for now.
 
 ## Plan
 
-1. A while with the preferences' "Draw pages with the GPU" off (R_webkit_gpu). If the GPU's memory
-   stays low, the GPU drawing was to blame, not WebKit as such. The menu stayed cut off with it off
-   (2026-12-15), as Why says.
-2. Then the same code-server in qutebrowser, which is Qt WebEngine, through an ssh forward of
-   code-server's port: a long Claude Code chat, and each process's GPU buffers as `gpu-memory.md`
-   lists them.
-3. Only if Qt WebEngine is clearly better: whether to move the whole window to Qt, after
-   `Q_terminals` and `Q_updates`.
+1. Done, 2026-12-15: WebKit with "Draw pages with the GPU" off; see Why.
+2. The port, in the branch `qt-webengine`, which the owner works in to see whether Qt holds up.
+3. Before it merges: `Q_terminals` and `Q_updates`.

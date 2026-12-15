@@ -31,10 +31,11 @@ as they change by the week.
 - VS Code for the Web supports the latest Chrome, Edge, Firefox and Safari, and only the latest. **[docs: code.visualstudio.com, "VS Code for the Web", 2026-12-15]**
 - VS Code puts the menu of a section's header, such as the "…" of Changes in Source Control, inside the side bar, as a `position: fixed` box in a shadow root under its button. The `clip-path` cuts it at the side bar's edge, and the editor shows where the rest should be, with the GPU or without (`R_webkit_gpu`). **[verified 2026-12-15, WebKitGTK 2.52.6, code-server 4.150.0]**
 - The menu of the side bar's own title, its "…", VS Code puts outside the side bar, and it shows whole. **[verified 2026-12-15, same]**
-- The `@supports` rule is VS Code's own, in `src/vs/workbench/contrib/modernUI/browser/media/connectedPaneTabs.css`; none of code-server's patches touches it. **[src: microsoft/vscode main and coder/code-server `patches/`, 2026-12-15]**
+- The `@supports` rule is VS Code's own, in `src/vs/workbench/contrib/modernUI/browser/media/connectedPaneTabs.css`; none of code-server's patches touches it. Reported as https://github.com/microsoft/vscode/issues/353621. **[src: microsoft/vscode main and coder/code-server `patches/`, 2026-12-15]**
 - vscode.dev does the same in WebKit: the "…" of the Explorer's Outline section is cut at the side bar's edge, and code-server's Changes menu is cut too. **[verified 2026-12-15, Playwright's WebKit 27.2, with Safari's user agent for macOS]**
 - The cut is that `clip-path`'s, not WebKit's drawing: Chromium given the same `clip-path` cuts the menu too, and WebKitGTK with `"workbench.experimental.modernUI": false` shows it whole. **[verified 2026-12-15, same; Chromium through Playwright]**
 - Firefox shows that menu whole. **[seen by the owner, from memory, 2026-12-15]**
+- Scroll bars show up where there should be none, in a tooltip or elsewhere in the page, with the GPU or without (`R_webkit_gpu`). **[seen by the owner, 2026-12-15]** Which elements, and what in their CSS: **[unverified]**
 - Speed on a real screen, the clipboard, and panels of extensions: **[unverified]**
 
 ## R_code_server_keys — Which keys does code-server take, and which does it leave alone?
@@ -95,7 +96,10 @@ as they change by the week.
 - The setting `hardware-acceleration-policy` takes `ALWAYS`, the default, and `NEVER`; it isn't marked deprecated. **[verified 2026-12-15, WebKitGTK 2.54.3, by introspection]**
 - With `NEVER`, a page loads, runs its script and gets the keys, under `mutter --headless` with no GPU. **[verified 2026-12-15, WebKitGTK 2.54.3, mutter 51.2]**
 - With `NEVER`, a menu that opens from code-server's side bar is cut off as with `ALWAYS`: VS Code's CSS cuts it, not the drawing, see `R_webkit_code_server`. **[seen by the owner on their GPU, 2026-12-15; verified 2026-12-15, WebKitGTK 2.52.6 under Xvfb]**
-- What `NEVER` does on a real GPU to the speed and to the GPU's memory, and whether a change reaches a page that is already running: **[unverified]**
+- With `ALWAYS`, `GPUReclaim` reached about 7 GB in two hours of Horda without a suspend. With `NEVER`, in a code tab with three Claude Code chats, `GPUActive` was 252 MiB and `GPUReclaim` 27 MiB, and code-server's page felt quicker, with no stutter and no slowing down. GTK, the kernel and the laptop stayed the same, so it is WebKit's GPU drawing that fills TTM's pool (`R_gpu_memory`). How long the second run was: not noted. **[seen by the owner on a Radeon 890M, 2026-12-15]**
+- With `ALWAYS`, Horda's largest web process held 1014 MiB of GPU buffers, GTT and VRAM together, more than GNOME Shell's 804; Horda's own process, where GTK draws the window and the terminals, held 95. **[seen by the owner, 2026-12-15, from each process's `fdinfo`]**
+- With `ALWAYS`, a click on a link in the Claude Code extension's view, in code-server, scrolled the view to some other place instead of opening the link; with `NEVER` it didn't. **[seen by the owner on a Radeon 890M, 2026-12-15]**
+- Whether a change reaches a page that is already running: **[unverified]**
 
 ## R_webkit_sandbox — When does WebKit put a page in bubblewrap, and what if bubblewrap can't run?
 
