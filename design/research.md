@@ -95,7 +95,9 @@ as they change by the week.
 - The setting `hardware-acceleration-policy` takes `ALWAYS`, the default, and `NEVER`; it isn't marked deprecated. **[verified 2026-12-15, WebKitGTK 2.54.3, by introspection]**
 - With `NEVER`, a page loads, runs its script and gets the keys, under `mutter --headless` with no GPU. **[verified 2026-12-15, WebKitGTK 2.54.3, mutter 51.2]**
 - With `NEVER`, a menu that opens from code-server's side bar is cut off as with `ALWAYS`: VS Code's CSS cuts it, not the drawing, see `R_webkit_code_server`. **[seen by the owner on their GPU, 2026-12-15; verified 2026-12-15, WebKitGTK 2.52.6 under Xvfb]**
-- What `NEVER` does on a real GPU to the speed and to the GPU's memory, and whether a change reaches a page that is already running: **[unverified]**
+- With `NEVER`, the GPU's memory stayed low where `ALWAYS` filled TTM's pool, and code-server's page felt quicker, without stutter; the numbers are in `design/ideas/gpu-memory.md`. **[seen by the owner on a Radeon 890M, 2026-12-15]**
+- With `ALWAYS`, a click on a link in the Claude Code extension's view, in code-server, scrolled the view to some other place instead of opening the link; with `NEVER` it didn't. **[seen by the owner on a Radeon 890M, 2026-12-15]**
+- Whether a change reaches a page that is already running: **[unverified]**
 
 ## R_webkit_sandbox — When does WebKit put a page in bubblewrap, and what if bubblewrap can't run?
 
