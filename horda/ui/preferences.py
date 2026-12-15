@@ -5,6 +5,7 @@ from functools import cache
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango, Vte
 
+from horda.gpu import Gpu
 from horda.guard import Guard
 from horda.state import StateError
 from horda.terminal_style import TerminalStyle
@@ -36,41 +37,63 @@ ONLY_CLEAN_DETAIL = (
     " virtui's health check adds it."
 )
 
+GPU = "Draw pages with the GPU"
+
+GPU_DETAIL = (
+    "WebKit's hardware acceleration. Off, the processor alone draws code-server's pages, which may"
+    " be slower. Counts from Horda's next start."
+)
+
 
 class Preferences(Adw.PreferencesDialog):
     """Horda's settings, a page each, which libadwaita shows as tabs, see R_gtk_keys."""
 
-    def __init__(self, style: TerminalStyle, guard: Guard) -> None:
+    def __init__(self, style: TerminalStyle, guard: Guard, gpu: Gpu) -> None:
         super().__init__(title="Preferences")
         self.add(TerminalPage(style))
-        self.add(AdvancedPage(guard))
+        self.add(AdvancedPage(guard, gpu))
 
 
 class AdvancedPage(Adw.PreferencesPage):
-    """Whether Horda connects to a VM whose network lets another VM pose as it, see horda.guard.
+    """Whether Horda connects to a VM whose network lets another VM pose as it, see horda.guard,
+    and whether WebKit draws the pages with the GPU, see horda.gpu.
 
-    It counts from the next connection on. If the state file can't keep it, the page says so.
+    The first counts from the next connection on, the second from Horda's next start. If the state
+    file can't keep one, the page says so under it.
     """
 
-    def __init__(self, guard: Guard) -> None:
+    def __init__(self, guard: Guard, gpu: Gpu) -> None:
         super().__init__(title="Advanced", icon_name="preferences-other-symbolic")
-        self._guard = guard
-        self._switch = Adw.SwitchRow(
-            title=ONLY_CLEAN, subtitle=ONLY_CLEAN_DETAIL, active=guard.only_clean
+        lost = "This is gone once Horda ends"
+        self.add(
+            _Switch(ONLY_CLEAN, ONLY_CLEAN_DETAIL, guard.only_clean, guard.set_only_clean, lost)
         )
+        lost = "Horda can't keep this, so it changes nothing"
+        self.add(_Switch(GPU, GPU_DETAIL, gpu.wanted, gpu.want, lost))
+
+
+class _Switch(Adw.PreferencesGroup):
+    """A switch that `keep` keeps each time it is turned. If that raises StateError or OSError,
+    the group says so under the switch: `lost`, and why."""
+
+    def __init__(
+        self, title: str, detail: str, on: bool, keep: Callable[[bool], None], lost: str
+    ) -> None:
+        super().__init__()
+        self._keep = keep
+        self._lost = lost
+        self._switch = Adw.SwitchRow(title=title, subtitle=detail, active=on)
         self._switch.connect("notify::active", lambda *_: self._turned())
         self._problem = Gtk.Label(wrap=True, xalign=0, visible=False, css_classes=["error"])
-        group = Adw.PreferencesGroup()
-        group.add(self._switch)
-        group.add(self._problem)
-        self.add(group)
+        self.add(self._switch)
+        self.add(self._problem)
 
     def _turned(self) -> None:
         try:
-            self._guard.set_only_clean(self._switch.get_active())
+            self._keep(self._switch.get_active())
             self._problem.set_visible(False)
         except (StateError, OSError) as e:
-            self._problem.set_label(f"This is gone once Horda ends: {e}")
+            self._problem.set_label(f"{self._lost}: {e}")
             self._problem.set_visible(True)
 
 

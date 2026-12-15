@@ -9,6 +9,7 @@ from horda import boxes, state
 from horda.boxes import VM, Box
 from horda.colours import Colours
 from horda.folders import Folder
+from horda.gpu import Gpu
 from horda.guard import Guard
 from horda.shell import Session
 from horda.terminal_style import TerminalStyle
@@ -38,6 +39,7 @@ class ProjectsTab(Gtk.Box):
         colours: Colours,
         style: TerminalStyle,
         guard: Guard,
+        gpu: Gpu,
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[Session], str | None], None],
     ) -> None:
@@ -96,17 +98,22 @@ class ProjectsTab(Gtk.Box):
             child=Adw.ButtonContent(icon_name="emblem-system-symbolic", label="Preferences"),
             halign=Gtk.Align.CENTER,
         )
-        preferences.connect("clicked", lambda _: Preferences(style, guard).present(self))
+        preferences.connect("clicked", lambda _: Preferences(style, guard, gpu).present(self))
         self.append(_clamped(self._search))
         self.append(_clamped(self._problems))
         self.append(self._pages)
         self.append(preferences)
 
-        # Also when coming back from another tab: typing always goes to the search.
+        # Coming back from another tab, the tab view then gives the focus back to where it was,
+        # unless Alt+0 brought the user here, see focus_search.
         self.connect("map", lambda _: self._search.grab_focus())
 
         for box in [boxes.LOCAL] * boxes.has_virsh() + self._added:
             self._show_box(box)
+
+    def focus_search(self) -> None:
+        """Wherever the focus was in this tab: typing then finds a folder, and Enter opens it."""
+        self._search.grab_focus()
 
     def paint(self, vm: VM) -> None:
         """Gives the VM's folders its colour, which the user changed."""

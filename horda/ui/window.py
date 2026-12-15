@@ -10,6 +10,7 @@ from horda.boxes import VM, State
 from horda.code_server import CodeServer, local_port
 from horda.colours import Colours
 from horda.folders import Folder
+from horda.gpu import Gpu
 from horda.guard import Guard
 from horda.shell import MOST_SESSIONS, Session
 from horda.state import StateError
@@ -72,8 +73,15 @@ class Window(Adw.ApplicationWindow):
             self._style = TerminalStyle(state_path, self._restyle)
             self._colours = Colours(state_path, self._paint)
             self._guard = Guard(state_path)
+            self._gpu = Gpu(state_path)
             self._projects = ProjectsTab(
-                state_path, self._colours, self._style, self._guard, self._open, self._found
+                state_path,
+                self._colours,
+                self._style,
+                self._guard,
+                self._gpu,
+                self._open,
+                self._found,
             )
         except StateError as e:
             # Never start without the boxes: adding one would then overwrite the file.
@@ -132,7 +140,12 @@ class Window(Adw.ApplicationWindow):
             port, problem = self._port(vm)
             self._vms[vm.id] = CodeServer(vm, port, self._guard), session
         # Resolved when the page opens a folder: `tab` is there by then.
-        tab = CodeTab(folder, *self._vms[vm.id], lambda opened: self._open_after(tab, opened))
+        tab = CodeTab(
+            folder,
+            *self._vms[vm.id],
+            lambda opened: self._open_after(tab, opened),
+            gpu=self._gpu.used,
+        )
         tab.zoom(self._zoom)
         if problem is not None:
             tab.warn(problem)
@@ -235,7 +248,9 @@ class Window(Adw.ApplicationWindow):
             Action("Close Tab", self._close_shown if in_vm else None, "<Control><Alt>w"),
             Action("Go to Projects", self._show_projects if in_vm else None, "<Alt>0"),
             Action(
-                "Preferences", lambda: Preferences(self._style, self._guard).present(self), "comma"
+                "Preferences",
+                lambda: Preferences(self._style, self._guard, self._gpu).present(self),
+                "comma",
             ),
         ]
         self._menu = ActionMenu(actions, self._from_menu)
@@ -342,7 +357,10 @@ class Window(Adw.ApplicationWindow):
         return None
 
     def _show_projects(self) -> None:
+        """With the focus in the search, as Projects is gone to for finding a folder: the tab view
+        would give it back to where it was, such as the new box's hostname. See R_gtk_keys."""
         self._tabs.set_selected_page(self._tabs.get_nth_page(0))
+        self._projects.focus_search()
 
     def _show_nth(self, nth: int) -> None:
         if nth < self._tabs.get_n_pages():

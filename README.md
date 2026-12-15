@@ -158,18 +158,21 @@ Host web
   any size, from GTK's font dialog; until you pick one, it is the one GNOME gives terminals. The
   colours are the 180 themes of [alacritty-theme](https://github.com/alacritty/alacritty-theme),
   each with a swatch, and a search. Every terminal takes what you choose at once, a theme also with
-  the arrow keys, so you can look through them. Until you pick one, it is Catppuccin Latte. Enter
-  or Escape closes the preferences.
+  the arrow keys, so you can look through them. Until you pick one, it is Catppuccin Latte. Their
+  Advanced page can have WebKit draw code-server's pages without the GPU, from Horda's next start,
+  should a page glitch or the GPU's memory fill up. Enter or Escape closes the preferences.
 - **A link** in code-server opens in your normal browser, also one in an extension's panel, such as
   Claude Code's chat. A link to an app that runs in the VM, such as the `localhost:8080` that a web
   app opens as it starts, opens there too, at a port of Horda's that leads to the app: between
   10000 and 19999, the same one each time, and open to the other users of your computer, as with
   `ssh -L`. A folder that code-server opens in a new window, such as a worktree's, opens in a tab
   right after. A download is refused: use `scp`.
-- **Start** a VM with the green ▶ in its row. Its folders can be found as soon as it answers.
-- **Shut a VM down** with the red ■: its system is asked to shut down, as by its power button,
-  and a bar moves until the VM is off. Its tmux sessions end with it. A VM that ignores the
-  request goes on running; the ■ asks again.
+- **A VM's state** is the icon in front of it: a green ▶ while it runs, a grey ■ while it is off,
+  and its name dimmed, a grey ⏸ while it is paused or shutting down.
+- **Start** a VM with the Start in its row. Its folders can be found as soon as it answers.
+- **Shut a VM down** with Shut down: its system is asked to shut down, as by its power button,
+  and a spinner turns until the VM is off. Its tmux sessions end with it. A VM that ignores the
+  request goes on running; Shut down asks again.
 - **A colour** per VM tints its tabs, and a line of it marks the tab that is shown, so a glance
   says in which VM a tab is. In Projects, each folder names its VM on a pill of that colour. A new
   VM gets the colour that the fewest others have; the dot in front of its name changes it or takes
@@ -193,7 +196,7 @@ Host web
 | Keys | Where | What they do |
 |---|---|---|
 | Alt+1 to Alt+9 | any tab | show the first to the ninth tab after Projects |
-| Alt+0, Alt+Home | any tab | show Projects |
+| Alt+0, Alt+Home | any tab | show Projects, with the focus in its search |
 | Alt+Page Up, Alt+Page Down | any tab | show the tab before or after, up to the first or the last |
 | Shift+Alt+Page Up, Shift+Alt+Page Down | a folder or a terminal | move the tab one place back or on; never before Projects |
 | Ctrl+Alt+W | a folder or a terminal | closes the tab, as its `×` does |

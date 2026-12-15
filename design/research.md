@@ -79,6 +79,12 @@ as they change by the week.
 - Without `gtk-xft-dpi`, which GNOME's settings daemon sets and `mutter --headless` doesn't, every web view after the first in the process has a zoom of NaN. Its page has a `devicePixelRatio` of Infinity and an `innerWidth` of 0, and `set_zoom_level()` changes nothing. Setting `gtk-xft-dpi` to 96 × 1024 before the first view fixes it. **[verified 2026-12-14, WebKitGTK 2.54.3, mutter 51.2]**
 - mutter's virtual monitor is 0 × 0 mm, so a DPI taken from the screen would be infinite. Whether that is where WebKit's Infinity comes from: **[unverified]**
 
+## R_webkit_gpu — Can WebKitGTK draw a page without the GPU?
+
+- The setting `hardware-acceleration-policy` takes `ALWAYS`, the default, and `NEVER`; it isn't marked deprecated. **[verified 2026-12-15, WebKitGTK 2.54.3, by introspection]**
+- With `NEVER`, a page loads, runs its script and gets the keys, under `mutter --headless` with no GPU. **[verified 2026-12-15, WebKitGTK 2.54.3, mutter 51.2]**
+- What `NEVER` does on a real GPU to the speed, to glitches and to the GPU's memory, and whether a change reaches a page that is already running: **[unverified]**
+
 ## R_webkit_sandbox — When does WebKit put a page in bubblewrap, and what if bubblewrap can't run?
 
 - Outside Flatpak and Snap, a page's process starts in `bwrap`, behind an `xdg-dbus-proxy` that starts in `bwrap` too. **[src: `UIProcess/Launcher/glib/ProcessLauncherGLib.cpp`, webkitgtk-2.54.3]**
@@ -94,12 +100,21 @@ as they change by the week.
 - Python: a `load-failed` handler gets the address and the message, and the app goes on. **[verified 2026-12-13, PyGObject 3.58.1]**
 - Ruby: the process ended with a segmentation fault after a `load-failed` handler ran. **[verified 2026-12-13, ruby-gnome 4.4.0]**
 
+## R_qt_webengine — What would Qt's web view, Chromium inside, take in place of WebKitGTK?
+
+- GTK 4 has no widget that shows another toolkit's window: GtkSocket and GtkPlug, which did it over X11's XEmbed, are gone. **[docs: GTK 4 migration guide]** Wayland has no protocol for one client to show its surface in another's window; xdg-foreign only ties a dialog to another client's window. **[docs: wayland-protocols]**
+- Fedora 45 packages Qt WebEngine for Python as `python3-pyside6`, with `QtWebEngineWidgets` and type stubs, and `python3-pyqt6-webengine`; Ubuntu 26.04 as `python3-pyside6.qtwebenginewidgets` and `python3-pyqt6.qtwebengine`. **[verified 2026-12-15, by `dnf repoquery` and `apt-cache`]**
+- qutebrowser, a browser built on PyQt6's WebEngine, is packaged in both. **[verified 2026-12-15, same]**
+- qtermwidget, Qt's terminal widget, is packaged in both as a C++ library only: neither packages the Python bindings that its source can build with sip. **[verified 2026-12-15, same; docs: qtermwidget's README]**
+- Ruby: neither distribution packages a binding for Qt. `ruby-qt6` on RubyGems, one maintainer's, has gems for Qt WebEngine's core and widgets, built against the system's Qt 6 with Rice; 6.3.0 came out on 2026-07-21. Nothing binds qtermwidget for Ruby. **[verified 2026-12-15, rubygems.org, the project's GitHub, `dnf repoquery`, `apt-cache`]**
+
 ## R_gtk_keys — Where do the keys go in a window of tabs with web pages?
 
 - `Adw.TabView` has keys of its own, all on by default, which it takes before a page in a tab sees them: Ctrl+Tab and Ctrl+Shift+Tab, Ctrl+Page Up and Down and Ctrl+Home and End, these four with Shift to move the tab, and Alt+0 to Alt+9. `shortcuts=NONE` turns them off. **[docs; verified 2026-12-14, libadwaita 1.10.0]**
 - A `WebKit.WebView` has a hidden `Gtk.TextView` as its first child and passes every key on to it as well. After the page got Ctrl+Tab or Ctrl+Shift+Tab, that view emits `move-focus` on the window, and the focus goes into it or out of the page. **[verified 2026-12-14, WebKitGTK 2.54.3]**
 - Tab and Shift+Tab that the page doesn't take move the focus the same way, without `move-focus`. **[verified 2026-12-14, same]**
 - `grab_focus()` works on a widget that isn't shown, such as a page in a tab in the background, and then it gets the keys. **[verified 2026-12-14, GTK 4.24.2]**
+- `set_selected_page()` from a page that has the focus gives it back to the widget that had it last in the page it shows, after that page's `map`: focus given there is lost, and given after `set_selected_page()` it stays. **[verified 2026-12-15, libadwaita 1.10.0]**
 - A `Gtk.SearchEntry` with a key capture widget gets the letters typed anywhere in it, but the focus stays where it was, so Enter goes there. `search-started` comes with the first letter in an empty entry. **[verified 2026-12-14, same]**
 - A key event's keycode is the key's place, Linux's code plus 8; its keyval follows the layout. On a French keyboard the key 1 types `&`, and `1` only with Shift. **[docs, xkeyboard-config]**
 - A `Vte.Terminal` takes Tab, Shift+Tab, Ctrl+Tab and Ctrl+Shift+Tab itself, and keeps the focus. **[verified 2026-12-14, VTE 0.84.1]**

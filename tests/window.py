@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from horda.ui.action_menu import ActionMenu
 from horda.ui.tint import PILL, TINTED
 from horda.ui.title_bar import TitleBar
+from horda.ui.vm_row import STATUS
 from horda.ui.window import LAZYGIT_ICON, TERMINAL_ICON, Window
 from tests.desktop import Desktop, wait_until
 
@@ -26,15 +27,22 @@ def widgets(parent: Gtk.Widget) -> Iterator[Gtk.Widget]:
 
 
 def rows(window: Window) -> dict[str, str]:
-    """The VMs or the folders, whichever are shown, with what is said about each: a folder's ends
-    with its VM's name in brackets, from its pill."""
+    """The VMs or the folders, whichever are shown, with what is said about each: a VM's starts
+    with its state, from its icon's tooltip, a folder's ends with its VM's name in brackets, from
+    its pill."""
     shown = (w for w in widgets(window) if isinstance(w, Adw.ActionRow))
     return {row.get_title(): _about(row) for row in shown}
 
 
 def _about(row: Adw.ActionRow) -> str:
-    pill = _pill(row)
-    return row.get_subtitle() if pill is None else f"{row.get_subtitle()} [{pill.get_label()}]"
+    said = row.get_subtitle()
+    if (pill := _pill(row)) is not None:
+        return f"{said} [{pill.get_label()}]"
+    status = next((w for w in widgets(row) if w.has_css_class(STATUS)), None)
+    if status is not None:
+        state = status.get_tooltip_text()
+        return f"{state} · {said}" if said else state
+    return said
 
 
 def pills(window: Window) -> dict[str, str | None]:
@@ -66,9 +74,8 @@ def meters(window: Window) -> str:
 
 
 def waiting(window: Window) -> bool:
-    """Whether a bar without a text is shown, as for a VM that shuts down."""
-    bars = (w for w in widgets(window) if isinstance(w, Gtk.ProgressBar))
-    return any(not bar.get_show_text() for bar in bars)
+    """Whether a spinner is shown, as for a VM that starts or shuts down."""
+    return any(isinstance(w, Adw.Spinner) for w in widgets(window))
 
 
 def searched(window: Window) -> str:
@@ -311,6 +318,13 @@ def zoom(window: Window) -> float:
     web = next(w for w in widgets(window) if isinstance(w, WebKit.WebView))
     width = int(_ask_pages(window, "return innerWidth")[0])
     return round(web.get_width() / width, 2) if width else 0  # 0 until the page is laid out
+
+
+def gpu(window: Window) -> bool:
+    """Whether WebKit draws the page that is shown with the GPU, as Horda told it."""
+    web = next(w for w in widgets(window) if isinstance(w, WebKit.WebView))
+    policy = web.get_settings().get_hardware_acceleration_policy()
+    return bool(policy == WebKit.HardwareAccelerationPolicy.ALWAYS)
 
 
 def wheeled(window: Window) -> float:
