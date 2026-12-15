@@ -160,6 +160,11 @@ as they change by the week.
 - It keeps the screen of its own that a program switched to with `CSI ? 1049 h`, though DECRQM says 1049 is off. `CSI ? 1049 l` goes back to the normal screen, to where the cursor was before; on the normal screen it changes nothing. `47` and `1047` go back too, but keep the column of the program's cursor. **[verified 2026-12-14, same]**
 - `feed()` takes the text in a moment later, on the main loop; `reset()` acts at once. **[verified 2026-12-14, same]**
 - Shift+Page Up and Shift+Page Down go to a program on the screen of its own, as tmux is, which reads them as `S-PPage` and `S-NPage`. **[verified 2026-12-15, VTE 0.84.1, tmux 3.8]**
+- A terminal has no pty until `spawn_async` makes one, and drops the keys typed before that, focused or not: no `commit` signal, nothing reaches any program. **[verified 2026-12-15, VTE 0.84.1]**
+- Given one with `pty_new_sync` and `set_pty`, it writes the keys typed there; `Vte.Pty.spawn_async` starts a program in that pty, which reads them once it runs, and `watch_child` then brings `child-exited`. The program's environment is as with `spawn_async`: `TERM=xterm-256color`, `COLORTERM=truecolor`, `VTE_VERSION`. **[verified 2026-12-15, same]**
+- In Python, `Vte.Pty.spawn_async` takes the child setup's data after the function, as `spawn_async` does, though its signature as PyGObject prints it leaves it out. **[verified 2026-12-15, same]**
+- `set_pty(None)` on a terminal that has a pty and runs nothing in it crashes the app, in `vte_terminal_set_pty`. **[verified 2026-12-15, same]**
+- A pty that is canonical, with `ECHO` off, keeps a line typed into it before any program reads; a program that switches it to raw mode then reads the line, Enter as `\n`, and also half a line. **[verified 2026-12-15, same, Linux 7.0]**
 
 ## R_shell_folder — How can a program find out where a shell in another terminal is?
 

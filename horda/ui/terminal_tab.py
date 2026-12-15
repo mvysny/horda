@@ -1,7 +1,9 @@
 """A tmux session in a VM, in a terminal."""
 
+import logging
 import os
 import signal
+import termios
 import time
 from collections.abc import Callable
 
@@ -51,6 +53,8 @@ class TerminalTab(Gtk.Box):
     session runs lazygit there instead of the shell, see D_lazygit. It goes through `master`, the
     connection to the VM that its terminals share, which the tab holds while it is open.
 
+    What is typed before the first connection's ssh runs waits for it, see `_wait_for_keys`.
+
     The session outlives the connection: a lost one connects again by itself, at once and then
     less and less often, and so does each terminal when this computer wakes up. The tab closes once
     the session ends; closing it ends the session, see `end`. Closing Horda only detaches.
@@ -85,6 +89,10 @@ class TerminalTab(Gtk.Box):
         self._created = listed is not None
         self._follow = follow
         self._pid: int | None = None
+        self._started = False
+        """Whether ssh ran in the tab, for its first connection or a later one."""
+        self._waiting_keys: Vte.Pty | None = None
+        """The pty that holds what is typed until the first connection's ssh runs in it."""
         self._since = 0.0
         """When ssh started, by time.monotonic()."""
         self._attempt = 0
@@ -227,7 +235,33 @@ class TerminalTab(Gtk.Box):
     def _realized(self) -> None:
         self._let_go = self._master.hold()
         self._unwatch = wake.watch(self._woken)
+        if not self._started:
+            self._wait_for_keys()
         self._connect()
+
+    def _wait_for_keys(self) -> None:
+        """Gives the terminal its pty before ssh runs, so that the keys typed meanwhile wait there
+        and reach the shell, rather than being dropped (R_vte); not echoed, as the shell shows them
+        once it has them. Only until the first try fails: on later ones, what is typed while the
+        tab says it connects again would run once it did."""
+        try:
+            pty = self._terminal.pty_new_sync(Vte.PtyFlags.DEFAULT, None)
+        except GLib.Error as e:
+            logging.getLogger(__name__).warning("keys typed ahead are lost: %s", e.message)
+            return  # spawn_async makes one, as for a later connection
+        try:
+            modes = termios.tcgetattr(pty.get_fd())
+            modes[3] &= ~termios.ECHO
+            termios.tcsetattr(pty.get_fd(), termios.TCSANOW, modes)
+        except termios.error as e:
+            logging.getLogger(__name__).info("keys typed ahead show twice: %s", e)
+        self._terminal.set_pty(pty)
+        self._waiting_keys = pty
+
+    def _drop_keys(self) -> None:
+        """The next connection's ssh runs in a pty of its own, and what this one holds, also what is
+        typed into it meanwhile, goes with it. Not `set_pty(None)`, which crashes VTE 0.84.1."""
+        self._waiting_keys = None
 
     def _woken(self) -> None:
         """The connection may be dead, and ssh would take a while to notice."""
@@ -298,10 +332,27 @@ class TerminalTab(Gtk.Box):
                 self._pid = pid
                 self._since = time.monotonic()
 
+        def spawned(pty: Vte.Pty, result: Gio.AsyncResult, *_: object) -> None:
+            """In the pty that holds the keys typed ahead: as spawn_async, which makes its own."""
+            try:
+                _, pid = pty.spawn_finish(result)
+            except GLib.Error as e:
+                started(self._terminal, -1, e)
+                return
+            self._terminal.watch_child(pid)
+            started(self._terminal, pid, None)
+
         # Below what an earlier connection left, if anything. Horda's own text, never the VM's.
         if self._terminal.get_cursor_position()[0] > 0:
             self._terminal.feed(b"\r\n")
         argv = ssh.login(self.vm, route, shell.attach(self._session), via=socket)
+        self._started = True
+        if self._waiting_keys is not None:
+            pty, self._waiting_keys = self._waiting_keys, None
+            pty.spawn_async(
+                None, argv, None, GLib.SpawnFlags.SEARCH_PATH, None, None, -1, None, spawned, None
+            )  # fmt: skip
+            return
         self._terminal.spawn_async(
             Vte.PtyFlags.DEFAULT, None, argv, None, GLib.SpawnFlags.SEARCH_PATH,
             None, None, -1, None, started, None,
@@ -336,6 +387,7 @@ class TerminalTab(Gtk.Box):
 
     def _say(self, problem: str, button: str | None = "Connect again", retry: bool = False) -> None:
         """Shows the problem; with `retry`, connects again later by itself."""
+        self._drop_keys()
         self._banner.set_title(problem + (" Connecting again…" if retry else ""))
         self._banner.set_button_label(button)
         self._banner.set_revealed(True)
@@ -361,6 +413,7 @@ class TerminalTab(Gtk.Box):
         self._attempt += 1
         self._unwatch()
         self._unwatch = lambda: None
+        self._drop_keys()
         self._hang_up()
         # After ssh: the last terminal ends the VM's master, which would end ssh as a lost one.
         self._let_go()

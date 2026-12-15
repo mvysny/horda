@@ -12,7 +12,16 @@ import pytest
 from horda.boxes import VM, State, at
 from horda.code_server import local_port
 from tests.desktop import wait_until
-from tests.window import fetch, labels, open_folder, page, rows, tab_order, terminal
+from tests.window import (
+    fetch,
+    labels,
+    open_folder,
+    open_terminal,
+    page,
+    rows,
+    tab_order,
+    terminal,
+)
 
 
 @pytest.mark.parametrize("box", ["local", "tower"])
@@ -170,7 +179,8 @@ def test_a_box_whose_connection_died_in_a_suspend_is_connected_to_anew(
 
 
 def test_a_vms_terminals_share_one_login(boxes, real_ssh, open_window, desktop, code_server):
-    """Its master's, which the second terminal finds up: see D_shared_connections."""
+    """Its master's, which the second terminal, opened from the first, finds up: see
+    D_shared_connections."""
     vm = boxes.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     code_server(vm)
@@ -180,11 +190,7 @@ def test_a_vms_terminals_share_one_login(boxes, real_ssh, open_window, desktop, 
     before = real_ssh.logins("web.tower")
 
     def open_terminal_and_say(word: str) -> None:
-        """From the folder's tab, for each."""
-        desktop.press("Alt+1")
-        wait_until(lambda: page(window) == "/home/work/shop:", 10)
-        desktop.press("Alt+t")
-        wait_until(lambda: terminal(window).strip(), 10)
+        open_terminal(window, desktop)
         desktop.type(f"echo {word}''1")
         desktop.press("Enter")
         wait_until(lambda: re.search(f"^{word}1$", terminal(window), re.MULTILINE), 10)
@@ -192,6 +198,22 @@ def test_a_vms_terminals_share_one_login(boxes, real_ssh, open_window, desktop, 
     open_terminal_and_say("one")
     open_terminal_and_say("two")
     assert real_ssh.logins("web.tower") == before + 1
+
+
+def test_what_is_typed_before_ssh_runs_reaches_the_shell(
+    boxes, real_ssh, open_window, desktop, code_server
+):
+    """ssh reads it once it runs, and passes it on to tmux, which gives it to the shell."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    desktop.press("Alt+t")
+    desktop.type("echo ahea''d")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^ahead$", terminal(window), re.MULTILINE), 10)
 
 
 def test_a_vm_whose_connection_died_in_a_suspend_is_connected_to_anew(

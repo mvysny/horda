@@ -108,6 +108,38 @@ def test_a_terminal_from_a_terminal_starts_where_its_shell_is(
     assert view.get_selected_page().get_tooltip() == "web · ~/work/shop"
 
 
+def test_what_is_typed_before_ssh_runs_reaches_the_shell(boxes, open_window, desktop, code_server):
+    """Right after Alt+T, while ssh connects, which it takes a second for here: a terminal without
+    a pty would drop the keys, see R_vte."""
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    (vm / "slow").touch()
+    desktop.press("Alt+t")
+    enter(desktop, "echo ahea''d")
+    wait_until(lambda: "\nahead\n" in terminal(window), 10)
+
+
+def test_what_is_typed_while_it_connects_again_never_runs(boxes, open_window, desktop, code_server):
+    """Once connected, it would run long after it was typed, and after what the banner said."""
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    (vm / "refuses-login").touch()
+    desktop.press("Alt+t")
+    wait_until(lambda: "Connecting again" in labels(window))
+    enter(desktop, "echo lea''ked")
+    typed = time.monotonic()
+    wait_until(lambda: time.monotonic() > typed + 0.5)  # GTK has the keys
+    (vm / "refuses-login").unlink()
+    wait_until(lambda: prompted(window), 20)
+    enter(desktop, "echo af''ter")
+    wait_until(lambda: "\nafter\n" in terminal(window))
+    assert "leaked" not in terminal(window)
+
+
 def test_a_terminal_whose_shell_is_gone_passes_on_its_folder(
     boxes, open_window, desktop, code_server
 ):
