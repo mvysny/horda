@@ -101,6 +101,21 @@ def test_a_boxs_connections_go_through_the_one_of_its_reports(terminal):
 
 
 @needs_ssh
+@pytest.mark.parametrize("terminal", [False, True])
+def test_a_terminals_sessions_go_through_the_vms_master(terminal):
+    """To the address the master was given, also where ssh goes alone: see D_shared_connections."""
+    vm = VM(at("tower"), UUID, "web", State.RUNNING)
+    via = "/run/horda/1-t"
+    options = understood(login(vm, WEB, "true", via) if terminal else in_vm(vm, WEB, "ls", via=via))
+    assert (options["controlmaster"], options["controlpath"]) == ("false", via)
+    assert options["hostname"] == "10.0.0.7"
+    assert options["escapechar"] == "none"  # whatever the master's, see R_ssh_master
+    assert understood(proxied(login(vm, WEB, "true", via)))["controlpath"] == str(
+        box_socket(vm.box)
+    )
+
+
+@needs_ssh
 def test_a_shared_connection_of_the_users_config_changes_nothing(tmp_path):
     """Kept in the background, a master of Horda's would outlive its end; and the user's
     ControlPath, named by the address, would mix up VMs of two boxes."""

@@ -1,0 +1,211 @@
+"""One connection to a VM that its terminals share."""
+
+import logging
+from collections.abc import Callable
+from pathlib import Path
+
+from gi.repository import GLib
+
+from horda import process, ssh, wake
+from horda.boxes import VM
+from horda.guard import Guard
+
+READY = ssh.in_sh("while echo ready; do sleep 2; done")
+"""What the connection runs: a line once it is up, and one every two seconds after, which says that
+it still answers. It ends when its output has nowhere to go any more."""
+
+QUIET_SECONDS = 5
+"""How long the connection may say nothing after this computer woke up before it is taken for dead
+and made anew. The sessions that go through it would otherwise wait until ssh noticed, 15 seconds,
+before connecting by themselves (R_ssh_master)."""
+
+OnReady = Callable[[ssh.Route, str | None], None]
+"""Gets where the VM is, and the socket that a session goes through; None if it couldn't be made,
+and each session then connects by itself."""
+
+
+class Master:
+    """A connection to the VM that its terminals open their sessions on, through a control socket of
+    Horda's, so that a session costs no handshake: from when the first terminal holds it until the
+    last one lets go. See D_shared_connections.
+
+    Connects when a terminal asks for it and it isn't up. A session that the VM's sshd refuses on
+    it, beyond its MaxSessions, connects by itself (R_ssh_master), to the address the connection was
+    given. Made anew after a wake if it says nothing. Once `guard` refuses VMs whose network isn't
+    clean, one made without that check takes no new sessions, and the next is refused; those on it
+    go on, as an open connection does (D_vm_keys).
+    """
+
+    def __init__(self, vm: VM, guard: Guard) -> None:
+        self.vm = vm
+        self._guard = guard
+        self._holders = 0
+        self._attempt = 0
+        """Counted up when a connection starts or ends; what is under way for another is dropped."""
+        self._connecting = False
+        self._made = 0
+        """How many connections were made, which names each one's socket: one that ends by itself
+        takes its socket away, and must not take a later one's."""
+        self._route: ssh.Route | None = None
+        """Where the VM was found, while the connection is up."""
+        self._socket: Path | None = None
+        self._stop: Callable[[], None] | None = None
+        """What ends the connection, while it connects or is up."""
+        self._retired: list[Callable[[], None]] = []
+        """What ends the connections that take no new sessions, ended with the last terminal."""
+        self._waiting: list[tuple[OnReady, Callable[[str], None]]] = []
+        self._quiet = 0
+        """After a wake, the timer that makes the connection anew unless it says something first."""
+        self._unwake: Callable[[], None] = lambda: None
+
+    def hold(self) -> Callable[[], None]:
+        """Keeps the connection, once made, until what this returns is called."""
+        self._holders += 1
+        if self._holders == 1:
+            self._unwake = wake.watch(self._woken)
+        let_go = False
+
+        def release() -> None:
+            nonlocal let_go
+            if let_go:
+                return
+            let_go = True
+            self._holders -= 1
+            if self._holders > 0:
+                return
+            self._unwake()
+            self._unwake = lambda: None
+            self._waiting.clear()
+            self._end()
+            for stop in self._retired:
+                stop()
+            self._retired.clear()
+
+        return release
+
+    def reach(self, on_ready: OnReady, on_problem: Callable[[str], None]) -> None:
+        """Calls `on_ready` once connected, or `on_problem` with why it doesn't connect; never at
+        once, also if it is connected already. After a wake, once the connection said it still
+        answers, or once it was made anew. Only while held."""
+        if self._route is not None and self._guard.only_clean and not self._route.clean:
+            self._retire()
+        if self._route is not None and not self._quiet:
+            route, socket = self._route, str(self._socket)
+
+            def answer() -> bool:
+                on_ready(route, socket)
+                return False  # once
+
+            GLib.idle_add(answer)
+            return
+        self._waiting.append((on_ready, on_problem))
+        if self._route is None and not self._connecting:
+            self._connect()
+
+    def _connect(self) -> None:
+        self._attempt += 1
+        attempt = self._attempt
+        self._connecting = True
+
+        def located(route: ssh.Route) -> None:
+            if attempt == self._attempt:
+                self._start(route)
+
+        def failed(problem: str) -> None:
+            if attempt == self._attempt:
+                self._failed(problem)
+
+        ssh.locate(self.vm, self._guard.only_clean, located, failed)
+
+    def _start(self, route: ssh.Route) -> None:
+        attempt = self._attempt
+        self._made += 1
+        socket = ssh.control(f"terminals {self.vm.id} {self._made}")
+        try:
+            ssh.fresh_socket(socket)
+        except OSError as e:
+            logging.getLogger(__name__).warning(
+                "the terminals of %s share no connection: %s", self.vm.label, e
+            )
+            self._connecting = False
+            self._tell(lambda on_ready, _: on_ready(route, None))
+            return
+        self._socket = socket
+        up = False
+
+        def said(line: str) -> None:
+            """It is up, or after a wake still answers."""
+            nonlocal up
+            if attempt != self._attempt:
+                return
+            self._stop_waiting()
+            if not up:
+                up = True
+                self._connecting = False
+                self._route = route
+            self._tell(lambda on_ready, _: on_ready(route, str(socket)))
+
+        def ended(reason: str) -> None:
+            if attempt != self._attempt:
+                return
+            self._stop = None
+            if up:
+                self._end()  # the sessions on it end too, and their terminals connect again
+            else:
+                self._failed(ssh.advice_for_vm(self.vm, route, reason or "the connection ended"))
+
+        self._stop = process.follow(ssh.in_vm(self.vm, route, READY, str(socket)), said, ended)
+
+    def _failed(self, problem: str) -> None:
+        self._end()
+        self._tell(lambda _, on_problem: on_problem(problem))
+
+    def _tell(self, call: Callable[[OnReady, Callable[[str], None]], None]) -> None:
+        waiting, self._waiting = self._waiting, []
+        for on_ready, on_problem in waiting:
+            call(on_ready, on_problem)
+
+    def _end(self) -> None:
+        """Ends the connection, if there is one; the next session asked for connects anew."""
+        self._attempt += 1
+        self._connecting = False
+        if self._stop is not None:
+            self._stop()
+            self._stop = None
+        self._forget()
+
+    def _retire(self) -> None:
+        """The connection takes no new sessions; those on it go on until the last terminal lets
+        go."""
+        self._attempt += 1
+        if self._stop is not None:
+            self._retired.append(self._stop)
+            self._stop = None
+        self._forget()
+
+    def _forget(self) -> None:
+        """A killed ssh leaves its socket behind, and a session would say so in its terminal before
+        connecting by itself (R_ssh_master)."""
+        if self._socket is not None:
+            self._socket.unlink(missing_ok=True)
+        self._route = self._socket = None
+        self._stop_waiting()
+
+    def _woken(self) -> None:
+        """The connection may be dead, and ssh would take a while to notice."""
+        if self._stop is not None and not self._quiet:
+            self._quiet = GLib.timeout_add_seconds(QUIET_SECONDS, self._too_quiet)
+
+    def _too_quiet(self) -> bool:
+        """The sessions that went through it connect by themselves once it is gone; those that
+        asked for it since the wake get a new one."""
+        self._quiet = 0
+        self._end()
+        if self._waiting:
+            self._connect()
+        return False  # once
+
+    def _stop_waiting(self) -> None:
+        if self._quiet:
+            GLib.source_remove(self._quiet)
+            self._quiet = 0

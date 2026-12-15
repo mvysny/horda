@@ -12,6 +12,7 @@ from horda.colours import Colours
 from horda.folders import Folder
 from horda.gpu import Gpu
 from horda.guard import Guard
+from horda.master import Master
 from horda.shell import MOST_SESSIONS, Session
 from horda.state import StateError
 from horda.terminal_style import TerminalStyle
@@ -59,6 +60,8 @@ class Window(Adw.ApplicationWindow):
         super().__init__(application=app, title="Horda", default_width=1280, default_height=800)
         self._state_path = state_path
         self._vms: dict[str, tuple[CodeServer, WebKit.NetworkSession]] = {}
+        self._masters: dict[str, Master] = {}
+        """The connection that each VM's terminals share, by the VM's id."""
         # Without its own keys, such as Ctrl+Tab and Ctrl+Home: they belong to code-server, and
         # _pressed has those Horda wants. See R_gtk_keys.
         self._tabs = Adw.TabView(shortcuts=Adw.TabViewShortcuts.NONE)
@@ -193,10 +196,12 @@ class Window(Adw.ApplicationWindow):
         shown = self._tabs.get_selected_page()
         tab = shown.get_child()
         if isinstance(tab, CodeTab):
-            terminal = TerminalTab(tab.folder.vm, tab.shown_folder(), self._guard, lazygit=lazygit)
+            terminal = TerminalTab(
+                tab.folder.vm, tab.shown_folder(), self._master(tab.folder.vm), lazygit=lazygit
+            )
         elif isinstance(tab, TerminalTab):
             terminal = TerminalTab(
-                tab.vm, tab.folder, self._guard, follow=tab.mark, lazygit=lazygit
+                tab.vm, tab.folder, self._master(tab.vm), follow=tab.mark, lazygit=lazygit
             )
         else:
             return
@@ -274,12 +279,19 @@ class Window(Adw.ApplicationWindow):
         shown = [tab for tab in terminals if isinstance(tab, TerminalTab) and tab.vm.id == vm.id]
         for session in sessions[:MOST_SESSIONS]:
             if not any(tab.shows(session) for tab in shown):
-                self._add_terminal(TerminalTab(vm, session.folder, self._guard, listed=session))
+                terminal = TerminalTab(vm, session.folder, self._master(vm), listed=session)
+                self._add_terminal(terminal)
         if len(sessions) > MOST_SESSIONS:
             problem = f"{len(sessions)} sessions, and only the first {MOST_SESSIONS} get a tab"
         if problem is not None:
             said = f"Horda can't show every terminal in {vm.label}: {problem}"
             self._toasts.add_toast(Adw.Toast(title=said, use_markup=False, timeout=0))
+
+    def _master(self, vm: VM) -> Master:
+        """The connection that the VM's terminals share, see D_shared_connections."""
+        if vm.id not in self._masters:
+            self._masters[vm.id] = Master(vm, self._guard)
+        return self._masters[vm.id]
 
     def _restyle(self) -> None:
         for page in self._tabs.get_pages():

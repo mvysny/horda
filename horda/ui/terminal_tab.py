@@ -9,7 +9,7 @@ from gi.repository import Adw, Gio, GLib, Gtk, Pango, Vte
 
 from horda import process, shell, ssh, wake
 from horda.boxes import VM
-from horda.guard import Guard
+from horda.master import Master
 from horda.themes import Theme
 from horda.ui.theme_list import paint
 
@@ -48,8 +48,8 @@ class TerminalTab(Gtk.Box):
     """A tmux session in the VM, as `ssh -t web tmux attach` in a terminal shows it: a new one,
     whose login shell starts in `folder`, or where the shell of the terminal marked `follow` is; or
     the session that the VM listed, `listed`, which started in `folder`. With `lazygit`, the new
-    session runs lazygit there instead of the shell, see D_lazygit. `guard` says whether to connect
-    where another VM could pose as this one.
+    session runs lazygit there instead of the shell, see D_lazygit. It goes through `master`, the
+    connection to the VM that its terminals share, which the tab holds while it is open.
 
     The session outlives the connection: a lost one connects again by itself, at once and then
     less and less often, and so does each terminal when this computer wakes up. The tab closes once
@@ -62,14 +62,15 @@ class TerminalTab(Gtk.Box):
         self,
         vm: VM,
         folder: str,
-        guard: Guard,
+        master: Master,
         follow: str | None = None,
         listed: shell.Session | None = None,
         lazygit: bool = False,
     ) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.vm = vm
-        self._guard = guard
+        self._master = master
+        self._let_go: Callable[[], None] = lambda: None
         self.folder = folder
         """Where the shell started, as the VM said: below the home folder, or from the root if it
         starts with `/`."""
@@ -170,8 +171,9 @@ class TerminalTab(Gtk.Box):
         self._end(False, done)
 
     def _end(self, whatever_runs: bool, done: Callable[[bool], None]) -> None:
-        def located(route: ssh.Route) -> None:
-            command = ssh.in_vm(self.vm, route, ssh.in_sh(shell.end(self._session, whatever_runs)))
+        def located(route: ssh.Route, socket: str | None) -> None:
+            ending = ssh.in_sh(shell.end(self._session, whatever_runs))
+            command = ssh.in_vm(self.vm, route, ending, via=socket)
             process.ask(command, answered, fine=(0, shell.RUNNING))
 
         def answered(answer: process.Answer) -> None:
@@ -196,7 +198,7 @@ class TerminalTab(Gtk.Box):
             self._over = True
             done(True)
 
-        ssh.locate(self.vm, self._guard.only_clean, located, failed)
+        self._master.reach(located, failed)
 
     def _ask(self, running: list[str], done: Callable[[bool], None]) -> None:
         """Whether to end the session all the same. The names are the VM's: plain text."""
@@ -223,6 +225,7 @@ class TerminalTab(Gtk.Box):
         dialog.choose(self, None, chosen)
 
     def _realized(self) -> None:
+        self._let_go = self._master.hold()
         self._unwatch = wake.watch(self._woken)
         self._connect()
 
@@ -247,21 +250,21 @@ class TerminalTab(Gtk.Box):
         # words stay readable, should it be gone; once attached, tmux draws it all again.
         self._terminal.reset(False, False)
 
-        def located(route: ssh.Route) -> None:
+        def located(route: ssh.Route, socket: str | None) -> None:
             if attempt != self._attempt:
                 return
             if self._created:
-                self._start(route)
+                self._start(route, socket)
             else:
-                self._create(route)
+                self._create(route, socket)
 
         def lost(problem: str) -> None:
             if attempt == self._attempt:
                 self._say(f"{self.vm.label}: {problem}", retry=True)
 
-        ssh.locate(self.vm, self._guard.only_clean, located, lost)
+        self._master.reach(located, lost)
 
-    def _create(self, route: ssh.Route) -> None:
+    def _create(self, route: ssh.Route, socket: str | None) -> None:
         attempt = self._attempt
         assert self.mark is not None
         command = shell.create(self.folder, self._follow, self.mark, self.lazygit)
@@ -279,11 +282,11 @@ class TerminalTab(Gtk.Box):
                 self._say(f"{self.vm.label}: {problem}", retry=answer.status in (ssh.FAILED, None))
             else:
                 self._created = True
-                self._start(route)
+                self._start(route, socket)
 
-        process.ask(ssh.in_vm(self.vm, route, ssh.in_sh(command)), answered)
+        process.ask(ssh.in_vm(self.vm, route, ssh.in_sh(command), via=socket), answered)
 
-    def _start(self, route: ssh.Route) -> None:
+    def _start(self, route: ssh.Route, socket: str | None) -> None:
         attempt = self._attempt
 
         def started(terminal: Vte.Terminal, pid: int, error: GLib.Error | None, *_: object) -> None:
@@ -298,7 +301,7 @@ class TerminalTab(Gtk.Box):
         # Below what an earlier connection left, if anything. Horda's own text, never the VM's.
         if self._terminal.get_cursor_position()[0] > 0:
             self._terminal.feed(b"\r\n")
-        argv = ssh.login(self.vm, route, shell.attach(self._session))
+        argv = ssh.login(self.vm, route, shell.attach(self._session), via=socket)
         self._terminal.spawn_async(
             Vte.PtyFlags.DEFAULT, None, argv, None, GLib.SpawnFlags.SEARCH_PATH,
             None, None, -1, None, started, None,
@@ -358,6 +361,12 @@ class TerminalTab(Gtk.Box):
         self._attempt += 1
         self._unwatch()
         self._unwatch = lambda: None
+        self._hang_up()
+        # After ssh: the last terminal ends the VM's master, which would end ssh as a lost one.
+        self._let_go()
+        self._let_go = lambda: None
+
+    def _hang_up(self) -> None:
         if self._pid is None:
             return
         pid, self._pid = self._pid, None

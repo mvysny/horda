@@ -125,24 +125,33 @@ def in_sh(command: str) -> str:
     return f"sh -c '{command}'"
 
 
-def in_vm(vm: VM, route: Route, command: str, control: str | None = None) -> list[str]:
+def in_vm(
+    vm: VM, route: Route, command: str, control: str | None = None, via: str | None = None
+) -> list[str]:
     """Runs a command in a VM, by its login shell, going through the box that has the VM.
 
     ssh is told the VM's name and, separately, its address, so a `Host` section in ~/.ssh/config
-    applies to the VM by name. With a `control` socket, `forward` can add a port to the connection.
+    applies to the VM by name. With a `control` socket, `forward` can add a port to the connection,
+    and other connections to the VM can go through it, `via` that socket; see horda.master.
     """
-    return [*_to_vm(vm, route, control), _NO_TERMINAL, "--", host_name(vm), command]
+    return [*_to_vm(vm, route, control, via), _NO_TERMINAL, "--", host_name(vm), command]
 
 
-def login(vm: VM, route: Route, command: str) -> list[str]:
+def login(vm: VM, route: Route, command: str, via: str | None = None) -> list[str]:
     """Logs in to a VM for a terminal to run, as `ssh -t web` does: `command`, for `sh`, has the
     terminal, and ends by starting the login shell, see `shell.start`. sh takes the place of the
-    login shell that runs it."""
-    return [*_to_vm(vm, route, None), "-t", "--", host_name(vm), "exec " + in_sh(command)]
+    login shell that runs it. `via` as for `in_vm`."""
+    return [*_to_vm(vm, route, None, via), "-t", "--", host_name(vm), "exec " + in_sh(command)]
 
 
-def _to_vm(vm: VM, route: Route, control: str | None) -> list[str]:
-    shared = _ALONE if control is None else _master(control)
+def _to_vm(vm: VM, route: Route, control: str | None, via: str | None) -> list[str]:
+    if control is not None:
+        shared = _master(control)
+    elif via is not None:
+        # The address, also where ssh goes alone, is the one the master was given: see D_vm_keys.
+        shared = _client(via)
+    else:
+        shared = _ALONE
     argv = [*_SSH, *_ANY_KEY, *shared, "-o", f"HostName={route.address}"]
     socket = box_socket(vm.box)
     if vm.box.host is not None and socket is not None:
