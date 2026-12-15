@@ -1,8 +1,10 @@
 """What a test sees in the window, and how it gets to a folder."""
 
+import http.client
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from horda.ui.action_menu import ActionMenu
 from horda.ui.tint import PILL, TINTED
@@ -325,6 +327,17 @@ def open_folder(window: Window, desktop: Desktop, name: str) -> None:
     """Types its name and Enter at once, also before the VMs have answered."""
     desktop.type(name)
     desktop.press("Enter")
+
+
+def fetch(address: str) -> bytes:
+    """What the normal browser would get at the address, without any proxy of the environment's."""
+    url = urlsplit(address)
+    connection = http.client.HTTPConnection(url.netloc, timeout=5)
+    try:
+        connection.request("GET", f"{url.path}?{url.query}")
+        return connection.getresponse().read()
+    finally:
+        connection.close()
 
 
 def text(window: Window) -> str:

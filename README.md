@@ -144,8 +144,11 @@ Host web
   the arrow keys, so you can look through them. Until you pick one, it is Catppuccin Latte. Enter
   or Escape closes the preferences.
 - **A link** in code-server opens in your normal browser, also one in an extension's panel, such as
-  Claude Code's chat. A folder that code-server opens in a new window, such as a worktree's, opens
-  in a tab right after. A download is refused: use `scp`.
+  Claude Code's chat. A link to an app that runs in the VM, such as the `localhost:8080` that a web
+  app opens as it starts, opens there too, at a port of Horda's that leads to the app: between
+  10000 and 19999, the same one each time, and open to the other users of your computer, as with
+  `ssh -L`. A folder that code-server opens in a new window, such as a worktree's, opens in a tab
+  right after. A download is refused: use `scp`.
 - **Start** a VM with the green ▶ in its row. Its folders can be found as soon as it answers.
 - **Shut a VM down** with the red ■: its system is asked to shut down, as by its power button,
   and a bar moves until the VM is off. Its tmux sessions end with it. A VM that ignores the

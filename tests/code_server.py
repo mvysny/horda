@@ -12,12 +12,13 @@ from urllib.parse import parse_qs, urlsplit
 # extension in the VM asked for it, when WebKit no longer counts the key as the reason; `s` six
 # seconds after, and adds whether it opened. `w` opens the folder's worktree `later`, as VS Code
 # opens a folder in a new window: at its address; `r` opens the root folder so. The page of a
-# folder named `pushy` opens a window by itself as it loads, and adds whether it opened. `d`
-# downloads a file, `f` follows a plain link that turns out to be one. `u` opens the folder above,
-# as VS Code opens another folder: at its address. A key with Ctrl is taken, as VS Code takes
-# Ctrl+Tab, and written as ^Tab. One with Alt is written as M-ArrowLeft and left to WebKit, as VS
-# Code leaves the Alt keys it has no use for. `wheeled` adds up the clicks of the wheel as VS Code
-# reads them, from `wheelDeltaY`, down being negative.
+# folder named `pushy` opens a window by itself as it loads, and adds whether it opened. `p` opens
+# the page of an app, as VS Code opens a link to localhost: under `/proxy/<port>/`, where the app
+# is this server itself, at `/app/`. `d` downloads a file, `f` follows a plain link that turns out
+# to be one. `u` opens the folder above, as VS Code opens another folder: at its address. A key
+# with Ctrl is taken, as VS Code takes Ctrl+Tab, and written as ^Tab. One with Alt is written as
+# M-ArrowLeft and left to WebKit, as VS Code leaves the Alt keys it has no use for. `wheeled` adds
+# up the clicks of the wheel as VS Code reads them, from `wheelDeltaY`, down being negative.
 PAGE = """<!doctype html><title>{title}</title><script>
 setInterval(() => fetch("/alive").catch(() => {{}}), 100);
 var wheeled = 0;
@@ -51,6 +52,7 @@ addEventListener("keydown", event => {{
   else if (event.key == "s") setTimeout(opened, 6000);
   else if (event.key == "w") folderWindow(folder + "-wt");
   else if (event.key == "r") folderWindow("/");
+  else if (event.key == "p") open(location.origin + "/proxy/{port}/app/?x=1#top");
   else if (event.key == "d") {{
     const a = document.createElement("a"); a.href = "/file"; a.download = "evil.sh"; a.click();
   }}
@@ -70,6 +72,9 @@ class CodeServer:
         self.logins = 0
         self._password = password
 
+        def page(title: str) -> str:
+            return PAGE.format(title=title, port=self._server.server_port)
+
         class Handler(BaseHTTPRequestHandler):
             def do_GET(handler) -> None:
                 url = urlsplit(handler.path)
@@ -77,17 +82,19 @@ class CodeServer:
                     handler.answer(200, "a file", ("Content-Disposition", "attachment"))
                 elif url.path == "/alive":
                     handler.answer(200, "")
+                elif url.path == "/app/":
+                    handler.answer(200, "the app")
                 elif password is not None and handler.headers["Cookie"] != "session=yes":
-                    handler.answer(200, PAGE.format(title="asks for the password"))
+                    handler.answer(200, page("asks for the password"))
                 else:
                     folder = parse_qs(url.query)["folder"][0]
-                    handler.answer(200, PAGE.format(title=f"{folder.removeprefix(str(vm))}:"))
+                    handler.answer(200, page(f"{folder.removeprefix(str(vm))}:"))
 
             def do_POST(handler) -> None:
                 body = handler.rfile.read(int(handler.headers["Content-Length"])).decode()
                 self.logins += 1
                 if parse_qs(body)["password"] != [self._password]:
-                    handler.answer(200, PAGE.format(title="Incorrect password"))
+                    handler.answer(200, page("Incorrect password"))
                     return
                 query = urlsplit(handler.path).query
                 cookie = ("Set-Cookie", "session=yes; Path=/; HttpOnly; SameSite=Lax")
@@ -109,6 +116,11 @@ class CodeServer:
         self._config = vm / "home" / ".config" / "code-server" / "config.yaml"
         self._config.parent.mkdir(parents=True)
         self._write_config()
+
+    @property
+    def port(self) -> int:
+        """Where it listens in the VM, and so the port of the app at `/app/`."""
+        return int(self._server.server_port)
 
     def change_password(self, password: str) -> None:
         """As the user may, in config.yaml, and then restart code-server."""

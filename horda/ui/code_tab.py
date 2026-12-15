@@ -4,6 +4,7 @@ import html
 import time
 from collections.abc import Callable
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 from gi.repository import Adw, GLib, Gtk, WebKit
@@ -49,7 +50,8 @@ class CodeTab(Gtk.Box):
 
     The page comes from the VM, so it gets nothing from Horda but the keys pressed in it, and
     `TOUCHPAD`: no downloads, and a link opens in the normal browser, or, to a folder of the VM's
-    own code-server, in another tab, see D_links. It runs only while ssh holds the port, see
+    own code-server, in another tab, see D_links; an app's page that code-server passes on opens at
+    a port forwarded to the app, see D_app_ports. It runs only while ssh holds the port, see
     D_code_server_password.
     """
 
@@ -306,11 +308,18 @@ class CodeTab(Gtk.Box):
         return hidden
 
     def _follow(self, uri: str) -> None:
-        """A folder of this VM's code-server in a tab of its own, any other address in the normal
-        browser; see D_links."""
+        """A folder of this VM's code-server in a tab of its own, an app's page that it passes on
+        in the normal browser at a port forwarded to the app, see D_app_ports; any other address in
+        the normal browser as it is, see D_links."""
+        app = self._server.app_at(uri)
+        if app is not None:
+            port, rest = app
+            failed = partial(self._app_failed, port)
+            self._server.forward_app(port, lambda here: self._browse(here + rest), failed)
+            return
         shown = self._server.folder_at(uri)
         if shown is None:
-            process.ask(["gio", "open", uri], self._opened)
+            self._browse(uri)
         elif shown.startswith("/"):
             vm = self.folder.vm.label
             self.warn(f"code-server opens folders in the home of {vm} only, not {shown}")
@@ -318,9 +327,15 @@ class CodeTab(Gtk.Box):
             # It runs, as its code-server answers; the tab may have it from before it started it.
             self._on_open(Folder(replace(self.folder.vm, state=State.RUNNING), shown))
 
+    def _browse(self, uri: str) -> None:
+        process.ask(["gio", "open", uri], self._opened)
+
     def _opened(self, answer: process.Answer) -> None:
         if answer.error is not None:
             self.warn(f"The link didn't open: {answer.error}")
+
+    def _app_failed(self, port: int, problem: str) -> None:
+        self.warn(f"The app at port {port} of {self.folder.vm.label} didn't open: {problem}")
 
 
 def browser_session(folder: Path, cache: Path) -> WebKit.NetworkSession:

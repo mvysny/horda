@@ -8,13 +8,14 @@ import shutil
 import signal
 import socket
 from pathlib import Path
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import pytest
 
 from horda import state
 from horda.boxes import LOCAL, VM, State, at
-from horda.code_server import local_port
+from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen, local_port
 from horda.colours import PALETTE
 from horda.desktop_entry import CHECKOUT, entry
 from horda.ui import projects_tab, vm_row
@@ -26,6 +27,7 @@ from tests.window import (
     colour_dialog,
     dots,
     drag_tab,
+    fetch,
     groups,
     labels,
     meters,
@@ -1059,6 +1061,51 @@ def test_a_folder_that_the_page_opens_gets_a_tab_after_the_page(
     desktop.type("w")
     wait_until(lambda: page(window) == "/home/work/shop-wt:")
     assert titles(window) == ["shop", "shop-wt", "api"]
+    assert not (boxes.root / "opened").exists()
+
+
+def test_an_app_opens_in_the_normal_browser_at_a_port_of_horda_s_own(
+    boxes, open_window, desktop, code_server
+):
+    # As VS Code opens a link to localhost:<port>: at code-server's /proxy/<port>/, whose cookie the
+    # normal browser doesn't have. See D_app_ports.
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.type("p")
+    opened = boxes.root / "opened"
+    wait_until(opened.exists)
+    address = opened.read_text().removeprefix("open ").strip()
+    here = urlsplit(address)
+    assert (here.hostname, here.path, here.query, here.fragment) == (
+        "127.0.0.1",
+        "/app/",
+        "x=1",
+        "top",
+    )
+    assert here.port is not None and FIRST_APP_PORT <= here.port < FIRST_APP_PORT + APP_PORTS
+    assert fetch(address) == b"the app"
+    # Again: the port is forwarded already, so it is the same one.
+    desktop.type("p")
+    wait_until(lambda: len(opened.read_text().splitlines()) == 2)
+    assert opened.read_text().splitlines() == [f"open {address}"] * 2
+    # It ends with the VM's last tab.
+    button(window, "Close Tab").activate()
+    wait_until(lambda: can_listen(here.port))
+
+
+def test_says_why_an_app_does_not_open(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    server = code_server(vm)
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    # The page's own connection stays; the app's is a new one.
+    (vm / "unknown-key").touch()
+    desktop.type("p")
+    said = f"The app at port {server.port} of web didn't open: No ED25519 host key is known"
+    wait_until(lambda: said in labels(window))
     assert not (boxes.root / "opened").exists()
 
 

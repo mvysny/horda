@@ -13,7 +13,7 @@ import pytest
 from horda.boxes import VM, State, at
 from horda.code_server import local_port
 from tests.desktop import wait_until
-from tests.window import labels, open_folder, page, rows, tab_order, terminal
+from tests.window import fetch, labels, open_folder, page, rows, tab_order, terminal
 
 
 @pytest.mark.parametrize("box", ["local", "tower"])
@@ -195,6 +195,20 @@ def test_never_sends_the_password_to_another_program(
         wait_until(lambda: "on this computer is taken" in labels(window), 10)
     assert server.logins == 0
     wait_until(lambda: page(window) == "/home/work/shop:", 15)
+
+
+def test_an_app_opens_at_a_port_forwarded_to_it(boxes, real_ssh, open_window, desktop, code_server):
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    desktop.type("p")
+    opened = boxes.root / "opened"
+    wait_until(opened.exists, 10)
+    address = opened.read_text().removeprefix("open ").strip()
+    assert fetch(address) == b"the app"
 
 
 @pytest.mark.parametrize("line", ["RemoteCommand echo hi", "RequestTTY force"])

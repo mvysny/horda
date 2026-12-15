@@ -158,9 +158,31 @@ for that folder, such as a worktree's from Claude Code's chat. It becomes a tab 
 after the one it came from, as the normal browser isn't logged in there (`D_code_server_password`).
 Horda takes only the folder from the address, not VS Code's other wishes in it, such as files to
 open. Only the tab's own code-server: the page of one VM may not open a tab of another, so another
-VM's address goes to the browser like any other address, as do code-server's other pages, such as
-`/proxy/`. A folder outside the home gets no tab, and the tab says why, as Alt+I does from a
-terminal: Horda's folders are below the home.
+VM's address goes to the browser like any other address, as do code-server's other pages, but for
+an app's page that it passes on (`D_app_ports`). A folder outside the home gets no tab, and the tab
+says why, as Alt+I does from a terminal: Horda's folders are below the home.
+
+## D_app_ports — Why does an app's page that code-server passes on open at a port forwarded to the app, and at a port of Horda's rather than the app's own?
+
+An app that runs in the VM, such as a web app being written, asks for a browser at
+`localhost:<port>`, and VS Code turns that into code-server's `/proxy/<port>/`
+(`R_code_server_proxy`). Opened as it is in the normal browser, it asks for code-server's password,
+as the cookie stays in Horda (`D_code_server_password`), and after it goes on to code-server's own
+page rather than the app's. So Horda forwards the app's port in the VM to a port of this computer
+and opens the app there, in the normal browser, which has the developer tools: the app gets an
+address of its own and its whole path, as on the computer it was written for. Why a port of Horda's,
+from a range of its own below the VMs' (`FIRST_APP_PORT`), and not the app's: the number comes from
+the VM, which could then choose where on this computer Horda listens, such as on a port that a
+program here connects to later, and get what it sends; and the app's own port may be in use here.
+The same app's port keeps the same port here, so the browser keeps what the app stored under its
+address, unless another program has it. Why an ssh of its own for each: the control socket of the
+code-server's is gone once its port is added (`D_own_forward`). It lasts until the VM's last tab
+closes or its ssh ends, as on a suspend; the next link forwards it again. Every user of this
+computer can reach the port, as with the user's own `ssh -L`; the app decides whom it lets in. Why
+not let the normal browser log in, with the password typed or sent by Horda: the browser would keep
+the cookie, which opens code-server as the password does, long after Horda's ssh has let go of the
+port. Why not show the app in a tab of Horda's, which is logged in: under `/proxy/<port>/`, an app
+that names its paths from the root breaks, and Horda's tabs have no developer tools.
 
 ## D_terminal_escapes — Why may what a VM prints drive a terminal on the host?
 

@@ -40,6 +40,13 @@ as they change by the week.
 - In its own terminal, Alt with a letter goes to the shell and opens no menu: `terminal.integrated.allowMnemonics` is false by default. **[src: VS Code 1.150.0, `workbench.js`]**
 - Whether the menus' letters change with the display language: **[unverified]**
 
+## R_code_server_proxy — How does code-server pass on the page of an app in its machine, and what does it ask first?
+
+- A link to `http://localhost:<port>/…` that VS Code opens becomes `/proxy/<port>/…` at code-server's own address, with the same path, query and fragment: `resolveExternalUri` puts the port into the template of the product's configuration. **[src: code-server 4.150.0, `workbench.js`]**
+- In its terminals, `$BROWSER` is a script that hands the address to `code-server --openExternal`, and `VSCODE_PROXY_URI` is `http://127.0.0.1:<port>/proxy/{{port}}/`. **[verified 2026-12-15, code-server 4.150.0]**
+- `/proxy/<port>/` takes its own part of the path away before the app gets it; `/absproxy/<port>/` leaves it, for an app that knows it is there. Both go to `0.0.0.0:<port>`, so to an app that listens on IPv4. **[src: same, `routes/index.js`, `routes/pathProxy.js`]**
+- Without its cookie, `/proxy/<port>/` redirects to `login` with no `to=`, so the login goes on to code-server's own page and not to the app's. Deeper in, such as `/proxy/<port>/foo`, it is a plain 401. The login itself goes on to a `to=` it is given. **[verified 2026-12-15, same, with curl]** The target is lost in `self()`, which builds it from `req.baseUrl`, empty for a route on the root router. **[src: same, `http.js`]**
+
 ## R_webkit_new_windows — What becomes of the windows that a page opens?
 
 - WebKit emits `create` only during a key press or a click, but then for every `window.open()`: three in one `keydown` handler made three windows. **[verified 2026-12-14, WebKitGTK 2.54.3]**

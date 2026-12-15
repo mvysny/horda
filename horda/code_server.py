@@ -1,11 +1,13 @@
-"""The code-server in a VM: where it listens, its password, and a way to it."""
+"""The code-server in a VM: where it listens, its password, and a way to it and to its apps."""
 
 import hashlib
 import ipaddress
 import os
 import posixpath
-from collections.abc import Callable, Collection
-from dataclasses import dataclass, field
+import re
+import socket
+from collections.abc import Callable, Collection, Iterator
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from typing import TypeVar
@@ -14,7 +16,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 import yaml
 from gi.repository import GLib
 
-from horda import process, ssh
+from horda import process, ssh, tunnel
 from horda.boxes import VM
 from horda.folders import Folder
 
@@ -86,22 +88,68 @@ PORTS = 12000
 """How many ports Horda gives out, from FIRST_PORT: all below those that Linux hands out."""
 
 
+FIRST_APP_PORT = 10000
+APP_PORTS = 10000
+"""How many ports Horda gives out to apps in the VMs, from FIRST_APP_PORT: below the VMs' own, so
+that neither takes the other's. See D_app_ports."""
+
+
+def _ports(name: str, first: int, count: int) -> Iterator[int]:
+    """All `count` ports from `first` on, from one that `name` picks, the same one each time."""
+    start = int.from_bytes(hashlib.sha256(name.encode()).digest()[:8]) % count
+    return (first + (start + i) % count for i in range(count))
+
+
 def local_port(vm: VM, taken: Collection[int] = ()) -> int:
     """A port on this computer for the VM, the same one for the same VM unless another VM has it
     already; then the next free one. Window keeps it once given.
 
     The page keeps its layout and its open files under its address, and the port is part of that.
     """
-    first = int.from_bytes(hashlib.sha256(vm.id.encode()).digest()[:8]) % PORTS
-    for i in range(PORTS):
-        port = FIRST_PORT + (first + i) % PORTS
+    for port in _ports(vm.id, FIRST_PORT, PORTS):
         if port not in taken:
             return port
     raise ValueError(f"all of Horda's {PORTS} ports are taken")
 
 
+def app_port(vm: VM, port: int, free: Callable[[int], bool]) -> int:
+    """A port on this computer for the app at `port` in the VM: the same one each time, so the
+    browser keeps what the app stores under its address, unless it isn't `free`; then the next free
+    one. Never the app's own port, see D_app_ports."""
+    for here in _ports(f"{vm.id} {port}", FIRST_APP_PORT, APP_PORTS):
+        if free(here):
+            return here
+    raise ValueError(f"all of Horda's {APP_PORTS} ports for apps are taken")
+
+
+def can_listen(port: int) -> bool:
+    """Whether a program could listen on this computer's `port` now."""
+    try:
+        with socket.create_server(("127.0.0.1", port)):
+            return True
+    except OSError:
+        return False
+
+
+_PASSED_ON = re.compile(r"/(abs)?proxy/([0-9]{1,5})(/.*)?")
+"""The path at which code-server passes an app's page on: `/proxy/<port>/` takes its own part of
+the path away before the app gets it, `/absproxy/<port>/` leaves it. See R_code_server_proxy."""
+
+
+@dataclass(frozen=True)
+class _App:
+    """The forward of an app's port in the VM to one on this computer."""
+
+    here: int
+    """The port on this computer."""
+    stop: Callable[[], None]
+    ready: bool = False
+    """Whether ssh has the port yet."""
+
+
 class CodeServer:
     """The way to a VM's code-server: an ssh that forwards `port`, for as long as anybody listens.
+    And to the apps whose pages it passes on, each through an ssh of its own; see D_app_ports.
 
     Connects again by itself. Horda doesn't start code-server; it is a service in the VM.
     """
@@ -119,7 +167,8 @@ class CodeServer:
         self._stop: Callable[[], None] | None = None
         self._retry = 0
         self._route: ssh.Route | None = None
-        self._forwarding = False
+        self._apps: dict[int, _App] = {}
+        """The apps' forwards, by the app's port in the VM."""
         self._fresh = False
         """Whether `settings` were read for this connection and nobody used them yet."""
         # This user's only, and short: a socket's path has room for about a hundred bytes.
@@ -150,6 +199,61 @@ class CodeServer:
         # Without doubled slashes, which `query` makes after a home that ends with one.
         shown, home = posixpath.normpath(shown), posixpath.normpath(self.settings.home).rstrip("/")
         return "" if shown == home else shown.removeprefix(f"{home}/")
+
+    def app_at(self, address: str) -> tuple[int, str] | None:
+        """The port in the VM of the app whose page code-server passes on at this address, and the
+        rest of the address as the app gets it, from its path on. None for any other address, also
+        another VM's code-server's. The address comes from the VM, as the page does."""
+        url = urlsplit(address)
+        passed_on = _PASSED_ON.fullmatch(url.path)
+        if f"{url.scheme}://{url.netloc}" != self.origin or passed_on is None:
+            return None
+        port = int(passed_on[2])
+        if not 0 < port < 65536:
+            return None
+        rest = url.path if passed_on[1] else passed_on[3] or "/"
+        if url.query:
+            rest += f"?{url.query}"
+        if url.fragment:
+            rest += f"#{url.fragment}"
+        return port, rest
+
+    def forward_app(
+        self, port: int, on_open: Callable[[str], None], on_problem: Callable[[str], None]
+    ) -> None:
+        """Forwards the VM's `port`, where an app is, to a port of this computer, and calls back
+        with the address the app is at here: once ssh has the port, at once if it has it already.
+        Asked again while ssh connects, it does nothing more. Lasts until the VM's last tab closes
+        or its ssh ends; see D_app_ports."""
+        app = self._apps.get(port)
+        if app is not None:
+            if app.ready:
+                on_open(f"http://127.0.0.1:{app.here}")
+            return
+        if not self.connected or self._route is None:
+            on_problem(f"the connection to {self.vm.label} ended")
+            return
+        control = self._control.with_name(f"{self._control.name}-{port}")
+        ready = partial(self._app_ready, port, on_open)
+        ended = partial(self._app_ended, port, on_problem)
+        try:
+            here = app_port(self.vm, port, can_listen)
+            stop = tunnel.dig(
+                self.vm, self._route, control, here, f"localhost:{port}", ready, ended
+            )
+        except (ValueError, OSError) as e:
+            on_problem(str(e))
+            return
+        self._apps[port] = _App(here, stop)
+
+    def _app_ready(self, port: int, on_open: Callable[[str], None], here: int) -> None:
+        self._apps[port] = replace(self._apps[port], ready=True)
+        on_open(f"http://127.0.0.1:{here}")
+
+    def _app_ended(self, port: int, on_problem: Callable[[str], None], reason: str) -> None:
+        """Only the first link waits for it; the browser shows a forward that ended later."""
+        if not self._apps.pop(port).ready:
+            on_problem(reason)
 
     def listen(self, on_change: Callable[[], None]) -> Callable[[], None]:
         """Connects, and calls back when `connected` or `problem` changed. Returns what ends it."""
@@ -223,35 +327,17 @@ class CodeServer:
             return
         try:
             self.settings = parse_settings(answer.output)
-            self._control.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            self._control.unlink(missing_ok=True)  # left behind by an ssh that was killed
+            target = f"{self.settings.host}:{self.settings.port}"
+            self._stop = tunnel.dig(
+                self.vm, route, self._control, self.port, target,
+                self._unless_stopped(self._forwarded), self._unless_stopped(self._lost),
+            )  # fmt: skip
         except (ValueError, OSError) as e:
             self._lost(str(e))
             return
-        self._route, self._forwarding, self._fresh = route, False, True
-        # The loop ends when its output has nowhere to go any more.
-        command = ssh.in_sh("while echo ready; do sleep 5; done")
-        self._stop = process.follow(
-            ssh.in_vm(self.vm, route, command, str(self._control)), self._got_line, self._lost
-        )
+        self._route, self._fresh = route, True
 
-    def _got_line(self, line: str) -> None:
-        """ssh runs the command once it has connected, and from then on it can forward the port."""
-        if line == "ready" and not self._forwarding:
-            self._forwarding = True
-            assert self.settings is not None
-            port = f"127.0.0.1:{self.port}:{self.settings.host}:{self.settings.port}"
-            forward = ssh.forward(str(self._control), port)
-            process.ask(forward, self._unless_stopped(self._forwarded))
-
-    def _forwarded(self, answer: process.Answer) -> None:
-        """Once ssh has the port, it is ours and not another program's; see D_own_forward."""
-        self._control.unlink(missing_ok=True)  # nothing else may use the connection
-        if answer.error is not None:
-            assert self._stop is not None
-            self._stop()
-            self._lost(f"Port {self.port} on this computer is taken: {answer.error}")
-            return
+    def _forwarded(self, port: int) -> None:
         self.connected, self.problem = True, None
         self._tell()
 
@@ -274,6 +360,9 @@ class CodeServer:
         if self._stop is not None:
             self._stop()
             self._stop = None
+        for app in self._apps.values():
+            app.stop()
+        self._apps.clear()
         if self._retry:
             GLib.source_remove(self._retry)
             self._retry = 0

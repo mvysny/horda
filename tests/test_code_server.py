@@ -4,10 +4,13 @@ import pytest
 
 from horda.boxes import LOCAL, VM, State, at
 from horda.code_server import (
+    APP_PORTS,
+    FIRST_APP_PORT,
     FIRST_PORT,
     PORTS,
     CodeServer,
     Settings,
+    app_port,
     local_port,
     parse_settings,
 )
@@ -136,3 +139,43 @@ def test_finds_the_folder_of_its_own_page_only(address, folder):
 def test_finds_no_folder_before_it_connected():
     server = CodeServer(WEB, 20001)
     assert server.folder_at("http://127.0.0.1:20001/?folder=/home/dev/work/shop") is None
+
+
+@pytest.mark.parametrize(
+    ("address", "app"),
+    [
+        ("http://127.0.0.1:20001/proxy/8080/", (8080, "/")),
+        ("http://127.0.0.1:20001/proxy/8080", (8080, "/")),
+        ("http://127.0.0.1:20001/proxy/5173/shop/cart?id=7&x#top", (5173, "/shop/cart?id=7&x#top")),
+        ("http://127.0.0.1:20001/absproxy/3000/app/?x=1", (3000, "/absproxy/3000/app/?x=1")),
+        ("http://127.0.0.1:20001/proxy/65535/", (65535, "/")),
+        ("http://127.0.0.1:20001/proxy/0/", None),
+        ("http://127.0.0.1:20001/proxy/65536/", None),
+        ("http://127.0.0.1:20001/proxy/80x/", None),
+        ("http://127.0.0.1:20001/proxy/-1/", None),
+        ("http://127.0.0.1:20001/proxy/", None),
+        ("http://127.0.0.1:20001/other/proxy/8080/", None),
+        ("http://127.0.0.1:20001/?folder=/home/dev/work/shop", None),
+        ("http://127.0.0.1:20002/proxy/8080/", None),
+        ("http://127.0.0.1:20001@example.com/proxy/8080/", None),
+        ("https://127.0.0.1:20001/proxy/8080/", None),
+        ("http://localhost:8080/", None),
+    ],
+)
+def test_finds_the_app_of_its_own_page_only(address, app):
+    assert CodeServer(WEB, 20001).app_at(address) == app
+
+
+def test_an_app_keeps_its_port_of_horda_s_own():
+    ports = [app_port(WEB, port, lambda _: True) for port in (8080, 8081, 8080)]
+    assert ports[0] == ports[2] != ports[1]
+    assert all(FIRST_APP_PORT <= port < FIRST_APP_PORT + APP_PORTS for port in ports)
+    assert FIRST_APP_PORT + APP_PORTS <= FIRST_PORT
+
+
+def test_an_app_whose_port_is_taken_gets_the_next_free_one():
+    port = app_port(WEB, 8080, lambda _: True)
+    taken = {port, port + 1}
+    assert app_port(WEB, 8080, lambda here: here not in taken) == port + 2
+    with pytest.raises(ValueError, match="ports for apps are taken"):
+        app_port(WEB, 8080, lambda _: False)
