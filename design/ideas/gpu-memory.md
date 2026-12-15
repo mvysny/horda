@@ -17,11 +17,22 @@ Seen on 2026-12-15, with Horda, a mail client and a browser open:
   process under Horda. They started at 07:41, the first with Horda, 09:08 and 09:34; why the later
   two, as a new tab or a restart: not known, since Horda logs neither.
 
-Not known: whose buffers filled the pool. It keeps no owner, and the list tells what each process
-holds now, not what it freed. The browser and GNOME Shell draw with the GPU too. In Horda, the
-suspects are a code tab's web process, where WebKit draws the page with the GPU, and Horda's own
-process, where GTK draws the window and the terminals, though it held little in the list. A newer
-kernel is a suspect as well: this one has counters that came into Linux only in 2026-04.
+The pool keeps no owner, and the list tells what each process holds now, not what it freed. The
+browser and GNOME Shell draw with the GPU too, and so does GTK in Horda's own process, for the
+window and the terminals. The kernel is new: it has counters that came into Linux only in 2026-04.
+
+## With the GPU and without, 2026-12-15
+
+On the same laptop, a Radeon 890M:
+
+- With the GPU, Horda ran about two hours without a suspend, and the pool reached about 7 GB.
+- With the preferences' "Draw pages with the GPU" off (R_webkit_gpu), one code tab with three
+  Claude Code chats: `GPUActive` 252 MiB, `GPUReclaim` 27 MiB. Its owner found the page snappier,
+  with no stutter and no slowing down.
+
+By this one pair, it is WebKit drawing the pages with the GPU that fills the pool, not GTK or the
+kernel, which stayed the same, and it needs no suspend to do it. Not noted: how long the second run
+was, and what else was open in each.
 
 ## A suspect: the page starts anew
 
@@ -30,6 +41,9 @@ and loads the page in a new one once ssh is back (D_code_server_password). It do
 the tab is unrealized: closed, or dragged out of the bar. Each time, the old process's buffers go to
 the pool, up to a GiB by the list above, and the new process draws the page anew. A new buffer takes
 fresh pages before the pool's smaller ones (R_gpu_memory), so the pool may grow with every restart.
+
+The run with the GPU above had no suspend, so restarts are at most part of it; whether a tab was
+closed or dragged out meanwhile is not known.
 
 ## How to tell
 
@@ -74,8 +88,8 @@ fresh pages before the pool's smaller ones (R_gpu_memory), so the pool may grow 
   the pool still grows. Also freeing what a hidden tab drew, and what each costs in speed.
 - **A cap for the one computer:** the `ttm` module's `page_pool_size`, on the kernel's command
   line. That is outside Horda.
-- **Qt's web view** (`qt-web-view.md`) only if Chromium is shown to keep less: it draws with the
-  GPU too.
+- **Qt's web view** (`qt-web-view.md`), which the owner is trying in a branch: it draws with the GPU
+  too, so the same two hours with it on, against the 7 GB above, tell whether Chromium keeps less.
 
 ## On graduation
 
