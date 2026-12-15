@@ -180,6 +180,16 @@ as they change by the week.
 
 - `PrepareForSleep` on `org.freedesktop.login1.Manager`, object `/org/freedesktop/login1`, from `org.freedesktop.login1` on the system bus: with true before the suspend, with false once the computer woke up. **[docs, org.freedesktop.login1(5)]**
 
+## R_gpu_memory — Where does the memory of an integrated GPU show, and why does it stay used?
+
+- `GPUActive` and `GPUReclaim` in `/proc/meminfo` count the pages that TTM, the memory manager of amdgpu and other drivers, took from the RAM for GPU buffers: Active while a buffer holds them, Reclaim while they wait in TTM's pool for the next buffer. **[src: `fs/proc/meminfo.c`, `drivers/gpu/drm/ttm/ttm_pool.c`, Linux master of 2026-04-15; added in "mm: add gpu active/reclaim per-node stat counters (v2)", 2026-04-07]**
+- A freed buffer's write-combined and uncached pages go into the pool, not back to the system; on x86, cached pages go back. The pool keeps up to half of each NUMA node's RAM, unless the `ttm` module's `page_pool_size`, in pages, says otherwise. **[src: same, `ttm_pool_select_type`, `ttm_pool_mgr_init`]**
+- The pool belongs to no process: what it holds stays after the program that freed it has ended. **[src: same]**
+- A new buffer takes a fresh page of the largest size it can before it looks at the pool's smaller pages, so the pool can hold more than was ever in use at once. **[src: same, `__ttm_pool_alloc`]**
+- A shrinker, `drm-ttm_pool`, empties the pool when the kernel reclaims memory. `echo 2 | sudo tee /proc/sys/vm/drop_caches` took `free`'s used from 16 GiB to 3.1 GiB, with `GPUReclaim` at 13.4 GiB before. **[src: same; verified 2026-12-14, amdgpu on a Renoir iGPU]**
+- `MemAvailable` leaves the pool out, so `free` counts it as used and not as available, though the shrinker would free it. **[src: `mm/show_mem.c`, `si_mem_available`]** Whether it frees it in time when memory runs short: **[unverified]**
+- `/proc/<pid>/fdinfo/<fd>` of an open GPU device lists the buffers of that client; amdgpu's `drm-memory-gtt` and `drm-memory-vram` say how much is resident, in KiB. A buffer shared with another process counts in both, `drm-shared-<region>` says how much is shared, and duplicated fds have the same `drm-client-id`. **[src: `drivers/gpu/drm/amd/amdgpu/amdgpu_fdinfo.c`; docs: `Documentation/gpu/drm-usage-stats.rst`]**
+
 ## R_adw_tab_bar — What do `Adw.TabBar` and `Adw.TabView` do with tabs that don't fit, or that move?
 
 - `Adw.TabBar` shows its tabs on one row, and scrolls them when they don't fit, which `is-overflowing` tells. None of its properties wraps them onto more rows. **[docs; verified 2026-12-14, libadwaita 1.10.0, its properties]**
