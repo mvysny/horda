@@ -21,7 +21,7 @@ def test_opens_a_folder(boxes, real_ssh, open_window, desktop, code_server, box)
     real_ssh.vm(vm)
     server = code_server(vm)
     window = open_window(*([] if box == "local" else [box]))
-    wait_until(lambda: rows(window) == {"web": "running · 2 folders"}, 10)
+    wait_until(lambda: rows(window) == {"web": "Running · 2 folders"}, 10)
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop & co:", 10)
     assert server.logins == 1
@@ -149,7 +149,7 @@ def test_a_vm_is_let_in_whatever_key_ssh_knows_for_it(boxes, real_ssh, open_wind
     real_ssh.know("phone" if box == "local" else f"phone.{box}")
     window = open_window(*([] if box == "local" else [box]))
     wait_until(
-        lambda: rows(window) == {"phone": "running · 1 folder", "web": "running · 1 folder"}, 10
+        lambda: rows(window) == {"phone": "Running · 1 folder", "web": "Running · 1 folder"}, 10
     )
 
 
@@ -161,7 +161,7 @@ def test_the_advice_for_an_unknown_key_of_a_box_repairs_it(boxes, real_ssh, open
     assert "Host key verification failed" in labels(window)
     # As if the user had answered "yes", once the key was compared.
     subprocess.run(["ssh", "-o", "StrictHostKeyChecking=accept-new", "tower", "true"], check=True)
-    wait_until(lambda: rows(window) == {"web": "running · 1 folder"}, 15)
+    wait_until(lambda: rows(window) == {"web": "Running · 1 folder"}, 15)
 
 
 def test_a_refused_login_is_explained_by_horda_alone(boxes, real_ssh, open_window):
@@ -209,7 +209,7 @@ def test_a_command_or_a_terminal_in_the_ssh_config_changes_nothing(
     real_ssh.vm(boxes.vm("tower", "web", "work"))
     real_ssh.config(f"Host *\n  {line}\n")
     window = open_window("tower")
-    wait_until(lambda: rows(window) == {"web": "running · 1 folder"}, 10)
+    wait_until(lambda: rows(window) == {"web": "Running · 1 folder"}, 10)
 
 
 def test_a_forward_of_the_users_own_whose_port_is_taken_changes_nothing(
