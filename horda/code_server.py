@@ -2,14 +2,12 @@
 
 import hashlib
 import ipaddress
-import os
 import posixpath
 import re
 import socket
 from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field, replace
 from functools import partial
-from pathlib import Path
 from typing import TypeVar
 from urllib.parse import parse_qs, quote, urlsplit
 
@@ -173,9 +171,7 @@ class CodeServer:
         """The apps' forwards, by the app's port in the VM."""
         self._fresh = False
         """Whether `settings` were read for this connection and nobody used them yet."""
-        # This user's only, and short: a socket's path has room for about a hundred bytes.
-        digest = hashlib.sha256(vm.id.encode()).hexdigest()[:16]
-        self._control = Path(GLib.get_user_runtime_dir(), "horda", f"{os.getpid()}-{digest}")
+        self._control = ssh.control(vm.id)
 
     @property
     def origin(self) -> str:

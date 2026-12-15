@@ -37,12 +37,14 @@ from tests.window import (
     page,
     pick_colour,
     pills,
+    prompted,
     row,
     rows,
     searched,
     tab,
     tab_order,
     tabs,
+    terminal,
     titles,
     waiting,
     wheeled,
@@ -1320,6 +1322,34 @@ def test_the_switch_in_the_preferences_counts_from_the_next_connection_and_is_ke
     window = open_window()
     wait_until(lambda: "web has no clean-traffic filter" in rows(window).get("web", ""))
     assert advanced_switch(window, desktop).get_active()
+
+
+def test_the_switch_keeps_an_open_terminal_and_refuses_the_next_one(
+    boxes, open_window, desktop, code_server, state_path
+):
+    """The VM's terminals share a connection made without its check, which then takes no new
+    session: see D_shared_connections."""
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    desktop.press("Alt+0")
+    wait_until(lambda: "web" in rows(window))
+    advanced_switch(window, desktop)
+    desktop.press(" ")
+    wait_until(lambda: state.only_clean(state_path))
+    desktop.press("Escape")
+    wait_until(lambda: not any(isinstance(w, Adw.PreferencesDialog) for w in widgets(window)))
+    desktop.press("Alt+2")
+    desktop.press("Alt+t")
+    wait_until(lambda: "web has no clean-traffic filter" in labels(window), 10)
+    desktop.press("Alt+2")
+    desktop.type("echo sti''ll")
+    desktop.press("Enter")
+    wait_until(lambda: "\nstill\n" in terminal(window))
 
 
 def test_says_when_it_can_not_keep_the_switch(boxes, open_window, desktop, state_path):

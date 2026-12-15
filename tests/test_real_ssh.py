@@ -125,6 +125,100 @@ def test_a_tilde_is_no_command_to_ssh(boxes, real_ssh, open_window, desktop, cod
     assert "The connection to web ended." not in labels(window)
 
 
+def test_a_box_is_logged_in_to_once(boxes, real_ssh, open_window, desktop, code_server):
+    """By its report's connection, which the VM's folders, code-server's and the terminal's
+    connections go through: see D_shared_connections."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    desktop.press("Alt+t")
+    wait_until(lambda: terminal(window).strip(), 10)
+    desktop.type("echo hor''da")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^horda$", terminal(window), re.MULTILINE), 10)
+    assert real_ssh.logins("tower") == 1
+
+
+def test_a_box_whose_connection_died_in_a_suspend_is_connected_to_anew(
+    boxes, real_ssh, open_window, desktop, code_server
+):
+    """The connections through it would wait until ssh noticed, 15 seconds and more."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    desktop.press("Alt+t")
+    wait_until(lambda: terminal(window).strip(), 10)
+
+    def clients() -> str:
+        return boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}")
+
+    before = clients()
+    real_ssh.freeze("tower")
+    desktop.wake()
+    # The frozen one may stay attached beside it: the VM never heard of its end.
+    wait_until(lambda: clients() not in ("", before), 12)
+    desktop.type("echo awa''ke")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^awake$", terminal(window), re.MULTILINE), 12)
+    wait_until(lambda: real_ssh.logins("tower") >= 2)  # the report's connection, made anew
+
+
+def test_a_vms_terminals_share_one_login(boxes, real_ssh, open_window, desktop, code_server):
+    """Its master's, which the second terminal finds up: see D_shared_connections."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    before = real_ssh.logins("web.tower")
+
+    def open_terminal_and_say(word: str) -> None:
+        """From the folder's tab, for each."""
+        desktop.press("Alt+1")
+        wait_until(lambda: page(window) == "/home/work/shop:", 10)
+        desktop.press("Alt+t")
+        wait_until(lambda: terminal(window).strip(), 10)
+        desktop.type(f"echo {word}''1")
+        desktop.press("Enter")
+        wait_until(lambda: re.search(f"^{word}1$", terminal(window), re.MULTILINE), 10)
+
+    open_terminal_and_say("one")
+    open_terminal_and_say("two")
+    assert real_ssh.logins("web.tower") == before + 1
+
+
+def test_a_vm_whose_connection_died_in_a_suspend_is_connected_to_anew(
+    boxes, real_ssh, open_window, desktop, code_server
+):
+    """The connection that the VM's terminals share: they would wait for it until ssh noticed."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    desktop.press("Alt+t")
+    wait_until(lambda: terminal(window).strip(), 10)
+
+    def clients() -> str:
+        return boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}")
+
+    before = clients()
+    real_ssh.freeze("web.tower")
+    desktop.wake()
+    wait_until(lambda: clients() not in ("", before), 12)
+    desktop.type("echo awa''ke")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^awake$", terminal(window), re.MULTILINE), 10)
+
+
 def test_a_lost_connection_comes_back(boxes, real_ssh, open_window, desktop, code_server):
     vm = boxes.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
