@@ -1,7 +1,4 @@
-"""A real GNOME compositor without a screen, so the tests press real keys in real windows.
-
-Not GTK's Broadway: it garbles keys sent to a web page, see R_headless_keys.
-"""
+"""A real GNOME compositor without a screen, so the tests press real keys in real windows."""
 
 import os
 import subprocess
@@ -11,9 +8,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from gi.repository import Gio, GLib
+from PySide6.QtCore import QEventLoop, QTimer
 
 REMOTE = "org.gnome.Mutter.RemoteDesktop"
-_LOGIND = "org.freedesktop.login1"
 
 # A bus that can start nothing: with the usual service folders, GNOME's portals and gvfs would come
 # up and leave mounts behind.
@@ -45,7 +42,7 @@ _LIFTED, _FINGER, _VERTICAL = 1, 4, 0
 
 
 class Desktop:
-    """Starts a D-Bus of its own and mutter on it, and points this process's GTK there."""
+    """Starts a D-Bus of its own and mutter on it, and points this process's Qt there."""
 
     def __init__(self) -> None:
         self._folder = tempfile.TemporaryDirectory(prefix="horda-")
@@ -57,14 +54,13 @@ class Desktop:
             # Where the window writes its desktop entry, instead of among the user's applications.
             XDG_DATA_HOME=str(runtime / "data"),
             DBUS_SESSION_BUS_ADDRESS=address,
-            # logind's too, which `wake` plays.
-            DBUS_SYSTEM_BUS_ADDRESS=address,
             WAYLAND_DISPLAY="horda-test",
-            GDK_BACKEND="wayland",
-            GSK_RENDERER="cairo",
+            QT_QPA_PLATFORM="wayland",
             GSETTINGS_BACKEND="memory",
-            GTK_A11Y="none",
         )
+        # Chromium refuses its sandbox to root, as whom the tests run in podman and in CI.
+        if os.geteuid() == 0:
+            os.environ["QTWEBENGINE_DISABLE_SANDBOX"] = "1"
         self._log = (runtime / "log").open("wb")
         (runtime / "bus.conf").write_text(_BUS.format(address=address))
         self._bus = self._start("dbus-daemon", "--nofork", f"--config-file={runtime}/bus.conf")
@@ -82,16 +78,6 @@ class Desktop:
         self.press("Shift")
         # Nor a pointer until the first move: made by a click's moves, it may miss the click.
         self._move(-5000.0, -5000.0)
-        self._logind: Gio.DBusConnection | None = None
-
-    def set_up_gtk(self) -> None:
-        """Tells GTK what GNOME's settings daemon would: the font's DPI. Once GTK is imported.
-
-        Without it, every web page but the first is zoomed to infinity. See R_webkit_zoom.
-        """
-        from gi.repository import Gtk  # isort: skip - after horda.ui, which picks the versions
-
-        Gtk.Settings.get_default().set_property("gtk-xft-dpi", 96 * 1024)
 
     def stop(self) -> None:
         for process in (self._mutter, self._bus):
@@ -100,31 +86,14 @@ class Desktop:
         self._log.close()
         self._folder.cleanup()
 
-    def wake(self) -> None:
-        """Says what logind says once this computer woke up from a suspend."""
-        if self._logind is None:
-            flags = (
-                Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
-                | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
-            )
-            self._logind = Gio.DBusConnection.new_for_address_sync(
-                os.environ["DBUS_SYSTEM_BUS_ADDRESS"], flags, None, None
-            )
-            self._logind.call_sync(
-                "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
-                "RequestName", GLib.Variant("(su)", (_LOGIND, 0)), None,
-                Gio.DBusCallFlags.NONE, 5000, None,
-            )  # fmt: skip
-        self._logind.emit_signal(
-            None, "/org/freedesktop/login1", f"{_LOGIND}.Manager", "PrepareForSleep",
-            GLib.Variant("(b)", (False,)),
-        )  # fmt: skip
-
-    def press(self, combination: str) -> None:
-        """Presses keys together, as in "Alt+2"."""
+    def press(self, combination: str, until: Callable[[], object] | None = None) -> None:
+        """Presses keys together, as in "Alt+2"; and holds them down `until` that holds, as a hand
+        does while a menu opens. mutter refuses a menu the keyboard for a key that is up again."""
         keys = combination.split("+")
         for key in keys:
             self._key(key, True)
+        if until is not None:
+            wait_until(until)
         for key in reversed(keys):
             self._key(key, False)
 
@@ -166,7 +135,7 @@ class Desktop:
 
     def scroll(self, pixels: int) -> None:
         """Scrolls down so far with two fingers on a touchpad, up if negative, 2 px at a time, and
-        lifts them. GTK gets it in pixels, as from a real one. See R_headless_keys."""
+        lifts them. The window gets it in pixels, as from a real one. See R_headless_keys."""
         step = 2.0 if pixels > 0 else -2.0
         for _ in range(abs(pixels) // 2):
             self._remote("NotifyPointerAxis", GLib.Variant("(ddu)", (0.0, step, _FINGER)))
@@ -214,9 +183,11 @@ class Desktop:
 
 
 def wait_until(condition: Callable[[], object], seconds: float = 5) -> None:
-    """Runs GTK's main loop until the condition holds; fails if it never does."""
+    """Runs the main loop until the condition holds; fails if it never does. Qt's loop, which is
+    GLib's too, a few milliseconds at a time: so Qt also deletes what was deleted later."""
     deadline = time.monotonic() + seconds
     while not condition():
         assert time.monotonic() < deadline, "waited in vain"
-        if not GLib.MainContext.default().iteration(False):
-            time.sleep(0.005)
+        loop = QEventLoop()
+        QTimer.singleShot(5, loop.quit)
+        loop.exec()

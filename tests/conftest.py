@@ -10,14 +10,18 @@ from tests.code_server import CodeServer
 from tests.desktop import Desktop, wait_until
 from tests.sshd import RealSsh
 
-# Before the window is imported, here or in a test: GTK connects to the display as soon as it is.
+# Before the QApplication, which connects to the display as it is made.
 _desktop = Desktop()
 
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
 from horda.ui.window import Window  # noqa: E402
+from tests.window import close  # noqa: E402
 
-from gi.repository import Adw  # noqa: E402  # isort: skip - after horda.ui, which picks the versions
-
-_desktop.set_up_gtk()
+# Once for all the tests, as Qt allows only one. Without the GPU, which the container has none
+# of; Chromium takes the switch only now, see horda.gpu.
+_app = QApplication(["horda-tests", "--disable-gpu"])
+_app.setDesktopFileName("local.HordaTest")
 
 
 def pytest_unconfigure() -> None:
@@ -44,37 +48,28 @@ def real_ssh(boxes: Boxes) -> Iterator[RealSsh]:
     real_ssh.stop()
 
 
-@pytest.fixture(scope="session")
-def app() -> Adw.Application:
-    app = Adw.Application(application_id="local.HordaTest")
-    app.register()
-    return app
-
-
 @pytest.fixture
 def state_path(tmp_path: Path) -> Path:
     return tmp_path / "state" / "state.json"
 
 
 @pytest.fixture
-def open_window(
-    app: Adw.Application, state_path: Path, boxes: Boxes
-) -> Iterator[Callable[..., Window]]:
+def open_window(state_path: Path, boxes: Boxes) -> Iterator[Callable[..., Window]]:
     windows = []
 
     def open_with(*hosts: str) -> Window:
         """Opens Horda as if these boxes had been added before."""
         if hosts:
             state.save(state_path, [at(host) for host in hosts])
-        window = Window(app, state_path)
+        window = Window(state_path)
         windows.append(window)
-        window.present()
-        wait_until(window.is_active)
+        window.show()
+        wait_until(window.isActiveWindow)
         return window
 
     yield open_with
     for window in windows:
-        window.destroy()
+        close(window)
 
 
 @pytest.fixture

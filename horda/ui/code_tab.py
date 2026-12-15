@@ -1,5 +1,6 @@
-"""A folder, opened in the code-server of its VM."""
+"""A folder, opened in the code-server of its VM, in Qt WebEngine."""
 
+import hashlib
 import html
 import time
 from collections.abc import Callable
@@ -7,129 +8,113 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
-from gi.repository import Adw, GLib, Gtk, WebKit
+import shiboken6
+from PySide6.QtCore import QEvent, QObject, Qt, QUrl
+from PySide6.QtGui import QCloseEvent, QMouseEvent, QShowEvent, QWindow
+from PySide6.QtWebEngineCore import (
+    QWebEngineDownloadRequest,
+    QWebEngineLoadingInfo,
+    QWebEnginePage,
+    QWebEngineProfile,
+    QWebEngineProfileBuilder,
+    QWebEngineSettings,
+)
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from horda import boxes, process, ssh
 from horda.boxes import State
 from horda.code_server import CodeServer, Settings
 from horda.folders import Folder
-
-TOUCHPAD = """
-for (const axis of ["X", "Y"]) {
-  const name = "wheelDelta" + axis;
-  const clicks = Object.getOwnPropertyDescriptor(WheelEvent.prototype, name).get;
-  Object.defineProperty(WheelEvent.prototype, name, {
-    configurable: true,
-    enumerable: true,
-    get() {
-      const given = clicks.call(this), pixels = this["delta" + axis];
-      return Math.abs(given) > 20 * Math.abs(pixels) ? -3 * pixels : given;
-    },
-  });
-}
-"""
-"""Sets right what a page reads of a touchpad. WebKitGTK gives it `wheelDeltaY` as if each pixel
-were a click of the wheel, and VS Code reads that first: 20 px scroll its editor 1000 px. See
-R_touchpad_scrolling.
-
-Only a touchpad's: its `wheelDeltaY` is 48 times `deltaY`, a wheel's under 6 times in a page more
-than 100 px high. It becomes the `-3 * deltaY` that VS Code would read from `deltaY` alone. Without
-`wheelDeltaY` at all, a click of the wheel would scroll 117 px, not VS Code's 50.
-"""
+from horda.ui.rows import Button, label
+from horda.ui.watch import follow_window
 
 OPEN_SECONDS = 5
 """How long after a key or a click in the tab its page may open a window, see D_links."""
 
+ABORTED = -3
+"""Chromium's net::ERR_ABORTED: the page went elsewhere first, or the address was a download."""
 
-class CodeTab(Gtk.Box):
+
+class CodeTab(QWidget):
     """code-server's page, logged in. Until there is one, and if it goes away, the reason.
 
     A folder in a VM that is off opens all the same: the tab starts the VM, and says that it boots
     until it answers. At once rather than once the VM answers, as a tab that came by itself later
     would take the keys typed in another one.
 
-    The page comes from the VM, so it gets nothing from Horda but the keys pressed in it, and
-    `TOUCHPAD`: no downloads, and a link opens in the normal browser, or, to a folder of the VM's
-    own code-server, in another tab, see D_links; an app's page that code-server passes on opens at
-    a port forwarded to the app, see D_app_ports. It runs only while ssh holds the port, see
-    D_code_server_password.
-
-    Without `gpu`, the processor alone draws the page, see horda.gpu.
+    The page comes from the VM, so it gets nothing from Horda but the keys pressed in it: no
+    downloads, and a link opens in the normal browser, or, to a folder of the VM's own
+    code-server, in another tab, see D_links; an app's page that code-server passes on opens at a
+    port forwarded to the app, see D_app_ports. It runs only while ssh holds the port, see
+    D_code_server_password: each connection gets a page of its own, and the page goes with it.
     """
 
     def __init__(
         self,
         folder: Folder,
         server: CodeServer,
-        session: WebKit.NetworkSession,
+        profile: QWebEngineProfile,
         on_open: Callable[[Folder], None],
-        *,
-        gpu: bool,
+        zoom: float,
     ) -> None:
         """`on_open` gets a folder of the same VM that the page opened, as a window of its own."""
-        super().__init__(orientation=Gtk.Orientation.VERTICAL)
+        super().__init__()
         self.folder = folder
         self._server = server
+        self._profile = profile
         self._on_open = on_open
+        self._zoom = zoom
         self._loaded = False
+        self._ended = False
         self._stop: Callable[[], None] | None = None
         self._starting = folder.vm.state is State.OFF
         """The VM is off, and the tab has yet to start it."""
         self._booting = False
         """The tab started the VM, which hasn't answered since."""
+        self._web: QWebEngineView | None = None
+        self._page: _Page | None = None
+        """The page of this connection; None while there is none."""
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-        self._banner = Adw.Banner(use_markup=False)
-        self._banner.connect("button-clicked", lambda banner: banner.set_revealed(False))
-        scripts = WebKit.UserContentManager()
-        scripts.add_script(
-            WebKit.UserScript.new(
-                TOUCHPAD, WebKit.UserContentInjectedFrames.ALL_FRAMES,
-                WebKit.UserScriptInjectionTime.START, None, None,
-            )
-        )  # fmt: skip
-        self._web = WebKit.WebView(
-            network_session=session, user_content_manager=scripts, vexpand=True
-        )
-        settings = self._web.get_settings()
-        # Every window.open() comes to _new_window, which decides; see D_links.
-        settings.set_javascript_can_open_windows_automatically(True)
-        policy = WebKit.HardwareAccelerationPolicy
-        settings.set_hardware_acceleration_policy(policy.ALWAYS if gpu else policy.NEVER)
-        self._web.connect("load-failed", self._load_failed)
-        self._web.connect("web-process-terminated", lambda _, why: self._page_ended(why))
-        self._web.connect("create", self._new_window)
-        # A label of our own: the description of a StatusPage would read the VM's words as markup.
-        self._status = Gtk.Label(wrap=True, selectable=True, justify=Gtk.Justification.CENTER)
-        self._again = Gtk.Button(label="Try again", halign=Gtk.Align.CENTER, visible=False)
-        self._again.connect("clicked", lambda _: self._try_again())
-        waiting = Gtk.Box(
-            orientation=Gtk.Orientation.VERTICAL, spacing=24, valign=Gtk.Align.CENTER, vexpand=True
-        )
-        for side in ("start", "end"):
-            getattr(waiting, f"set_margin_{side}")(48)
-        waiting.append(self._status)
-        waiting.append(self._again)
-        self._pages = Gtk.Stack()
-        self._pages.add_named(waiting, "waiting")
-        self._pages.add_named(self._web, "web")
-        self.append(self._banner)
-        self.append(self._pages)
+        self._banner = _Banner()
+        # A label of our own, plain text: the VM's words are never markup.
+        self._status = label(wrap=True)
+        self._status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._again = Button("Try again")
+        self._again.setVisible(False)
+        self._again.clicked.connect(self._try_again)
+        waiting = QWidget()
+        centre = QVBoxLayout(waiting)
+        centre.setContentsMargins(48, 0, 48, 0)
+        centre.setSpacing(24)
+        centre.addStretch(1)
+        centre.addWidget(self._status)
+        centre.addWidget(self._again, 0, Qt.AlignmentFlag.AlignHCenter)
+        centre.addStretch(1)
+        self._waiting = waiting
+        self._pages = QStackedWidget()
+        self._pages.addWidget(waiting)
+        whole = QVBoxLayout(self)
+        whole.setContentsMargins(0, 0, 0, 0)
+        whole.setSpacing(0)
+        whole.addWidget(self._banner)
+        whole.addWidget(self._pages, 1)
 
         self._say(f"Connecting to {folder.vm.label}…")
-        # Until when the page may open a window, by time.monotonic(); see _new_window. The
-        # controllers only watch, and the key or the click goes on to the page: the gesture never
-        # claims it.
         self._may_open_until = 0.0
-        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
-        keys.connect("key-pressed", lambda *_: self._pressed())
-        clicks = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
-        clicks.connect("pressed", lambda *_: self._pressed())
-        for controller in (keys, clicks):
-            self.add_controller(controller)
-        # Also when coming back from another tab: the page has the cursor where it was.
-        self.connect("map", lambda _: self._web.grab_focus())
-        self.connect("realize", lambda _: self._listen())
-        self.connect("unrealize", lambda _: self._close())
+        """Until when the page may open a window, by time.monotonic(); see _new_window."""
+        self._watched: QWindow | None = None
+        """The window whose keys and clicks the tab watches, once it is in one."""
+        self._listen()
 
     def shows(self, folder: Folder) -> bool:
         """Whether this is the folder's tab, also if its VM was off when the tab opened."""
@@ -137,22 +122,51 @@ class CodeTab(Gtk.Box):
 
     def zoom(self, level: float) -> None:
         """Zooms the page, 1 for 100 %: text, pictures and layout, as Ctrl+= in a browser."""
-        self._web.set_zoom_level(level)
-
-    def shown_folder(self) -> str:
-        """The folder the page shows, as a TerminalTab's `folder`. code-server goes to the address
-        of another folder when the user opens one; until the page is there, the tab's own. From
-        the VM, as the page is."""
-        shown = self._server.folder_at(self._web.get_uri() or "")
-        return self.folder.path if shown is None else shown
+        self._zoom = level
+        if self._page is not None:
+            self._page.setZoomFactor(level)
 
     def warn(self, problem: str) -> None:
-        """Says something above the page until the user closes it."""
-        self._banner.set_title(problem)
-        self._banner.set_button_label("Close")
-        self._banner.set_revealed(True)
+        """Says something above the page until the user closes it; nothing once the tab is
+        closed, as an answer may come later."""
+        if not self._ended:
+            self._banner.say(problem)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        """Watches the keys and the clicks of its window, which come there before they come to
+        a widget, and go on to the page all the same."""
+        super().showEvent(event)
+        if not self._ended:
+            self._watched = follow_window(self, self, self._watched)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.KeyPress:
+            target = QApplication.focusWidget()
+        elif isinstance(event, QMouseEvent) and event.type() == QEvent.Type.MouseButtonPress:
+            target = self.window().childAt(event.position().toPoint())
+        else:
+            return False
+        if target is not None and (target is self or self.isAncestorOf(target)):
+            self._may_open_until = time.monotonic() + OPEN_SECONDS
+        return False  # the page gets the key or the click all the same
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        """The tab or the window was closed: the page ends, and with it, unless another tab of the
+        VM is open, its ssh."""
+        self._ended = True
+        if self._watched is not None and shiboken6.isValid(self._watched):
+            self._watched.removeEventFilter(self)
+        self._watched = None
+        if self._stop is not None:
+            self._stop()
+            self._stop = None
+        self._loaded = False
+        self._end_page()
+        event.accept()
 
     def _listen(self) -> None:
+        if self._ended:
+            return
         if self._starting:
             self._start_vm()
             return
@@ -165,7 +179,7 @@ class CodeTab(Gtk.Box):
         process.ask(ssh.on_box(vm.box, boxes.start_command(vm)), self._started)
 
     def _started(self, answer: process.Answer) -> None:
-        if not self.get_realized():
+        if self._ended:
             return  # the tab was closed meanwhile
         if answer.error is not None:
             self._failed(f"{self.folder.vm.label} didn't start: {answer.error}")
@@ -174,22 +188,22 @@ class CodeTab(Gtk.Box):
         self._booting = True
         self._listen()
 
-    def _close(self) -> None:
-        """The tab or the window was closed."""
-        if self._stop is not None:
-            self._stop()
-            self._stop = None
-        self._loaded = False
-        # Python may hold the web view for a long time yet, and the page would go on running.
-        self._web.terminate_web_process()
-        self._say(f"Connecting to {self.folder.vm.label}…")
+    def _end_page(self) -> None:
+        """At once: Chromium's network service runs on threads of its own, and a page that is
+        only deleted later could still ask a port that another program has now."""
+        web, self._web, self._page = self._web, None, None
+        if web is not None:
+            self._pages.removeWidget(web)
+            shiboken6.delete(web)  # and its page with it
 
-    def _page_ended(self, why: WebKit.WebProcessTerminationReason) -> None:
-        # Horda ends it itself while there is no connection, and when the tab closes.
-        if why != WebKit.WebProcessTerminationReason.TERMINATED_BY_API:
+    def _page_ended(self, page: "_Page", *_: object) -> None:
+        # Horda never ends a page that way: it deletes it.
+        if page is self._page:
             self._failed("The page crashed.")
 
     def _server_changed(self) -> None:
+        if self._ended:
+            return
         if self._server.connected:
             self._booting = False
             if not self._loaded:
@@ -198,7 +212,7 @@ class CodeTab(Gtk.Box):
         # Whatever listens on the port now would get the page's requests, and with them its
         # cookie. Ended at once: in a moment, another program may have the port.
         self._loaded = False
-        self._web.terminate_web_process()
+        self._end_page()
         if self._booting:
             booting = f"{self.folder.vm.label} is booting up…"
             # Why it doesn't answer yet, as it might never: such as an unknown key.
@@ -225,16 +239,12 @@ class CodeTab(Gtk.Box):
         self._server.read_settings(self._log_in)
 
     def _log_in(self, settings: Settings) -> None:
-        if not self._loaded or self._stop is None:
+        if not self._loaded or self._stop is None or self._ended:
             return  # failed meanwhile, or the tab was closed
-        self._pages.set_visible_child_name("web")
-        # Not in a tab in the background: a hidden page would take the keys typed in another one.
-        # The tab takes the focus when it is shown.
-        if self.get_mapped():
-            self._web.grab_focus()
+        page = self._new_page()
         origin, query = self._server.origin, self._server.query(self.folder)
         if settings.password is None:
-            self._web.load_uri(f"{origin}/{query}")
+            page.load(QUrl(f"{origin}/{query}"))
             return
         # The login form, filled in and sent: code-server answers with its cookie and the folder.
         action, password = (html.escape(text) for text in (f"/login{query}", settings.password))
@@ -243,76 +253,79 @@ class CodeTab(Gtk.Box):
             f'<input type="hidden" name="password" value="{password}"></form>'
             "<script>document.forms[0].submit()</script>"
         )
-        self._web.load_html(form, f"{origin}/")
+        page.setHtml(form, QUrl(f"{origin}/"))
 
-    def _load_failed(
-        self, web: WebKit.WebView, event: WebKit.LoadEvent, uri: str, error: GLib.Error
-    ) -> bool:
-        settings = self._server.settings
-        assert settings is not None
+    def _new_page(self) -> "_Page":
+        """In place of the page of the last connection, if any."""
+        self._end_page()
+        web = QWebEngineView()
+        page = _Page(self._profile, web, self._new_window, self.warn)
+        web.setPage(page)
+        settings = page.settings()
+        # Every window the page opens comes to _new_window, which decides; see D_links.
+        settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanOpenWindows, False)
+        # Horda says what went wrong itself, and offers to try again.
+        settings.setAttribute(QWebEngineSettings.WebAttribute.ErrorPageEnabled, False)
+        page.setZoomFactor(self._zoom)
+        page.loadingChanged.connect(partial(self._loading, page))
+        page.renderProcessTerminated.connect(partial(self._page_ended, page))
+        self._web, self._page = web, page
+        self._pages.addWidget(web)
+        self._pages.setCurrentWidget(web)
+        self.setFocusProxy(web)
+        # Not in a tab in the background: a hidden page would take the keys typed in another one.
+        # The tab takes the focus when it is shown.
+        if self.isVisible():
+            web.setFocus()
+        return page
+
+    def _loading(self, page: "_Page", loading: QWebEngineLoadingInfo) -> None:
+        if page is not self._page:
+            return
+        if loading.status() == QWebEngineLoadingInfo.LoadStatus.LoadSucceededStatus:
+            page.setZoomFactor(self._zoom)  # Chromium may forget it, going to another address
+        if loading.status() != QWebEngineLoadingInfo.LoadStatus.LoadFailedStatus:
+            return
         # Broken off by a lost connection, whose own problem is shown instead, without Try again.
         if not self._server.connected:
-            return True
+            return
         # Nor when the page went elsewhere first, or an address turned out to be a download: the
-        # page stays, and browser_session refused the download and said so. See R_webkit_downloads.
-        went_elsewhere = error.matches(WebKit.NetworkError.quark(), WebKit.NetworkError.CANCELLED)
-        interrupted = WebKit.PolicyError.FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE
-        downloads = error.matches(WebKit.PolicyError.quark(), interrupted)
-        if not went_elsewhere and not downloads:
-            self._failed(
-                f"code-server doesn't answer at {settings.host}:{settings.port} in "
-                f"{self.folder.vm.label}. Is its service running?\n{error.message}"
-            )
-        return True  # no error page of WebKit's own
+        # page stays, and the profile refused the download and said so. Nor for an answer of
+        # code-server's own that says what is wrong, such as 404: the page shows it.
+        domain = loading.errorDomain()
+        aborted = loading.errorCode() == ABORTED
+        if aborted or domain == QWebEngineLoadingInfo.ErrorDomain.HttpStatusCodeDomain:
+            return
+        settings = self._server.settings
+        assert settings is not None
+        self._failed(
+            f"code-server doesn't answer at {settings.host}:{settings.port} in "
+            f"{self.folder.vm.label}. Is its service running?\n{loading.errorString()}"
+        )
 
     def _failed(self, problem: str) -> None:
         self._loaded = False
         self._say(problem)
-        self._again.set_visible(True)
+        self._again.setVisible(True)
 
     def _say(self, text: str) -> None:
-        self._status.set_label(text)
-        self._again.set_visible(False)
-        self._pages.set_visible_child_name("waiting")
+        self._status.setText(text)
+        self._again.setVisible(False)
+        self._pages.setCurrentWidget(self._waiting)
 
-    def _pressed(self) -> bool:
-        self._may_open_until = time.monotonic() + OPEN_SECONDS
-        return False  # the page gets the key all the same
-
-    def _new_window(
-        self, web: WebKit.WebView, action: WebKit.NavigationAction
-    ) -> WebKit.WebView | None:
+    def _new_window(self, opener: QWebEnginePage) -> QWebEnginePage | None:
         """Follows the page's link, once for each key pressed or click in the tab, and only
-        shortly after it; see D_links.
+        shortly after it; see D_links. Chromium itself lets a page open a window only for a key or
+        a click in it, see R_qt_webengine.
 
-        WebKit asks for every window.open(), see R_webkit_new_windows. VS Code opens an empty window
-        first and gives it the address afterwards, so there has to be a window. This one is never
-        shown and loads nothing. Its first web address is followed, and then it is gone, as the
-        page could go on giving it addresses.
+        VS Code opens an empty window first and gives it the address afterwards, so there has to
+        be a window. This one is never shown and loads nothing. Its first web address is followed,
+        and then it is gone, as the page could go on giving it addresses.
         """
         if time.monotonic() > self._may_open_until:
             return None  # and the page's window.open() gets null
         self._may_open_until = 0.0
-        hidden = WebKit.WebView(related_view=web)
-        done = False
-
-        def decide(
-            hidden: WebKit.WebView, decision: WebKit.PolicyDecision, kind: WebKit.PolicyDecisionType
-        ) -> bool:
-            nonlocal done
-            decision.ignore()
-            if kind == WebKit.PolicyDecisionType.NAVIGATION_ACTION and not done:
-                uri = decision.get_navigation_action().get_request().get_uri()
-                if uri.startswith(("http://", "https://")):
-                    done = True
-                    self._follow(uri)
-                    # Not try_close(): nobody holds this view, so it would stay usable. Later,
-                    # as WebKit is still in the middle of deciding.
-                    GLib.idle_add(hidden.run_dispose)
-            return True
-
-        hidden.connect("decide-policy", decide)
-        return hidden
+        return _Window(self._profile, opener, self._follow)
 
     def _follow(self, uri: str) -> None:
         """A folder of this VM's code-server in a tab of its own, an app's page that it passes on
@@ -345,20 +358,90 @@ class CodeTab(Gtk.Box):
         self.warn(f"The app at port {port} of {self.folder.vm.label} didn't open: {problem}")
 
 
-def browser_session(folder: Path, cache: Path) -> WebKit.NetworkSession:
-    """What the pages of one VM share: cookies, and what code-server keeps in the browser.
+class _Page(QWebEnginePage):
+    """code-server's page. A window it opens is what `new_window` gives, if anything; a download
+    is refused, and `warn` says so."""
 
-    Never shared between VMs, or the page of one would be logged in to the other.
+    def __init__(
+        self,
+        profile: QWebEngineProfile,
+        parent: QObject,
+        new_window: Callable[[QWebEnginePage], QWebEnginePage | None],
+        warn: Callable[[str], None],
+    ) -> None:
+        super().__init__(profile, parent)
+        self._new_window = new_window
+        self.warn = warn
+
+    def createWindow(self, type: QWebEnginePage.WebWindowType) -> QWebEnginePage | None:  # type: ignore[override]
+        return self._new_window(self)
+
+
+class _Window(QWebEnginePage):
+    """A window that the page opened, never shown: its first web address goes to `follow`, and
+    then it is gone. Deleted with the page that opened it, at the latest."""
+
+    def __init__(
+        self, profile: QWebEngineProfile, opener: QWebEnginePage, follow: Callable[[str], None]
+    ) -> None:
+        super().__init__(profile, opener)
+        self._follow = follow
+        self._done = False
+
+    def acceptNavigationRequest(
+        self, url: QUrl | str, type: QWebEnginePage.NavigationType, isMainFrame: bool
+    ) -> bool:
+        address = QUrl(url)
+        if not self._done and address.scheme() in ("http", "https"):
+            self._done = True
+            self._follow(address.toString())
+            # Later, as Chromium is still in the middle of deciding.
+            self.deleteLater()
+        return False
+
+
+class _Banner(QFrame):
+    """Something said above the page until the user closes it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("banner")
+        self.setStyleSheet("#banner { background: rgba(53, 132, 228, 0.18); }")
+        self._said = label(wrap=True)
+        close = Button("Close")
+        close.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        close.clicked.connect(self.hide)
+        line = QHBoxLayout(self)
+        line.setContentsMargins(12, 6, 12, 6)
+        line.addWidget(self._said, 1)
+        line.addWidget(close)
+        self.setVisible(False)
+
+    def say(self, text: str) -> None:
+        self._said.setText(text)
+        self.setVisible(True)
+
+
+def browser_profile(folder: Path, cache: Path, parent: QObject) -> QWebEngineProfile:
+    """What the pages of one VM share: cookies, and what code-server keeps in the browser. Kept in
+    `folder`, and its cache in `cache`.
+
+    Never shared between VMs, or the page of one would be logged in to the other. Delete it only
+    once its pages are gone.
     """
-    session = WebKit.NetworkSession.new(str(folder), str(cache))
+    builder = QWebEngineProfileBuilder()
+    builder.setPersistentStoragePath(str(folder))
+    builder.setCachePath(str(cache))
+    # Its name only has to differ from those of the other profiles: the folder is set already.
+    name = hashlib.sha256(str(folder).encode()).hexdigest()[:16]
+    profile = builder.createProfile(name, parent)
+    profile.downloadRequested.connect(_refuse)
+    return profile
 
-    def refuse(session: WebKit.NetworkSession, download: WebKit.Download) -> None:
-        # WebKit would put the file into the user's Downloads, at the VM's wish.
-        web = download.get_web_view()
-        download.cancel()
-        tab = None if web is None else web.get_ancestor(CodeTab)
-        if tab is not None:
-            tab.warn("Horda doesn't download files from a VM. Copy it with scp or sftp.")
 
-    session.connect("download-started", refuse)
-    return session
+def _refuse(download: QWebEngineDownloadRequest) -> None:
+    """Chromium would put the file into the user's Downloads, at the VM's wish."""
+    download.cancel()
+    page = download.page()
+    if isinstance(page, _Page):
+        page.warn("Horda doesn't download files from a VM. Copy it with scp or sftp.")

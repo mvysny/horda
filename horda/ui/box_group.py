@@ -2,24 +2,27 @@
 
 from collections.abc import Callable
 
-from gi.repository import Adw, GLib, Gtk
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QWidget
 
-from horda import boxes, process, shell, ssh
+from horda import boxes, process, ssh
 from horda.boxes import VM, Box, Report
 from horda.colours import Colours
 from horda.folders import Listing
 from horda.guard import Guard
+from horda.ui.rows import Button, Group, dim, label
 from horda.ui.vm_row import VMRow
 
 RECONNECT_SECONDS = 5
+METER = 1000
+"""What a full meter counts."""
 
 
-class BoxGroup(Adw.PreferencesGroup):
-    """Watches its box for as long as its window is open, and connects again if that breaks.
+class BoxGroup(Group):
+    """Watches its box from the start until `stop`, and connects again if that breaks.
 
     `on_folders` is called when a VM's folders changed, or `vms`, `problems` or `looking`;
     `on_remove` when the user wants the box gone. The computer Horda runs on can't be removed.
-    `on_sessions` gets a VM's tmux sessions, see VMRow.
     """
 
     def __init__(
@@ -29,46 +32,43 @@ class BoxGroup(Adw.PreferencesGroup):
         guard: Guard,
         on_folders: Callable[[], None],
         on_remove: Callable[["BoxGroup"], None],
-        on_sessions: Callable[[VM, list[shell.Session], str | None], None],
     ) -> None:
-        super().__init__(title=box.name)
+        super().__init__(box.name)
         self.box = box
         self._colours = colours
         self._guard = guard
         self._on_folders = on_folders
-        self._on_sessions = on_sessions
         self._rows: dict[str, VMRow] = {}
         self._shown: list[str] = []
         self._last: Report | None = None
         self._lines: list[str] = []
         self._stop: Callable[[], None] | None = None
-        self._reconnect = 0
+        self._stopped = False
 
-        self._cpu = Gtk.ProgressBar(show_text=True, text="CPU", valign=Gtk.Align.CENTER)
-        self._memory = Gtk.ProgressBar(show_text=True, text="RAM", valign=Gtk.Align.CENTER)
-        beside_title = Gtk.Box(spacing=18)
-        beside_title.append(self._cpu)
-        beside_title.append(self._memory)
+        self._cpu = _meter("CPU")
+        self._memory = _meter("RAM")
+        beside_title = QWidget()
+        line = QHBoxLayout(beside_title)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(18)
+        line.addWidget(self._cpu)
+        line.addWidget(self._memory)
         if box.host is not None:
-            remove = Gtk.Button(
-                icon_name="list-remove-symbolic",
-                tooltip_text=f"Forget {box.name}; nothing changes on it",
-                css_classes=["flat"],
-            )
-            remove.connect("clicked", lambda _: on_remove(self))
-            beside_title.append(remove)
+            remove = Button("\N{MINUS SIGN}")
+            remove.setFlat(True)
+            remove.setToolTip(f"Forget {box.name}; nothing changes on it")
+            remove.clicked.connect(lambda: on_remove(self))
+            line.addWidget(remove)
         self.set_header_suffix(beside_title)
 
-        # Labels of our own: the group's description would read the box's words as markup.
-        self._problem = Gtk.Label(
-            wrap=True, xalign=0, visible=False, selectable=True, css_classes=["error"]
-        )
-        self._note = Gtk.Label(label="Connecting…", xalign=0, css_classes=["dim-label"])
+        self._problem = label(wrap=True, error=True)
+        self._problem.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._problem.setVisible(False)
+        self._note = label("Connecting…")
+        dim(self._note)
         self.add(self._problem)
         self.add(self._note)
-        # Not `notify::root`: a closed window keeps its widgets until Python lets go of it.
-        self.connect("realize", lambda _: self._watch())
-        self.connect("unrealize", lambda _: self._unwatch())
+        self._watch()
 
     @property
     def vms(self) -> list[VM]:
@@ -84,13 +84,14 @@ class BoxGroup(Adw.PreferencesGroup):
     def looking(self) -> bool:
         """Whether folders are still to come: the box hasn't reported, or a VM hasn't answered."""
         # _last is None until the first report since connecting, and again once that broke.
-        connecting = self._last is None and not self._problem.get_visible()
+        connecting = self._last is None and not self._problem.isVisibleTo(self)
         return connecting or any(row.looking for row in self._rows.values())
 
     @property
     def problems(self) -> list[str]:
         """What keeps folders of this box from being found, a line each."""
-        problems = [f"{self.box.name}: {self._problem.get_label()}"] * self._problem.get_visible()
+        shown = self._problem.isVisibleTo(self)
+        problems = [f"{self.box.name}: {self._problem.text()}"] * shown
         for row in self._rows.values():
             if row.problem is not None:
                 problems.append(f"{row.vm.label}: {row.problem}")
@@ -101,17 +102,20 @@ class BoxGroup(Adw.PreferencesGroup):
         for row in self._rows.values():
             row.refresh()
 
-    def _watch(self) -> None:
-        command = ssh.on_box(self.box, boxes.REPORT_COMMAND)
-        self._stop = process.follow(command, self._got_line, self._lost)
-
-    def _unwatch(self) -> None:
+    def stop(self) -> None:
+        """The box is gone from the list, or the window closed: no more watching."""
+        self._stopped = True
         if self._stop is not None:
             self._stop()
             self._stop = None
-        if self._reconnect:
-            GLib.source_remove(self._reconnect)
-            self._reconnect = 0
+        for row in self._rows.values():
+            row.stop()
+
+    def _watch(self) -> None:
+        if self._stopped:
+            return
+        command = ssh.on_box(self.box, boxes.REPORT_COMMAND)
+        self._stop = process.follow(command, self._got_line, self._lost)
 
     def _got_line(self, line: str) -> None:
         if line == "report":
@@ -129,32 +133,26 @@ class BoxGroup(Adw.PreferencesGroup):
         self._stop = None
         self._last = None
         for bar, name in ((self._cpu, "CPU"), (self._memory, "RAM")):
-            bar.set_fraction(0)
-            bar.set_text(name)
+            bar.setValue(0)
+            bar.setFormat(name)
         self._show_vms(())
-        self._note.set_visible(False)
+        self._note.setVisible(False)
         self._complain(ssh.advice_for_box(self.box, reason))
-
-        def reconnect() -> bool:
-            self._reconnect = 0
-            self._watch()
-            return False  # once
-
-        self._reconnect = GLib.timeout_add_seconds(RECONNECT_SECONDS, reconnect)
+        QTimer.singleShot(RECONNECT_SECONDS * 1000, self, self._watch)
 
     def _show(self, report: Report) -> None:
         first = self._last is None
         if self._last is not None:
             cpu = report.cpu_since(self._last)
-            self._cpu.set_fraction(cpu)
-            self._cpu.set_text(f"CPU {cpu:.0%}")
+            self._cpu.setValue(round(cpu * METER))
+            self._cpu.setFormat(f"CPU {cpu:.0%}")
         self._last = report
-        self._memory.set_fraction(report.memory_used / report.memory_total)
+        self._memory.setValue(round(report.memory_used / report.memory_total * METER))
         used, total = (size / 2**30 for size in (report.memory_used, report.memory_total))
-        self._memory.set_text(f"RAM {used:.1f} of {total:.0f} GiB")
+        self._memory.setFormat(f"RAM {used:.1f} of {total:.0f} GiB")
         self._show_vms(report.vms)
-        self._note.set_label("No VMs: `virsh list --all` shows none here.")
-        self._note.set_visible(not report.vms and not report.problem)
+        self._note.setText("No VMs: `virsh list --all` shows none here.")
+        self._note.setVisible(not report.vms and not report.problem)
         self._complain(report.problem)
         if first:
             self._on_folders()  # no longer `looking`, unless a VM is
@@ -162,27 +160,36 @@ class BoxGroup(Adw.PreferencesGroup):
     def _show_vms(self, vms: tuple[VM, ...]) -> None:
         for vm in vms:
             if vm.uuid in self._rows:
-                self._rows[vm.uuid].update(vm)
+                self._rows[vm.uuid].update_vm(vm)
             else:
-                self._rows[vm.uuid] = VMRow(
-                    vm, self._colours, self._guard, self._on_folders, self._on_sessions
-                )
+                self._rows[vm.uuid] = VMRow(vm, self._colours, self._guard, self._on_folders)
         uuids = [vm.uuid for vm in vms]
         if uuids == self._shown:
             return
-        # The group can only append, so put all of them in again, in their order.
+        # Put all of them in again, in their order.
         for uuid in self._shown:
             self.remove(self._rows[uuid])
         for uuid in uuids:
             self.add(self._rows[uuid])
+            self._rows[uuid].show()
         for uuid in self._rows.keys() - set(uuids):
-            del self._rows[uuid]
+            self._rows.pop(uuid).stop()
         self._shown = uuids
         self._on_folders()
 
     def _complain(self, problem: str) -> None:
-        if problem == (self._problem.get_label() if self._problem.get_visible() else ""):
+        if problem == (self._problem.text() if self._problem.isVisibleTo(self) else ""):
             return
-        self._problem.set_label(problem)
-        self._problem.set_visible(bool(problem))
+        self._problem.setText(problem)
+        self._problem.setVisible(bool(problem))
         self._on_folders()
+
+
+def _meter(name: str) -> QProgressBar:
+    """A meter that says what it measures and how far it is in its text."""
+    meter = QProgressBar()
+    meter.setRange(0, METER)
+    meter.setValue(0)  # with no value, it would show no text at all
+    meter.setFormat(name)
+    meter.setFixedWidth(160)
+    return meter

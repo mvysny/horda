@@ -11,20 +11,17 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    # Fedora, because its packages are what Horda runs on.
+    # Fedora, because its packages are what Horda runs on. The tests run as root here, so they
+    # turn Chromium's sandbox off, which refuses root; see tests/desktop.py.
     container: registry.fedoraproject.org/fedora:45
-    # Pages without WebKit's sandbox, as in the gate in podman: here WebKit would try it, fail, and
-    # abort the tests at the first page. See R_webkit_sandbox.
-    env:
-      WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
     steps:
     # Before the checkout, which makes a real git repository only if it finds git.
     - name: Install Fedora's packages
       run: >
         dnf -y install --setopt=install_weak_deps=False
-        python3-gobject gtk4 libadwaita webkitgtk6.0 vte291-gtk4 python3-pyyaml openssh-clients fzf
+        python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml openssh-clients fzf
         openssh-server python3-pytest python3-mypy ruff mutter dbus-daemon
-        git-core findutils diffutils fish procps-ng tmux adwaita-mono-fonts dejavu-sans-mono-fonts
+        git-core findutils diffutils fish procps-ng tmux
 
     - name: Let the tests log in to this container with a key, as sshd refuses a locked account
       run: usermod -p '*' root

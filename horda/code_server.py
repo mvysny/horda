@@ -27,7 +27,7 @@ T = TypeVar("T")
 
 CONFIG = "~/.config/code-server/config.yaml"
 SETTINGS_COMMAND = f"echo $HOME; cat {CONFIG}"
-# A real config.yaml has a few lines. YAML is read on GTK's main loop, so not much more than that.
+# A real config.yaml has a few lines. YAML is read on the main loop, so not much more than that.
 MOST_SETTINGS = 65536
 
 
@@ -187,7 +187,7 @@ class CodeServer:
         return "?folder=" + quote(f"{self.settings.home}/{folder.path}")
 
     def folder_at(self, address: str) -> str | None:
-        """The folder that code-server's page opens at this address, as a TerminalTab's `folder`:
+        """The folder that code-server's page opens at this address, as a Folder's `path`:
         below the home, "" for the home itself, from the root outside it. None for an address of
         any other program, VM or page, such as `/proxy/`, and for one without a folder, such as a
         workspace's file's. The address comes from the VM, as the page does."""

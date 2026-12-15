@@ -1,6 +1,6 @@
 """What Horda remembers between two runs: the boxes the user added, each VM's port and colour, how
 far the pages are zoomed, the terminals' theme and font, the folders opened last, whether Horda
-connects only to VMs whose network is clean, and whether WebKit draws the pages with the GPU."""
+connects only to VMs whose network is clean, and whether the pages are drawn with the GPU."""
 
 import json
 import math
@@ -75,7 +75,7 @@ def only_clean(path: Path) -> bool:
 
 
 def pages_use_gpu(path: Path) -> bool:
-    """Whether WebKit draws the pages with the GPU, see horda.gpu; until the user says otherwise."""
+    """Whether the pages are drawn with the GPU, see horda.gpu; until the user says otherwise."""
     return _read(path).gpu
 
 
@@ -120,7 +120,7 @@ def save_only_clean(path: Path, on: bool) -> None:
 
 
 def save_pages_use_gpu(path: Path, on: bool) -> None:
-    """Replaces whether WebKit draws the pages with the GPU; the rest stays."""
+    """Replaces whether the pages are drawn with the GPU; the rest stays."""
     _write(path, replace(_read(path), gpu=on))
 
 

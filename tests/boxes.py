@@ -43,11 +43,9 @@ class Boxes:
         name: str,
         *folders: str,
         state: str = "running",
-        lazygit: bool = False,
     ) -> Path:
         """`vm("tower", "web", "work/shop")` is a running VM with one project, on its box's bridge
-        with no filter, as libvirt's default network has it. With `lazygit`, the stand-in for
-        lazygit."""
+        with no filter, as libvirt's default network has it."""
         self._vms += 1
         vm = self.box(host) / name
         (vm / "home").mkdir(parents=True)
@@ -58,8 +56,6 @@ class Boxes:
         (vm / "address").write_text(f"192.168.122.{self._vms}")
         (vm / "tmux-dir").write_text(str(self.tmux / str(self._vms)))
         (vm / "port").write_text(f"vnet{self._vms}")
-        if lazygit:
-            self.add_lazygit(vm)
         return vm
 
     def filter(self, vm: Path, ips: list[str] | None = None) -> None:
@@ -72,18 +68,6 @@ class Boxes:
         """Puts a port of no VM on the box's bridge, as a NIC is on a bridge to the LAN."""
         with (self.box(host) / "bridge-ports").open("a") as ports:
             ports.write(f"{port}\n")
-
-    def add_lazygit(self, vm: Path) -> None:
-        """Into the VM's ~/.local/bin, where only its login shell looks."""
-        tools = vm / "home/.local/bin"
-        tools.mkdir(parents=True, exist_ok=True)
-        (tools / "lazygit").symlink_to(_BIN / "lazygit")
-
-    def tmux_in(self, vm: Path, *args: str) -> str:
-        """Asks the VM's tmux."""
-        environment = {"PATH": os.environ["PATH"], "TMUX_TMPDIR": (vm / "tmux-dir").read_text()}
-        answer = subprocess.run(["tmux", *args], env=environment, capture_output=True, text=True)
-        return answer.stdout
 
     def stop(self) -> None:
         """Ends every VM's tmux, and with it the sessions."""
