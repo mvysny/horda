@@ -18,13 +18,18 @@ user's, keyed by the address, can't share one between VMs of two boxes that have
   answer printed for Horda rather than into the terminal.
 - **One connection to each box.** A master of Horda's own, with a socket named by the box, perhaps
   the one that already brings the report. `locate` and each `-W` to a VM become clients of it, with
-  no handshake with the box. A `-W` through a master works as far as I know; not tried.
+  no handshake with the box. A `-W` through a master works as far as I know; not tried. The box's
+  key is checked when the master connects, as it is for today's report connection that stays open;
+  a key that changes while the master is up counts from its next connection. A master never gets
+  the lax options of a VM on a clean network (`keys-behind-clean-traffic.md`).
 - **One connection to each VM.** Terminals open as sessions on a master of the VM's, named by its
   UUID. This saves the last handshake, but all of a VM's terminals share one TCP connection, and they
   drop together when it does; tmux keeps the sessions, and each tab reconnects as now. In its
   favour: the clean-network check of `keys-behind-clean-traffic.md` is needed only when the master
   connects. Whatever goes through the master after that rides a connection already at the right
-  VM, even if an unfiltered VM joins the bridge later.
+  VM, even if an unfiltered VM joins the bridge later. And a VM still booting turns away one login
+  rather than one per tab: each refused login has its sshd shut out the box's address for a while,
+  for every computer going through that box (`R_sshd_boot`).
 
 ## Open questions
 

@@ -93,6 +93,30 @@ For the window's advice and virtui's:
   answers. Each VM would need a vsock device, an sshd on vsock (systemd 256 sets one up by itself, as
   I recall) and socat on the box. Not tried.
 
+## Trying it on the test VMs
+
+What the checks behind `R_libvirt_spoofing` took, for when the build wants them again. `bin/vms`
+puts both VMs on `default`, with this computer as their box.
+
+- Announcing an address: Ubuntu's image has no `arping`, so a few lines of Python send the
+  gratuitous ARP from a raw socket (`AF_PACKET`, as root). Run it in the foreground of
+  `bin/vms ssh`: in the background it dies with the session.
+- Which VM answers: `ssh <address> hostname` from the box, with `/dev/null` for the known_hosts
+  files, beside `ip neigh show <address> dev virbr0`.
+- A new port without a restart: `virsh attach-device --live` a NIC with a fixed MAC. In Ubuntu,
+  first a `.network` with `Unmanaged=yes` for that MAC, or networkd takes the NIC by DHCP, through
+  dracut's `zzzz-dracut-default.network`, before you can. `virsh detach-interface --mac` removes
+  it; `detach-device` with the same XML finds two matches.
+- A restart whose first packet comes from another address: Ubuntu's initramfs takes a lease first,
+  so rebuild it without networking (`omit_dracutmodules+=" systemd-networkd network
+  systemd-network-management dyn-netconf net-lib "`, then `dracut -f`), and give the address in a
+  `.network` under `/etc/systemd/network/` that sorts before netplan's. The VM then has no address
+  to ssh to; `virsh qemu-agent-command` with `guest-exec` still reaches it.
+- Logins right after such a boot are refused, and sshd then shuts the box out for a while
+  (`R_sshd_boot`): wait for the boot to end.
+- `bin/vms reset` reverts the VMs' definitions too: a filter added with `--config` was gone after
+  it.
+
 ## Until then
 
 The name Horda keeps a key under, `web.tower`, doesn't change with the address, so the lines for
@@ -126,7 +150,11 @@ can be copied.
   learned address doesn't show in the binding, and Horda would dial the lease again.
 - While the VM boots, Horda waits for its lease as today, as a sign that it has booted, but dials
   the filter's `IP`. A forged lease only makes it try too early; that connection fails and is
-  retried.
+  retried. The lease is a weak sign, forged or not: Ubuntu's cloud image takes it in the initramfs
+  (`R_libvirt_spoofing`), well before sshd lets anybody log in, and each login refused meanwhile
+  has the VM's sshd shut out the box's address for a while, every computer that goes through the
+  box included (`R_sshd_boot`). So the build keeps the retries few and spaced past that, and the
+  window says the VM is still starting rather than showing ssh's reset.
 - Naming who answers when ssh refuses a key (the box's ARP table, `bridge fdb show`,
   `virsh domiflist`) comes later, if at all: a clearer message, not a defence.
 - The check runs in `locate`'s own `sh`; its time, with many VMs, is measured once it is built.

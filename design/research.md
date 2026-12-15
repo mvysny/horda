@@ -312,6 +312,12 @@ as they change by the week.
 - The newline that ends a line of the command line is read there, so the next `~` doesn't start a line for ssh. **[verified 2026-12-14, same]**
 - `-o EscapeChar=none` passes every `~` on as it is. **[verified 2026-12-14, same]**
 
+## R_sshd_boot — What does a VM's sshd do with a login while the VM boots, and after one fails?
+
+- In Ubuntu 26.04's cloud image, sshd takes connections before anybody may log in: until `systemd-user-sessions` has run, `/run/nologin` exists, and a login ends in the VM's log with `fatal: Access denied for user <user> by PAM account configuration [preauth]`. With `BatchMode=yes` and `LogLevel=ERROR`, ssh prints nothing for it. **[verified 2026-12-15, Ubuntu 26.04's cloud image, OpenSSH 10.2p1]**
+- After refused logins, sshd shuts out the address they came from: it logs `srclimit_penalise: <address>/32: activating ipv4 penalty of 20 seconds for penalty: failed authentication`, 20 seconds after two refusals here, and drops that address's connections until then, which ssh reports as `kex_exchange_identification: read: Connection reset by peer`. **[verified 2026-12-15, same]**
+- The address is the box's own on the VM's network, `192.168.123.1` here, where the box itself connected. Through `ssh -W` it is the same, as the box's sshd makes the connection, so a penalty earned by one computer holds for every computer that goes through that box. **[unverified]**
+
 ## R_fzf_filter — Can fzf search without its screen?
 
 - `fzf --filter=<typed>` reads the lines, prints the matches, best first, and exits with 1 if there are none. **[verified 2026-12-13, fzf 0.75.0]**
