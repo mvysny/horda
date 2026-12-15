@@ -44,4 +44,9 @@ port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
 
 1. Done, 2026-12-15: WebKit with "Draw pages with the GPU" off; see Why.
 2. The port, in the branch `qt-webengine`, which the owner works in to see whether Qt holds up.
+   Done, 2026-12-15: the window in PySide6, each code tab a `QWebEngineView` with a profile per
+   VM, no terminals, no lazygit; the gate is green. What Qt needed is in R_qt_webengine, and the
+   touchpad, which Qt WebEngine scrolled 6 times too far, in R_touchpad_scrolling. To see on the
+   laptop: a long Claude Code chat, the GPU's pool over a run like WebKit's (R_gpu_memory), the
+   side bar's "…" menus and the scroll bars of Why, and the touchpad.
 3. Before it merges: `Q_terminals` and `Q_updates`.

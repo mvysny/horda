@@ -123,6 +123,17 @@ as they change by the week.
 - qutebrowser, a browser built on PyQt6's WebEngine, is packaged in both. **[verified 2026-12-15, same]**
 - qtermwidget, Qt's terminal widget, is packaged in both as a C++ library only: neither packages the Python bindings that its source can build with sip. **[verified 2026-12-15, same; docs: qtermwidget's README]**
 - Ruby: neither distribution packages a binding for Qt. `ruby-qt6` on RubyGems, one maintainer's, has gems for Qt WebEngine's core and widgets, built against the system's Qt 6 with Rice; 6.3.0 came out on 2026-07-21. Nothing binds qtermwidget for Ruby. **[verified 2026-12-15, rubygems.org, the project's GitHub, `dnf repoquery`, `apt-cache`]**
+- Fedora 45's Qt WebEngine 6.140.0 is Chromium 140 by its user agent, `Chrome/140.0.0.0`; Ubuntu 26.04's, with PySide6 6.10.2, is Chromium 134. **[verified 2026-12-15, `rpm -q`, `navigator.userAgent`]**
+- On Linux Qt's event loop is GLib's: the dispatcher is `QPAEventDispatcherGlib`, under Wayland and offscreen alike, and GLib's timeouts and Gio's subprocesses call back in a Qt app that runs no GLib loop of its own. `QT_NO_GLIB` would turn that off. **[verified 2026-12-15, Qt 6.12.1, PySide6 6.12.1]**
+- An application-wide event filter written in Python, `QApplication.installEventFilter`, crashes PySide as soon as a `QWebEngineView` takes the focus: the filter is handed Qt Quick's own objects inside Qt WebEngine, and PySide, making a wrapper for one, sets a property on it, which sends the filter another event. **[verified 2026-12-15, PySide6 6.12.1, a segfault in `__dynamic_cast` under `PySide::getWrapperForQObject`]**
+- A filter on a window's `QWindow` gets every key and click of the window before its widgets do, also those that go on to a web page, and can keep them from the page. **[verified 2026-12-15, Qt 6.12.1, mutter 51.2]**
+- The first `QWebEngineView` in a widget window makes Qt destroy the window's `QWindow` and make another, the window hidden and shown again, with `WinIdChange` in between: a filter on the old one is gone. A `QRhiWidget` in the window before it is first shown, hidden, or `QT_WIDGETS_RHI=1`, keeps the first one. **[verified 2026-12-15, Qt 6.12.1]**
+- Chromium refuses to start as root with its sandbox: "Running as root without --no-sandbox is not supported". `QTWEBENGINE_DISABLE_SANDBOX=1` turns it off. As a user on Ubuntu 26.04 a page runs with it. **[verified 2026-12-15, Qt WebEngine 6.140.0 in podman as root; Qt 6.10.2 on Ubuntu 26.04]**
+- With `JavascriptCanOpenWindows` off, `open()` gets a window, through `QWebEnginePage.createWindow`, only within the few seconds after a key or a click in the page, Chromium's user activation, once for each; otherwise `null`. **[verified 2026-12-15, Qt WebEngine 6.140.0, Horda's tests of D_links]**
+- A `QWebEngineProfile` keeps its data in the folders given to `QWebEngineProfileBuilder`; downloads come to its `downloadRequested`, whose `page()` says from which page, and `cancel()` refuses them. **[verified 2026-12-15, same]**
+- Deleting the last `QWebEnginePage` of a renderer process ends that process. **[verified 2026-12-15, same]**
+- mutter refuses a popup's keyboard grab, answering `popup_done` at once, if its serial is that of a key that is up again by the time the grab comes; Qt asks with the serial of the last key pressed. A menu that a key opens, while the window is busy for as long as the key is held, doesn't open. **[verified 2026-12-15, mutter 51.2, Qt 6.12.1, `WAYLAND_DEBUG`]**
+- A `QMenu` closes at a press of Alt on its own, as a menu bar's menu does. **[verified 2026-12-15, Qt 6.12.1]**
 
 ## R_gtk_keys — Where do the keys go in a window of tabs with web pages?
 
@@ -222,7 +233,7 @@ as they change by the week.
 - Idle, also with a diff of 20,000 lines shown, it has no processes under it. **[verified 2026-12-15, same]**
 - `q` ends it with 0. **[verified 2026-12-15, same, by the session that ended with it]**
 
-## R_touchpad_scrolling — What do GTK, VTE, WebKit and VS Code make of a touchpad's scroll?
+## R_touchpad_scrolling — What do GTK, VTE, WebKit, Qt and VS Code make of a touchpad's scroll?
 
 - GTK gives a touchpad's scroll in pixels, and a mouse wheel's in clicks: `Gtk.EventControllerScroll.get_unit()` is `SURFACE` or `WHEEL`. **[docs, `GdkScrollUnit`; verified 2026-12-14, GTK 4.24.2, mutter 51.2]**
 - VTE takes each of those pixels for a click. 20 px send a program that asked for the mouse, as tmux with `mouse on` does, 20 wheel events, where a click sends 1; without one, they scroll back 120 rows, as 20 clicks do. **[verified 2026-12-14, VTE 0.84.1]**
@@ -232,6 +243,9 @@ as they change by the week.
 - WebKitGTK gives a page a `deltaY` of 2.5 times a touchpad's pixels, but a `wheelDeltaY` of 120 times, as if each pixel were a click: for 2 px, 5 and -240. A click gives `deltaY` `pow(view height, 2/3)`, 93 in a view 950 px high, and `wheelDeltaY` -120. The zoom changes neither. **[src: WebKit main, `WebKitWebViewBase.cpp` `handleScroll`, `Scrollbar::pixelsPerLineStep`; verified 2026-12-14, WebKitGTK 2.54.3]**
 - VS Code reads `wheelDeltaY / 120` if the event has it, else `-deltaY / 40`, and scrolls 50 px for each. In WebKitGTK, 20 px of touchpad scroll its editor 1000 px and a click 50 px; without `wheelDeltaY`, 70 px and 117 px. **[src: code-server 4.150.0, `workbench.js`, `StandardWheelEvent` and `_onMouseWheel`; verified 2026-12-14, code-server 4.150.0, WebKitGTK 2.54.3]**
 - A `WebKit.UserScript` injected at `START` runs in the page's own world before the page's scripts: what it makes of `WheelEvent.prototype`, the page reads. **[verified 2026-12-14, WebKitGTK 2.54.3]**
+- Qt's Wayland gives a touchpad's scroll a `pixelDelta` of its pixels, an `angleDelta` of 12 times that, and a scroll phase; a wheel's click an `angleDelta` of 120, a `pixelDelta` of 10 and `NoScrollPhase`. **[verified 2026-12-15, Qt 6.12.1, mutter 51.2]**
+- Qt WebEngine reads a wheel event's angle alone: a page gets `wheelDeltaY` of the angle and `deltaY` of 60 px for each 120 of it, `wheelScrollLines` lines of 20 px. 20 px of touchpad give `deltaY` 120 and `wheelDeltaY` -240, so a page scrolls 6 times as far as the finger went and VS Code reads two clicks; a click gives 60 and -120. **[verified 2026-12-15, Qt WebEngine 6.140.0]**
+- A `QWheelEvent` sent to the window's `QWindow` in place of the compositor's, with the angle of 2 for each pixel, reaches the page as 20 px of `deltaY` and -40 of `wheelDeltaY` for 20 px of touchpad. **[verified 2026-12-15, same]**
 
 ## R_logind_sleep — What does logind say around a suspend?
 
