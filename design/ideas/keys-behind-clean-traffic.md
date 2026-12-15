@@ -102,6 +102,20 @@ The name Horda keeps a key under, `web.tower`, doesn't change with the address, 
 
 ## Decided (2026-12-15)
 
+- **The box's key is always checked,** whatever its VMs' network. Horda's ssh to a box, on its own
+  and inside each VM connection's `ProxyCommand`, keeps `StrictHostKeyChecking=yes` and the user's
+  own files. An unknown or changed box key refuses the box and every VM on it, and nothing runs on
+  the box: ssh stops before it logs in (`R_ssh_known_hosts`, `R_ssh_jump`). The clean verdict, the
+  address and the way to the VM all come from the box, so they are worth what that check is worth.
+  For the code:
+  - The VM's lax options never go in a list that a box connection shares. ssh keeps the first value
+    of an option, so they would make the box lax if put first, and do nothing if put after
+    Horda's `yes`. A test checks that every command line to a box, the `ProxyCommand` included,
+    has `StrictHostKeyChecking=yes` and no `/dev/null`.
+  - The window's advice reads whose key failed from ssh's message: the box's name, or `web.tower`.
+    Today any "Host key verification failed" gets the VM's advice, and its `ssh -J tower …` would
+    ask to accept a box key that is missing while the user believes they accept the VM's.
+
 - The invariant "Horda never accepts an ssh key", in AGENTS.md and the README's setup, becomes:
   "Horda accepts a VM's key only where every port of its bridge has `clean-traffic` with an address
   of its own; elsewhere ssh refuses an unknown one, and the window says how the user accepts it."

@@ -281,6 +281,7 @@ as they change by the week.
 - The same through `ProxyCommand=ssh … -W '[%h]:%p' -- tower` works with fish as the login shell on both, and `%h` is the `HostName` given with `-o`. **[verified 2026-12-13, same]**
 - With `HostKeyAlias`, ssh looks up the key under that name and not under the address, and refuses a machine there that has another key. **[verified 2026-12-13, same]**
 - With `LogLevel=ERROR` the greeting that the other side can send before the login isn't printed, but a refused key or login still is. **[verified 2026-12-13, same]**
+- The `ProxyCommand`'s ssh has only its own options: with `StrictHostKeyChecking=no` and `/dev/null` for the files on the outer ssh, the inner one still refuses a changed key of the box, and the outer one ends with it. **[verified 2026-12-15, OpenSSH 10.2p1]**
 
 ## R_ssh_known_hosts — Under which name does ssh look a key up, and how can a script do the same?
 
@@ -288,6 +289,8 @@ as they change by the week.
 - `ssh -G <host>` prints `userknownhostsfile` and `globalknownhostsfile`, each with its files, `~` expanded, split by spaces. **[verified 2026-12-14, same]**
 - With two files in `UserKnownHostsFile`, the key in either lets the machine in, whichever file comes first, even when the other has another key under the same name. A `@revoked` line for the key in either refuses it. **[verified 2026-12-14, OpenSSH 10.6p1]**
 - `ssh-keygen -F <name> -f <file>` exits with 0 if the file has a key for the name, 1 if not, and 255 if there is no such file. It finds hashed names too, but only as written: `Web.local` doesn't find `web.local`. **[verified 2026-12-14, same]**
+- With `StrictHostKeyChecking=yes`, an unknown or changed key ends ssh with `Host key verification failed.` and 255, before it tries to log in. The message before it names the name that ssh looked the key up under. **[verified 2026-12-15, OpenSSH 10.2p1]**
+- Of an option given twice, ssh keeps the first value: `-o StrictHostKeyChecking=yes -o StrictHostKeyChecking=no` checks strictly. **[docs, ssh_config(5); verified 2026-12-15, same]**
 - ssh adds a key that it accepts to the first file of `UserKnownHostsFile`, and makes the file if there is none; hashed, as Ubuntu's `/etc/ssh/ssh_config` has `HashKnownHosts yes`. **[verified 2026-12-15, OpenSSH 10.2p1]**
 - A `KnownHostsCommand` adds keys after the files, and one that contradicts the machine's makes ssh warn as one in a file does. `-o KnownHostsCommand=none` on the command line drops the config's. **[docs, ssh_config(5); verified 2026-12-15, OpenSSH 10.2p1]**
 - `UpdateHostKeys`, on unless `UserKnownHostsFile` or `VerifyHostKeyDNS` is set, adds the other keys that the machine offers after the login to `UserKnownHostsFile`, if its key was found there and not in `GlobalKnownHostsFile`. **[docs, ssh_config(5), OpenSSH 10.2p1]**
