@@ -1,10 +1,11 @@
 """One box: how busy it is, and its VMs."""
 
+import logging
 from collections.abc import Callable
 
 from gi.repository import Adw, GLib, Gtk
 
-from horda import boxes, process, shell, ssh
+from horda import boxes, process, shell, ssh, wake
 from horda.boxes import VM, Box, Report
 from horda.colours import Colours
 from horda.folders import Listing
@@ -13,9 +14,17 @@ from horda.ui.vm_row import VMRow
 
 RECONNECT_SECONDS = 5
 
+QUIET_SECONDS = 5
+"""How long the box's connection may say nothing after this computer woke up, with a report due
+every two seconds, before it is taken for dead and made anew. Its clients would otherwise wait for
+it until ssh noticed, 15 seconds, before connecting by themselves (R_ssh_master)."""
+
 
 class BoxGroup(Adw.PreferencesGroup):
     """Watches its box for as long as its window is open, and connects again if that breaks.
+
+    The connection that brings the reports is the box's master, which every other connection to the
+    box goes through, and those to its VMs: see D_shared_connections.
 
     `on_folders` is called when a VM's folders changed, or `vms`, `problems` or `looking`;
     `on_remove` when the user wants the box gone. The computer Horda runs on can't be removed.
@@ -43,6 +52,9 @@ class BoxGroup(Adw.PreferencesGroup):
         self._lines: list[str] = []
         self._stop: Callable[[], None] | None = None
         self._reconnect = 0
+        self._quiet = 0
+        """After a wake, the timer that makes the connection anew unless a report comes first."""
+        self._unwake: Callable[[], None] = lambda: None
 
         self._cpu = Gtk.ProgressBar(show_text=True, text="CPU", valign=Gtk.Align.CENTER)
         self._memory = Gtk.ProgressBar(show_text=True, text="RAM", valign=Gtk.Align.CENTER)
@@ -67,8 +79,8 @@ class BoxGroup(Adw.PreferencesGroup):
         self.add(self._problem)
         self.add(self._note)
         # Not `notify::root`: a closed window keeps its widgets until Python lets go of it.
-        self.connect("realize", lambda _: self._watch())
-        self.connect("unrealize", lambda _: self._unwatch())
+        self.connect("realize", lambda _: self._realized())
+        self.connect("unrealize", lambda _: self._unrealized())
 
     @property
     def vms(self) -> list[VM]:
@@ -101,19 +113,63 @@ class BoxGroup(Adw.PreferencesGroup):
         for row in self._rows.values():
             row.refresh()
 
+    def _realized(self) -> None:
+        self._unwake = wake.watch(self._woken)
+        self._watch()
+
+    def _unrealized(self) -> None:
+        self._unwake()
+        self._unwake = lambda: None
+        self._unwatch()
+
     def _watch(self) -> None:
-        command = ssh.on_box(self.box, boxes.REPORT_COMMAND)
+        socket = ssh.box_socket(self.box)
+        if socket is not None:
+            try:
+                ssh.fresh_socket(socket)
+            except OSError as e:
+                # The other connections then go alone, as each would without a master.
+                logging.getLogger(__name__).warning("%s shares no connection: %s", self.box.name, e)
+        command = ssh.on_box(self.box, boxes.REPORT_COMMAND, master=True)
         self._stop = process.follow(command, self._got_line, self._lost)
 
     def _unwatch(self) -> None:
         if self._stop is not None:
             self._stop()
             self._stop = None
+        self._forget_socket()
         if self._reconnect:
             GLib.source_remove(self._reconnect)
             self._reconnect = 0
+        self._stop_waiting()
+
+    def _forget_socket(self) -> None:
+        """A killed ssh leaves its socket behind, and the clients would say so in their output,
+        a terminal's too, before connecting by themselves (R_ssh_master)."""
+        socket = ssh.box_socket(self.box)
+        if socket is not None:
+            socket.unlink(missing_ok=True)
+
+    def _woken(self) -> None:
+        """The connection may be dead, and ssh would take a while to notice."""
+        if self._stop is not None and not self._quiet:
+            self._quiet = GLib.timeout_add_seconds(QUIET_SECONDS, self._too_quiet)
+
+    def _too_quiet(self) -> bool:
+        """Its clients that wait for it connect by themselves once it is gone. A connection that
+        lasted the suspend is kept, with the pages that go through it."""
+        self._quiet = 0
+        self._unwatch()
+        self._watch()
+        return False  # once
+
+    def _stop_waiting(self) -> None:
+        if self._quiet:
+            GLib.source_remove(self._quiet)
+            self._quiet = 0
 
     def _got_line(self, line: str) -> None:
+        self._stop_waiting()  # it still answers
         if line == "report":
             self._lines = []
         elif line == "end":
@@ -127,6 +183,8 @@ class BoxGroup(Adw.PreferencesGroup):
     def _lost(self, reason: str) -> None:
         """The connection ended: say why, and drop what may no longer be true."""
         self._stop = None
+        self._forget_socket()
+        self._stop_waiting()
         self._last = None
         for bar, name in ((self._cpu, "CPU"), (self._memory, "RAM")):
             bar.set_fraction(0)

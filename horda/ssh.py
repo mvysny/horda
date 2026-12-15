@@ -1,8 +1,14 @@
 """The command lines that reach a box or a VM, through the system's own ssh and its config."""
 
+import hashlib
+import os
 import re
+import shlex
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
+
+from gi.repository import GLib
 
 from horda import boxes, process
 from horda.boxes import VM, Box
@@ -47,7 +53,8 @@ FAILED = 255
 # Nor a terminal, whatever ~/.ssh/config says, as it would end each line with a carriage return.
 _NO_TERMINAL = "-T"
 
-# Nor a shared connection: VMs on two boxes can have the same address, and would share it.
+# Nor a connection shared by the user's ControlPath, which names it by the address: VMs on two boxes
+# can have the same address, and would share it. Horda's own are named by the box or the VM.
 _ALONE = ["-S", "none"]
 
 # Port forwards from ~/.ssh/config would stay taken for as long as a box is watched, and one whose
@@ -55,18 +62,58 @@ _ALONE = ["-S", "none"]
 _NO_FORWARDS = ["-o", "ClearAllForwardings=yes"]
 
 
+def _master(control: str) -> list[str]:
+    """The connection that listens on `control`; ended when Horda ends it, even where ~/.ssh/config
+    says ControlPersist, which would keep it in the background."""
+    return ["-M", "-S", control, "-o", "ControlPersist=no"]
+
+
+def _client(control: str) -> list[str]:
+    """Goes through the master on `control` if there is one, and connects by itself if not, with
+    its own options (R_ssh_master). Never a master itself, whatever ~/.ssh/config says."""
+    return ["-o", "ControlMaster=no", "-S", control]
+
+
 @dataclass(frozen=True)
 class Route:
     """Where `locate` found a VM."""
 
     address: str
+    clean: bool = False
+    """Whether it is the address of the VM's filter, on a network where no VM can pose as another;
+    see D_vm_keys."""
 
 
-def on_box(box: Box, command: str) -> list[str]:
-    """Runs a `sh` command on a box, which may be this computer."""
-    if box.host is None:
+def control(name: str) -> Path:
+    """Where a connection of Horda's that others share listens, for `name`, such as a VM's id: in a
+    folder of this user's runtime folder, apart for each Horda, and short, as a socket's path has
+    room for about a hundred bytes. See `fresh_socket`."""
+    digest = hashlib.sha256(name.encode()).hexdigest()[:16]
+    return Path(GLib.get_user_runtime_dir(), "horda", f"{os.getpid()}-{digest}")
+
+
+def fresh_socket(path: Path) -> None:
+    """Makes the folder of a socket of `control`'s, only the user's, and takes away a socket left
+    behind there by an ssh that was killed: a master would run without one (R_ssh_master). Raises
+    OSError if the folder can't be made."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+
+
+def box_socket(box: Box) -> Path | None:
+    """Where the master of the box's connections listens: its report's connection, see
+    D_shared_connections. None for this computer, which needs no ssh."""
+    return None if box.host is None else control(f"box {box.host}")
+
+
+def on_box(box: Box, command: str, master: bool = False) -> list[str]:
+    """Runs a `sh` command on a box, which may be this computer. Through the box's master, or as
+    the master with `master`, whose connection the others then share."""
+    socket = box_socket(box)
+    if box.host is None or socket is None:
         return ["sh", "-c", command]
-    return [*_SSH, *_BOX_KEY, _NO_TERMINAL, *_ALONE, *_NO_FORWARDS, "--", box.host, in_sh(command)]
+    shared = _master(str(socket)) if master else _client(str(socket))
+    return [*_SSH, *_BOX_KEY, _NO_TERMINAL, *shared, *_NO_FORWARDS, "--", box.host, in_sh(command)]
 
 
 def in_sh(command: str) -> str:
@@ -95,11 +142,14 @@ def login(vm: VM, route: Route, command: str) -> list[str]:
 
 
 def _to_vm(vm: VM, route: Route, control: str | None) -> list[str]:
-    shared = _ALONE if control is None else ["-M", "-S", control]
+    shared = _ALONE if control is None else _master(control)
     argv = [*_SSH, *_ANY_KEY, *shared, "-o", f"HostName={route.address}"]
-    if vm.box.host is not None:
-        # Not ProxyJump: it doesn't pass BatchMode on, see R_ssh_jump.
-        proxy = [*_SSH, *_BOX_KEY, _NO_TERMINAL, *_ALONE, "-W", "'[%h]:%p'", "--", vm.box.host]
+    socket = box_socket(vm.box)
+    if vm.box.host is not None and socket is not None:
+        # Not ProxyJump: it doesn't pass BatchMode on, see R_ssh_jump. Through the box's master, so
+        # the box's handshake is done already; a shell runs the line, so the path is quoted.
+        through = _client(shlex.quote(str(socket)))
+        proxy = [*_SSH, *_BOX_KEY, _NO_TERMINAL, *through, "-W", "'[%h]:%p'", "--", vm.box.host]
         argv += ["-o", "ProxyCommand=" + " ".join(proxy)]
     return [*argv, *_NO_FORWARDS]
 
@@ -135,7 +185,7 @@ def locate(
             return
         network = boxes.parse_network(vm, printed)
         if network.address is not None:
-            on_route(Route(network.address))
+            on_route(Route(network.address, clean=True))
         elif only_clean:
             on_problem(refusal(network))
         else:

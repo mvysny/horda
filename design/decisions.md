@@ -99,12 +99,13 @@ default, has Horda refuse a VM whose network isn't clean and say what lets anoth
 virtui's health check sets the filter up. The filter helps the admin's own `ssh 192.168.122.5` on
 the box too.
 
-The box's key is always checked, with `StrictHostKeyChecking=yes` and the user's own files, on its
-own and in each VM connection's `ProxyCommand`: the verdict, the address and the way to the VM all
-come from the box, and are worth what that check is worth. ssh keeps the first value of an option
-(`R_ssh_known_hosts`), so the VM's options never share a list with the box's: first, they would make
-the box's key unchecked. A key that ssh refuses is therefore always a box's, and the window says to
-accept it with `ssh tower`.
+The box's key is always checked, with `StrictHostKeyChecking=yes` and the user's own files: when
+the connection that the others share connects (`D_shared_connections`), and by each one that
+connects by itself, also in a VM connection's `ProxyCommand`. The verdict, the address and the way
+to the VM all come from the box, and are worth what that check is worth. ssh keeps the first value
+of an option (`R_ssh_known_hosts`), so the VM's options never share a list with the box's: first,
+they would make the box's key unchecked. A key that ssh refuses is therefore always a box's, and the
+window says to accept it with `ssh tower`.
 
 Why not trust the first key of a VM and refuse a changed one, as Horda did: it catches a VM that
 turns rogue after the acceptance, but only until the next reinstall, and it costs the acceptances.
@@ -161,6 +162,41 @@ listens: its ssh would then hold the user's own ports while a tab is open, and t
 it. Why not a config made from what `ssh -G` prints, without the forwards: that output isn't meant to
 be read back as a config, and every option ssh adds would have to pass through it. Why not only say
 which line of the config is in the way: the tab still couldn't connect.
+
+## D_shared_connections — Why do a box's connections go through the one that brings its report, rather than each connecting alone?
+
+A new terminal took over a second with a box over ssh, more than half of it in handshakes: five
+connections one after the other, each a key exchange and a login of 80–130 ms even without a
+network in between, and more with one; and each command on the box waits some 100 ms more for the
+login shell there to start (measured 2026-12-15, the box as `localhost` over its sshd, the VMs of
+`bin/vms`). So the connection that brings the box's report, open for as long as the box is
+watched, is a master with a control socket of Horda's, and every other connection to the box goes
+through it: `locate`, starting and shutting down a VM, and the `-W` of each connection to a VM. A
+box over ssh then costs about what the computer Horda runs on does: a new terminal 0.4 s less, and
+every connection to a VM one handshake less. The box's key is checked when the master connects, as
+it was for the report's own connection; a key that changes meanwhile counts from its next one.
+
+A client passes `ControlMaster=no`: with no master, or none that listens, ssh connects by itself,
+with the client's own options, the box's key check among them (`R_ssh_master`), so a box whose
+master is down works as before. The master passes `ControlPersist=no`, as code-server's does
+(`D_own_forward`): a `ControlPersist` of `~/.ssh/config` would keep it in the background after
+Horda ended it. A killed ssh leaves its socket behind, and a client says so before it connects by
+itself, also into a terminal, so Horda takes the socket away whenever the master ends. The socket is
+named by the box, never by the address, and apart for each Horda.
+
+After a suspend the master may be dead, and its clients would wait for it until ssh noticed, 15
+seconds and more (`R_ssh_master`). So after a wake the master has five seconds to bring a report,
+due every two, or it is made anew, and the clients that waited for it connect by themselves. A
+connection that lasted the suspend is kept, with the code-server pages that go through it. The price
+of sharing: when the master ends, so does every connection to the box's VMs that goes through it, as
+when the user removes the box; a terminal connects again by itself, a page loads anew.
+
+The socket lets any program of the user's run commands on the box without logging in. That is no
+more than the user's key allows, unless the key wants a touch or a confirmation for each use, as a
+FIDO key or `ssh-add -c` do: the socket skips that. With such a key, each handshake of Horda's would
+want one, five for a terminal. Why not keep the route that `locate` found for a while instead: it
+saves only the box's handshake and its `virsh` calls, and the report sees neither a NIC hot-plugged
+into a running VM nor a changed filter, either of which can make a network unclean (`D_vm_keys`).
 
 ## D_links — Why may a page open a window only within seconds of a key or a click in its tab, and why does a folder of its own code-server open in a tab?
 

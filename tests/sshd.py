@@ -105,9 +105,22 @@ class RealSsh:
 
     def cut(self, key_name: str) -> None:
         """Ends every connection to a machine, as a crash of it would. It takes new ones."""
+        self._signal(key_name, signal.SIGKILL)
+
+    def freeze(self, key_name: str) -> None:
+        """Every connection to a machine stops answering, as after a suspend that the network
+        didn't last through, and ssh notices only when its keep-alives go unanswered. It takes new
+        ones."""
+        self._signal(key_name, signal.SIGSTOP)
+
+    def logins(self, key_name: str) -> int:
+        """How many times ssh logged in to a machine."""
+        return (self._folder / f"{key_name}-log").read_text().count("Accepted publickey")
+
+    def _signal(self, key_name: str, number: signal.Signals) -> None:
         for pid in _below(self._sshds[key_name].pid):
             try:
-                os.kill(pid, signal.SIGKILL)
+                os.kill(pid, number)
             except ProcessLookupError:
                 continue  # it ended with the one before it
 
