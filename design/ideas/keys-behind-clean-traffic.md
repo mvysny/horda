@@ -22,8 +22,8 @@ the box whether it does.
    the box's admin to add it, with virtui; failing that, it says how to check the key by hand: on
    the VM's own screen, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, compared with the
    fingerprint ssh shows; for a stale key, the `ssh-keygen -f <file> -R web.tower` that ssh's own
-   message prints; then the `ssh` that accepts it. Horda runs none of these. Where the accepted keys
-   go: `Q_known_hosts_file`.
+   message prints; then the `ssh` that accepts it. Horda runs none of these. The accepted keys
+   go to `~/.ssh/known_hosts.horda` (see Decided).
 3. **virtui's health check learns to add the filter:** a DHCP reservation in the network for the
    VM's MAC and address, and `<filterref filter='clean-traffic'><parameter name='IP' value='…'/>`
    in its interface, live and in its config.
@@ -83,7 +83,7 @@ For the window's advice and virtui's:
 - **Detect the takeover from the box's ARP table and bridge.** The address's MAC, that MAC's port
   and each VM's port do show who answers. But it is a sample, not a lock: a `phone` that knows the
   check takes the address after it, and the page's first request carries the cookie before an alarm
-  could. Kept for one use, `Q_mismatch`.
+  could. It may come back for one use: naming who answers when ssh refuses a key (see Decided).
 - **The box hands over the VM's key from its guest agent** (this file's former proposal). It works
   on any network with no admin, but Fedora's SELinux refuses the read (`R_qemu_ga_files`), each boot
   taints the VM, a `locate` takes nine more `virsh` calls, Horda keeps a known_hosts file of its own,
@@ -97,8 +97,8 @@ For the window's advice and virtui's:
 
 The name Horda keeps a key under, `web.tower`, doesn't change with the address, so the lines for
 `*.tower` in `~/.ssh/known_hosts` can be copied to another computer as they are; in a hashed file,
-`ssh-keygen -F web.tower` finds them. With `Q_known_hosts_file` as proposed, the whole of
-`~/.ssh/known_hosts.horda` can be copied.
+`ssh-keygen -F web.tower` finds them. Once keys go to `~/.ssh/known_hosts.horda`, the whole file
+can be copied.
 
 ## Decided (2026-12-15)
 
