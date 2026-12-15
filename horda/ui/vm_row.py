@@ -11,16 +11,34 @@ from horda.colours import Colours
 from horda.guard import Guard
 from horda.state import StateError
 from horda.ui.dot import dot, ring
+from horda.ui.tint import style
 
 RETRY_SECONDS = 2
 """How soon to ask again a VM that didn't answer; each further time waits twice as long."""
 MOST_RETRY_SECONDS = 60
-PULSE_MILLISECONDS = 100
+STATUS = "vm-status"
+"""The class of the icon in front of a VM that says its state."""
+ICONS = {
+    State.RUNNING: ("media-playback-start-symbolic", "success"),
+    State.OFF: ("media-playback-stop-symbolic", "dim-label"),
+    State.OTHER: ("media-playback-pause-symbolic", "dim-label"),
+}
+"""The icon of each state, and its class."""
+NOT_RUNNING = "vm-not-running"
+COLOUR = "vm-colour"
+NOT_RUNNING_STYLE = f"""
+row.{NOT_RUNNING} .title > .title, row.{NOT_RUNNING} .{COLOUR} {{ opacity: 0.55; }}
+"""
 
 
 class VMRow(Adw.ActionRow):
     """What the VM is doing, buttons to start it and to shut it down, and its colour, which the
     user may change. While it runs, the row knows its folders, if `guard` lets Horda connect.
+
+    The state is an icon in front of the colour, as the box reported it last: a green ▶ for a VM
+    that runs, a grey ■ or ⏸ for one that doesn't, whose name is dimmed too. The buttons say in
+    words what they do. Icons alone, a green ▶ that started the VM and a red ■ that shut it down,
+    were read as its state, the opposite one.
 
     `on_folders` is called whenever `listing` or `problem` changed. `on_sessions` gets the VM's
     tmux sessions, and what tmux complained about, once: when it first answered.
@@ -48,28 +66,26 @@ class VMRow(Adw.ActionRow):
         self._sessions_asked = False
         self._asking = False
         self._retry_seconds = RETRY_SECONDS
+        self._starting = False
+        """Start was clicked, and the box hasn't reported the VM changed since."""
+        self._start_problem: str | None = None
+        """Why virsh didn't start the VM, until the VM changes or Start is clicked again."""
         self._just_started = False
         """virsh started the VM and the box hasn't reported since. Its next report is shown even
         if the VM is as it was: off, if it ended before that report."""
+        self._asking_down = False
+        """virsh is asking the VM to shut down. Once it did, the user may ask again."""
         self._shutting_down = False
         """The VM was asked to shut down, and the box hasn't reported it off since."""
         self._shutdown_problem: str | None = None
         """Why virsh didn't ask the VM to shut down, until the VM changes."""
-        # Their tooltips name the VM, see _describe.
-        self._start = Gtk.Button(
-            icon_name="media-playback-start-symbolic",
-            valign=Gtk.Align.CENTER,
-            css_classes=["flat", "success"],
-        )
+        style(self.get_display(), NOT_RUNNING_STYLE)
+        self._start = Gtk.Button(label="Start", valign=Gtk.Align.CENTER)
         self._start.connect("clicked", lambda _: self._start_vm())
-        self._waiting = _Pulsing(valign=Gtk.Align.CENTER, width_request=60)
-        self._shutdown = Gtk.Button(
-            icon_name="media-playback-stop-symbolic",
-            valign=Gtk.Align.CENTER,
-            css_classes=["flat", "error"],
-        )
+        self._waiting = Adw.Spinner(valign=Gtk.Align.CENTER, visible=False)
+        self._shutdown = Gtk.Button(label="Shut down", valign=Gtk.Align.CENTER)
         self._shutdown.connect("clicked", lambda _: self._shut_down())
-        for suffix in (self._start, self._waiting, self._shutdown):
+        for suffix in (self._waiting, self._start, self._shutdown):
             self.add_suffix(suffix)
 
         self._colours = colours
@@ -86,7 +102,7 @@ class VMRow(Adw.ActionRow):
             menu_model=menu,
             tooltip_text=tooltip,
             valign=Gtk.Align.CENTER,
-            css_classes=["flat"],
+            css_classes=["flat", COLOUR],
         )
         actions = Gio.SimpleActionGroup()
         for name, act in (
@@ -99,6 +115,8 @@ class VMRow(Adw.ActionRow):
             actions.add_action(action)
         self._colour.insert_action_group("colour", actions)
         self.add_prefix(self._colour)
+        self._status = Gtk.Image(valign=Gtk.Align.CENTER, margin_start=4, margin_end=4)
+        self.add_prefix(self._status)  # in front of the colour: a prefix goes first
         self._keep_colour(lambda: colours.give(vm))
 
         self._describe()
@@ -110,7 +128,8 @@ class VMRow(Adw.ActionRow):
             return
         self._just_started = False
         self.vm = vm
-        self._start.set_sensitive(True)
+        self._starting = False
+        self._start_problem = None
         # Not when it is shutting down, which may be a state of its own for a moment.
         self._shutting_down = self._shutting_down and vm.state is not State.OFF
         self._shutdown_problem = None
@@ -188,22 +207,24 @@ class VMRow(Adw.ActionRow):
     def _start_vm(self) -> None:
         # The button goes away with the focus in it, and then typing wouldn't reach the search.
         self.grab_focus()
-        self._start.set_sensitive(False)
-        self.set_subtitle("starting…")
+        self._starting = True
+        self._start_problem = None
+        self._describe()
         process.ask(ssh.on_box(self.vm.box, boxes.start_command(self.vm)), self._started)
 
     def _started(self, answer: process.Answer) -> None:
         if answer.error is not None:
-            self._start.set_sensitive(True)
-            self.set_subtitle(f"didn't start: {answer.error}")
+            self._starting = False
+            self._start_problem = answer.error
+            self._describe()
         # It worked, so the box's next report puts the row right, even one that says off as
         # before. Unless a report from while virsh started the VM said running, and did already.
-        elif not self._start.get_sensitive():
+        elif self._starting:
             self._just_started = True
 
     def _shut_down(self) -> None:
-        self.grab_focus()  # as for the start: the button may go away
-        self._shutdown.set_sensitive(False)
+        self.grab_focus()  # as for the start: the button goes away
+        self._asking_down = True
         self._shutting_down = True
         self._shutdown_problem = None
         self._describe()
@@ -211,11 +232,11 @@ class VMRow(Adw.ActionRow):
 
     def _asked_down(self, answer: process.Answer) -> None:
         # Again, for a VM that doesn't listen: the user may ask once more.
-        self._shutdown.set_sensitive(True)
+        self._asking_down = False
         if answer.error is not None:
             self._shutting_down = False
             self._shutdown_problem = answer.error
-            self._describe()
+        self._describe()
 
     def _choose_colour(self) -> None:
         dialog = Gtk.ColorDialog(title=f"The colour of {self.vm.label}'s tabs", with_alpha=False)
@@ -254,51 +275,50 @@ class VMRow(Adw.ActionRow):
         self._on_folders()
 
     def _describe(self) -> None:
+        state = self.vm.state
         self.set_title(self.vm.name)
-        self._start.set_visible(self.vm.state is State.OFF)
-        self._waiting.set_visible(self._shutting_down)
-        self._shutdown.set_visible(self.vm.state is State.RUNNING)
+        icon, look = ICONS[state]
+        said = state.value.capitalize()
+        self._status.set_from_icon_name(icon)
+        self._status.set_css_classes([STATUS, look])
+        self._status.set_tooltip_text(said)
+        self._status.update_property([Gtk.AccessibleProperty.LABEL], [said])
+        if state is State.RUNNING:
+            self.remove_css_class(NOT_RUNNING)
+        else:
+            self.add_css_class(NOT_RUNNING)
+        self._start.set_visible(state is State.OFF and not self._starting)
+        self._shutdown.set_visible(state is State.RUNNING and not self._asking_down)
+        self._waiting.set_visible(self._starting or self._shutting_down)
         # Texts, not markup.
-        self._start.set_tooltip_text(f"Start {self.vm.name}")
-        self._shutdown.set_tooltip_text(f"Shut {self.vm.name} down")
-        about = self.vm.state.value
-        if self._shutting_down:
-            about = "shutting down…"
-        elif self.vm.state is State.RUNNING:
-            if self.listing is not None:
-                count = self.listing.count
-                about += f" · {count} folder{'s' * (count != 1)}"
-                if self.problem is not None:
-                    about += ", asked again in vain"
-            elif self.problem is not None:
-                about += " · no folders yet"
-            else:
-                about += " · looking for folders…"
-            if self.problem is not None:
-                about += f": {self.problem}"
+        lines: list[str] = []
+        if self._starting:
+            lines.append("Starting…")
+        elif self._shutting_down:
+            lines.append("Shutting down…")
+        elif state is State.RUNNING:
+            lines.append(self._folders_said())
+        elif state is State.OTHER:
+            lines.append(said)  # ⏸ alone would say paused
+        if self._start_problem is not None:
+            lines.append(f"It didn't start: {self._start_problem}")
         if self._shutdown_problem is not None:
-            about += f"\nIt didn't shut down: {self._shutdown_problem}"
+            lines.append(f"It didn't shut down: {self._shutdown_problem}")
         if self._colour_problem is not None:
-            about += f"\nIts colour is gone once Horda ends: {self._colour_problem}"
-        self.set_subtitle(about)
+            lines.append(f"Its colour is gone once Horda ends: {self._colour_problem}")
+        self.set_subtitle("\n".join(lines))
 
-
-class _Pulsing(Gtk.ProgressBar):
-    """A bar that says something is under way, but not how far it got: it pulses while it is on
-    the screen."""
-
-    def __init__(self, **properties: object) -> None:
-        super().__init__(visible=False, **properties)
-        self._timer = 0
-        self.connect("map", lambda _: self._go())
-
-    def _go(self) -> None:
-        if not self._timer:  # still there, if it was gone and back within a pulse
-            self._timer = GLib.timeout_add(PULSE_MILLISECONDS, self._pulse)
-
-    def _pulse(self) -> bool:
-        if not self.get_mapped():
-            self._timer = 0
-            return False
-        self.pulse()
-        return True
+    def _folders_said(self) -> str:
+        """What a running VM's row says about its folders."""
+        if self.listing is not None:
+            count = self.listing.count
+            about = f"{count} folder{'s' * (count != 1)}"
+            if self.problem is not None:
+                about += ", asked again in vain"
+        elif self.problem is not None:
+            about = "No folders yet"
+        else:
+            about = "Looking for folders…"
+        if self.problem is not None:
+            about += f": {self.problem}"
+        return about

@@ -72,7 +72,7 @@ def test_shows_the_vms_of_this_computer_and_of_other_boxes(boxes, open_window):
     wait_until(
         lambda: (
             rows(window)
-            == {"web": "running · 2 folders", "attic": "off", "phone": "running · 3 folders"}
+            == {"web": "Running · 2 folders", "attic": "Off", "phone": "Running · 3 folders"}
         )
     )
     assert "This computer" in labels(window) and "tower" in labels(window)
@@ -127,7 +127,7 @@ def test_typing_finds_folders_in_all_vms(boxes, open_window, desktop):
 def test_escape_goes_back_from_the_matches_too(boxes, open_window, desktop):
     boxes.vm("local", "web", "work/shop")
     window = open_window()
-    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
+    wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
     desktop.type("shop")
     wait_until(lambda: "shop" in rows(window))
     desktop.press("Tab")
@@ -148,7 +148,7 @@ def test_the_chosen_match_stays_chosen_while_the_vms_change(
     shutil.rmtree(phone / "home")
     window = open_window()
     wait_until(lambda: "Connection refused" in rows(window).get("phone", ""))
-    wait_until(lambda: rows(window).get("web") == "running · 3 folders")
+    wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
     desktop.type("sh")
     wait_until(lambda: "shed" in rows(window))
     chosen = row(window, "shed")
@@ -168,7 +168,7 @@ def test_the_chosen_match_stays_chosen_while_the_vms_change(
 def test_typing_notices_new_folders(boxes, open_window, desktop):
     home = boxes.vm("local", "web", "work") / "home"
     window = open_window()
-    wait_until(lambda: rows(window) == {"web": "running · 1 folder"})
+    wait_until(lambda: rows(window) == {"web": "Running · 1 folder"})
     (home / "work" / "shop").mkdir()
     desktop.type("shop")
     wait_until(lambda: "shop" in rows(window))
@@ -177,10 +177,10 @@ def test_typing_notices_new_folders(boxes, open_window, desktop):
 def test_starts_a_vm_and_opens_its_folder(boxes, open_window, desktop, code_server):
     code_server(boxes.vm("tower", "web", "work/shop", state="off"))
     window = open_window("tower")
-    wait_until(lambda: rows(window) == {"web": "off"})
+    wait_until(lambda: rows(window) == {"web": "Off"})
     button(window, "Start").grab_focus()
     desktop.press("Enter")
-    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
+    wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
     # The button had the focus and is gone; typing still searches, and Enter opens.
     desktop.type("shop")
     wait_until(lambda: "shop" in rows(window))
@@ -192,56 +192,74 @@ def test_starts_a_vm_and_opens_its_folder(boxes, open_window, desktop, code_serv
 def test_says_why_a_vm_does_not_start(boxes, open_window, desktop):
     (boxes.vm("tower", "web", state="off") / "cannot-start").touch()
     window = open_window("tower")
-    wait_until(lambda: rows(window) == {"web": "off"})
+    wait_until(lambda: rows(window) == {"web": "Off"})
     button(window, "Start").grab_focus()
     desktop.press("Enter")
-    wait_until(lambda: "didn't start: error: Failed to start" in rows(window)["web"])
+    wait_until(lambda: "It didn't start: error: Failed to start" in rows(window)["web"])
+    assert rows(window)["web"].startswith("Off · It didn't start")
+    assert shown(window, "Start") and not waiting(window)
 
 
 def test_a_vm_that_ends_at_once_can_be_started_again(boxes, open_window, desktop):
     # Off before the start and off at the next report: nothing changed but the row.
     (boxes.vm("tower", "web", state="off") / "ends-at-once").touch()
     window = open_window("tower")
-    wait_until(lambda: rows(window) == {"web": "off"})
+    wait_until(lambda: rows(window) == {"web": "Off"})
     start = button(window, "Start")
     start.grab_focus()
     desktop.press("Enter")
-    wait_until(lambda: rows(window) == {"web": "starting…"})
-    wait_until(lambda: rows(window) == {"web": "off"})
-    assert start.get_sensitive()
+    wait_until(lambda: rows(window) == {"web": "Off · Starting…"})
+    assert waiting(window) and not shown(window, "Start")
+    wait_until(lambda: rows(window) == {"web": "Off"})
+    assert start.get_visible() and not waiting(window)
 
 
 def test_shuts_a_vm_down_and_waits_until_it_is_off(boxes, open_window, desktop):
     web = boxes.vm("tower", "web", "work/shop")
     window = open_window("tower")
-    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
+    wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
     assert not waiting(window)
-    button(window, "Shut web down").grab_focus()
+    button(window, "Shut down").grab_focus()
     desktop.press("Enter")
     wait_until(lambda: (web / "asked-to-shut-down").exists())
-    assert rows(window) == {"web": "shutting down…"} and waiting(window)
-    # The VM takes its time: still the same when it is reported as neither running nor off.
+    assert rows(window) == {"web": "Running · Shutting down…"} and waiting(window)
+    # Asked, and the VM takes its time: a VM that ignores it may be asked again.
+    wait_until(lambda: shown(window, "Shut down"))
+    assert rows(window) == {"web": "Running · Shutting down…"} and waiting(window)
+    # Reported as neither running nor off: nothing to ask any more.
     (web / "state").write_text("in shutdown\n")
-    wait_until(lambda: all(w.get_tooltip_text() != "Shut web down" for w in widgets(window)))
-    assert rows(window) == {"web": "shutting down…"} and waiting(window)
+    wait_until(lambda: rows(window) == {"web": "Paused or shutting down · Shutting down…"})
+    assert waiting(window) and not shown(window, "Shut down")
     (web / "state").write_text("off\n")
-    wait_until(lambda: rows(window) == {"web": "off"})
+    wait_until(lambda: rows(window) == {"web": "Off"})
     assert not waiting(window)
-    button(window, "Start web").grab_focus()
+    button(window, "Start").grab_focus()
     desktop.press("Enter")
-    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
+    wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
 
 
 def test_says_why_a_vm_does_not_shut_down(boxes, open_window, desktop):
     (boxes.vm("tower", "web", "work/shop") / "cannot-shut-down").touch()
     window = open_window("tower")
-    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
-    shutdown = button(window, "Shut web down")
+    wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
+    shutdown = button(window, "Shut down")
     shutdown.grab_focus()
     desktop.press("Enter")
     wait_until(lambda: "It didn't shut down: error: Failed to shutdown" in rows(window)["web"])
-    assert rows(window)["web"].startswith("running · 2 folders\n") and not waiting(window)
-    assert shutdown.get_sensitive()
+    assert rows(window)["web"].startswith("Running · 2 folders\n") and not waiting(window)
+    assert shutdown.get_visible()
+
+
+def test_a_paused_vm_says_so_and_offers_nothing(boxes, open_window):
+    boxes.vm("tower", "web", state="paused")
+    window = open_window("tower")
+    wait_until(lambda: rows(window) == {"web": "Paused or shutting down · Paused or shutting down"})
+    assert not shown(window, "Start") and not shown(window, "Shut down")
+
+
+def shown(window: Window, label: str) -> bool:
+    """Whether a button with this label is shown."""
+    return any(isinstance(w, Gtk.Button) and w.get_label() == label for w in widgets(window))
 
 
 def vm_id(vm: Path) -> str:
@@ -273,7 +291,7 @@ def test_leaves_out_a_recent_folder_that_is_gone(boxes, open_window, state_path)
     recent = [(vm_id(web), "work/shop"), (vm_id(web), "work/api"), ("0-gone", "work/old")]
     state.save_recent(state_path, recent)
     window = open_window()
-    wait_until(lambda: rows(window).get("web") == "running · 2 folders")
+    wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
     assert list(rows(window)) == ["shop", "web"]
 
 
@@ -281,7 +299,7 @@ def test_keeps_a_recent_folder_inside_a_project(boxes, open_window, state_path):
     web = boxes.vm("local", "web", "work/shop/.git", "work/shop/api")
     state.save_recent(state_path, [(vm_id(web), "work/shop/api"), (vm_id(web), "work/old/api")])
     window = open_window()
-    wait_until(lambda: rows(window).get("web") == "running · 2 folders")
+    wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
     assert list(rows(window)) == ["api", "web"]
 
 
@@ -350,7 +368,7 @@ def test_the_recent_matches_come_first_and_not_again_after_them(
     attic = boxes.vm("local", "attic", "work/shell", state="off")
     state.save_recent(state_path, [(vm_id(web), "work/shelf"), (vm_id(attic), "work/shell")])
     window = open_window()
-    wait_until(lambda: rows(window).get("web") == "running · 3 folders")
+    wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
     desktop.type("sh")
     # The newest of two as good matches first, also in a VM that is off.
     wait_until(
@@ -386,13 +404,13 @@ def test_waits_for_a_vm_that_is_still_booting(boxes, open_window):
     window = open_window("tower")
     wait_until(lambda: "no network address yet" in rows(window).get("web", ""))
     (web / "address").write_text(address)
-    wait_until(lambda: rows(window) == {"web": "running · 1 folder"})
+    wait_until(lambda: rows(window) == {"web": "Running · 1 folder"})
 
 
 def test_keeps_the_folders_of_a_vm_that_does_not_answer_for_a_moment(boxes, open_window, desktop):
     home = boxes.vm("local", "web", "work/shop") / "home"
     window = open_window()
-    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
+    wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
     home.rename(home.with_name("away"))
     desktop.type("shop")  # asks every VM again
     wait_until(lambda: "web: ssh: connect to host" in labels(window))
@@ -401,7 +419,7 @@ def test_keeps_the_folders_of_a_vm_that_does_not_answer_for_a_moment(boxes, open
         lambda: (
             rows(window)
             .get("web", "")
-            .startswith("running · 2 folders, asked again in vain: ssh: connect to host")
+            .startswith("Running · 2 folders, asked again in vain: ssh: connect to host")
         )
     )
     desktop.type("shop")
@@ -412,7 +430,7 @@ def test_a_listing_cut_short_is_no_listing(boxes, open_window):
     (boxes.vm("local", "web", "work/shop", "work/api") / "connection-lost").touch()
     window = open_window()
     wait_until(lambda: "closed by remote host" in rows(window).get("web", ""))
-    assert rows(window)["web"].startswith("running · no folders yet: Connection to")
+    assert rows(window)["web"].startswith("Running · No folders yet: Connection to")
 
 
 def test_enter_before_the_vms_answered_opens_the_folder_once_they_did(
@@ -435,7 +453,7 @@ def test_finds_folders_behind_links(boxes, open_window, desktop):
     (vm / "home" / "work" / "projects").symlink_to(vm / "data")
     (vm / "home" / "work" / "loop").symlink_to("..")
     window = open_window()
-    wait_until(lambda: rows(window) == {"web": "running · 3 folders"})
+    wait_until(lambda: rows(window) == {"web": "Running · 3 folders"})
     desktop.type("shop")
     wait_until(lambda: rows(window) == {"shop": "~/work/projects/shop [web]"})
 
@@ -443,7 +461,7 @@ def test_finds_folders_behind_links(boxes, open_window, desktop):
 def test_projects_come_first_and_the_folders_inside_them_are_left_out(boxes, open_window, desktop):
     boxes.vm("local", "web", "work/acme/billing/.git", "work/acme/billing/billing-core")
     window = open_window()
-    wait_until(lambda: rows(window) == {"web": "running · 3 folders"})
+    wait_until(lambda: rows(window) == {"web": "Running · 3 folders"})
     desktop.type("acme")
     wait_until(lambda: list(rows(window)) == ["billing", "acme"])
 
@@ -454,7 +472,7 @@ def test_one_unreachable_vm_or_box_does_not_hide_the_others(boxes, open_window, 
     window = open_window("attic")
     wait_until(lambda: "Could not resolve hostname attic" in labels(window))
     wait_until(lambda: "Connection refused" in rows(window).get("phone", ""))
-    wait_until(lambda: rows(window)["web"] == "running · 2 folders")
+    wait_until(lambda: rows(window)["web"] == "Running · 2 folders")
     desktop.type("shop")
     wait_until(lambda: "shop" in rows(window))
     assert "attic: ssh: Could not resolve hostname attic" in labels(window)
@@ -473,7 +491,7 @@ def test_adds_a_box_and_remembers_it(boxes, open_window, desktop, state_path):
     focus_new_box(window)
     desktop.type("tower")
     desktop.press("Enter")
-    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
+    wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
     assert state.load(state_path) == [at("tower")]
     # The focus went back, so typing searches again.
     desktop.type("shop")
@@ -1206,13 +1224,13 @@ def test_a_vm_is_reached_at_the_address_of_its_filter_not_of_its_lease(
     state.save_only_clean(state_path, only_clean)
     window = open_window()
     if filtered:
-        reached = {"web": "running · 2 folders", "phone": "running · 3 folders"}
+        reached = {"web": "Running · 2 folders", "phone": "Running · 3 folders"}
         wait_until(lambda: rows(window) == reached)
     elif only_clean:
         wait_until(lambda: "Horda doesn't connect" in rows(window).get("web", ""))
     else:
         wait_until(
-            lambda: rows(window) == {"web": "running · 3 folders", "phone": "running · 3 folders"}
+            lambda: rows(window) == {"web": "Running · 3 folders", "phone": "Running · 3 folders"}
         )
 
 
@@ -1228,14 +1246,14 @@ def test_with_the_switch_on_a_vm_that_another_could_pose_as_is_refused_until_it_
     window = open_window("tower")
     wait_until(lambda: "Horda doesn't connect" in rows(window).get("web", ""))
     assert rows(window)["web"] == (
-        "running · no folders yet: Horda doesn't connect, as another VM could pose as it: phone's"
+        "Running · No folders yet: Horda doesn't connect, as another VM could pose as it: phone's"
         " clean-traffic filter has no IP; the port enp3s0 has no clean-traffic filter. virtui's"
         " health check gives every VM a clean-traffic filter with an IP; or the preferences let"
         " Horda connect all the same"
     )
     boxes.filter(phone)
     (boxes.box("tower") / "bridge-ports").unlink()
-    reached = {"web": "running · 2 folders", "phone": "running · 2 folders"}
+    reached = {"web": "Running · 2 folders", "phone": "Running · 2 folders"}
     wait_until(lambda: rows(window) == reached, 15)
 
 
@@ -1244,7 +1262,7 @@ def test_the_switch_in_the_preferences_counts_from_the_next_connection_and_is_ke
 ):
     boxes.vm("local", "web", "work/shop")
     window = open_window()
-    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
+    wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
     switch = advanced_switch(window, desktop)
     assert not switch.get_active()
     desktop.press(" ")
@@ -1252,7 +1270,7 @@ def test_the_switch_in_the_preferences_counts_from_the_next_connection_and_is_ke
     desktop.press("Escape")
     wait_until(lambda: not any(isinstance(w, Adw.PreferencesDialog) for w in widgets(window)))
     # The connection that the row made stays; Horda's next one is refused.
-    assert rows(window) == {"web": "running · 2 folders"}
+    assert rows(window) == {"web": "Running · 2 folders"}
     window.destroy()
     window = open_window()
     wait_until(lambda: "web has no clean-traffic filter" in rows(window).get("web", ""))

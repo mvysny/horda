@@ -165,10 +165,12 @@ Host web
   10000 and 19999, the same one each time, and open to the other users of your computer, as with
   `ssh -L`. A folder that code-server opens in a new window, such as a worktree's, opens in a tab
   right after. A download is refused: use `scp`.
-- **Start** a VM with the green ▶ in its row. Its folders can be found as soon as it answers.
-- **Shut a VM down** with the red ■: its system is asked to shut down, as by its power button,
-  and a bar moves until the VM is off. Its tmux sessions end with it. A VM that ignores the
-  request goes on running; the ■ asks again.
+- **A VM's state** is the icon in front of it: a green ▶ while it runs, a grey ■ while it is off,
+  and its name dimmed, a grey ⏸ while it is paused or shutting down.
+- **Start** a VM with the Start in its row. Its folders can be found as soon as it answers.
+- **Shut a VM down** with Shut down: its system is asked to shut down, as by its power button,
+  and a spinner turns until the VM is off. Its tmux sessions end with it. A VM that ignores the
+  request goes on running; Shut down asks again.
 - **A colour** per VM tints its tabs, and a line of it marks the tab that is shown, so a glance
   says in which VM a tab is. In Projects, each folder names its VM on a pill of that colour. A new
   VM gets the colour that the fewest others have; the dot in front of its name changes it or takes
