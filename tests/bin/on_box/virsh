@@ -3,8 +3,9 @@
 # conftest.py. Prints what virsh 12.6 prints, its blank last line too. A file `cannot-start` in a
 # VM's folder makes `start` fail, `ends-at-once` makes it work but leaves the VM off. `shutdown`
 # only asks, as the real one does: it leaves `asked-to-shut-down`, and the test turns the VM off,
-# unless a file `cannot-shut-down` makes it fail. A file `hostname` is what the VM's guest agent
-# says; without one, the VM has no agent.
+# unless a file `cannot-shut-down` makes it fail. A file `lease` is the address that the VM's lease
+# says, if not its own. Each running VM has a port, named in its file `port`, on the bridge virbr0;
+# a file `filter` gives that port libvirt's clean-traffic filter, with the IPs in it.
 cd "$FAKE_BOXES/${FAKE_BOX:-local}" || exit 1
 [ ! -e broken ] || { printf '\nerror: failed to connect to the <hypervisor>\n' >&2; exit 1; }
 shopt -s nullglob
@@ -26,15 +27,55 @@ case "$*" in
     printf "Domain '%s' is being shutdown\n\n" "$2" ;;
   "domifaddr "*" --source lease")
     vm="$(vm_with "$2")"
+    leased="$vm/address"
+    [ ! -e "$vm/lease" ] || leased="$vm/lease"
     echo " Name       MAC address          Protocol     Address"
     echo "-------------------------------------------------------------------------------"
-    [ ! -s "$vm/address" ] || echo " vnet0      52:54:00:aa:bb:cc    ipv4         $(cat "$vm/address")/24"
+    [ ! -s "$leased" ] || echo " vnet0      52:54:00:aa:bb:cc    ipv4         $(cat "$leased")/24"
     echo ;;
   "domifaddr "*) echo ;;
-  "domhostname "*" --source agent")
+  "dumpxml "*)
     vm="$(vm_with "$2")"
-    [ -e "$vm/hostname" ] || { echo 'error: failed to get hostname' >&2; exit 1; }
-    cat "$vm/hostname"
+    [ -n "$vm" ] || { printf "error: failed to get domain '%s'\n" "$2" >&2; exit 1; }
+    echo "<domain type='kvm'>"
+    echo "  <uuid>$2</uuid>"
+    echo "  <devices>"
+    echo "    <interface type='network'>"
+    if grep -qx running "$vm/state"; then
+      echo "      <source network='default' bridge='virbr0'/>"
+      echo "      <target dev='$(cat "$vm/port")'/>"
+    else
+      echo "      <source network='default'/>"
+    fi
+    echo "    </interface>"
+    echo "  </devices>"
+    echo "</domain>"
     echo ;;
+  "domstats --interface --list-running")
+    for vm in */; do
+      grep -qx running "$vm/state" || continue
+      printf "Domain: '%s'\n  net.count=1\n  net.0.name=%s\n\n" "${vm%/}" "$(cat "$vm/port")"
+    done ;;
+  "nwfilter-binding-list")
+    echo " Port Dev   Filter"
+    echo "---------------------------"
+    for vm in */; do
+      grep -qx running "$vm/state" && [ -e "$vm/filter" ] || continue
+      echo " $(cat "$vm/port")     clean-traffic"
+    done
+    echo ;;
+  "nwfilter-binding-dumpxml "*)
+    for vm in */; do
+      [ "$(cat "$vm/port")" = "$2" ] && grep -qx running "$vm/state" && [ -e "$vm/filter" ] || continue
+      name="$(printf %s "${vm%/}" | sed -e "s/&/\&amp;/g" -e "s/</\&lt;/g" -e "s/>/\&gt;/g")"
+      printf "<filterbinding>\n  <owner>\n    <name>%s</name>\n" "$name"
+      printf "    <uuid>%s</uuid>\n  </owner>\n" "$(cat "$vm/uuid")"
+      printf "  <portdev name='%s'/>\n  <filterref filter='clean-traffic'>\n" "$2"
+      for ip in $(cat "$vm/filter"); do printf "    <parameter name='IP' value='%s'/>\n" "$ip"; done
+      printf "  </filterref>\n</filterbinding>\n\n"
+      exit 0
+    done
+    printf "error: Network filter binding not found: no nwfilter binding for port dev '%s'\n" "$2" >&2
+    exit 1 ;;
   *) echo "the fake virsh doesn't know: $*" >&2; exit 1 ;;
 esac

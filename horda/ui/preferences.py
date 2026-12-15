@@ -5,6 +5,7 @@ from functools import cache
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango, Vte
 
+from horda.guard import Guard
 from horda.state import StateError
 from horda.terminal_style import TerminalStyle
 from horda.themes import Theme
@@ -28,13 +29,49 @@ CSS = ".horda-preview { padding: 10px 12px; border-radius: 12px; }"
 """The text off the rounded corners, which the terminal's background fills too."""
 
 
-class Preferences(Adw.PreferencesDialog):
-    """Horda's settings, a page each. There is only the terminals' for now, and libadwaita shows
-    the pages' tabs once there are two, see R_gtk_keys."""
+ONLY_CLEAN = "Connect only to VMs that no other VM can pose as"
 
-    def __init__(self, style: TerminalStyle) -> None:
+ONLY_CLEAN_DETAIL = (
+    "Needs libvirt's clean-traffic filter with a fixed IP on every VM of the box's network;"
+    " virtui's health check adds it."
+)
+
+
+class Preferences(Adw.PreferencesDialog):
+    """Horda's settings, a page each, which libadwaita shows as tabs, see R_gtk_keys."""
+
+    def __init__(self, style: TerminalStyle, guard: Guard) -> None:
         super().__init__(title="Preferences")
         self.add(TerminalPage(style))
+        self.add(AdvancedPage(guard))
+
+
+class AdvancedPage(Adw.PreferencesPage):
+    """Whether Horda connects to a VM whose network lets another VM pose as it, see horda.guard.
+
+    It counts from the next connection on. If the state file can't keep it, the page says so.
+    """
+
+    def __init__(self, guard: Guard) -> None:
+        super().__init__(title="Advanced", icon_name="preferences-other-symbolic")
+        self._guard = guard
+        self._switch = Adw.SwitchRow(
+            title=ONLY_CLEAN, subtitle=ONLY_CLEAN_DETAIL, active=guard.only_clean
+        )
+        self._switch.connect("notify::active", lambda *_: self._turned())
+        self._problem = Gtk.Label(wrap=True, xalign=0, visible=False, css_classes=["error"])
+        group = Adw.PreferencesGroup()
+        group.add(self._switch)
+        group.add(self._problem)
+        self.add(group)
+
+    def _turned(self) -> None:
+        try:
+            self._guard.set_only_clean(self._switch.get_active())
+            self._problem.set_visible(False)
+        except (StateError, OSError) as e:
+            self._problem.set_label(f"This is gone once Horda ends: {e}")
+            self._problem.set_visible(True)
 
 
 class TerminalPage(Adw.PreferencesPage):

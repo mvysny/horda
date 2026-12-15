@@ -16,8 +16,6 @@ _SSH = [
     # Fail instead of asking for a password: mostly there is no terminal to ask on, and where there
     # is one, the other connections to the VM would fail all the same.
     "-o", "BatchMode=yes",
-    # Horda never decides whether a key is the right one; `advice` says how the user does.
-    "-o", "StrictHostKeyChecking=yes",
     "-o", "ConnectTimeout=5",
     # Notice within 15 seconds that the other side is gone, above all after a suspend.
     "-o", "ServerAliveInterval=5",
@@ -27,6 +25,20 @@ _SSH = [
     # they would be the VM's, ~. ends the connection, and ~C! runs a command here (R_ssh_escape).
     "-o", "EscapeChar=none",
     "-o", "PermitLocalCommand=no",
+]  # fmt: skip
+
+# Who reaches a box has to know its key: whatever the box says about its VMs is worth what that
+# check is worth. ssh keeps the first value of an option, so the VM's below never share a list with
+# these: they would make the box's key unchecked if they came first. See D_vm_keys.
+_BOX_KEY = ["-o", "StrictHostKeyChecking=yes"]
+
+# A VM's key is never checked, against no file: one that the user's files have for the name would
+# have ssh warn at each connection, into terminals too (R_ssh_forward). See D_vm_keys.
+_ANY_KEY = [
+    "-o", "StrictHostKeyChecking=no",
+    "-o", "UserKnownHostsFile=/dev/null",
+    "-o", "GlobalKnownHostsFile=/dev/null",
+    "-o", "KnownHostsCommand=none",
 ]  # fmt: skip
 
 FAILED = 255
@@ -45,19 +57,16 @@ _NO_FORWARDS = ["-o", "ClearAllForwardings=yes"]
 
 @dataclass(frozen=True)
 class Route:
-    """Where `locate` found a VM, and the name that ssh is to check the VM's key under."""
+    """Where `locate` found a VM."""
 
     address: str
-    key_name: str
-    """`own_key_name`, or the VM's hostname with `.local` if ssh knows a key under that name and
-    not under Horda's own: see D_key_by_hostname."""
 
 
 def on_box(box: Box, command: str) -> list[str]:
     """Runs a `sh` command on a box, which may be this computer."""
     if box.host is None:
         return ["sh", "-c", command]
-    return [*_SSH, _NO_TERMINAL, *_ALONE, *_NO_FORWARDS, "--", box.host, in_sh(command)]
+    return [*_SSH, *_BOX_KEY, _NO_TERMINAL, *_ALONE, *_NO_FORWARDS, "--", box.host, in_sh(command)]
 
 
 def in_sh(command: str) -> str:
@@ -86,10 +95,11 @@ def login(vm: VM, route: Route, command: str) -> list[str]:
 
 
 def _to_vm(vm: VM, route: Route, control: str | None) -> list[str]:
-    argv = [*_SSH, *(_ALONE if control is None else ["-M", "-S", control]), *_route(route)]
+    shared = _ALONE if control is None else ["-M", "-S", control]
+    argv = [*_SSH, *_ANY_KEY, *shared, "-o", f"HostName={route.address}"]
     if vm.box.host is not None:
         # Not ProxyJump: it doesn't pass BatchMode on, see R_ssh_jump.
-        proxy = [*_SSH, _NO_TERMINAL, *_ALONE, "-W", "'[%h]:%p'", "--", vm.box.host]
+        proxy = [*_SSH, *_BOX_KEY, _NO_TERMINAL, *_ALONE, "-W", "'[%h]:%p'", "--", vm.box.host]
         argv += ["-o", "ProxyCommand=" + " ".join(proxy)]
     return [*argv, *_NO_FORWARDS]
 
@@ -100,42 +110,22 @@ def forward(control: str, port: str) -> list[str]:
     return ["ssh", "-F", "none", "-S", control, "-O", "forward", "-L", port, "--", "horda"]
 
 
-def _route(route: Route) -> list[str]:
-    return ["-o", f"HostName={route.address}", "-o", f"HostKeyAlias={route.key_name}"]
-
-
 def host_name(vm: VM) -> str:
     """The VM's name as ssh accepts it: `My VM` is `My-VM`."""
     return re.sub(r"[^A-Za-z0-9_.-]", "-", vm.name).lstrip("-") or "vm"
 
 
-def own_key_name(vm: VM) -> str:
-    """What ssh keeps the VM's key under when the user accepts it through Horda: the VM's name and
-    its box's. The key belongs to the VM, not to an address that another VM may have tomorrow, nor
-    to a name that a VM on another box may have as well.
+def locate(
+    vm: VM,
+    only_clean: bool,
+    on_route: Callable[[Route], None],
+    on_problem: Callable[[str], None],
+) -> None:
+    """Asks the box for the VM's address, which it doesn't have until it has booted a little.
 
-    Part of the UUID too if the name had to be changed: `web 1` and `web-1` would both be `web-1`,
-    and ssh would refuse the key of the other one.
+    Where the VM's network is clean, the address is its filter's, not its lease's, which another
+    VM may have forged; elsewhere, unless `only_clean`, the lease's. See D_vm_keys.
     """
-    name = host_name(vm)
-    if name != vm.name:
-        name = f"{name}-{vm.uuid[-8:]}"
-    return name if vm.box.host is None else f"{name}.{vm.box.host.rpartition('@')[2]}"
-
-
-# Prints the first of the names after the host that ssh knows a key under, in the files that
-# ~/.ssh/config gives that host. The names are arguments, never part of the script.
-_KNOWN_COMMAND = (
-    'files=$(ssh -G -- "$1" 2>/dev/null | sed -n "s/^[a-z]*knownhostsfile //p"); shift; '
-    "for name; do for file in $files; do "
-    'if [ -f "$file" ] && ssh-keygen -F "$name" -f "$file" >/dev/null 2>&1; then '
-    'echo "$name"; exit; fi; done; done'
-)
-
-
-def locate(vm: VM, on_route: Callable[[Route], None], on_problem: Callable[[str], None]) -> None:
-    """Asks the box for the VM's address, which it doesn't have until it has booted a little, and
-    for the VM's hostname, under which ssh may know its key already: see D_key_by_hostname."""
 
     def answered(answer: process.Answer) -> None:
         printed = answer.output.decode(errors="replace")
@@ -143,22 +133,25 @@ def locate(vm: VM, on_route: Callable[[Route], None], on_problem: Callable[[str]
         if address is None:
             on_problem(answer.error or "it has no network address yet")
             return
-        own = own_key_name(vm)
-        hostname = boxes.parse_hostname(printed)
-        if hostname is None:
-            on_route(Route(address, own))
-            return
-        local = hostname if hostname.endswith(".local") else f"{hostname}.local"
-
-        def checked(known: process.Answer) -> None:
-            first = known.output.decode(errors="replace").strip()
-            on_route(Route(address, local if first == local else own))
-
-        # Horda's own name first: a clone has another VM's hostname, and maybe a key of its own.
-        argv = ["sh", "-c", _KNOWN_COMMAND, "sh", host_name(vm), own.lower(), local]
-        process.ask(argv, checked)
+        network = boxes.parse_network(vm, printed)
+        if network.address is not None:
+            on_route(Route(network.address))
+        elif only_clean:
+            on_problem(refusal(network))
+        else:
+            on_route(Route(address))
 
     process.ask(on_box(vm.box, boxes.locate_command(vm)), answered)
+
+
+def refusal(network: boxes.Network) -> str:
+    """Why Horda doesn't connect to a VM whose network isn't clean, and how the user changes
+    that."""
+    return (
+        f"Horda doesn't connect, as another VM could pose as it: {'; '.join(network.unclean)}."
+        f" virtui's health check gives every VM a {boxes.CLEAN_FILTER} filter with an IP;"
+        " or the preferences let Horda connect all the same"
+    )
 
 
 def advice_for_box(box: Box, error: str) -> str:
@@ -168,22 +161,18 @@ def advice_for_box(box: Box, error: str) -> str:
 
 
 def advice_for_vm(vm: VM, route: Route, error: str) -> str:
-    """A key is accepted under Horda's own name: one known under the VM's hostname that the VM
-    doesn't show may belong to another VM with that hostname."""
-    jump = [] if vm.box.host is None else ["-J", vm.box.host]
-
-    def by_hand(key_name: str) -> str:
-        return " ".join(["ssh", *jump, *_route(Route(route.address, key_name)), host_name(vm)])
-
-    own = own_key_name(vm)
-    why = f"ssh keeps the key as {own}, whatever address the VM gets. "
-    return _advice(error, by_hand(own), by_hand(route.key_name), why)
+    """A key that ssh refused is the box's, as a VM's is never checked; and none is kept for the
+    VM by hand either."""
+    by_hand = ["ssh", *([] if vm.box.host is None else ["-J", vm.box.host])]
+    by_hand += ["-o", f"HostName={route.address}", "-o", "StrictHostKeyChecking=no"]
+    by_hand += ["-o", "UserKnownHostsFile=/dev/null", host_name(vm)]
+    return _advice(error, vm.box.host and f"ssh {vm.box.host}", " ".join(by_hand))
 
 
-def _advice(error: str, accept: str, log_in: str, why: str = "") -> str:
+def _advice(error: str, accept: str | None, log_in: str) -> str:
     """Adds how to repair it, if it is the ssh setup that is wrong and not the other side."""
-    if "Host key verification failed" in error:
-        return f"{error}\n{why}Compare its key and accept it, once, in a terminal: {accept}"
+    if "Host key verification failed" in error and accept:
+        return f"{error}\nCompare its key and accept it, once, in a terminal: {accept}"
     if "Permission denied" in error:
         return f"{error}\nThis has to work in a terminal without a password: {log_in}"
     return error

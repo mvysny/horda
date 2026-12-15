@@ -19,6 +19,7 @@ from gi.repository import GLib
 from horda import process, ssh, tunnel
 from horda.boxes import VM
 from horda.folders import Folder
+from horda.guard import Guard
 
 RETRY_SECONDS = 3
 
@@ -154,9 +155,10 @@ class CodeServer:
     Connects again by itself. Horda doesn't start code-server; it is a service in the VM.
     """
 
-    def __init__(self, vm: VM, port: int) -> None:
+    def __init__(self, vm: VM, port: int, guard: Guard) -> None:
         self.vm = vm
         self.port = port
+        self._guard = guard
         self.settings: Settings | None = None
         """There once `connected` was true."""
         self.connected = False
@@ -304,7 +306,8 @@ class CodeServer:
 
     def _connect(self) -> None:
         self._attempt += 1
-        ssh.locate(self.vm, self._unless_stopped(self._located), self._unless_stopped(self._lost))
+        located, lost = self._unless_stopped(self._located), self._unless_stopped(self._lost)
+        ssh.locate(self.vm, self._guard.only_clean, located, lost)
 
     def _unless_stopped(self, callback: Callable[[T], None]) -> Callable[[T], None]:
         """Drops the answer if nobody waits for this attempt any more."""

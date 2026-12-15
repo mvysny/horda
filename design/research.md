@@ -298,8 +298,21 @@ as they change by the week.
 - With the `IP` given, a VM that announces another VM's address, from its own MAC or from the other VM's, moves neither the box's ARP entry nor the bridge's entry for that MAC (`bridge fdb show`). **[verified 2026-12-15, same]**
 - libvirt takes an `IP` that another port's filter has already: with the same `IP` on two ports, either VM may use the address. **[verified 2026-12-15, same]**
 - `virsh nwfilter-binding-list` prints a `Port Dev` and a `Filter` column, a line per filtered port. `virsh nwfilter-binding-dumpxml <port>` gives the owner's name and UUID, the MAC and the parameters: the `IP` if it was given, never a learned one. **[verified 2026-12-15, same]**
+- The list's first two lines are its head and a line of dashes, and its last is empty, also when no port is filtered. A filter given two `IP`s lists a parameter for each. **[verified 2026-12-15, same]**
+- `ip -j link show` prints each of the box's links as JSON; each port of a bridge has `master`, the bridge's name, and the bridge itself and a link of no bridge have none. **[verified 2026-12-15, iproute2 6.19.0]**
+- `virsh domstats --interface --list-running` prints, for each running VM, `Domain: '<name>'` and a line `net.<n>.name=<port>` for each of its ports, in one call. **[verified 2026-12-15, libvirt 12.0.0]**
 - A running VM's XML names its port, `vnet<n>`, and its bridge, `<source network='default' bridge='virbr0'/>`; the port gets a new number at each start and hot-plug. `/sys/class/net/<bridge>/brif/` lists the bridge's ports. **[verified 2026-12-15, same]**
 - A VM can get a lease from dnsmasq under another VM's MAC through `clean-traffic`, which doesn't look inside a DHCP request. **[unverified]**
+
+## R_vm_spoofing_by_hand — How do the test VMs pose as each other, get a port without a restart, or boot from another address?
+
+What the checks of `R_libvirt_spoofing` took, on the VMs of `bin/vms`, both on `default` with the dev box as their box.
+
+- Ubuntu 26.04's cloud image has no `arping`: a few lines of Python as root send the gratuitous ARP from a raw socket (`AF_PACKET`). In the background of `bin/vms ssh` it dies with the session; in its foreground it runs. **[verified 2026-12-15, Ubuntu 26.04's cloud image]**
+- Which VM answers at an address: `ssh <address> hostname` from the box, with `/dev/null` for the known_hosts files, beside `ip neigh show <address> dev virbr0`. **[verified 2026-12-15, same]**
+- `virsh attach-device --live` with a NIC of a fixed MAC adds a port to a running VM. Ubuntu's networkd takes such a NIC by DHCP at once, through dracut's `zzzz-dracut-default.network`, unless a `.network` with `Unmanaged=yes` for that MAC is there first. `virsh detach-interface --mac` takes it away; `detach-device` with the same XML finds two matches. **[verified 2026-12-15, libvirt 12.0.0, same]**
+- Ubuntu's initramfs takes a lease before the system's own network settings. Without networking in it (`omit_dracutmodules+=" systemd-networkd network systemd-network-management dyn-netconf net-lib "`, then `dracut -f`), and with the address in a `.network` under `/etc/systemd/network/` that sorts before netplan's, the VM's first packet comes from that address. It then has no address to ssh to; `virsh qemu-agent-command` with `guest-exec` still reaches it. **[verified 2026-12-15, same]**
+- `bin/vms reset` reverts the VMs' definitions too: a filter added with `--config` is gone after it. **[verified 2026-12-15]**
 
 ## R_ssh_jump — How does ssh reach a VM through its box?
 
@@ -319,6 +332,7 @@ as they change by the week.
 - Of an option given twice, ssh keeps the first value: `-o StrictHostKeyChecking=yes -o StrictHostKeyChecking=no` checks strictly. **[docs, ssh_config(5); verified 2026-12-15, same]**
 - ssh adds a key that it accepts to the first file of `UserKnownHostsFile`, and makes the file if there is none; hashed, as Ubuntu's `/etc/ssh/ssh_config` has `HashKnownHosts yes`. **[verified 2026-12-15, OpenSSH 10.2p1]**
 - A `KnownHostsCommand` adds keys after the files, and one that contradicts the machine's makes ssh warn as one in a file does. `-o KnownHostsCommand=none` on the command line drops the config's. **[docs, ssh_config(5); verified 2026-12-15, OpenSSH 10.2p1]**
+- With `StrictHostKeyChecking=no` and `/dev/null` as the first `UserKnownHostsFile`, ssh reads no later one: it logs in to a machine whose key another file has under the name, and at `LogLevel=ERROR` prints nothing, neither the "REMOTE HOST IDENTIFICATION HAS CHANGED" warning nor that it added the key. **[verified 2026-12-15, OpenSSH 10.2p1]**
 - `UpdateHostKeys`, on unless `UserKnownHostsFile` or `VerifyHostKeyDNS` is set, adds the other keys that the machine offers after the login to `UserKnownHostsFile`, if its key was found there and not in `GlobalKnownHostsFile`. **[docs, ssh_config(5), OpenSSH 10.2p1]**
 
 ## R_ssh_forward — What does ssh do with the forwards in `~/.ssh/config`, and how else does a port get added?

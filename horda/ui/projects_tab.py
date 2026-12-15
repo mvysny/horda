@@ -9,6 +9,7 @@ from horda import boxes, state
 from horda.boxes import VM, Box
 from horda.colours import Colours
 from horda.folders import Folder
+from horda.guard import Guard
 from horda.shell import Session
 from horda.terminal_style import TerminalStyle
 from horda.ui.box_group import BoxGroup
@@ -36,6 +37,7 @@ class ProjectsTab(Gtk.Box):
         state_path: Path,
         colours: Colours,
         style: TerminalStyle,
+        guard: Guard,
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[Session], str | None], None],
     ) -> None:
@@ -44,6 +46,7 @@ class ProjectsTab(Gtk.Box):
             getattr(self, f"set_margin_{side}")(24)
         self._state_path = state_path
         self._colours = colours
+        self._guard = guard
         self._added = state.load(state_path)
         self._groups: list[BoxGroup] = []
 
@@ -93,7 +96,7 @@ class ProjectsTab(Gtk.Box):
             child=Adw.ButtonContent(icon_name="emblem-system-symbolic", label="Preferences"),
             halign=Gtk.Align.CENTER,
         )
-        preferences.connect("clicked", lambda _: Preferences(style).present(self))
+        preferences.connect("clicked", lambda _: Preferences(style, guard).present(self))
         self.append(_clamped(self._search))
         self.append(_clamped(self._problems))
         self.append(self._pages)
@@ -112,7 +115,12 @@ class ProjectsTab(Gtk.Box):
 
     def _show_box(self, box: Box) -> None:
         group = BoxGroup(
-            box, self._colours, self._folders_changed, self._remove_box, self._on_sessions
+            box,
+            self._colours,
+            self._guard,
+            self._folders_changed,
+            self._remove_box,
+            self._on_sessions,
         )
         self._groups.append(group)
         self._boxes.append(group)

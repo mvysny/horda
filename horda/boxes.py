@@ -1,11 +1,13 @@
 """The boxes, which are the machines that have VMs, and what each one reports about itself."""
 
 import ipaddress
+import json
 import re
 import shutil
 from dataclasses import dataclass
 from enum import Enum
 from uuid import UUID
+from xml.etree import ElementTree
 
 
 @dataclass(frozen=True)
@@ -154,20 +156,40 @@ def shutdown_command(vm: VM) -> str:
     return f"! virsh list --state-running --uuid | grep -qx {vm.uuid} || virsh shutdown {vm.uuid}"
 
 
+_MARK = "horda: "
+"""Starts a line of `locate_command` that names the part after it; neither virsh nor ip prints
+one."""
+
+CLEAN_FILTER = "clean-traffic"
+"""libvirt's filter that keeps a VM to its own MAC and to the IPs that it is given, see
+R_libvirt_spoofing."""
+
+
 def locate_command(vm: VM) -> str:
     """Prints the VM's addresses: those libvirt gave out, then, for a bridged VM, those seen. Then
-    a line `name` and the hostname that the VM's guest agent gives, if it answers in time.
+    what `parse_network` reads: the VM's XML, the box's links, the ports of the running VMs and the
+    filter of each filtered port. Ends as the list of addresses does.
 
-    The VM's own words come last, where they can't pass for an address. Ends as the last list does.
+    All of it is the box's word, none of it the VM's: no hostname, which the VM gives itself.
     """
     ask = f"virsh domifaddr {vm.uuid} --source"
-    agent = f"timeout 5 virsh domhostname {vm.uuid} --source agent 2>/dev/null"
-    return f"{ask} lease; {ask} arp; listed=$?; echo name; {agent}; exit $listed"
+    bindings = (
+        "virsh nwfilter-binding-list | tail -n +3 | while read -r port filter; do"
+        f' [ -z "$port" ] || {{ echo {_MARK}binding; virsh nwfilter-binding-dumpxml "$port"; }};'
+        " done"
+    )
+    return (
+        f"{ask} lease; {ask} arp; listed=$?; "
+        f"echo {_MARK}domain; virsh dumpxml {vm.uuid} 2>/dev/null; "
+        f"echo {_MARK}links; ip -j link show 2>/dev/null; "
+        f"echo {_MARK}ports; virsh domstats --interface --list-running 2>/dev/null; "
+        f"{{ {bindings}; }} 2>/dev/null; exit $listed"
+    )
 
 
 def parse_address(output: str) -> str | None:
     """The first address that another machine can connect to, if there is one yet."""
-    for word in _split(output)[0].split():
+    for word in _parts(output)[0][1].split():
         try:
             address = ipaddress.ip_interface(word).ip
         except ValueError:
@@ -177,23 +199,149 @@ def parse_address(output: str) -> str | None:
     return None
 
 
-# Labels of letters, digits and hyphens, joined by dots, as RFC 1123 has them.
-_HOSTNAME = re.compile(r"(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))*")
+@dataclass(frozen=True)
+class Network:
+    """Whether another VM can pose as this one, on its box's word: see D_vm_keys."""
+
+    address: str | None
+    """The `IP` of the VM's `clean-traffic` filter, where its network is clean."""
+    unclean: tuple[str, ...]
+    """Where it isn't, what lets another VM pose as this one, such as `phone has no clean-traffic
+    filter`."""
 
 
-def parse_hostname(output: str) -> str | None:
-    """The hostname that the VM gave, in lower case as ssh keeps names, if it is one.
+@dataclass(frozen=True)
+class _Binding:
+    """A port's filter."""
 
-    It is the VM's word: anything but letters, digits, hyphens and dots is no hostname.
+    owner: str
+    """The name of the VM whose port it is."""
+    filter: str
+    ips: tuple[str, ...]
+
+
+def parse_network(vm: VM, output: str) -> Network:
+    """Reads what `locate_command` printed after the addresses.
+
+    Clean means: every port of the VM's bridge has a `clean-traffic` filter with an `IP`, and no
+    other port has the VM's. A bridge to the LAN has the box's NIC among its ports, with no
+    filter, so a VM on one is never clean. Of a VM with more than one network, one clean is enough.
     """
-    name = _split(output)[1].strip().lower()
-    return name if len(name) <= 253 and _HOSTNAME.fullmatch(name) else None
+    parts = _parts(output)
+    domain = _xml(_part(parts, "domain"))
+    if domain is None:
+        return Network(None, (f"virsh doesn't describe {vm.name}",))
+    interfaces = domain.findall("devices/interface")
+    if not interfaces:
+        return Network(None, (f"{vm.name} has no network",))
+    links = _links(_part(parts, "links"))
+    owners = _owners(_part(parts, "ports"))
+    bindings = dict(
+        found for name, text in parts if name == "binding" and (found := _binding(text))
+    )
+    unclean: list[str] = []
+    for interface in interfaces:
+        port = interface.find("target")
+        source = interface.find("source")
+        dev = None if port is None else port.get("dev")
+        bridge = None if source is None else source.get("bridge")
+        if dev is None or bridge is None:
+            unclean.append(f"{vm.name} has a network that is no bridge")
+            continue
+        ports = [name for name, master in links if master == bridge]
+        if dev not in ports:
+            unclean.append(f"the box doesn't list the ports of {bridge}")
+            continue
+        why = [said for each in ports if (said := _unclean(each, bindings, owners))]
+        own = bindings.get(dev)
+        if own is not None and not why:
+            address = own.ips[0]
+            for each, binding in bindings.items():
+                if each != dev and address in binding.ips:
+                    why.append(f"{_who(each, bindings, owners)}'s filter has {vm.name}'s IP too")
+            if not why:
+                return Network(address, ())
+        unclean += why
+    return Network(None, tuple(dict.fromkeys(unclean)))
 
 
-def _split(output: str) -> tuple[str, str]:
-    """What virsh listed, and what the VM said after the first line `name`, which is Horda's."""
-    lines = output.splitlines()
-    if "name" not in lines:
-        return output, ""
-    at = lines.index("name")
-    return "\n".join(lines[:at]), "\n".join(lines[at + 1 :])
+def _unclean(port: str, bindings: dict[str, _Binding], owners: dict[str, str]) -> str | None:
+    """What lets the port's VM pose as another, if anything."""
+    binding = bindings.get(port)
+    who = _who(port, bindings, owners)
+    if binding is None or binding.filter != CLEAN_FILTER:
+        return f"{who} has no {CLEAN_FILTER} filter"
+    if not binding.ips:
+        return f"{who}'s {CLEAN_FILTER} filter has no IP"
+    return None
+
+
+def _who(port: str, bindings: dict[str, _Binding], owners: dict[str, str]) -> str:
+    """The port's VM, or the port itself, such as a NIC, which is no VM's."""
+    binding = bindings.get(port)
+    return (binding and binding.owner) or owners.get(port) or f"the port {port}"
+
+
+def _parts(output: str) -> list[tuple[str, str]]:
+    """What `locate_command` printed, part by part, each with the name that its mark gives: the
+    addresses first, named ""."""
+    parts: list[tuple[str, list[str]]] = [("", [])]
+    for line in output.splitlines():
+        if line.startswith(_MARK):
+            parts.append((line.removeprefix(_MARK), []))
+        else:
+            parts[-1][1].append(line)
+    return [(name, "\n".join(lines)) for name, lines in parts]
+
+
+def _part(parts: list[tuple[str, str]], name: str) -> str:
+    return next((text for each, text in parts if each == name), "")
+
+
+def _xml(text: str) -> ElementTree.Element | None:
+    try:
+        return ElementTree.fromstring(text)
+    except ElementTree.ParseError:
+        return None
+
+
+def _links(text: str) -> list[tuple[str, str]]:
+    """Each port of a bridge on the box, with its bridge, from `ip -j link show`."""
+    try:
+        links = json.loads(text)
+    except ValueError:
+        return []
+    if not isinstance(links, list):
+        return []
+    return [
+        (link["ifname"], link["master"])
+        for link in links
+        if isinstance(link, dict)
+        and isinstance(link.get("ifname"), str)
+        and isinstance(link.get("master"), str)
+    ]
+
+
+def _owners(text: str) -> dict[str, str]:
+    """The running VMs' ports, each with its VM's name, from `virsh domstats --interface`."""
+    owners = {}
+    name = None
+    for line in text.splitlines():
+        if line.startswith("Domain: '") and line.endswith("'"):
+            name = line.removeprefix("Domain: '").removesuffix("'")
+        elif name is not None and (port := re.fullmatch(r"\s*net\.\d+\.name=(.+)", line)):
+            owners[port[1]] = name
+    return owners
+
+
+def _binding(text: str) -> tuple[str, _Binding] | None:
+    """A port and its filter, from `virsh nwfilter-binding-dumpxml`."""
+    root = _xml(text)
+    port = None if root is None else root.find("portdev")
+    reference = None if root is None else root.find("filterref")
+    if root is None or port is None or reference is None or port.get("name") is None:
+        return None
+    parameters = reference.findall("parameter")
+    ips = tuple(each.get("value", "") for each in parameters if each.get("name") == "IP")
+    owner = root.findtext("owner/name") or ""
+    return port.get("name", ""), _Binding(owner, reference.get("filter", ""), ips)

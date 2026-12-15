@@ -10,6 +10,7 @@ from horda.boxes import VM, State
 from horda.code_server import CodeServer, local_port
 from horda.colours import Colours
 from horda.folders import Folder
+from horda.guard import Guard
 from horda.shell import MOST_SESSIONS, Session
 from horda.state import StateError
 from horda.terminal_style import TerminalStyle
@@ -70,8 +71,9 @@ class Window(Adw.ApplicationWindow):
             self._zoom = state.zoom(state_path)
             self._style = TerminalStyle(state_path, self._restyle)
             self._colours = Colours(state_path, self._paint)
+            self._guard = Guard(state_path)
             self._projects = ProjectsTab(
-                state_path, self._colours, self._style, self._open, self._found
+                state_path, self._colours, self._style, self._guard, self._open, self._found
             )
         except StateError as e:
             # Never start without the boxes: adding one would then overwrite the file.
@@ -128,7 +130,7 @@ class Window(Adw.ApplicationWindow):
             cache = Path(GLib.get_user_cache_dir()) / "horda" / "web" / vm.id
             session = browser_session(self._state_path.parent / "web" / vm.id, cache)
             port, problem = self._port(vm)
-            self._vms[vm.id] = CodeServer(vm, port), session
+            self._vms[vm.id] = CodeServer(vm, port, self._guard), session
         # Resolved when the page opens a folder: `tab` is there by then.
         tab = CodeTab(folder, *self._vms[vm.id], lambda opened: self._open_after(tab, opened))
         tab.zoom(self._zoom)
@@ -178,9 +180,11 @@ class Window(Adw.ApplicationWindow):
         shown = self._tabs.get_selected_page()
         tab = shown.get_child()
         if isinstance(tab, CodeTab):
-            terminal = TerminalTab(tab.folder.vm, tab.shown_folder(), lazygit=lazygit)
+            terminal = TerminalTab(tab.folder.vm, tab.shown_folder(), self._guard, lazygit=lazygit)
         elif isinstance(tab, TerminalTab):
-            terminal = TerminalTab(tab.vm, tab.folder, follow=tab.mark, lazygit=lazygit)
+            terminal = TerminalTab(
+                tab.vm, tab.folder, self._guard, follow=tab.mark, lazygit=lazygit
+            )
         else:
             return
         page = self._add_terminal(terminal, self._tabs.get_page_position(shown) + 1)
@@ -230,7 +234,9 @@ class Window(Adw.ApplicationWindow):
             Action("Open in lazygit", self._open_lazygit if in_vm else None, "g"),
             Action("Close Tab", self._close_shown if in_vm else None, "<Control><Alt>w"),
             Action("Go to Projects", self._show_projects if in_vm else None, "<Alt>0"),
-            Action("Preferences", lambda: Preferences(self._style).present(self), "comma"),
+            Action(
+                "Preferences", lambda: Preferences(self._style, self._guard).present(self), "comma"
+            ),
         ]
         self._menu = ActionMenu(actions, self._from_menu)
 
@@ -253,7 +259,7 @@ class Window(Adw.ApplicationWindow):
         shown = [tab for tab in terminals if isinstance(tab, TerminalTab) and tab.vm.id == vm.id]
         for session in sessions[:MOST_SESSIONS]:
             if not any(tab.shows(session) for tab in shown):
-                self._add_terminal(TerminalTab(vm, session.folder, listed=session))
+                self._add_terminal(TerminalTab(vm, session.folder, self._guard, listed=session))
         if len(sessions) > MOST_SESSIONS:
             problem = f"{len(sessions)} sessions, and only the first {MOST_SESSIONS} get a tab"
         if problem is not None:

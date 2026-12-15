@@ -1,11 +1,12 @@
 """The command lines, read back by the real ssh: `ssh -G` says what it would do with them."""
 
+import shlex
 import shutil
 import subprocess
 
 import pytest
 
-from horda.boxes import LOCAL, VM, State, at
+from horda.boxes import LOCAL, VM, Network, State, at
 from horda.ssh import (
     Route,
     advice_for_box,
@@ -15,11 +16,11 @@ from horda.ssh import (
     in_vm,
     login,
     on_box,
-    own_key_name,
+    refusal,
 )
 
 UUID = "00000000-0000-0000-0000-000000000001"
-WEB = Route("10.0.0.7", "web.tower")
+WEB = Route("10.0.0.7")
 
 needs_ssh = pytest.mark.skipif(shutil.which("ssh") is None, reason="no ssh here")
 
@@ -34,7 +35,6 @@ def test_a_vm_on_another_box_is_reached_through_it():
     options = understood(in_vm(VM(at("dev@tower"), UUID, "web", State.RUNNING), WEB, "ls"))
     assert options["host"] == "web"
     assert options["hostname"] == "10.0.0.7"
-    assert options["hostkeyalias"] == "web.tower"
     assert options["proxycommand"].endswith("-W '[%h]:%p' -- dev@tower")
 
 
@@ -58,7 +58,6 @@ def test_a_login_gets_a_terminal_and_nothing_else(box):
     assert "remotecommand" not in options  # the login shell, not what ~/.ssh/config says
     assert options["forwardagent"] == options["forwardx11"] == "no"
     assert options["clearallforwardings"] == options["batchmode"] == "yes"
-    assert options["stricthostkeychecking"] == "true"
 
 
 @needs_ssh
@@ -72,66 +71,61 @@ def test_a_port_is_added_through_a_connection_of_horda_s_own():
     assert asked[asked.index("-F") + 1] == "none"  # nothing of ~/.ssh/config either
 
 
-def test_two_vms_whose_names_become_the_same_have_keys_of_their_own():
-    names = ["web-1", "web 1", "web:1", "αβ", "γδ"]
-    vms = [VM(at("tower"), f"{UUID[:-1]}{i}", name, State.RUNNING) for i, name in enumerate(names)]
-    assert [own_key_name(vm) for vm in vms] == [
-        "web-1.tower",
-        "web-1-00000001.tower",
-        "web-1-00000002.tower",
-        "vm-00000003.tower",
-        "vm-00000004.tower",
-    ]
-
-
-@needs_ssh
-def test_the_key_is_checked_under_the_name_that_locate_found():
-    vm = VM(at("tower"), UUID, "web", State.RUNNING)
-    options = understood(in_vm(vm, Route("10.0.0.7", "web-dev.local"), "ls"))
-    assert (options["hostname"], options["hostkeyalias"]) == ("10.0.0.7", "web-dev.local")
-
-
-def test_a_vm_on_this_computer_keeps_its_key_under_its_name_alone():
-    assert own_key_name(VM(LOCAL, UUID, "web", State.RUNNING)) == "web"
-
-
 @needs_ssh
 @pytest.mark.parametrize("box", [LOCAL, at("tower")])
-def test_an_unknown_key_is_refused_everywhere(box):
-    argv = in_vm(VM(box, UUID, "web", State.RUNNING), WEB, "ls", "/run/horda/1-x")
-    options = understood(argv)
-    assert options["stricthostkeychecking"] == "true"
-    if box is not LOCAL:
-        assert "StrictHostKeyChecking=yes" in options["proxycommand"]
+@pytest.mark.parametrize("terminal", [False, True])
+def test_a_vms_key_is_never_checked_against_any_file(box, terminal):
+    """Nor warned about, where the user's files have another one: see D_vm_keys."""
+    vm = VM(box, UUID, "web", State.RUNNING)
+    options = understood(login(vm, WEB, "true") if terminal else in_vm(vm, WEB, "ls", "/run/x"))
+    assert options["stricthostkeychecking"] == "false"
+    assert options["userknownhostsfile"] == options["globalknownhostsfile"] == "/dev/null"
+    assert "knownhostscommand" not in options  # none
+
+
+@needs_ssh
+@pytest.mark.parametrize("terminal", [False, True])
+def test_a_boxs_key_is_always_checked_also_on_the_way_to_a_vm(terminal):
+    """Whatever the box says of its VMs is worth what this check is worth: see D_vm_keys."""
+    vm = VM(at("tower"), UUID, "web", State.RUNNING)
+    proxy = understood(login(vm, WEB, "true") if terminal else in_vm(vm, WEB, "ls"))["proxycommand"]
+    # As ssh runs it, with the VM's address and port.
+    through = shlex.split(proxy.replace("%h", "10.0.0.7").replace("%p", "22"))
+    for argv in (on_box(at("tower"), "true"), through):
+        assert "/dev/null" not in " ".join(argv)
+        options = understood(argv)
+        assert options["stricthostkeychecking"] == "true"
+        assert "/dev/null" not in options["userknownhostsfile"]
 
 
 def test_says_how_to_repair_the_ssh_setup():
     remote, local = (VM(box, UUID, "My VM", State.RUNNING) for box in (at("dev@tower"), LOCAL))
-    unknown = "Host key verification failed."
-    on_remote = Route("10.0.0.7", "My-VM-00000001.tower")
-    assert advice_for_vm(remote, on_remote, unknown).endswith(
-        "ssh keeps the key as My-VM-00000001.tower, whatever address the VM gets. Compare its key"
-        " and accept it, once, in a terminal:"
-        " ssh -J dev@tower -o HostName=10.0.0.7 -o HostKeyAlias=My-VM-00000001.tower My-VM"
-    )
-    denied = "web: Permission denied (publickey)."
-    assert advice_for_vm(local, Route("10.0.0.7", "My-VM-00000001"), denied).endswith(
-        "without a password: ssh -o HostName=10.0.0.7 -o HostKeyAlias=My-VM-00000001 My-VM"
+    # Only the box's key is checked, so only the box's can be unknown.
+    unknown = "No ED25519 host key is known for dev@tower.\nHost key verification failed."
+    assert advice_for_vm(remote, WEB, unknown).endswith(
+        "Compare its key and accept it, once, in a terminal: ssh dev@tower"
     )
     assert advice_for_box(at("tower"), unknown).endswith("in a terminal: ssh tower")
+    denied = "web: Permission denied (publickey)."
+    assert advice_for_vm(remote, WEB, denied).endswith(
+        "without a password: ssh -J dev@tower -o HostName=10.0.0.7 -o StrictHostKeyChecking=no"
+        " -o UserKnownHostsFile=/dev/null My-VM"
+    )
+    assert advice_for_vm(local, WEB, denied).endswith(
+        "without a password: ssh -o HostName=10.0.0.7 -o StrictHostKeyChecking=no"
+        " -o UserKnownHostsFile=/dev/null My-VM"
+    )
     # Nothing to repair: it may just be booting.
-    assert advice_for_vm(remote, on_remote, "Connection refused") == "Connection refused"
+    assert advice_for_vm(remote, WEB, "Connection refused") == "Connection refused"
 
 
-def test_a_key_is_accepted_under_horda_s_name_also_where_the_hostname_had_one():
-    """That one may be another VM's, which has the same hostname: a clone of it, say."""
-    vm = VM(at("tower"), UUID, "web", State.RUNNING)
-    by_hostname = Route("10.0.0.7", "web-dev.local")
-    advice = advice_for_vm(vm, by_hostname, "Host key verification failed.")
-    assert advice.endswith("-o HostName=10.0.0.7 -o HostKeyAlias=web.tower web")
-    # Logging in is tried as Horda does it, with the key that ssh knows.
-    advice = advice_for_vm(vm, by_hostname, "web: Permission denied (publickey).")
-    assert advice.endswith("-o HostKeyAlias=web-dev.local web")
+def test_says_why_it_does_not_connect_and_how_the_user_changes_that():
+    unclean = Network(None, ("phone has no clean-traffic filter", "the port enp3s0 has no filter"))
+    assert refusal(unclean) == (
+        "Horda doesn't connect, as another VM could pose as it: phone has no clean-traffic filter;"
+        " the port enp3s0 has no filter. virtui's health check gives every VM a clean-traffic"
+        " filter with an IP; or the preferences let Horda connect all the same"
+    )
 
 
 def test_this_computer_needs_no_ssh():

@@ -1,0 +1,16 @@
+#!/bin/bash
+# Stands in for `ip -j link show` on the box $FAKE_BOX, as the virsh next to it does: lo, the bridge
+# virbr0, a port on it for each running VM, and on it too each port named in the box's file
+# `bridge-ports`, such as a NIC.
+cd "$FAKE_BOXES/${FAKE_BOX:-local}" || exit 1
+[ "$*" = "-j link show" ] || { echo "the fake ip doesn't know: $*" >&2; exit 1; }
+shopt -s nullglob
+links='{"ifindex":1,"ifname":"lo"},{"ifindex":2,"ifname":"virbr0"}'
+for vm in */; do
+  grep -qx running "$vm/state" || continue
+  links+=",{\"ifname\":\"$(cat "$vm/port")\",\"master\":\"virbr0\"}"
+done
+if [ -e bridge-ports ]; then
+  while read -r port; do links+=",{\"ifname\":\"$port\",\"master\":\"virbr0\"}"; done < bridge-ports
+fi
+echo "[$links]"

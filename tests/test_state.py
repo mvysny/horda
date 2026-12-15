@@ -6,11 +6,13 @@ from horda.state import (
     colours,
     font,
     load,
+    only_clean,
     ports,
     recent,
     save,
     save_colours,
     save_font,
+    save_only_clean,
     save_ports,
     save_recent,
     save_theme,
@@ -59,6 +61,16 @@ def test_remembers_the_ports_the_colours_the_zoom_the_theme_the_font_the_recent_
     assert recent(path) == [("0-phone@tower", "work/app"), ("0-web", "work/shop")]
 
 
+def test_remembers_whether_horda_connects_only_to_vms_whose_network_is_clean(tmp_path):
+    path = tmp_path / "state.json"
+    assert only_clean(path) is False
+    save_only_clean(path, True)
+    save(path, [at("tower")])
+    assert only_clean(path) is True
+    save_only_clean(path, False)
+    assert (only_clean(path), load(path)) == (False, [at("tower")])
+
+
 def test_reads_the_first_version_which_had_no_ports_colours_zoom_theme_font_nor_recent(tmp_path):
     path = tmp_path / "state.json"
     path.write_text('{"boxes": ["tower"]}')
@@ -71,6 +83,7 @@ def test_reads_the_first_version_which_had_no_ports_colours_zoom_theme_font_nor_
         None,
     )
     assert recent(path) == []
+    assert only_clean(path) is False
 
 
 def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
@@ -109,6 +122,8 @@ def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
         '{"boxes": [], "recent": [{"vm": "0-web"}]}',
         '{"boxes": [], "recent": [{"vm": "0-web", "path": 3}]}',
         '{"boxes": [], "recent": [{"vm": null, "path": "work/shop"}]}',
+        '{"boxes": [], "only_clean_networks": "yes"}',
+        '{"boxes": [], "only_clean_networks": 1}',
     ],
 )
 def test_says_which_file_is_broken(tmp_path, text):

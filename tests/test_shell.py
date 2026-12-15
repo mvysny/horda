@@ -47,9 +47,7 @@ def run_in_vm(
     said = home.parent / "said"
     login_shell.write_text(f'#!/bin/sh\necho "$(pwd -P) ${MARK}" > {said}\nexec sleep 600\n')
     login_shell.chmod(0o755)
-    remote = in_vm(
-        VM(LOCAL, "0-web", "web", State.RUNNING), Route("10.0.0.7", "web"), in_sh(command)
-    )[-1]
+    remote = in_vm(VM(LOCAL, "0-web", "web", State.RUNNING), Route("10.0.0.7"), in_sh(command))[-1]
     login = program if same_login else str(login_shell)
     env = {"HOME": str(home), "PATH": path, "SHELL": login, "TMUX_TMPDIR": str(tmux)}
     return subprocess.run([program, "-c", remote], env=env, cwd=home).returncode

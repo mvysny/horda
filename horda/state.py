@@ -1,5 +1,6 @@
 """What Horda remembers between two runs: the boxes the user added, each VM's port and colour, how
-far the pages are zoomed, the terminals' theme and font, and the folders opened last."""
+far the pages are zoomed, the terminals' theme and font, the folders opened last, and whether Horda
+connects only to VMs whose network is clean."""
 
 import json
 import math
@@ -27,6 +28,7 @@ class _Saved:
     theme: str | None
     font: str | None
     recent: list[tuple[str, str]]
+    only_clean: bool
 
 
 def load(path: Path) -> list[Box]:
@@ -65,6 +67,12 @@ def recent(path: Path) -> list[tuple[str, str]]:
     return _read(path).recent
 
 
+def only_clean(path: Path) -> bool:
+    """Whether Horda connects only to VMs whose network is clean, see horda.guard; not until the
+    user says so."""
+    return _read(path).only_clean
+
+
 def save(path: Path, added: list[Box]) -> None:
     """Replaces the boxes; the rest stays."""
     _write(path, replace(_read(path), boxes=added))
@@ -100,6 +108,11 @@ def save_recent(path: Path, given: list[tuple[str, str]]) -> None:
     _write(path, replace(_read(path), recent=given))
 
 
+def save_only_clean(path: Path, on: bool) -> None:
+    """Replaces whether Horda connects only to VMs whose network is clean; the rest stays."""
+    _write(path, replace(_read(path), only_clean=on))
+
+
 def _read(path: Path) -> _Saved:
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
@@ -108,6 +121,7 @@ def _read(path: Path) -> _Saved:
         given, painted = saved.get("ports", {}), saved.get("colours", {})
         level, theme, font = saved.get("zoom", 1), saved.get("theme"), saved.get("font")
         opened = [(folder["vm"], folder["path"]) for folder in saved.get("recent", [])]
+        clean = saved.get("only_clean_networks", False)
         if not all(isinstance(vm, str) and type(port) is int for vm, port in given.items()):
             raise ValueError("a port is no number")
         for vm, colour in painted.items():
@@ -121,11 +135,13 @@ def _read(path: Path) -> _Saved:
             raise ValueError("the font is no name")
         if not all(isinstance(vm, str) and isinstance(path, str) for vm, path in opened):
             raise ValueError("a recent folder is no VM and path")
+        if type(clean) is not bool:
+            raise ValueError("only_clean_networks is neither true nor false")
     except FileNotFoundError:
-        return _Saved([], {}, {}, 1.0, None, None, [])
+        return _Saved([], {}, {}, 1.0, None, None, [], False)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise StateError(f"Can't read {path}: {e!r}") from e
-    return _Saved(added, dict(given), dict(painted), float(level), theme, font, opened)
+    return _Saved(added, dict(given), dict(painted), float(level), theme, font, opened, clean)
 
 
 def _write(path: Path, saved: _Saved) -> None:
@@ -142,6 +158,7 @@ def _write(path: Path, saved: _Saved) -> None:
         "theme": saved.theme,
         "font": saved.font,
         "recent": recent,
+        "only_clean_networks": saved.only_clean,
     }
     new.write_text(json.dumps(text, indent=2), encoding="utf-8")
     os.replace(new, path)

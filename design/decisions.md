@@ -66,44 +66,64 @@ wait for the answer, so a box that is gone would freeze the window unless every 
 thread. The price is reading text: Horda asks only for lists of UUIDs and names, whose format is
 fixed, see `R_virsh_lists`.
 
-## D_strict_host_keys — Why does Horda refuse a VM whose key ssh doesn't know, rather than trust it the first time?
+## D_vm_keys — Why does ssh check a box's key and never a VM's, and why may Horda refuse a VM whose network isn't clean?
 
-Trusting the first key would be convenient for a new VM, but the first connection is the one that
-nobody has checked: a taken-over VM on the same network could answer in the new one's place, and from
-then on Horda would hold its key for the right one. Whether a key is the right one is for the user to
-say, and ssh already has a way to ask. So Horda passes `StrictHostKeyChecking=yes`, even where
-`~/.ssh/config` is laxer, and when ssh refuses, it shows the command to run in a terminal. The key is
-kept under the VM's name and its box's, such as `web.tower`, not under an address: every box hands out
-the same `192.168.122.x`, and tomorrow another VM may have it. A name that ssh doesn't take as it is
-gets part of the UUID as well, `web-1-3f2a9c01.tower` for `web 1`: else `web-1` would be another VM's
-key name too. A key that the user accepted for the VM's hostname can stand in for one under that
-name, see `D_key_by_hostname`.
+The box's `ssh -W` dials the VM's address, and on libvirt's default network any VM with root can take
+another VM's address and answer there (`R_libvirt_spoofing`). Checking the VM's key against one that
+the user accepted would catch that, but it costs every computer an acceptance per VM, and another
+after each reinstall, when the user accepts the new key without checking it on the VM's own screen.
+Most who run Horda want their agents boxed in VMs, away from the host, and take that risk between
+their VMs as it comes. So ssh never checks a VM's key: Horda passes `StrictHostKeyChecking=no`,
+`/dev/null` for `UserKnownHostsFile` and `GlobalKnownHostsFile`, and `KnownHostsCommand=none`, so
+that a key the user's files have for the name, as from before a reinstall, makes ssh warn neither in
+the row nor in a terminal (`R_ssh_forward`, `R_ssh_known_hosts`).
 
-## D_key_by_hostname — Why may a key accepted for `web.local` stand for the VM, and only on its guest agent's word?
+What that gives up where the network isn't clean: a VM with root, which a cloud image's user and an
+agent let run freely have, takes `web`'s address by gratuitous ARP, runs an sshd of its own and gets
+`web`'s tab: what is typed there, and `web`'s code-server cookie (`D_code_server_password`). The
+attack has to be aimed at Horda. The host stays out of reach either way: Horda forwards nothing into
+a VM, no ssh agent, no port, no X11, so that tab shows what a VM sends, as any tab does.
 
-Whoever reaches a VM as `web.local`, through mDNS, has accepted its key under that name already, and
-ssh doesn't link it to Horda's `web.tower`: each VM would need a second acceptance. So when the VM's
-guest agent gives its hostname, and ssh knows a key under that hostname with `.local` but none under
-Horda's name, Horda has ssh check the key under the hostname's name instead (`ssh.locate`). ssh still
-checks the key; Horda only picks which of the user's acceptances it is checked against. Horda's own
-name comes first: a clone keeps its original's hostname, and with a key of its own ssh refuses it
-under that name, so the window says to accept the key under Horda's name, which counts from then on.
+Where the network is clean, no VM can pose as another. Clean means that every port of the VM's
+bridge has libvirt's `clean-traffic` filter with an `IP` given, and that no other filter has the
+VM's `IP` (`boxes.parse_network`); each condition comes from what the test VMs did: the filter on
+`phone` is what keeps `phone` off `web`'s address, a filter without an `IP` takes the first address
+that the VM sends from, another VM's too, and libvirt takes the same `IP` on two ports. The ports
+change only by what the box's admin does, never by what a VM does, so a check at each connection
+holds; a connection made while the network was clean stays with the VM it reached. `locate` checks
+it whatever the preferences say, at the cost of a `virsh` call per filtered port of the box, and
+where the network is clean Horda dials the filter's `IP`, not the lease's: `clean-traffic` doesn't
+look inside a DHCP request, so a lease under `web`'s MAC may be `phone`'s doing. A bridge to the LAN
+has the box's NIC among its ports, so a VM there is never clean. The preferences' switch, off by
+default, has Horda refuse a VM whose network isn't clean and say what lets another VM pose as it;
+virtui's health check sets the filter up. The filter helps the admin's own `ssh 192.168.122.5` on
+the box too.
 
-Why only the agent's word: libvirt's DHCP lease has the hostname too (`R_virsh_lists`), but nothing
-on libvirt's default network stops a VM from asking for an address with another VM's MAC. A
-taken-over VM could give its own hostname for the other VM, and answer at the address in its place
-with its own key, which the user accepted under its own hostname. The agent answers from inside the
-VM, over a channel of that VM's own. A VM that lies about its own hostname gains nothing: it would
-have to show the key of the VM it names, and at most passes the connection on to that VM, whose
-folders then show in the liar's row, while the liar sees encrypted bytes only. Why not check that
-`web.local` resolves to the VM's address: on mDNS any machine on the network answers for any name,
-so it proves nothing a liar couldn't fake, and every box would need mDNS. Why not tell ssh the
-hostname as the host, so that a `Host web.local` section in `~/.ssh/config` applies too: the VM would
-choose the section of the user's config that applies to it.
+The box's key is always checked, with `StrictHostKeyChecking=yes` and the user's own files, on its
+own and in each VM connection's `ProxyCommand`: the verdict, the address and the way to the VM all
+come from the box, and are worth what that check is worth. ssh keeps the first value of an option
+(`R_ssh_known_hosts`), so the VM's options never share a list with the box's: first, they would make
+the box's key unchecked. A key that ssh refuses is therefore always a box's, and the window says to
+accept it with `ssh tower`.
 
-The hostname is the VM's word: Horda takes only letters, digits, hyphens and dots, in lower case as
-ssh keeps names (`boxes.parse_hostname`), and passes it as an argument, to ssh and to the script that
-looks it up (`R_ssh_known_hosts`), never in a command's text.
+Why not trust the first key of a VM and refuse a changed one, as Horda did: it catches a VM that
+turns rogue after the acceptance, but only until the next reinstall, and it costs the acceptances.
+With the accepted keys in a file of Horda's, a network that stops being clean would bring the check
+back against a key accepted before a reinstall. Why not write each key seen while the network was
+clean into such a file: Horda would write into `~/.ssh`, and the file would no longer hold only the
+user's acceptances. Why not an `IP` that the filter learns, `CTRL_IP_LEARNING=dhcp`: it spares the
+DHCP reservation, but a learned address doesn't show in the binding, and Horda would dial the lease
+again. Why not detect the takeover from the box's ARP table and bridge: that is a sample, not a
+lock; a VM that knows the check takes the address after it, and the page's first request carries the
+cookie before an alarm could. Why not have the box hand over the VM's key from its guest agent: it
+works on any network with no admin, but Fedora's SELinux refuses the read (`R_qemu_ga_files`), each
+boot taints the VM, it takes nine more `virsh` calls at each connection, and it protects only Horda,
+not the admin's own ssh. Why not reach the VM over vsock, by its CID, which only that VM answers:
+each VM would need a vsock device and an sshd on it, and the box socat; not tried. Why one switch and
+not one per box: with it on, a VM bridged to the LAN can't be reached at all, so whoever has one turns
+it off for every box; that waits for somebody to need it. A rule against VMs answering DHCP, which
+`clean-traffic` lets through, is virtui's call: it only keeps a VM off the network, never puts one in
+another's place.
 
 ## D_code_server_password — Why does Horda log in with the password from code-server's own settings?
 

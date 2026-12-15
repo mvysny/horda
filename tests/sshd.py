@@ -2,7 +2,7 @@
 
 Every box and every VM gets an sshd of its own, so each has its own key. They listen on this
 computer only, run as whoever runs the tests, and let in one key that is made for them. Nobody's
-~/.ssh is read or changed.
+~/.ssh is read or changed. ssh knows each box's key, as it has to, and no VM's.
 """
 
 import os
@@ -64,24 +64,23 @@ class RealSsh:
         stand_in.chmod(0o755)
         (boxes.bin / "ssh-keygen").symlink_to(_real("ssh-keygen"))
 
-    def box(self, host: str) -> None:
-        """Lets Horda in to a box."""
+    def box(self, host: str, known: bool = True) -> None:
+        """Lets Horda in to a box, whose key ssh knows unless not `known`."""
         on_box = {"PATH": f"{os.environ['PATH_ON_BOX']}:/usr/bin", "FAKE_BOX": host}
-        self._listen(host, host, on_box | {"FAKE_BOXES": os.environ["FAKE_BOXES"]})
+        key = self._listen(host, host, on_box | {"FAKE_BOXES": os.environ["FAKE_BOXES"]})
+        if known:
+            self._know(host, key)
 
     def vm(
         self,
         vm: Path,
         home: str | None = None,
-        known: bool = True,
         lets_in: bool = True,
         greeting: str = "",
-        known_as: str = "",
     ) -> None:
         """Lets Horda in to a VM, and to its box. No two VMs can have the same name.
 
-        `known` is whether ssh has seen the VM's key before, and `known_as` the name it keeps it
-        under, if not the one Horda gives it. `greeting` is sent before the login.
+        `greeting` is sent before the login.
         """
         host = vm.parent.name
         if host != "local" and host not in self._sshds:
@@ -90,11 +89,12 @@ class RealSsh:
         # The VM's own tmux, also where the VM is this computer, with its owner's tmux.
         tmux = (vm / "tmux-dir").read_text()
         environment = {"HOME": home or str(vm / "home"), "TMUX_TMPDIR": tmux}
-        self._listen(key_name, vm.name, environment, known, lets_in, greeting, known_as)
+        self._listen(key_name, vm.name, environment, lets_in, greeting)
         (vm / "address").write_text(_THIS_COMPUTER)
 
     def know(self, name: str) -> None:
-        """ssh knows the key of another machine under this name."""
+        """ssh knows the key of another machine under this name, as for a VM that was installed
+        anew since."""
         key = self._make_key(f"other-{name}-key")
         self._know(name, key)
 
@@ -122,11 +122,11 @@ class RealSsh:
         key_name: str,
         host: str,
         environment: dict[str, str],
-        known: bool = True,
         lets_in: bool = True,
         greeting: str = "",
-        known_as: str = "",
-    ) -> None:
+    ) -> Path:
+        """Starts an sshd for a machine, which ssh reaches as `host` and keeps the key of as
+        `key_name`; returns that key."""
         with socket.create_server(("127.0.0.1", 0)) as free:
             port = free.getsockname()[1]
         key = self._make_key(f"{key_name}-key")
@@ -142,8 +142,6 @@ class RealSsh:
                 environment=" ".join(f'"{name}={value}"' for name, value in environment.items()),
             )
         )
-        if known:
-            self._know(known_as or key_name, key)
         with self._config.open("a") as ssh_config:
             ssh_config.write(f"Host {host}\n  HostName 127.0.0.1\n  Port {port}\n")
             ssh_config.write(f"  HostKeyAlias {key_name}\n")
@@ -156,6 +154,7 @@ class RealSsh:
         while "Server listening" not in (said := log.read_text()):
             assert sshd.poll() is None and time.monotonic() < deadline, f"no sshd:\n{said}"
             time.sleep(0.01)
+        return key
 
     def _know(self, name: str, key: Path) -> None:
         """Hashed, as ssh writes names on Debian and Ubuntu."""

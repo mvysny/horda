@@ -28,16 +28,16 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Invariants
 
-- **Whatever comes from a VM is untrusted.** It is shown as plain text, never as markup, and never becomes part of a command but as base64 (`D_terminal_folder`), as a hostname checked to be one, for ssh's key (`D_key_by_hostname`), or as a port number checked to be one, for an app's page (`D_app_ports`).
+- **Whatever comes from a VM is untrusted.** It is shown as plain text, never as markup, and never becomes part of a command but as base64 (`D_terminal_folder`) or as a port number checked to be one, for an app's page (`D_app_ports`).
 - **Commands name a box only as `boxes.at` accepted it, a VM only by its UUID, and a tmux session only by Horda's own name or tmux's id.** Any other name would need quoting for a shell that may be bash or fish.
-- **Horda never accepts an ssh key.** ssh refuses an unknown one, and the window says how the user accepts it. See `D_strict_host_keys`.
+- **ssh checks a box's key, never a VM's.** Where a VM's network isn't clean another VM can answer in its place, unless the preferences' switch refuses such a VM. See `D_vm_keys`.
 - **Nothing waits on GTK's main loop.** A VM that is off takes seconds to fail; run programs through `process.ask`, which answers later.
 - **GTK, Adw, WebKit and VTE are imported only after `horda.ui`.** That package picks their versions, and the first import decides.
 
 ## Module map
 
 - `bin/` — `horda` starts the app from its checkout, `check` is the gate, `testbed` runs the app without a screen, `vms` keeps the real VMs to try it against.
-- `horda/` — what needs no window: the boxes and their VMs, the folders in a VM, the way to its code-server and to the apps whose pages it passes on, each an ssh tunnel of its own, the tmux session that a terminal shows, a shell's or lazygit's, and the only keys tmux takes there (`horda/tmux.conf`), waking from a suspend, running programs here and over ssh, the saved state, each VM's colour, the terminals' themes (alacritty-theme's files, copied into `horda/alacritty-themes/`) and font, the folders opened last, the desktop entry that gives GNOME Horda's icon.
+- `horda/` — what needs no window: the boxes and their VMs, whether another VM could pose as one, the folders in a VM, the way to its code-server and to the apps whose pages it passes on, each an ssh tunnel of its own, the tmux session that a terminal shows, a shell's or lazygit's, and the only keys tmux takes there (`horda/tmux.conf`), waking from a suspend, running programs here and over ssh, the saved state, each VM's colour, the terminals' themes (alacritty-theme's files, copied into `horda/alacritty-themes/`) and font, the folders opened last, the desktop entry that gives GNOME Horda's icon.
 - `horda/ui/` — the window, its tabs, Alt+A's menu and the preferences.
 - `tests/` — pytest; `desktop.py` is the headless compositor, `boxes.py` and `bin/` turn folders into boxes and VMs, each with a tmux of its own and, if asked, a lazygit, `sshd.py` puts the real ssh in between, `code_server.py` is what listens in a VM.
 

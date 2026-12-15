@@ -1102,9 +1102,9 @@ def test_says_why_an_app_does_not_open(boxes, open_window, desktop, code_server)
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
     # The page's own connection stays; the app's is a new one.
-    (vm / "unknown-key").touch()
+    (vm / "refuses-login").touch()
     desktop.type("p")
-    said = f"The app at port {server.port} of web didn't open: No ED25519 host key is known"
+    said = f"The app at port {server.port} of web didn't open: web: Permission denied"
     wait_until(lambda: said in labels(window))
     assert not (boxes.root / "opened").exists()
 
@@ -1177,8 +1177,105 @@ def test_closing_the_last_tab_of_a_vm_ends_its_page_and_its_ssh(
     wait_until(lambda: not web_processes())
 
 
-def test_an_unknown_key_is_refused_with_advice(boxes, open_window):
-    (boxes.vm("tower", "web") / "unknown-key").touch()
+def test_an_unknown_key_of_a_box_is_refused_with_advice(boxes, open_window):
+    boxes.vm("tower", "web")
+    (boxes.box("tower") / "unknown-key").touch()
     window = open_window("tower")
-    wait_until(lambda: "Host key verification failed" in rows(window).get("web", ""))
-    assert "accept it, once, in a terminal: ssh -J tower -o HostName=" in rows(window)["web"]
+    wait_until(lambda: "Host key verification failed" in labels(window))
+    assert "accept it, once, in a terminal: ssh tower" in labels(window)
+
+
+@pytest.mark.parametrize("only_clean", [False, True])
+@pytest.mark.parametrize("filtered", [False, True])
+def test_a_vm_is_reached_at_the_address_of_its_filter_not_of_its_lease(
+    boxes, open_window, state_path, only_clean, filtered
+):
+    """`phone` answered DHCP for `web`, whose lease has `phone`'s address now. Without the
+    filters, and the switch off, Horda goes there: what the switch off gives up, see D_vm_keys."""
+    web = boxes.vm("local", "web", "work/shop")
+    phone = boxes.vm("local", "phone", "work/app", "work/game")
+    (web / "lease").write_text((phone / "address").read_text())
+    if filtered:
+        boxes.filter(web)
+        boxes.filter(phone)
+    state.save_only_clean(state_path, only_clean)
+    window = open_window()
+    if filtered:
+        reached = {"web": "running · 2 folders", "phone": "running · 3 folders"}
+        wait_until(lambda: rows(window) == reached)
+    elif only_clean:
+        wait_until(lambda: "Horda doesn't connect" in rows(window).get("web", ""))
+    else:
+        wait_until(
+            lambda: rows(window) == {"web": "running · 3 folders", "phone": "running · 3 folders"}
+        )
+
+
+def test_with_the_switch_on_a_vm_that_another_could_pose_as_is_refused_until_it_is_not(
+    boxes, open_window, state_path
+):
+    web = boxes.vm("tower", "web", "work/shop")
+    boxes.filter(web)
+    phone = boxes.vm("tower", "phone", "work/app")
+    boxes.filter(phone, [])
+    boxes.bridge_port("tower", "enp3s0")
+    state.save_only_clean(state_path, True)
+    window = open_window("tower")
+    wait_until(lambda: "Horda doesn't connect" in rows(window).get("web", ""))
+    assert rows(window)["web"] == (
+        "running · no folders yet: Horda doesn't connect, as another VM could pose as it: phone's"
+        " clean-traffic filter has no IP; the port enp3s0 has no clean-traffic filter. virtui's"
+        " health check gives every VM a clean-traffic filter with an IP; or the preferences let"
+        " Horda connect all the same"
+    )
+    boxes.filter(phone)
+    (boxes.box("tower") / "bridge-ports").unlink()
+    reached = {"web": "running · 2 folders", "phone": "running · 2 folders"}
+    wait_until(lambda: rows(window) == reached, 15)
+
+
+def test_the_switch_in_the_preferences_counts_from_the_next_connection_and_is_kept(
+    boxes, open_window, desktop, state_path
+):
+    boxes.vm("local", "web", "work/shop")
+    window = open_window()
+    wait_until(lambda: rows(window) == {"web": "running · 2 folders"})
+    switch = advanced_switch(window, desktop)
+    assert not switch.get_active()
+    desktop.press(" ")
+    wait_until(lambda: state.only_clean(state_path))
+    desktop.press("Escape")
+    wait_until(lambda: not any(isinstance(w, Adw.PreferencesDialog) for w in widgets(window)))
+    # The connection that the row made stays; Horda's next one is refused.
+    assert rows(window) == {"web": "running · 2 folders"}
+    window.destroy()
+    window = open_window()
+    wait_until(lambda: "web has no clean-traffic filter" in rows(window).get("web", ""))
+    assert advanced_switch(window, desktop).get_active()
+
+
+def test_says_when_it_can_not_keep_the_switch(boxes, open_window, desktop, state_path):
+    # Where the file is written before it replaces the old one.
+    state_path.with_suffix(".new").mkdir(parents=True)
+    window = open_window()
+    advanced_switch(window, desktop)
+    desktop.press(" ")
+    wait_until(lambda: "This is gone once Horda ends: [Errno 21]" in labels(window))
+
+
+def advanced_switch(window: Window, desktop: Desktop) -> Adw.SwitchRow:
+    """Opens the preferences at their Advanced page, from Projects, with the keys, and puts the
+    focus on the switch there."""
+    button(window, "Preferences").grab_focus()
+    desktop.press(" ")
+    wait_until(lambda: "Advanced" in labels(window))
+    label = next(
+        w for w in widgets(window) if isinstance(w, Gtk.Label) and w.get_label() == "Advanced"
+    )
+    label.get_ancestor(Gtk.Button).grab_focus()
+    desktop.press(" ")
+    wait_until(lambda: any(isinstance(w, Adw.SwitchRow) for w in widgets(window)))
+    switch = next(w for w in widgets(window) if isinstance(w, Adw.SwitchRow))
+    switch.grab_focus()
+    wait_until(lambda: window.get_focus() == switch)
+    return switch

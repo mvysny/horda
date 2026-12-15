@@ -9,6 +9,7 @@ from gi.repository import Adw, Gio, GLib, Gtk, Pango, Vte
 
 from horda import process, shell, ssh, wake
 from horda.boxes import VM
+from horda.guard import Guard
 from horda.themes import Theme
 from horda.ui.theme_list import paint
 
@@ -47,7 +48,8 @@ class TerminalTab(Gtk.Box):
     """A tmux session in the VM, as `ssh -t web tmux attach` in a terminal shows it: a new one,
     whose login shell starts in `folder`, or where the shell of the terminal marked `follow` is; or
     the session that the VM listed, `listed`, which started in `folder`. With `lazygit`, the new
-    session runs lazygit there instead of the shell, see D_lazygit.
+    session runs lazygit there instead of the shell, see D_lazygit. `guard` says whether to connect
+    where another VM could pose as this one.
 
     The session outlives the connection: a lost one connects again by itself, at once and then
     less and less often, and so does each terminal when this computer wakes up. The tab closes once
@@ -60,12 +62,14 @@ class TerminalTab(Gtk.Box):
         self,
         vm: VM,
         folder: str,
+        guard: Guard,
         follow: str | None = None,
         listed: shell.Session | None = None,
         lazygit: bool = False,
     ) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.vm = vm
+        self._guard = guard
         self.folder = folder
         """Where the shell started, as the VM said: below the home folder, or from the root if it
         starts with `/`."""
@@ -192,7 +196,7 @@ class TerminalTab(Gtk.Box):
             self._over = True
             done(True)
 
-        ssh.locate(self.vm, located, failed)
+        ssh.locate(self.vm, self._guard.only_clean, located, failed)
 
     def _ask(self, running: list[str], done: Callable[[bool], None]) -> None:
         """Whether to end the session all the same. The names are the VM's: plain text."""
@@ -255,7 +259,7 @@ class TerminalTab(Gtk.Box):
             if attempt == self._attempt:
                 self._say(f"{self.vm.label}: {problem}", retry=True)
 
-        ssh.locate(self.vm, located, lost)
+        ssh.locate(self.vm, self._guard.only_clean, located, lost)
 
     def _create(self, route: ssh.Route) -> None:
         attempt = self._attempt

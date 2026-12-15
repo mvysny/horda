@@ -8,6 +8,7 @@ from horda import boxes, process, shell, ssh
 from horda.boxes import VM, Box, Report
 from horda.colours import Colours
 from horda.folders import Listing
+from horda.guard import Guard
 from horda.ui.vm_row import VMRow
 
 RECONNECT_SECONDS = 5
@@ -25,6 +26,7 @@ class BoxGroup(Adw.PreferencesGroup):
         self,
         box: Box,
         colours: Colours,
+        guard: Guard,
         on_folders: Callable[[], None],
         on_remove: Callable[["BoxGroup"], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
@@ -32,6 +34,7 @@ class BoxGroup(Adw.PreferencesGroup):
         super().__init__(title=box.name)
         self.box = box
         self._colours = colours
+        self._guard = guard
         self._on_folders = on_folders
         self._on_sessions = on_sessions
         self._rows: dict[str, VMRow] = {}
@@ -161,7 +164,9 @@ class BoxGroup(Adw.PreferencesGroup):
             if vm.uuid in self._rows:
                 self._rows[vm.uuid].update(vm)
             else:
-                self._rows[vm.uuid] = VMRow(vm, self._colours, self._on_folders, self._on_sessions)
+                self._rows[vm.uuid] = VMRow(
+                    vm, self._colours, self._guard, self._on_folders, self._on_sessions
+                )
         uuids = [vm.uuid for vm in vms]
         if uuids == self._shown:
             return

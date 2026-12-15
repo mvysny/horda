@@ -8,6 +8,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 from horda import boxes, folders, process, shell, ssh
 from horda.boxes import VM, State
 from horda.colours import Colours
+from horda.guard import Guard
 from horda.state import StateError
 from horda.ui.dot import dot, ring
 
@@ -19,7 +20,7 @@ PULSE_MILLISECONDS = 100
 
 class VMRow(Adw.ActionRow):
     """What the VM is doing, buttons to start it and to shut it down, and its colour, which the
-    user may change. While it runs, the row knows its folders.
+    user may change. While it runs, the row knows its folders, if `guard` lets Horda connect.
 
     `on_folders` is called whenever `listing` or `problem` changed. `on_sessions` gets the VM's
     tmux sessions, and what tmux complained about, once: when it first answered.
@@ -29,6 +30,7 @@ class VMRow(Adw.ActionRow):
         self,
         vm: VM,
         colours: Colours,
+        guard: Guard,
         on_folders: Callable[[], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
     ) -> None:
@@ -36,6 +38,7 @@ class VMRow(Adw.ActionRow):
         # Selectable, because it may say what to type in a terminal.
         super().__init__(use_markup=False, subtitle_selectable=True)
         self.vm = vm
+        self._guard = guard
         self.listing: folders.Listing | None = None
         """The VM's folders, or None as long as it hasn't answered."""
         self.problem: str | None = None
@@ -126,7 +129,7 @@ class VMRow(Adw.ActionRow):
         if self.vm.state is not State.RUNNING or self._asking:
             return
         self._asking = True
-        ssh.locate(self.vm, self._located, self._failed)
+        ssh.locate(self.vm, self._guard.only_clean, self._located, self._failed)
 
     def _located(self, route: ssh.Route) -> None:
         command = ssh.in_vm(self.vm, route, folders.LIST_COMMAND)

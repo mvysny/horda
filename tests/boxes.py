@@ -14,7 +14,7 @@ _BIN = Path(__file__).parent / "bin"
 # What the commands need. Nothing else is on the PATH: no real ssh, and no real virsh either.
 _TOOLS = (  # noqa: SIM905
     "sh bash base64 env cat cut dirname echo fzf find grep head id ps python3 readlink rm sed sleep"
-    " timeout tmux"
+    " tail timeout tmux"
 ).split()
 
 
@@ -32,7 +32,8 @@ class Boxes:
     def box(self, host: str) -> Path:
         folder = self.root / host
         if host == "local" and not folder.exists():
-            (self.bin / "virsh").symlink_to(_BIN / "on_box" / "virsh")
+            for tool in ("virsh", "ip"):
+                (self.bin / tool).symlink_to(_BIN / "on_box" / tool)
         folder.mkdir(parents=True, exist_ok=True)
         return folder
 
@@ -42,11 +43,11 @@ class Boxes:
         name: str,
         *folders: str,
         state: str = "running",
-        hostname: str = "",
         lazygit: bool = False,
     ) -> Path:
-        """`vm("tower", "web", "work/shop")` is a running VM with one project. With a `hostname`, it
-        has a guest agent, which gives that. With `lazygit`, the stand-in for it."""
+        """`vm("tower", "web", "work/shop")` is a running VM with one project, on its box's bridge
+        with no filter, as libvirt's default network has it. With `lazygit`, the stand-in for
+        lazygit."""
         self._vms += 1
         vm = self.box(host) / name
         (vm / "home").mkdir(parents=True)
@@ -56,11 +57,21 @@ class Boxes:
         (vm / "state").write_text(f"{state}\n")
         (vm / "address").write_text(f"192.168.122.{self._vms}")
         (vm / "tmux-dir").write_text(str(self.tmux / str(self._vms)))
-        if hostname:
-            (vm / "hostname").write_text(f"{hostname}\n")
+        (vm / "port").write_text(f"vnet{self._vms}")
         if lazygit:
             self.add_lazygit(vm)
         return vm
+
+    def filter(self, vm: Path, ips: list[str] | None = None) -> None:
+        """Gives the VM's port libvirt's clean-traffic filter, with these IPs: by default its own
+        address, as it is now."""
+        given = [(vm / "address").read_text()] if ips is None else ips
+        (vm / "filter").write_text(" ".join(given))
+
+    def bridge_port(self, host: str, port: str) -> None:
+        """Puts a port of no VM on the box's bridge, as a NIC is on a bridge to the LAN."""
+        with (self.box(host) / "bridge-ports").open("a") as ports:
+            ports.write(f"{port}\n")
 
     def add_lazygit(self, vm: Path) -> None:
         """Into the VM's ~/.local/bin, where only its login shell looks."""

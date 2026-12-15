@@ -1,6 +1,16 @@
 import pytest
 
-from horda.boxes import LOCAL, VM, State, at, parse_address, parse_hostname, parse_report
+from horda.boxes import (
+    LOCAL,
+    VM,
+    Network,
+    State,
+    at,
+    locate_command,
+    parse_address,
+    parse_network,
+    parse_report,
+)
 
 TOWER = at("tower")
 WEB, PHONE, OLD = (f"00000000-0000-0000-0000-00000000000{i}" for i in (1, 2, 3))
@@ -62,35 +72,149 @@ def test_finds_the_address(printed, address):
 LISTED = " vnet0 52:54:00:aa:bb:cc ipv4 192.168.122.3/24\n\n"
 
 
-def test_what_the_vm_says_is_no_address():
-    assert parse_address("\nname\n10.6.6.6\n") is None
-    assert parse_address(f"{LISTED}name\n10.6.6.6\nname\n10.6.6.7\n") == "192.168.122.3"
+def test_what_follows_the_addresses_is_no_address():
+    assert parse_address("\nhorda: domain\n10.6.6.6\n") is None
+    assert parse_address(f"{LISTED}horda: links\n10.6.6.6\n") == "192.168.122.3"
+
+
+def test_the_box_is_asked_in_a_command_that_any_login_shell_hands_to_sh():
+    """No single quote and no backslash, see ssh.in_sh."""
+    command = locate_command(VM(TOWER, WEB, "web", State.RUNNING))
+    assert "'" not in command and "\\" not in command
+
+
+# As virsh 12.0 and iproute2 6.19 print them, for `web` on the port vnet1 and `phone` on vnet2.
+DOMAIN = """<domain type='kvm' id='3'>
+  <name>web</name>
+  <devices>
+    <interface type='network'>
+      <mac address='52:54:00:02:da:91'/>
+      <source network='default' portid='841ca0d8-d564-40b1-ae87-fa65185a8f7a' bridge='virbr0'/>
+      <target dev='vnet1'/>
+      <model type='virtio'/>
+    </interface>
+  </devices>
+</domain>
+"""
+LINKS = (
+    '[{"ifindex":1,"ifname":"lo","flags":["LOOPBACK","UP"],"link_type":"loopback"},'
+    '{"ifindex":2,"ifname":"enp1s0","link_type":"ether"},'
+    '{"ifindex":3,"ifname":"virbr0","link_type":"ether"},'
+    '{"ifindex":4,"ifname":"vnet1","master":"virbr0","link_type":"ether"},'
+    '{"ifindex":5,"ifname":"vnet2","master":"virbr0","link_type":"ether"}]'
+)
+PORTS = """Domain: 'web'
+  net.count=1
+  net.0.name=vnet1
+  net.0.rx.bytes=18719
+
+Domain: 'phone'
+  net.count=1
+  net.0.name=vnet2
+  net.0.rx.bytes=32747
+
+"""
+
+
+def binding(port: str, owner: str, *ips: str, filter: str = "clean-traffic") -> str:
+    parameters = "".join(f"    <parameter name='IP' value='{ip}'/>\n" for ip in ips)
+    return f"""horda: binding
+<filterbinding>
+  <owner>
+    <name>{owner}</name>
+    <uuid>{WEB}</uuid>
+  </owner>
+  <portdev name='{port}'/>
+  <mac address='52:54:00:02:da:91'/>
+  <filterref filter='{filter}'>
+{parameters}    <parameter name='MAC' value='52:54:00:02:da:91'/>
+  </filterref>
+</filterbinding>
+"""
+
+
+def network(
+    *bindings: str, domain: str = DOMAIN, links: str = LINKS, ports: str = PORTS
+) -> Network:
+    printed = f"{LISTED}horda: domain\n{domain}horda: links\n{links}\nhorda: ports\n{ports}"
+    return parse_network(VM(LOCAL, WEB, "web", State.RUNNING), printed + "".join(bindings))
+
+
+CLEAN = (binding("vnet1", "web", "192.168.122.3"), binding("vnet2", "phone", "192.168.122.4"))
+
+
+def test_a_network_is_clean_where_every_port_of_the_bridge_keeps_its_vm_to_an_ip_of_its_own():
+    assert network(*CLEAN) == Network("192.168.122.3", ())
+
+
+def test_the_address_is_the_filters_not_the_leases():
+    clean = network(binding("vnet1", "web", "192.168.122.9"), CLEAN[1])
+    assert clean == Network("192.168.122.9", ())
 
 
 @pytest.mark.parametrize(
-    ("said", "hostname"),
+    ("bindings", "unclean"),
     [
-        ("web\n\n", "web"),
-        ("Web-Dev\n\n", "web-dev"),
-        ("web.example.com\n", "web.example.com"),
-        ("", None),
-        ("-oProxyCommand=x\n", None),
-        ("web dev\n", None),
-        ("web;reboot\n", None),
-        ("$(id)\n", None),
-        ("web\nname\nphone\n", None),
-        ("-web\n", None),
-        ("web.\n", None),
-        ("a" * 64 + "\n", None),
-        ("αβ\n", None),
+        ((CLEAN[0],), "phone has no clean-traffic filter"),
+        ((CLEAN[1],), "web has no clean-traffic filter"),
+        ((CLEAN[0], binding("vnet2", "phone")), "phone's clean-traffic filter has no IP"),
+        (
+            (CLEAN[0], binding("vnet2", "phone", "192.168.122.4", filter="allow-arp")),
+            "phone has no clean-traffic filter",
+        ),
+        (
+            (CLEAN[0], binding("vnet2", "phone", "192.168.122.4", "192.168.122.3")),
+            "phone's filter has web's IP too",
+        ),
+        ((CLEAN[0], binding("vnet2", "phone", "192.168.122.3")), "phone's filter has web's IP too"),
     ],
 )
-def test_takes_only_a_hostname_from_the_vm(said, hostname):
-    assert parse_hostname(f"{LISTED}name\n{said}") == hostname
+def test_a_network_is_unclean_where_another_vm_could_pose_as_this_one(bindings, unclean):
+    assert network(*bindings) == Network(None, (unclean,))
 
 
-def test_a_vm_whose_agent_was_not_asked_has_no_hostname():
-    assert parse_hostname(LISTED) is None
+def test_another_vm_may_take_the_ip_of_a_third_one():
+    """Only the VM's own IP counts."""
+    third = binding("vnet3", "laptop", "192.168.122.4")
+    assert network(*CLEAN, third) == Network("192.168.122.3", ())
+
+
+def test_a_port_of_no_vm_is_named_by_itself():
+    """Such as the box's NIC on a bridge to the LAN."""
+    links = LINKS.replace("]", ',{"ifname":"enp3s0","master":"virbr0"}]')
+    assert network(*CLEAN, links=links) == Network(
+        None, ("the port enp3s0 has no clean-traffic filter",)
+    )
+
+
+def test_the_vm_is_on_a_bridge_or_it_is_never_clean():
+    macvtap = DOMAIN.replace("bridge='virbr0'", "").replace("type='network'", "type='direct'")
+    assert network(*CLEAN, domain=macvtap) == Network(
+        None, ("web has a network that is no bridge",)
+    )
+    nothing = DOMAIN.replace("<interface", "<x").replace("</interface>", "</x>")
+    assert network(*CLEAN, domain=nothing) == Network(None, ("web has no network",))
+
+
+def test_a_box_that_does_not_say_is_never_clean():
+    assert network(*CLEAN, domain="") == Network(None, ("virsh doesn't describe web",))
+    assert network(*CLEAN, links="ip: command not found") == Network(
+        None, ("the box doesn't list the ports of virbr0",)
+    )
+
+
+def test_one_clean_network_of_a_vm_is_enough():
+    second = DOMAIN.replace(
+        "  </devices>",
+        "    <interface type='bridge'><source bridge='br0'/><target dev='vnet9'/></interface>\n"
+        "  </devices>",
+    )
+    links = LINKS.replace("]", ',{"ifname":"vnet9","master":"br0"}]')
+    ports = PORTS.replace("  net.0.name=vnet1\n", "  net.0.name=vnet1\n  net.1.name=vnet9\n")
+    assert network(*CLEAN, domain=second, links=links, ports=ports) == Network("192.168.122.3", ())
+    assert network(CLEAN[0], domain=second, links=links, ports=ports) == Network(
+        None, ("phone has no clean-traffic filter", "web has no clean-traffic filter")
+    )
 
 
 @pytest.mark.parametrize("host", ["tower", "dev@tower.lan", "dev@192.168.1.5", " tower "])

@@ -115,10 +115,10 @@ def test_a_terminal_whose_shell_is_gone_passes_on_its_folder(
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    (vm / "unknown-key").touch()
+    (vm / "refuses-login").touch()
     desktop.press("Alt+t")
-    wait_until(lambda: "Host key verification failed." in labels(window))
-    (vm / "unknown-key").unlink()
+    wait_until(lambda: "Permission denied" in labels(window))
+    (vm / "refuses-login").unlink()
     desktop.press("Alt+t")
     wait_until(lambda: tab_order(window)[1:] == ["shop", ">_ shop", "[>_ shop]"])
     wait_until(lambda: prompted(window))
@@ -185,16 +185,16 @@ def test_says_when_ssh_fails_and_connects_again(boxes, open_window, desktop, cod
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    (vm / "unknown-key").touch()
+    (vm / "refuses-login").touch()
     desktop.press("Alt+t")
-    wait_until(lambda: "Host key verification failed." in labels(window))
-    # With how to accept the key, and it tries again by itself.
-    assert "in a terminal: ssh " in labels(window)
+    wait_until(lambda: "Permission denied" in labels(window))
+    # With how to repair the login, and it tries again by itself.
+    assert "in a terminal without a password: ssh " in labels(window)
     assert "Connecting again…" in labels(window)
-    (vm / "unknown-key").unlink()
+    (vm / "refuses-login").unlink()
     button(window, "Connect again").activate()
     wait_until(lambda: prompted(window))
-    wait_until(lambda: "Host key verification failed." not in labels(window))
+    wait_until(lambda: "Permission denied" not in labels(window))
 
 
 def cut(boxes: Boxes, vm: Path) -> None:
@@ -232,13 +232,13 @@ def test_keeps_trying_until_it_connects(boxes, open_window, desktop, code_server
     open_shop(window, desktop)
     desktop.press("Alt+t")
     wait_until(lambda: prompted(window))
-    (vm / "unknown-key").touch()
+    (vm / "refuses-login").touch()
     cut(boxes, vm)
     wait_until(lambda: "The connection to web ended. Connecting again…" in labels(window))
     # At once, after a second, after two more, and so on.
     wait_until(lambda: len((vm / "terminals").read_text().split()) == 1)
-    wait_until(lambda: "Host key verification failed." in terminal(window))
-    (vm / "unknown-key").unlink()
+    wait_until(lambda: "Permission denied" in terminal(window))
+    (vm / "refuses-login").unlink()
     wait_until(lambda: prompted(window) and "Connecting again" not in labels(window), 10)
 
 

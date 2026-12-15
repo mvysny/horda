@@ -6,11 +6,15 @@
 # Without a command it is a login to bash, which reads a pipe, as with the real ssh -T. The login
 # shell is `login`. A command runs in the home folder, as sshd's do, with the VM's own tmux. With -t,
 # each connection adds a line to the VM's file `terminals`; and if the VM has a file `cut` when the
-# command ends, ssh ends as if it lost the connection, and takes the file away.
-address="" box="" control="" master="" operation="" forward="" terminal=""
+# command ends, ssh ends as if it lost the connection, and takes the file away. Like the real ssh,
+# it knows no VM's key, so it refuses a VM unless told StrictHostKeyChecking=no first; nor the key
+# of a box with a file `unknown-key`, so it refuses that box and every VM through it. A VM with a
+# file `refuses-login` refuses the login, as when ssh's key isn't among the VM's authorized keys.
+address="" box="" control="" master="" operation="" forward="" terminal="" strict=""
 while [ "$1" != "--" ]; do
   case "$1" in
     HostName=*) address="${1#HostName=}" ;;
+    StrictHostKeyChecking=*) [ -n "$strict" ] || strict="${1#StrictHostKeyChecking=}" ;;
     ProxyCommand=*) box="${1##* }" ;;
     -M) master=yes ;;
     -S) control="$2" ;;
@@ -25,6 +29,12 @@ host="$2"
 fake="$(dirname "$(readlink -f "$0")")"
 export SHELL="$fake/login"
 [ "$operation" != forward ] || exec python3 "$fake/forward.py" --ask "$control" "$forward"
+refuse() {
+  echo "No ED25519 host key is known for $1 and you have requested strict checking." >&2
+  echo "Host key verification failed." >&2
+  exit 255
+}
+[ ! -e "$FAKE_BOXES/${box:-$host}/unknown-key" ] || refuse "${box:-$host}"
 if [ -z "$address" ]; then
   [ -d "$FAKE_BOXES/$host" ] || { echo "ssh: Could not resolve hostname $host" >&2; exit 255; }
   FAKE_BOX="$host" PATH="$PATH_ON_BOX" exec bash -c "$3"
@@ -32,11 +42,8 @@ fi
 # Found by its address, as by the real ssh; the host is only what ~/.ssh/config may call it.
 for vm in "$FAKE_BOXES/${box:-local}"/*/; do
   if [ "$(cat "$vm/address")" = "$address" ] && [ -d "$vm/home" ]; then
-    if [ -e "$vm/unknown-key" ]; then
-      echo "No ED25519 host key is known for $host and you have requested strict checking." >&2
-      echo "Host key verification failed." >&2
-      exit 255
-    fi
+    [ "$strict" = no ] || refuse "$host"
+    [ ! -e "$vm/refuses-login" ] || { echo "$host: Permission denied (publickey)." >&2; exit 255; }
     export HOME="${vm%/}/home"
     cd "$HOME" || exit 255
     unset TMUX

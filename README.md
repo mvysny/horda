@@ -48,10 +48,19 @@ Linux everywhere: there is no support for macOS or Windows.
 **Your computer,** the host, where Horda runs: GNOME, Python 3.11 or newer, `ssh` and `fzf`. No
 development tools and no agents; those live in the VMs.
 
-**ssh has to know every box and every VM already.** Horda never accepts a new key by itself. When ssh
-refuses one, Horda shows the command that connects there in a terminal, where you can compare the key
-and accept it, once. A key you accepted for `web.local`, as `ssh web.local` does, counts too, if `web`
-is the VM's hostname and qemu-guest-agent runs in it.
+**ssh has to know every box already.** Horda never accepts a box's key by itself. When ssh refuses
+one, Horda shows the command that connects there in a terminal, where you can compare the key and
+accept it, once. A VM's key isn't checked: Horda takes whatever key a VM shows, and nothing is
+accepted or kept, so a VM installed anew just connects.
+
+On libvirt's default network, though, a VM with root can take another VM's address, and with it
+that VM's tabs. If that matters to you, put libvirt's `clean-traffic` filter with a fixed IP on every
+VM of the box's network, as [virtui](https://github.com/mvysny/virtui)'s health check does, and turn
+on "Connect only to VMs that no other VM can pose as" in Horda's preferences. Horda then refuses a
+VM where any VM on its network lacks the filter, and says which. The filter lets only IPv4 and
+ARP through: no IPv6, and containers or nested VMs bridged inside the VM with MACs of their own lose
+their network. A VM keeps the address the filter gives it; another one set inside it is dropped. A
+VM bridged to your LAN is never safe from the LAN's other machines this way.
 
 **Each box,** which is a machine that has VMs. Your computer is one if it has `virsh`; any other is
 added in Horda by its hostname. A box needs:

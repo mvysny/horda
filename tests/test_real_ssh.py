@@ -4,7 +4,6 @@ Only what the stand-in for ssh can't show, or what Horda reads out of ssh's own 
 """
 
 import re
-import shlex
 import socket
 import subprocess
 
@@ -30,9 +29,11 @@ def test_opens_a_folder(boxes, real_ssh, open_window, desktop, code_server, box)
 
 def test_a_terminal_logs_in_to_the_vm(boxes, real_ssh, open_window, desktop, code_server):
     """The login shell of whoever runs the tests: its prompt is unknown, so it is asked to say
-    something that wasn't typed."""
+    something that wasn't typed. ssh knows another key for the VM, as after it was installed anew,
+    and says nothing about it."""
     vm = boxes.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
+    real_ssh.know("web.tower")
     code_server(vm)
     window = open_window("tower")
     open_folder(window, desktop, "shop")
@@ -47,6 +48,7 @@ def test_a_terminal_logs_in_to_the_vm(boxes, real_ssh, open_window, desktop, cod
     desktop.press("Enter")
     at = f"^{re.escape(str(vm / 'home/work/shop'))}$"
     wait_until(lambda: re.search(at, terminal(window), re.MULTILINE), 10)
+    assert "IDENTIFICATION" not in terminal(window)
     desktop.type("exit")
     desktop.press("Enter")
     wait_until(lambda: len(tab_order(window)) == 2, 10)
@@ -139,37 +141,26 @@ def test_a_lost_connection_comes_back(boxes, real_ssh, open_window, desktop, cod
     assert server.logins == 2
 
 
-def test_the_advice_for_an_unknown_key_repairs_it(boxes, real_ssh, open_window):
-    real_ssh.vm(boxes.vm("tower", "web", "work"), known=False)
-    window = open_window("tower")
-    wait_until(lambda: "in a terminal: " in rows(window).get("web", ""), 10)
-    assert "Host key verification failed" in rows(window)["web"]
-    ssh, *rest = shlex.split(rows(window)["web"].rpartition("in a terminal: ")[2])
-    # As if the user had answered "yes", once the key was compared.
-    by_hand = [ssh, "-o", "StrictHostKeyChecking=accept-new", *rest, "true"]
-    subprocess.run(by_hand, check=True, timeout=10)
-    wait_until(lambda: rows(window) == {"web": "running · 1 folder"}, 15)
-
-
 @pytest.mark.parametrize("box", ["local", "tower"])
-def test_a_key_known_by_the_vms_hostname_lets_horda_in(boxes, real_ssh, open_window, box):
-    """As `ssh web-dev.local` keeps it, where mDNS finds the VM by the hostname it gave itself."""
-    real_ssh.vm(boxes.vm(box, "web", "work", hostname="Web-Dev"), known_as="web-dev.local")
+def test_a_vm_is_let_in_whatever_key_ssh_knows_for_it(boxes, real_ssh, open_window, box):
+    """None, or another one, as after the VM was installed anew: see D_vm_keys."""
+    real_ssh.vm(boxes.vm(box, "web", "work"))
+    real_ssh.vm(boxes.vm(box, "phone", "work"))
+    real_ssh.know("phone" if box == "local" else f"phone.{box}")
     window = open_window(*([] if box == "local" else [box]))
-    wait_until(lambda: rows(window) == {"web": "running · 1 folder"}, 10)
+    wait_until(
+        lambda: rows(window) == {"phone": "running · 1 folder", "web": "running · 1 folder"}, 10
+    )
 
 
-def test_a_key_known_by_the_hostname_counts_only_if_it_is_the_vms(boxes, real_ssh, open_window):
-    """A clone keeps the hostname of the VM it was made from, and may get a key of its own: that
-    one is accepted under Horda's name, which comes first from then on."""
-    real_ssh.know("web-dev.local")
-    real_ssh.vm(boxes.vm("tower", "web", "work", hostname="web-dev"), known=False)
+def test_the_advice_for_an_unknown_key_of_a_box_repairs_it(boxes, real_ssh, open_window):
+    real_ssh.box("tower", known=False)
+    real_ssh.vm(boxes.vm("tower", "web", "work"))
     window = open_window("tower")
-    wait_until(lambda: "in a terminal: " in rows(window).get("web", ""), 10)
-    assert "-o HostKeyAlias=web.tower web" in rows(window)["web"]
-    ssh, *rest = shlex.split(rows(window)["web"].rpartition("in a terminal: ")[2])
-    by_hand = [ssh, "-o", "StrictHostKeyChecking=accept-new", *rest, "true"]
-    subprocess.run(by_hand, check=True, timeout=10)
+    wait_until(lambda: "in a terminal: ssh tower" in labels(window), 10)
+    assert "Host key verification failed" in labels(window)
+    # As if the user had answered "yes", once the key was compared.
+    subprocess.run(["ssh", "-o", "StrictHostKeyChecking=accept-new", "tower", "true"], check=True)
     wait_until(lambda: rows(window) == {"web": "running · 1 folder"}, 15)
 
 
