@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from itertools import product
 
 import shiboken6
-from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QClipboard,
     QColor,
@@ -27,7 +27,8 @@ from PySide6.QtWidgets import QWidget
 from pyte import graphics
 from pyte.screens import Char
 
-from horda import themes
+from horda import links, themes
+from horda.links import Link
 from horda.terminal import COLOURS, Terminal
 from horda.terminal_style import FALLBACK_FONT
 from horda.themes import Theme
@@ -199,12 +200,17 @@ class TerminalView(QWidget):
     instead, which Ctrl+Shift+C copies, and Ctrl+Shift+V pastes. There is no scrollback of its own:
     tmux keeps what scrolled off, see D_terminal_tmux.
 
+    With Shift held, a web address that the screen shows is underlined under the pointer, which
+    becomes a hand, and a click on it, let go where it was pressed, gives the address to
+    `followed`: as in Alacritty, see horda.links and D_terminal_links.
+
     What the program prints is the VM's, see horda.terminal.
     """
 
     exited = Signal(int)
     rang = Signal()
     titled = Signal(str)
+    followed = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -212,6 +218,8 @@ class TerminalView(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setCursor(Qt.CursorShape.IBeamCursor)
+        # For the link under the pointer, also with no button down.
+        self.setMouseTracking(True)
         self._terminal = Terminal(80, 24, self._drawn, self._ended, self._bell, self._titled)
         self._theme = themes.read(themes.DEFAULT)
         self._colours: dict[str, QColor] = {}
@@ -227,6 +235,14 @@ class TerminalView(QWidget):
         """The button whose press went to the program, so that its release does too."""
         self._scrolled = 0.0
         """A touchpad's pixels, or a wheel's angle, not yet a whole click."""
+        self._pointer: QPointF | None = None
+        """Where the pointer is, while it is over the terminal."""
+        self._link: Link | None = None
+        """The link under the pointer while Shift is held, underlined."""
+        self._clicked: Link | None = None
+        """The link that the button was pressed on with Shift, opened if it is let go there."""
+        self._followed: Link | None = None
+        """The link that the last click opened, if it opened one."""
         self._measure()
 
     @property
@@ -251,6 +267,11 @@ class TerminalView(QWidget):
     def cell_height(self) -> int:
         """A line's height in pixels."""
         return self._cell[1]
+
+    @property
+    def cell_width(self) -> float:
+        """A column's width in pixels."""
+        return self._cell[0]
 
     def select_all(self) -> None:
         """Selects all that the screen shows, for Ctrl+Shift+C to copy."""
@@ -325,6 +346,8 @@ class TerminalView(QWidget):
         return False
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Shift:
+            self._hover(event.modifiers() | SHIFT)
         held = event.modifiers() & (SHIFT | ALT | CTRL)
         if held == CTRL | SHIFT and event.key() == Qt.Key.Key_C:
             self.copy()
@@ -334,6 +357,11 @@ class TerminalView(QWidget):
             sent = key_bytes(event, self._terminal.private_mode(1))
             if sent:
                 self._type(sent)
+
+    def keyReleaseEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Shift:
+            self._hover(event.modifiers() & ~SHIFT)
+        super().keyReleaseEvent(event)
 
     def inputMethodEvent(self, event: QInputMethodEvent) -> None:
         """What an input method or a dead key composed, such as `é`."""
@@ -363,21 +391,32 @@ class TerminalView(QWidget):
             cell = self._cell_at(event.position())
             self._selection = _Selection(cell, cell)
             self._selecting = True
+            self._clicked = None
+            if event.modifiers() & SHIFT:
+                self._clicked = self._link_at(event.position())
             self.update()
         elif event.button() == Qt.MouseButton.MiddleButton:
             self.paste(QClipboard.Mode.Selection)
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
-        """A press like any other: tmux tells a double click by the time between them."""
+        """A press like any other: tmux tells a double click by the time between them. But a link
+        opens once, if the first click opened it."""
         self.mousePressEvent(event)
+        if self._clicked is not None and self._clicked == self._followed:
+            self._clicked = None
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        self._pointer = event.position()
         if self._pressed is not None:
             if self._terminal.private_mode(1002) or self._terminal.private_mode(1003):
                 self._send_mouse(self._pressed, event, pressed=True, moved=True)
         elif self._selecting and self._selection is not None:
-            self._selection = _Selection(self._selection.anchor, self._cell_at(event.position()))
+            cell = self._cell_at(event.position())
+            if cell != self._selection.anchor:
+                self._clicked = None  # a drag, which selects, also from a link
+            self._selection = _Selection(self._selection.anchor, cell)
             self.update()
+        self._hover(event.modifiers())
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if self._pressed is not None and _BUTTONS.get(event.button()) == self._pressed:
@@ -385,9 +424,22 @@ class TerminalView(QWidget):
             self._pressed = None
         elif self._selecting:
             self._selecting = False
+            clicked, self._clicked, self._followed = self._clicked, None, None
+            if clicked is not None and self._link_at(event.position()) == clicked:
+                self._followed = clicked
+                self._selection = None
+                self.update()
+                self.followed.emit(clicked.address)
+                return
             selected = self._selected_text()
             if selected:
                 QGuiApplication.clipboard().setText(selected, QClipboard.Mode.Selection)
+        self._hover(event.modifiers())
+
+    def leaveEvent(self, event: QEvent) -> None:
+        self._pointer = None
+        self._hover(Qt.KeyboardModifier.NoModifier)
+        super().leaveEvent(event)
 
     def wheelEvent(self, event: QWheelEvent) -> None:
         """To the program as clicks of the wheel, if it takes the mouse: a touchpad's as one click
@@ -485,6 +537,7 @@ class TerminalView(QWidget):
         screen = self._terminal.screen
         if (columns, lines) != (screen.columns, screen.lines):
             self._selection = None
+            self._show_link(None)
             self._terminal.resize(columns, lines, self.width(), self.height())
         self.update()
 
@@ -502,6 +555,45 @@ class TerminalView(QWidget):
         height = self._cell[1]
         for line in lines:
             self.update(QRect(0, line * height, self.width(), height))
+        if self._pointer is not None:
+            # What the screen shows under the pointer may have changed. Shift as the keyboard has
+            # it now: Qt's keyboardModifiers() are those of the last key or click.
+            self._hover(QGuiApplication.queryKeyboardModifiers())
+
+    def _hover(self, held: Qt.KeyboardModifier) -> None:
+        """Underlines the link under the pointer while Shift is held, and shows a hand there, as
+        Alacritty does. Nothing while a button goes to the program, or drags a selection."""
+        link = None
+        dragging = self._selecting and self._clicked is None
+        if held & SHIFT and self._pointer is not None and self._pressed is None and not dragging:
+            link = self._link_at(self._pointer)
+        self._show_link(link)
+
+    def _show_link(self, link: Link | None) -> None:
+        if link == self._link:
+            return
+        height = self._cell[1]
+        for shown in (self._link, link):
+            for line, _, _ in shown.spans if shown is not None else ():
+                self.update(QRect(0, line * height, self.width(), height))
+        self._link = link
+        hand = Qt.CursorShape.PointingHandCursor
+        self.setCursor(hand if link is not None else Qt.CursorShape.IBeamCursor)
+
+    def _link_at(self, at: QPointF) -> Link | None:
+        """The link that the screen shows at this point, if any; none below or right of its
+        cells."""
+        screen = self._terminal.screen
+        width, height = self._cell
+        if not (0 <= at.x() < screen.columns * width and 0 <= at.y() < screen.lines * height):
+            return None
+        column, line = self._cell_at(at)
+
+        def row(y: int) -> list[str]:
+            cells = screen.buffer[y]
+            return [cells[x].data for x in range(screen.columns)]
+
+        return links.link_at(row, screen.lines, column, line)
 
     def _ended(self, status: int) -> None:
         if shiboken6.isValid(self):
@@ -605,6 +697,13 @@ class TerminalView(QWidget):
                 middle = top + height / 2
                 painter.drawLine(QPointF(column * width, middle), QPointF(end * width, middle))
             column = end
+        for at, start, end in self._link.spans if self._link is not None else ():
+            if at == line:
+                # In the colour of its first letter.
+                selected = selected_from <= start < selected_to
+                painter.setPen(self._colours_of(cells[start], selected)[0])
+                under = baseline + max(1.0, height / 16)
+                painter.drawLine(QPointF(start * width, under), QPointF(end * width, under))
 
     def _paint_cursor(self, painter: QPainter) -> None:
         """A block in the cursor's colour, the character in it in the cursor's text colour; only

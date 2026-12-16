@@ -1,4 +1,5 @@
-"""The code-server in a VM: where it listens, its password, and a way to it and to its apps."""
+"""The code-server in a VM: where it listens, its password, a way to it, the apps whose pages it
+passes on, and the ports of Horda's for it and for them (horda.apps forwards those)."""
 
 import hashlib
 import ipaddress
@@ -6,7 +7,7 @@ import posixpath
 import re
 import socket
 from collections.abc import Callable, Collection, Iterator
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import partial
 from typing import TypeVar
 from urllib.parse import parse_qs, quote, urlsplit
@@ -135,20 +136,9 @@ _PASSED_ON = re.compile(r"/(abs)?proxy/([0-9]{1,5})(/.*)?")
 the path away before the app gets it, `/absproxy/<port>/` leaves it. See R_code_server_proxy."""
 
 
-@dataclass(frozen=True)
-class _App:
-    """The forward of an app's port in the VM to one on this computer."""
-
-    here: int
-    """The port on this computer."""
-    stop: Callable[[], None]
-    ready: bool = False
-    """Whether ssh has the port yet."""
-
-
 class CodeServer:
     """The way to a VM's code-server: an ssh that forwards `port`, for as long as anybody listens.
-    And to the apps whose pages it passes on, each through an ssh of its own; see D_app_ports.
+    Which app's page it passes on at an address, `app_at`; horda.apps opens it, see D_app_ports.
 
     Connects again by itself. Horda doesn't start code-server; it is a service in the VM.
     """
@@ -167,8 +157,6 @@ class CodeServer:
         self._stop: Callable[[], None] | None = None
         self._retry = 0
         self._route: ssh.Route | None = None
-        self._apps: dict[int, _App] = {}
-        """The apps' forwards, by the app's port in the VM."""
         self._fresh = False
         """Whether `settings` were read for this connection and nobody used them yet."""
         self._control = ssh.control(vm.id)
@@ -215,43 +203,6 @@ class CodeServer:
         if url.fragment:
             rest += f"#{url.fragment}"
         return port, rest
-
-    def forward_app(
-        self, port: int, on_open: Callable[[str], None], on_problem: Callable[[str], None]
-    ) -> None:
-        """Forwards the VM's `port`, where an app is, to a port of this computer, and calls back
-        with the address the app is at here: once ssh has the port, at once if it has it already.
-        Asked again while ssh connects, it does nothing more. Lasts until the VM's last tab closes
-        or its ssh ends; see D_app_ports."""
-        app = self._apps.get(port)
-        if app is not None:
-            if app.ready:
-                on_open(f"http://127.0.0.1:{app.here}")
-            return
-        if not self.connected or self._route is None:
-            on_problem(f"the connection to {self.vm.label} ended")
-            return
-        control = self._control.with_name(f"{self._control.name}-{port}")
-        ready = partial(self._app_ready, port, on_open)
-        ended = partial(self._app_ended, port, on_problem)
-        try:
-            here = app_port(self.vm, port, can_listen)
-            stop = tunnel.dig(
-                self.vm, self._route, control, here, f"localhost:{port}", ready, ended
-            )
-        except (ValueError, OSError) as e:
-            on_problem(str(e))
-            return
-        self._apps[port] = _App(here, stop)
-
-    def _app_ready(self, port: int, on_open: Callable[[str], None], here: int) -> None:
-        self._apps[port] = replace(self._apps[port], ready=True)
-        on_open(f"http://127.0.0.1:{here}")
-
-    def _app_ended(self, port: int, on_problem: Callable[[str], None], reason: str) -> None:
-        """Only the first link waits for it; the browser shows a forward that ended later."""
-        if not self._apps.pop(port).ready:
-            on_problem(reason)
 
     def listen(self, on_change: Callable[[], None]) -> Callable[[], None]:
         """Connects, and calls back when `connected` or `problem` changed. Returns what ends it."""
@@ -359,9 +310,6 @@ class CodeServer:
         if self._stop is not None:
             self._stop()
             self._stop = None
-        for app in self._apps.values():
-            app.stop()
-        self._apps.clear()
         if self._retry:
             GLib.source_remove(self._retry)
             self._retry = 0

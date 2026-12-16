@@ -428,13 +428,30 @@ def drag_tab(
     desktop.button(False)
 
 
-def _point_at(window: Window, desktop: Desktop, widget: QWidget) -> QPoint:
-    """Moves the pointer to the middle of the widget, and says where that is in the window.
+def point_at_text(window: Window, desktop: Desktop, text: str) -> TerminalView:
+    """Moves the pointer to the middle of the text, which the terminal shown shows once, on one
+    line, and returns the terminal."""
+    shown = shown_terminal(window)
+    assert shown is not None
+    lines = [line for line in enumerate(shown.text().splitlines()) if text in line[1]]
+    assert len(lines) == 1, f"{text!r} is on {len(lines)} lines of {shown.text()!r}"
+    line, words = lines[0]
+    column = words.index(text) + len(text) / 2
+    at = QPoint(int(column * shown.cell_width), int((line + 0.5) * shown.cell_height))
+    _point_at(window, desktop, shown, at)
+    return shown
+
+
+def _point_at(
+    window: Window, desktop: Desktop, widget: QWidget, at: QPoint | None = None
+) -> QPoint:
+    """Moves the pointer to the middle of the widget, or to `at` in it, and says where that is in
+    the window.
 
     Where the pointer is in the window, Qt has from the compositor's last move, as the test can't
     know where the window is on the screen; and again after each move. See R_headless_keys."""
     desktop.point()
-    centre = _centre(window, widget)
+    centre = _centre(window, widget) if at is None else widget.mapTo(window, at)
     for moves in range(6):
         pointer = window.mapFromGlobal(QCursor.pos())
         x, y = centre.x() - pointer.x(), centre.y() - pointer.y()

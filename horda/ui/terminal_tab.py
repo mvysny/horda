@@ -9,7 +9,8 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout, QWidget
 
-from horda import process, shell, ssh, wake
+from horda import links, process, shell, ssh, wake
+from horda.apps import Apps, browse
 from horda.boxes import VM
 from horda.master import Master
 from horda.themes import Theme
@@ -33,19 +34,22 @@ class TerminalTab(QWidget):
     whose login shell starts in `folder`, or where the shell of the terminal marked `follow` is; or
     the session that the VM listed, `listed`, which started in `folder`. With `lazygit`, the new
     session runs lazygit there instead of the shell, see D_lazygit. It goes through `master`, the
-    connection to the VM that its terminals share, which the tab holds while it is open.
+    connection to the VM that its terminals share, which the tab holds while it is open, as it does
+    the VM's `apps`.
 
     What is typed before the first connection's ssh runs waits for it in the terminal's pty.
 
     The session outlives the connection: a lost one connects again by itself, at once and then
     less and less often, and so does each terminal when this computer wakes up. `ended` says that
     the session ended, and the tab should close; closing it ends the session, see `end`. Closing
-    Horda only detaches. `told` says what the window should show, as the tab is closing. `rang`
-    says that a program in the session rang the bell, as an agent that waits for the user does,
-    see D_bell.
+    Horda only detaches. `told` says what the window should show: that the session may go on as
+    the tab closes, or why a link didn't open. `rang` says that a program in the session rang the
+    bell, as an agent that waits for the user does, see D_bell.
 
     What the VM prints drives the terminal, as in any terminal, and its title, the title of the
-    session's pane as tmux passes it on, goes to `titled` and `title`; see D_terminal_escapes.
+    session's pane as tmux passes it on, goes to `titled` and `title`; see D_terminal_escapes. A web
+    address that it shows opens in the normal browser on Shift+click; one of an app in the VM,
+    such as `http://localhost:5173/`, at a port forwarded to it, see D_terminal_links.
     """
 
     ended = Signal()
@@ -58,6 +62,7 @@ class TerminalTab(QWidget):
         vm: VM,
         folder: str,
         master: Master,
+        apps: Apps,
         follow: str | None = None,
         listed: shell.Session | None = None,
         lazygit: bool = False,
@@ -65,6 +70,7 @@ class TerminalTab(QWidget):
         super().__init__()
         self.vm = vm
         self._master = master
+        self._apps = apps
         self.folder = folder
         """Where the shell started, as the VM said: below the home folder, or from the root if it
         starts with `/`."""
@@ -100,6 +106,7 @@ class TerminalTab(QWidget):
         self._terminal.exited.connect(self._ended)
         self._terminal.rang.connect(self.rang)
         self._terminal.titled.connect(self.titled)
+        self._terminal.followed.connect(self._open_link)
         whole = QVBoxLayout(self)
         whole.setContentsMargins(0, 0, 0, 0)
         whole.setSpacing(0)
@@ -109,6 +116,7 @@ class TerminalTab(QWidget):
         self.setFocusProxy(self._terminal)
 
         self._let_go = master.hold()
+        self._let_apps_go = apps.hold()
         self._unwatch = wake.watch(self._woken)
         self._wait_for_keys()
         self._connect()
@@ -175,6 +183,7 @@ class TerminalTab(QWidget):
         # After ssh: the last terminal ends the VM's master, which would end ssh as a lost one.
         self._let_go()
         self._let_go = lambda: None
+        self._let_apps_go()
         event.accept()
 
     def _end(self, whatever_runs: bool, done: Callable[[bool], None]) -> None:
@@ -205,6 +214,21 @@ class TerminalTab(QWidget):
             done(True)
 
         self._master.reach(located, failed)
+
+    def _open_link(self, address: str) -> None:
+        """A link that the user Shift+clicked, in the normal browser; one of an app in the VM, at a
+        port forwarded to it. The address is the VM's, see D_terminal_links."""
+        app = links.local_app(address)
+        if app is None:
+            browse(address, self._warn)
+            return
+        scheme, port, rest = app
+        self._apps.open(port, rest, self._warn, scheme)
+
+    def _warn(self, problem: str) -> None:
+        """Says it in the window, unless the tab was closed meanwhile."""
+        if not self._closed:
+            self.told.emit(problem)
 
     def _ask(self, running: list[str], done: Callable[[bool], None]) -> None:
         """Whether to end the session all the same. The names are the VM's: plain text."""

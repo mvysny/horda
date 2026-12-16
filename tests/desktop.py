@@ -1,12 +1,13 @@
 """A real GNOME compositor without a screen, so the tests press real keys in real windows."""
 
+import contextlib
 import ctypes
 import os
 import signal
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from gi.repository import Gio, GLib
@@ -131,6 +132,15 @@ class Desktop:
         if until is not None:
             wait_until(until)
         for key in reversed(keys):
+            self._key(key, False)
+
+    @contextlib.contextmanager
+    def holding(self, key: str) -> Iterator[None]:
+        """Holds the key down while the block runs, as a hand holds Shift for a Shift+click."""
+        self._key(key, True)
+        try:
+            yield
+        finally:
             self._key(key, False)
 
     def type(self, text: str) -> None:

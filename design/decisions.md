@@ -258,19 +258,22 @@ An app that runs in the VM, such as a web app being written, asks for a browser 
 as the cookie stays in Horda (`D_code_server_password`), and after it goes on to code-server's own
 page rather than the app's. So Horda forwards the app's port in the VM to a port of this computer
 and opens the app there, in the normal browser, which has the developer tools: the app gets an
-address of its own and its whole path, as on the computer it was written for. Why a port of Horda's,
-from a range of its own below the VMs' (`FIRST_APP_PORT`), and not the app's: the number comes from
-the VM, which could then choose where on this computer Horda listens, such as on a port that a
-program here connects to later, and get what it sends; and the app's own port may be in use here.
-The same app's port keeps the same port here, so the browser keeps what the app stored under its
-address, unless another program has it. Why an ssh of its own for each: the control socket of the
-code-server's is gone once its port is added (`D_own_forward`). It lasts until the VM's last tab
-closes or its ssh ends, as on a suspend; the next link forwards it again. Every user of this
-computer can reach the port, as with the user's own `ssh -L`; the app decides whom it lets in. Why
-not let the normal browser log in, with the password typed or sent by Horda: the browser would keep
-the cookie, which opens code-server as the password does, long after Horda's ssh has let go of the
-port. Why not show the app in a tab of Horda's, which is logged in: under `/proxy/<port>/`, an app
-that names its paths from the root breaks, and Horda's tabs have no developer tools.
+address of its own and its whole path, as on the computer it was written for. An address at the
+VM's `localhost` that a terminal shows opens the same way (`D_terminal_links`). Why a port of
+Horda's, from a range of its own below the VMs' (`FIRST_APP_PORT`), and not the app's: the number
+comes from the VM, which could then choose where on this computer Horda listens, such as on a port
+that a program here connects to later, and get what it sends; and the app's own port may be in use
+here. The same app's port keeps the same port here, so the browser keeps what the app stored under
+its address, unless another program has it. Why an ssh of its own for each, which finds the VM
+anew through the box's connection: the control socket of the code-server's is gone once its port
+is added (`D_own_forward`), and the terminals' connection is theirs (`D_shared_connections`). It
+lasts until the VM's last tab closes, a page's or a terminal's, or its ssh ends, as on a suspend;
+the next link forwards it again. Every user of this computer can reach the port, as with the
+user's own `ssh -L`; the app decides whom it lets in. Why not let the normal browser log in, with
+the password typed or sent by Horda: the browser would keep the cookie, which opens code-server as
+the password does, long after Horda's ssh has let go of the port. Why not show the app in a tab of
+Horda's, which is logged in: under `/proxy/<port>/`, an app that names its paths from the root
+breaks, and Horda's tabs have no developer tools.
 
 ## D_terminal_escapes — Why may what a VM prints drive a terminal on the host, and what of it reaches the window?
 
@@ -280,8 +283,9 @@ it is, which draws it (`R_pyte`). What a terminal has a standard way to tell its
 reach the window: the title that a program sets goes under its tab's title and ends its tooltip
 (`R_tmux`, `R_terminal_titles`), and a bell that it rings marks the tab (`D_bell`). Such things only
 tell; what would act on the host stays off. pyte has no clipboard, so a request to set or read it
-(OSC 52) does nothing; it opens no links, shows no pictures and sends no notifications; and it
-answers no request for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a
+(OSC 52) does nothing; it opens no link that a program sets (OSC 8), shows no pictures and sends no
+notifications, as an address that the screen shows opens on the user's Shift+click alone
+(`D_terminal_links`); and it answers no request for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a
 command. The folder that a shell reports (OSC 7) isn't used: it would end up in a command, see
 `D_terminal_folder`.
 
@@ -292,6 +296,39 @@ can title a tab like another of its own, but not like another VM's, whose colour
 quotes the VM would be read as escape sequences. Why not filter what the VM prints further: a
 filter has to read it as a terminal does, and it would still pass most of it on; `horda.terminal`
 takes out only what pyte would misread.
+
+## D_terminal_links — Why does a Shift+click open a web address that a terminal shows, found by how it looks, and why does one at the VM's `localhost` open at a port forwarded to it?
+
+Programs in the VM print addresses for the user to open: a pull request's, a page of docs, a login,
+a web app being written. A terminal saves copying them out by hand, so Horda's opens one in the
+normal browser as Alacritty does (`R_alacritty`): while Shift is held, the address under the
+pointer is underlined and the pointer is a hand, and a click let go where it was pressed opens it.
+Why Shift: tmux takes the mouse in every terminal of Horda's (`D_terminal_tmux`), and Shift takes
+it back, for a selection, as in Alacritty; a drag with Shift still selects, also from an address.
+Why on the release, and only if the same address is still there: a press may become a drag, and
+what opens is what the user saw where they let go. A double click opens it once.
+
+The address is found by how it looks, in the text that the screen shows, so what opens is what the
+user read. Why not the links that a program can put behind any text (OSC 8): the text could show
+one address and the click open another, and pyte drops them anyway (`R_pyte`). Only `http` and
+`https`, as from a page (`D_links`): another scheme goes to whatever program on this computer took
+it, with the VM's words, and `file:` would name a file of this computer, not of the VM. The address
+goes to `gio open` as an argument, never through a shell. Why no time limit, as a page has: the
+click on the very text is the user's, in Horda's own widget, and a program in the VM can't click.
+
+What text puts around an address is left out, as Alacritty leaves it out: a full stop or a comma
+after it, a closing bracket that nothing in it opened, quotes; and the lines of a program's boxes.
+An address that reaches the right edge goes on at the start of the next line, as a long one that
+wrapped: pyte keeps no word of where a line wrapped (`R_pyte`), so an address that a program wraps
+itself, after a margin, stops at the edge, and one that ends right at the edge takes in the first
+word of the next line, unless that starts with a space or a box's line.
+
+An address at `localhost`, a loopback address or `0.0.0.0` is the VM's own, as a web app's server
+prints it, and the normal browser would reach this computer there. So it opens as an app's page
+from code-server does (`D_app_ports`), at a port of Horda's forwarded to the app's: the port,
+checked to be one, is all of the address that goes into a command, and the rest follows it,
+`https` too for an app that speaks TLS. The VM's forwards are held by its terminals as well as its
+pages: a terminal often outlives the page it was opened from.
 
 ## D_terminal_tmux — Why is a terminal a tmux session, why does it take only Horda's tmux keys, and why does closing its tab end it?
 

@@ -23,6 +23,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
 
 from horda import boxes, process, ssh
+from horda.apps import Apps, browse
 from horda.boxes import State
 from horda.code_server import CodeServer, Settings
 from horda.folders import Folder
@@ -55,14 +56,18 @@ class CodeTab(QWidget):
         self,
         folder: Folder,
         server: CodeServer,
+        apps: Apps,
         profile: QWebEngineProfile,
         on_open: Callable[[Folder], None],
         zoom: float,
     ) -> None:
-        """`on_open` gets a folder of the same VM that the page opened, as a window of its own."""
+        """`on_open` gets a folder of the same VM that the page opened, as a window of its own.
+        `apps` are the VM's, which the tab holds while it is open."""
         super().__init__()
         self.folder = folder
         self._server = server
+        self._apps = apps
+        self._let_go = apps.hold()
         self._profile = profile
         self._on_open = on_open
         self._zoom = zoom
@@ -162,6 +167,7 @@ class CodeTab(QWidget):
         if self._stop is not None:
             self._stop()
             self._stop = None
+        self._let_go()
         self._loaded = False
         self._end_page()
         event.accept()
@@ -336,28 +342,17 @@ class CodeTab(QWidget):
         app = self._server.app_at(uri)
         if app is not None:
             port, rest = app
-            failed = partial(self._app_failed, port)
-            self._server.forward_app(port, lambda here: self._browse(here + rest), failed)
+            self._apps.open(port, rest, self.warn)
             return
         shown = self._server.folder_at(uri)
         if shown is None:
-            self._browse(uri)
+            browse(uri, self.warn)
         elif shown.startswith("/"):
             vm = self.folder.vm.label
             self.warn(f"code-server opens folders in the home of {vm} only, not {shown}")
         else:
             # It runs, as its code-server answers; the tab may have it from before it started it.
             self._on_open(Folder(replace(self.folder.vm, state=State.RUNNING), shown))
-
-    def _browse(self, uri: str) -> None:
-        process.ask(["gio", "open", uri], self._opened)
-
-    def _opened(self, answer: process.Answer) -> None:
-        if answer.error is not None:
-            self.warn(f"The link didn't open: {answer.error}")
-
-    def _app_failed(self, port: int, problem: str) -> None:
-        self.warn(f"The app at port {port} of {self.folder.vm.label} didn't open: {problem}")
 
 
 class _Page(QWebEnginePage):
