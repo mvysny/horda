@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QWidget
 from horda import state
 from horda.colours import PALETTE
 from horda.ui.terminal_view import TerminalView
+from horda.ui.title_bar import SUBTITLE_WIDTH
 from horda.ui.window import Window
 from tests.boxes import Boxes
 from tests.desktop import Desktop, wait_until
@@ -29,9 +30,11 @@ from tests.window import (
     rows,
     searched,
     shown_terminal,
+    tab,
     tab_order,
     tabs,
     terminal,
+    tip,
 )
 
 
@@ -227,6 +230,35 @@ def test_a_terminal_has_the_colour_of_its_vm(boxes, open_window, desktop, code_s
     wait_until(lambda: "web" in rows(window))
     pick_colour(window, desktop, "web", "No colour")
     wait_until(lambda: tabs(window) == [("shop", None), (">_ shop", None)])
+
+
+def test_the_title_that_a_program_sets_goes_under_the_tabs_own(
+    boxes, open_window, desktop, code_server
+):
+    """As text, never markup, and at the end of the tooltip. While there is one, the tab is wider
+    by as much whatever it says, so that the tabs after it stay where they are."""
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shown = tab(window, ">_ shop")
+    # The VM's host name, a pane's title until a program sets one, isn't shown.
+    assert shown.subtitle == ""
+    narrow = shown.width()
+    enter(desktop, "printf '\\033]2;Fix the <b>cart</b>\\007'")
+    wait_until(lambda: shown.subtitle == "Fix the <b>cart</b>")
+    assert tip(shown).splitlines() == ["web · ~/work/shop", "Fix the <b>cart</b>"]
+    assert shown.subtitle_width == SUBTITLE_WIDTH
+    wait_until(lambda: shown.width() > narrow)
+    wide = shown.width()
+    enter(desktop, "printf '\\033]2;%s\\007' 'and a title far too long to fit under the tab'")
+    wait_until(lambda: shown.subtitle.startswith("and a title") and shown.subtitle.endswith("…"))
+    assert tip(shown).splitlines()[1] == "and a title far too long to fit under the tab"
+    assert shown.width() == wide
+    enter(desktop, "printf '\\033]2;\\007'")
+    wait_until(lambda: shown.subtitle == "" and shown.width() == narrow)
+    assert tip(shown) == "web · ~/work/shop"
 
 
 def test_the_projects_open_no_terminal(boxes, open_window, desktop):

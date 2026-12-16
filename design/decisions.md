@@ -272,19 +272,26 @@ the cookie, which opens code-server as the password does, long after Horda's ssh
 port. Why not show the app in a tab of Horda's, which is logged in: under `/proxy/<port>/`, an app
 that names its paths from the root breaks, and Horda's tabs have no developer tools.
 
-## D_terminal_escapes — Why may what a VM prints drive a terminal on the host?
+## D_terminal_escapes — Why may what a VM prints drive a terminal on the host, and what of it reaches the window?
 
-A terminal tab is what `ssh web` in GNOME's terminal is, and that terminal is VTE as well: the VM's
-programs need colours, a cursor that moves and whole screens of their own, such as an editor's, so
-what they print goes to VTE as it is. What could reach the host stays off (`R_vte`): VTE ignores a
-request to set or read the clipboard, answers a request for the title with an empty one, so that a
-title can't be typed back to the shell as a command, and Horda leaves links, pictures and
-notifications off. Horda doesn't use the title or the folder that a program sets: the tab's title
-would be the VM's words, and the folder would end up in a command; see `D_terminal_folder`. It
-takes only the bell, which says nothing but that it rang (`D_bell`). Its own
-messages go into a banner, never into the terminal, where an error that quotes the VM would be read
-as escape sequences. Why not filter what the VM prints: a filter has to read it as a terminal does, which is
-more code on the host than all of Horda, and it would still pass most of it on.
+A terminal tab is what `ssh web` in GNOME's terminal is: the VM's programs need colours, a cursor
+that moves and whole screens of their own, such as an editor's, so what they print goes to pyte as
+it is, which draws it (`R_pyte`). What a terminal has a standard way to tell its surroundings may
+reach the window: the title that a program sets goes under its tab's title and ends its tooltip
+(`R_tmux`, `R_terminal_titles`), and a bell that it rings marks the tab (`D_bell`). Such things only
+tell; what would act on the host stays off. pyte has no clipboard, so a request to set or read it
+(OSC 52) does nothing; it opens no links, shows no pictures and sends no notifications; and it
+answers no request for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a
+command. The folder that a shell reports (OSC 7) isn't used: it would end up in a command, see
+`D_terminal_folder`.
+
+A title is the VM's words, as the name of a session made by hand is (`D_terminal_tmux`): shown as
+text, without controls or the marks that turn text around, and cut short (`Terminal.title`). A VM
+can title a tab like another of its own, but not like another VM's, whose colour it lacks, as with
+`D_projects`. Horda's own messages go into a banner, never into the terminal, where an error that
+quotes the VM would be read as escape sequences. Why not filter what the VM prints further: a
+filter has to read it as a terminal does, and it would still pass most of it on; `horda.terminal`
+takes out only what pyte would misread.
 
 ## D_terminal_tmux — Why is a terminal a tmux session, why does it take only Horda's tmux keys, and why does closing its tab end it?
 
@@ -396,7 +403,7 @@ lazygit's copying to the clipboard and its opening of links in a browser don't r
 VTE ignores the one (`R_vte`) and the VM has no screen for a browser. They stay off, as every
 terminal's do (`D_terminal_escapes`).
 
-## D_bell — Why does a bell mark its terminal's tab until the tab is seen, rather than the title that the agent sets?
+## D_bell — Why does a bell mark its terminal's tab until the tab is seen, rather than Horda reading the title that the agent sets?
 
 An agent works in its terminal for minutes and then waits for the user, for a permission or the
 next prompt, while the user is in another tab or another app. A program in the session that rings
@@ -404,11 +411,11 @@ the bell puts a bell on its tab, after the title. Claude Code rings one when it 
 to, with `preferredNotifChannel` set to `terminal_bell` in the VM, which the README says
 (`R_claude_code_bell`).
 
-The bell is the one thing that Horda takes from what a VM prints (`D_terminal_escapes`), as it says
-nothing but that it rang: none of the VM's words reach the host's window. Claude Code's title says
-more, whether it works or waits, but it is the VM's text, and Horda would have to read a glyph in
-it whose meaning Claude Code may change. A bell is any program's: a build that ends with one marks
-its tab too.
+A bell only tells, as a title does, so it may reach the window (`D_terminal_escapes`). Claude
+Code's title, shown under the tab's own (`D_title_bar`), says more, whether it works or waits, by a
+glyph before its words; but Horda shows the VM's words and never reads them, and that glyph's
+meaning is Claude Code's to change. A bell is any program's: a build that ends with one marks its
+tab too.
 
 The bell stays until the tab is seen: shown while Horda's window, or a dialog or menu of it, has
 the focus. So a bell in the tab that is seen marks nothing, such as bash's when a completion finds
@@ -463,6 +470,16 @@ long, and the colour already says the VM; a dot of it in front said so less at a
 tint does. Two folders of the same name then look alike, which is rare among the projects one
 works on: the tooltip tells them apart. A terminal's tab is titled as its folder's is, so it has a
 terminal's icon; a folder's tab has none, so that the terminals stand out.
+
+Under a terminal's title goes the title that its program set, smaller and paler, such as an agent's
+`✳ Claude Code` (`D_terminal_escapes`), and the digit and the icon stay in the middle beside the
+two. While there is one, the tab is wider by as much, `title_bar.SUBTITLE_WIDTH`, whatever it says,
+and a longer one is cut short: a width that followed the text would move every tab after it at each
+change, and a program may change it many times a second, as a spinner in it would. Every tab is as
+tall as two lines need, so that the bar doesn't grow when a title comes: with Qt's 9 points that is
+a header bar button's 34 pixels, with GNOME's 11 points about 40. Why not in the folder's place: the
+folder says which tab it is, and stays. Why not after it, on the same line: the tabs would be wider
+still, and would wrap sooner.
 
 Why not `Adw.TabBar`: it keeps its tabs on one row and scrolls them (`R_adw_tab_bar`), so a tab
 that doesn't fit is out of sight, which wrapping is there to prevent. It takes action widgets at

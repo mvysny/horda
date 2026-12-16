@@ -13,7 +13,8 @@ import pytest
 from pyte import graphics
 from pyte.screens import Char
 
-from horda.terminal import Terminal
+from horda import shell
+from horda.terminal import TITLE_LENGTH, Terminal
 from tests.desktop import wait_until
 
 COLUMNS, LINES = 60, 12
@@ -53,6 +54,7 @@ def attached(tmux: Tmux, *options: str) -> Terminal:
         tmux("set", "-s", *option.split())
     terminal = Terminal(COLUMNS, LINES, lambda: None, lambda status: None)
     options_set = [";", "set", "status", "off", ";", "set", "mouse", "on"]
+    options_set += [";", "set", "set-titles", "on", ";", "set", "set-titles-string", shell.TITLE]
     terminal.start(["tmux", "attach", "-t", "t", *options_set])
     wait_until(lambda: terminal.screen.display[0].strip())
     return terminal
@@ -158,8 +160,42 @@ def test_a_resize_reaches_the_program(tmux):
     terminal.close()
 
 
+def test_tmux_passes_on_the_panes_title_but_never_the_host_name(tmux):
+    terminal = attached(tmux)
+    run(tmux, "printf '\\033]2;%s\\007' 'Fix the cart'")
+    wait_until(lambda: terminal.title == "Fix the cart")
+    # Every pane's title until a program sets one.
+    host = tmux("display", "-p", "-t", "t", "#{host}").strip()
+    tmux("select-pane", "-t", "t", "-T", host)
+    wait_until(lambda: terminal.title == "")
+    run(tmux, "printf '\\033]2;%s\\007' 'Tests pass'")
+    wait_until(lambda: terminal.title == "Tests pass")
+    # The program's, which tmux is here: gone with it.
+    tmux("kill-server")
+    wait_until(lambda: not terminal.running)
+    assert terminal.title == ""
+
+
 def text(terminal: Terminal) -> str:
     return "\n".join(line.rstrip() for line in terminal.screen.display).strip()
+
+
+def test_keeps_the_title_as_one_line_that_reads_as_it_is():
+    """The VM's words: without controls, without what turns the text around, and not too long."""
+    titles: list[str] = []
+    terminal = Terminal(20, 3, lambda: None, lambda status: None, on_titled=titles.append)
+    terminal.feed("\x1b]2;  ✳ Fix\tthe <b>cart</b>‮\r\n\x07".encode())
+    assert terminal.title == "✳ Fix the <b>cart</b>"
+    # The same again, as tmux sends it: nothing new.
+    terminal.feed("\x1b]0;✳ Fix the <b>cart</b>\x1b\\".encode())
+    # An icon's name, and tmux's questions for the colours, are no titles.
+    terminal.feed(b"\x1b]1;icon\x07\x1b]10;?\x07\x1b]11;?\x1b\\")
+    assert titles == ["✳ Fix the <b>cart</b>"]
+    terminal.feed(b"\x1b]2;" + b"x" * 1000 + b"\x07")
+    assert terminal.title == "x" * TITLE_LENGTH
+    assert text(terminal) == ""
+    terminal.reset()
+    assert terminal.title == "" and titles[-1] == ""
 
 
 def test_leaves_out_what_pyte_would_misread():

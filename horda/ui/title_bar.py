@@ -4,7 +4,7 @@ from collections.abc import Callable
 from functools import cache
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
-from PySide6.QtGui import QIcon, QMouseEvent
+from PySide6.QtGui import QFont, QFontMetrics, QIcon, QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QLayoutItem,
     QMenu,
     QStyle,
+    QVBoxLayout,
     QWidget,
     QWidgetItem,
 )
@@ -23,10 +24,38 @@ from horda.ui.tab_view import Page, TabView
 from horda.ui.tint import rgba, symbolic, text_colour
 
 TAB_HEIGHT = 34
-"""As tall as a button in a header bar."""
+"""As tall as a button in a header bar; taller if the font needs it, see `tab_height`."""
 
 TITLE_WIDTH = 320
 """The most a tab's title takes; a longer one loses its start, and keeps the folder's own name."""
+
+SUBTITLE_WIDTH = 130
+"""How wide a tab's subtitle is, whatever it says, so that a new one moves no tab: the most it
+takes, and the least. Unless the title is wider: then as wide as that."""
+
+SUBTITLE_SCALE = 0.8
+"""The size of the subtitle's font, to the title's."""
+
+UNDERLINE = 3
+"""How thick the line under the tab that is shown is."""
+
+
+def subtitle_font(font: QFont) -> QFont:
+    """The title's font, smaller."""
+    smaller = QFont(font)
+    if font.pointSizeF() > 0:
+        smaller.setPointSizeF(font.pointSizeF() * SUBTITLE_SCALE)
+    else:
+        smaller.setPixelSize(max(1, round(font.pixelSize() * SUBTITLE_SCALE)))
+    return smaller
+
+
+def tab_height(font: QFont) -> int:
+    """TAB_HEIGHT, or more if a title and a subtitle under it need more in this font, as GNOME's
+    11 points do; the same for every tab, with a subtitle or not, so that the tabs never grow."""
+    lines = QFontMetrics(font).height() + QFontMetrics(subtitle_font(font)).height()
+    return max(TAB_HEIGHT, lines + UNDERLINE)
+
 
 KEYED = 10
 """How many tabs, from the first, Alt and a digit show, Alt+0 Projects: see Window._alt_keys."""
@@ -61,16 +90,18 @@ class TitleBar(QWidget):
         """A tab keeps its widget when it moves."""
         self._strip = QWidget()
         self._flow = _Flow(self._strip)
+        height = tab_height(self.font())
         name = heading("Horda")
-        name.setFixedHeight(TAB_HEIGHT)
+        name.setFixedHeight(height)
         name.setContentsMargins(6, 0, 6, 0)
         bar = QHBoxLayout(self)
         bar.setContentsMargins(6, 4, 4, 4)
         bar.setSpacing(6)
         bar.addWidget(name, 0, Qt.AlignmentFlag.AlignTop)
         bar.addWidget(self._strip, 1)
-        bar.addLayout(self._controls(), 0)
+        bar.addLayout(self._controls(height), 0)
         view.changed.connect(self._list)
+        view.retabbed.connect(self._retab)
         view.currentChanged.connect(lambda _: self._show())
         self._list()
 
@@ -108,6 +139,12 @@ class TitleBar(QWidget):
             tab.refresh(place)
         self._show()
 
+    def _retab(self, page: Page) -> None:
+        """What one tab says now; the others stay as they are."""
+        tab = self._tabs.get(page)
+        if tab is not None:
+            tab.refresh(self._view.position(page))
+
     def _show(self) -> None:
         shown = self._view.selected()
         for tab in self._tabs.values():
@@ -122,9 +159,10 @@ class TitleBar(QWidget):
         if found is not None and found.page is not page:
             self._view.reorder(page, self._view.position(found.page))
 
-    def _controls(self) -> QHBoxLayout:
-        """The window's buttons."""
+    def _controls(self, height: int) -> QHBoxLayout:
+        """The window's buttons, in the middle of the first row of tabs, which are `height` tall."""
         controls = QHBoxLayout()
+        controls.setContentsMargins(0, (height - TAB_HEIGHT) // 2, 0, 0)
         controls.setSpacing(2)
         style = self.style()
         for tip, icon, act in (
@@ -154,6 +192,10 @@ class Tab(QFrame):
     the page rang one since it was seen, and a button to close it. A pinned page has only its icon,
     or its title if there is no icon, and it can be neither closed nor dragged.
 
+    A page's subtitle, a terminal's title, goes under its title, smaller and paler, and ends its
+    tooltip. While there is one, the tab is wider by what SUBTITLE_WIDTH needs, whatever it says,
+    so that the subtitle a program changes many times a second moves no tab.
+
     A tab looks like a flat button in a header bar, and the one that is shown like a pressed one,
     on a line of the text's colour; a tinted tab is in its VM's colour, deeper under the pointer
     and deeper still when it is shown, on a line of the full colour.
@@ -169,7 +211,7 @@ class Tab(QFrame):
         super().__init__()
         self.setObjectName("tab")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
-        self.setFixedHeight(TAB_HEIGHT)
+        self.setFixedHeight(tab_height(self.font()))
         self.page = page
         self._view = view
         self._drop = drop
@@ -182,6 +224,19 @@ class Tab(QFrame):
         self._icon = QLabel()
         self._title = QLabel()
         self._title.setTextFormat(Qt.TextFormat.PlainText)
+        self._subtitle = QLabel()
+        self._subtitle.setTextFormat(Qt.TextFormat.PlainText)
+        self._subtitle.setFont(subtitle_font(self._subtitle.font()))
+        dim(self._subtitle)
+        self._subtitle.hide()
+        # The digit, the icon and the bell in the middle beside the two.
+        titles = QVBoxLayout()
+        titles.setContentsMargins(0, 0, 0, 0)
+        titles.setSpacing(0)
+        titles.addStretch(1)
+        titles.addWidget(self._title)
+        titles.addWidget(self._subtitle)
+        titles.addStretch(1)
         self._bell = QLabel()
         bell = bell_icon()
         if bell.isNull():
@@ -196,7 +251,7 @@ class Tab(QFrame):
         line.setSpacing(0)
         line.addWidget(self._key)
         line.addWidget(self._icon)
-        line.addWidget(self._title)
+        line.addLayout(titles)
         line.addWidget(self._bell)
         if not page.pinned:
             fallback = self.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarCloseButton)
@@ -216,6 +271,15 @@ class Tab(QFrame):
     def key(self) -> str:
         """The digit before its icon and title, as `1:`; empty past the tenth tab."""
         return self._key.text()
+
+    @property
+    def subtitle(self) -> str:
+        """What it shows under its title, shortened with `…` if need be; empty if nothing."""
+        return self._subtitle.text() if not self._subtitle.isHidden() else ""
+
+    @property
+    def subtitle_width(self) -> int:
+        return self._subtitle.width()
 
     @property
     def tint(self) -> str | None:
@@ -243,8 +307,16 @@ class Tab(QFrame):
         self._title.setVisible(titled)
         # `1:api` reads as one, but an icon needs room on both sides.
         self._icon.setContentsMargins(4 if place < KEYED else 0, 0, 6 if titled else 0, 0)
+        subtitle = page.subtitle if titled else ""
+        if subtitle:
+            width = max(SUBTITLE_WIDTH, metrics.horizontalAdvance(self._title.text()))
+            small = self._subtitle.fontMetrics()
+            self._subtitle.setText(small.elidedText(subtitle, Qt.TextElideMode.ElideRight, width))
+            self._subtitle.setFixedWidth(width)
+        self._subtitle.setVisible(bool(subtitle))
         self._bell.setVisible(page.rang)
-        self.setToolTip(tooltip(page.tooltip or page.title))
+        said = page.tooltip or page.title
+        self.setToolTip(tooltip(f"{said}\n{subtitle}" if subtitle else said))
         self._style()
 
     def mark_shown(self, shown: bool) -> None:
@@ -292,12 +364,16 @@ class Tab(QFrame):
             line_colour = rgba(colour, 1)
         background = shown if self._shown else normal
         under = line_colour if self._shown else "transparent"
-        self.setStyleSheet(
-            f"#tab {{ background: {background}; border: none; border-bottom: 3px solid {under};"
+        sheet = (
+            f"#tab {{ background: {background}; border: none;"
+            f" border-bottom: {UNDERLINE}px solid {under};"
             " border-top-left-radius: 9px; border-top-right-radius: 9px;"
             " border-bottom-left-radius: 4px; border-bottom-right-radius: 4px; }"
             f" #tab:hover {{ background: {shown if self._shown else hover}; }}"
         )
+        # Not again when only the subtitle changed: a style sheet costs.
+        if sheet != self.styleSheet():
+            self.setStyleSheet(sheet)
 
 
 class _Flow(QLayout):

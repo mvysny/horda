@@ -2,9 +2,9 @@
 the screen that what it prints draws, cell by cell, through pyte. How that screen is painted, and
 how keys and the mouse become bytes, is horda.ui.terminal_view's.
 
-What the program prints is the VM's. It moves the cursor, colours the cells and rings the bell, and
-that is all: pyte has no clipboard, no links and no pictures, the title it is given is kept nowhere,
-and what it answers goes back to the program alone. See D_terminal_escapes, D_bell and R_pyte.
+What the program prints is the VM's. It moves the cursor, colours the cells, rings the bell and
+tells the window its title, and that is all: pyte has no clipboard, no links and no pictures, and
+what it answers goes back to the program alone. See D_terminal_escapes, D_bell and R_pyte.
 """
 
 import codecs
@@ -15,6 +15,7 @@ import re
 import signal
 import struct
 import termios
+import unicodedata
 from collections.abc import Callable
 
 import pyte
@@ -30,6 +31,13 @@ stays quick while a program prints without end. The rest waits for the main loop
 
 MOST_HELD = 256
 """How long a sequence cut off at the end of a piece may grow while it waits for the rest."""
+
+TITLE_LENGTH = 200
+"""How much of a title is kept, in characters: a tooltip shows it whole."""
+
+_HIDDEN = ("Cc", "Cf")
+"""What a title loses: controls, and the marks that turn text around or hide it, such as U+202E,
+which would make it read as other than it is."""
 
 COLOURS = ("black", "red", "green", "brown", "blue", "magenta", "cyan", "white")
 """pyte's names of the 8 colours that SGR 30 to 37 give, `brown` for yellow. The bright ones, SGR
@@ -54,8 +62,8 @@ class Terminal:
     `on_drawn` is called once what the program printed changed the screen: `screen.dirty` says
     which lines. `on_bell` is called after it if the program rang the bell, BEL on its own, once
     however often it rang. `on_exit` is called once the program ended, after what it printed last
-    is drawn, with its status as waitpid() gives it. Every callback is on the main loop, GLib's,
-    which is Qt's too.
+    is drawn, with its status as waitpid() gives it. `on_titled` is called with `title` once it
+    changed. Every callback is on the main loop, GLib's, which is Qt's too.
 
     Keys written before the program starts wait in a pty made for them, see `hold_keys`; without
     one, as VTE does, they are lost.
@@ -68,14 +76,17 @@ class Terminal:
         on_drawn: Callable[[], None],
         on_exit: Callable[[int], None],
         on_bell: Callable[[], None] | None = None,
+        on_titled: Callable[[str], None] | None = None,
     ) -> None:
-        self.screen = _Screen(columns, lines, self._answer)
+        self.screen = _Screen(columns, lines, self._answer, self._titled)
         self._stream = _Stream(self.screen)
         self._decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self._filter = _Filter()
         self._on_drawn = on_drawn
         self._on_exit = on_exit
         self._on_bell = on_bell
+        self._on_titled = on_titled
+        self._title = ""
         self._pty: _Pty | None = None
         self._pid: int | None = None
         self._size = (columns, lines, 0, 0)
@@ -84,6 +95,13 @@ class Terminal:
     @property
     def running(self) -> bool:
         return self._pid is not None
+
+    @property
+    def title(self) -> str:
+        """What the program last set as the terminal's title, `OSC 0` or `OSC 2`, as one line of
+        plain text: the VM's words, see D_terminal_escapes. Empty if none, and once the program
+        ended or the terminal was reset."""
+        return self._title
 
     def private_mode(self, number: int) -> bool:
         """Whether the program switched on the private mode `CSI ? number h`, such as 1000 for the
@@ -135,11 +153,13 @@ class Terminal:
 
     def reset(self) -> None:
         """Turns off what the program switched on, as a lost connection leaves it: a hidden
-        cursor, the mouse sent to tmux. What the screen shows stays, as VTE's reset keeps it."""
+        cursor, the mouse sent to tmux, the title. What the screen shows stays, as VTE's reset
+        keeps it."""
         self.screen.soft_reset()
         self._stream = _Stream(self.screen)
         self._decoder.reset()
         self._filter = _Filter()
+        self._titled("")
 
     def hang_up(self) -> None:
         """Ends the program as a lost terminal does: SIGHUP. `on_exit` tells of its end."""
@@ -174,6 +194,7 @@ class Terminal:
         pty.close()
         self._pty = None
         self._pid = None
+        self._titled("")  # the program's, which is gone
         self._on_exit(status)
 
     def _draw(self, data: bytes) -> None:
@@ -192,6 +213,18 @@ class Terminal:
     def _answer(self, data: str) -> None:
         """What pyte answers the program's questions, such as where the cursor is."""
         self.write(data.encode())
+
+    def _titled(self, title: str) -> None:
+        """The title as the program set it, cut to TITLE_LENGTH, without what _HIDDEN names, and
+        with its words one space apart, also where a tab or a line end was: one line, which
+        reads as it is."""
+        cut = title[:TITLE_LENGTH]
+        kept = "".join(c for c in cut if c.isspace() or unicodedata.category(c) not in _HIDDEN)
+        title = " ".join(kept.split())
+        if title != self._title:
+            self._title = title
+            if self._on_titled is not None:
+                self._on_titled(title)
 
 
 class _Pty:
@@ -359,12 +392,20 @@ class _Stream(pyte.Stream):
 
 class _Screen(pyte.Screen):
     """pyte's screen, with what tmux needs that pyte lacks: SU and SD, and the background colour
-    in the lines that scrolling brings in. Its answers to the program go to `answer`. See R_pyte.
+    in the lines that scrolling brings in. Its answers to the program go to `answer`, and the
+    titles it is given to `titled`. See R_pyte.
     """
 
-    def __init__(self, columns: int, lines: int, answer: Callable[[str], None]) -> None:
+    def __init__(
+        self,
+        columns: int,
+        lines: int,
+        answer: Callable[[str], None],
+        titled: Callable[[str], None],
+    ) -> None:
         super().__init__(columns, lines)
         self._answer = answer
+        self._titled = titled
         self.rang = False
         """Whether the program rang the bell since `Terminal` last looked."""
 
@@ -377,10 +418,12 @@ class _Screen(pyte.Screen):
         self.rang = True
 
     def set_title(self, param: str) -> None:
-        """Kept nowhere: it would be the VM's words, see D_terminal_escapes."""
+        """`OSC 0` or `OSC 2`, which tmux sends, see shell.attach."""
+        self._titled(param)
 
     def set_icon_name(self, param: str) -> None:
-        """As `set_title`."""
+        """Kept nowhere: pyte reads only the first digit of an OSC's number, so tmux's questions
+        for the colours, `OSC 10 ; ?` and `OSC 11 ; ?`, come here as well (R_pyte)."""
 
     def select_graphic_rendition(self, *attrs: int, private: bool = False) -> None:
         """pyte's, but the bright colours, SGR 90 to 97 and 100 to 107, are this one's: pyte 0.8.0,
