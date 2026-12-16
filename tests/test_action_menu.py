@@ -13,6 +13,7 @@ from tests.window import (
     page,
     preferences_closed,
     preferences_dialog,
+    prompted,
     searched,
     tab,
     tab_order,
@@ -40,6 +41,9 @@ def test_alt_a_shows_under_the_tab_what_can_be_done_there_with_its_keys(
     window = open_window()
     open_menu(window, desktop)
     assert menu(window) == [
+        "New Terminal Alt+T (greyed)",
+        "Open in code-server Alt+I (greyed)",
+        "Open in lazygit G (greyed)",
         "Close Tab Ctrl+Alt+W (greyed)",
         "Go to Projects Alt+0 (greyed)",
         "Preferences ,",
@@ -52,6 +56,9 @@ def test_alt_a_shows_under_the_tab_what_can_be_done_there_with_its_keys(
     wait_until(lambda: page(window) == "/home/work/shop:")
     open_menu(window, desktop)
     assert menu(window) == [
+        "New Terminal Alt+T",
+        "Open in code-server Alt+I (greyed)",
+        "Open in lazygit G",
         "Close Tab Ctrl+Alt+W",
         "Go to Projects Alt+0",
         "Preferences ,",
@@ -119,6 +126,27 @@ def test_a_key_in_the_menu_does_its_action_with_alt_or_without(
     menu_closed(window)
     desktop.type("shop")
     wait_until(lambda: searched(window) == "shop")
+
+
+def test_t_in_the_menu_opens_a_terminal_and_alt_i_there_goes_back_to_the_page(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    open_menu(window, desktop)
+    desktop.press("t")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]"])
+    menu_closed(window)
+    wait_until(lambda: prompted(window))
+    open_menu(window, desktop)
+    assert menu(window)[1] == "Open in code-server Alt+I"
+    desktop.press("Alt+i")
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop]", ">_ shop"])
+    menu_closed(window)
+    # The page got none of the keys.
+    assert page(window) == "/home/work/shop:"
 
 
 def test_horda_keys_in_the_menu_close_it_and_do_what_they_do_elsewhere(

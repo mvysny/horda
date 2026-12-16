@@ -1,0 +1,137 @@
+"""lazygit's tabs, in the whole window: G in Alt+A's menu, and lazygit in the VM that it opens."""
+
+from pathlib import Path
+
+from horda.ui.window import Window
+from tests.desktop import Desktop, wait_until
+from tests.window import (
+    button,
+    close,
+    labels,
+    menu,
+    open_folder,
+    page,
+    prompted,
+    tab_order,
+    terminal,
+)
+
+
+def open_shop(window: Window, desktop: Desktop) -> None:
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+
+
+def open_lazygit(window: Window, desktop: Desktop) -> None:
+    """Alt+A and then G, as a hand types them: held until the menu opens, see Desktop.press."""
+    desktop.press("Alt+a", until=lambda: menu(window))
+    desktop.press("g")
+
+
+def started(vm: Path) -> list[str]:
+    """Where the stand-in for lazygit started, its mark and its process number; empty before it
+    did."""
+    said = vm / "lazygit"
+    return said.read_text().split() if said.exists() else []
+
+
+def test_g_in_the_menu_opens_lazygit_in_the_folder_right_after_the_tab_and_q_closes_it(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop", lazygit=True)
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    # Alt+G alone is the page's.
+    desktop.press("Alt+g")
+    open_lazygit(window, desktop)
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[⎇ shop]"])
+    wait_until(lambda: "lazygit in shop" in terminal(window))
+    folder, mark, pid = started(vm)
+    assert folder == str(vm / "home/work/shop")
+    shown = window.tabs.selected()
+    assert shown is not None and shown.tooltip == "web · ~/work/shop · lazygit"
+    # lazygit itself is the session's program, with no shell around it, and the session is marked.
+    assert boxes.tmux_in(vm, "list-panes", "-a", "-F", "#{pane_pid}").split() == [pid]
+    assert boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split() == [
+        f"horda-git-{mark}"
+    ]
+    desktop.press("q")
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
+    assert boxes.tmux_in(vm, "list-sessions") == ""
+
+
+def test_lazygit_from_a_terminal_starts_where_its_shell_is_and_a_terminal_from_it_too(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop/src", lazygit=True)
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    desktop.type("cd src")
+    desktop.press("Enter")
+    open_lazygit(window, desktop)
+    wait_until(lambda: tab_order(window)[1:] == ["shop", ">_ shop", "[⎇ shop]"])
+    wait_until(lambda: "lazygit in src" in terminal(window))
+    assert started(vm)[0] == str(vm / "home/work/shop/src")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window)[1:] == ["shop", ">_ shop", "⎇ shop", "[>_ shop]"])
+    wait_until(lambda: prompted(window))
+    desktop.type("pwd")
+    desktop.press("Enter")
+    wait_until(lambda: f"\n{vm / 'home/work/shop/src'}\n" in terminal(window))
+
+
+def test_says_when_the_vm_has_no_lazygit_and_tries_again(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    open_lazygit(window, desktop)
+    wait_until(lambda: "web has no lazygit where its login shell looks." in labels(window))
+    assert tab_order(window) == ["Projects", "shop", "[⎇ shop]"]
+    assert boxes.tmux_in(vm, "list-sessions") == ""
+    boxes.add_lazygit(vm)
+    button(window, "Try again").click()
+    wait_until(lambda: "lazygit in shop" in terminal(window))
+    wait_until(lambda: "has no lazygit" not in labels(window))
+
+
+def test_a_lazygit_that_fails_leaves_what_it_said_in_sight_and_its_tab_closes_without_asking(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop", lazygit=True)
+    (vm / "broken").touch()
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    open_lazygit(window, desktop)
+    wait_until(lambda: "Pane is dead (status 1" in terminal(window))
+    # Not scrolled out of sight by tmux's line.
+    assert "shop is not a git repository" in terminal(window)
+    assert tab_order(window) == ["Projects", "shop", "[⎇ shop]"]
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
+    assert boxes.tmux_in(vm, "list-sessions") == ""
+
+
+def test_a_lazygit_tab_is_lazygit_again_once_horda_starts_again(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop", lazygit=True)
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    open_lazygit(window, desktop)
+    wait_until(lambda: "lazygit in shop" in terminal(window))
+    before = started(vm)
+    close(window)
+    window = open_window()
+    wait_until(lambda: tab_order(window) == ["[Projects]", "⎇ shop"], 10)
+    desktop.press("Alt+1")
+    wait_until(lambda: "lazygit in shop" in terminal(window))
+    assert started(vm) == before
+    desktop.press("q")
+    wait_until(lambda: tab_order(window) == ["[Projects]"])

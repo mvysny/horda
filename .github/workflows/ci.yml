@@ -19,7 +19,7 @@ jobs:
     - name: Install Fedora's packages
       run: >
         dnf -y install --setopt=install_weak_deps=False
-        python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml openssh-clients fzf
+        python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte openssh-clients fzf
         openssh-server python3-pytest python3-mypy ruff mutter dbus-daemon
         git-core findutils diffutils fish procps-ng tmux
 

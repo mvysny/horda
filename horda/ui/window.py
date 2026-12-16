@@ -1,5 +1,7 @@
 """Horda's only window."""
 
+from dataclasses import replace
+from functools import cache
 from pathlib import Path
 
 import shiboken6
@@ -13,6 +15,7 @@ from PySide6.QtGui import (
     QMouseEvent,
     QPainter,
     QPaintEvent,
+    QPixmap,
     QShowEvent,
     QWheelEvent,
     QWindow,
@@ -22,25 +25,30 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QGridLayout, QRhiWidget, QVBoxLayout, QWidget
 
 from horda import desktop_entry, state
-from horda.boxes import VM
+from horda.boxes import VM, State
 from horda.code_server import CodeServer, local_port
 from horda.colours import Colours
 from horda.folders import Folder
 from horda.gpu import Gpu
 from horda.guard import Guard
+from horda.master import Master
+from horda.shell import MOST_SESSIONS, Session
 from horda.state import StateError
 from horda.tab_keys import TabKeys
+from horda.terminal_style import TerminalStyle
 from horda.ui.action_menu import Action, ActionMenu, Run
 from horda.ui.code_tab import CodeTab, browser_profile
 from horda.ui.preferences import Preferences
 from horda.ui.projects_tab import ProjectsTab
 from horda.ui.rows import STYLE, heading, label
 from horda.ui.tab_view import Page, TabView
+from horda.ui.terminal_tab import TerminalTab
 from horda.ui.title_bar import TitleBar
 from horda.ui.toasts import Toast, Toasts
 from horda.ui.watch import follow_window
 
 ICON = Path(__file__).parent / "icon.svg"
+LAZYGIT = Path(__file__).parent / "lazygit-symbolic.svg"
 
 DIGIT_KEYS = range(10, 19)
 """The keys 1 to 9 by their place, whatever the layout: Linux's key codes plus 8, as XKB has
@@ -68,12 +76,34 @@ SHIFT = Qt.KeyboardModifier.ShiftModifier
 HELD = ALT | CTRL | SHIFT | Qt.KeyboardModifier.MetaModifier
 
 
+@cache
+def terminal_icon() -> QIcon:
+    """Adwaita's only terminal icon, among its legacy ones, which version 51 still has."""
+    return QIcon.fromTheme("utilities-terminal-symbolic")
+
+
+@cache
+def lazygit_icon() -> QIcon:
+    """Horda's own, as Adwaita has none for git: a branch, in the colour of the window's text."""
+    pixmap = QIcon(str(LAZYGIT)).pixmap(32, 32)
+    if pixmap.isNull():
+        return QIcon()
+    tinted = QPixmap(pixmap)
+    painter = QPainter(tinted)
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+    painter.fillRect(tinted.rect(), QApplication.palette().windowText())
+    painter.end()
+    return QIcon(tinted)
+
+
 class Window(QWidget):
     """Tabs in the title bar, the projects first; or what is wrong if the saved state is unusable.
 
-    A tab is titled with its folder's own name, and tinted with the colour of its VM. Every page is
-    zoomed as far as the others. The window draws its own frame, with the title bar, so that the
-    tabs take no row of their own: dragging the bar moves the window, and its edge resizes it.
+    A tab is titled with its folder's own name, and tinted with the colour of its VM; a terminal's
+    has a terminal's icon, and lazygit's a branch. Every page and every terminal is zoomed as far as
+    the others, and every terminal has the theme and the font of the preferences. The window draws
+    its own frame, with the title bar, so that the tabs take no row of their own: dragging the bar
+    moves the window, and its edge resizes it.
     """
 
     def __init__(self, state_path: Path) -> None:
@@ -86,6 +116,8 @@ class Window(QWidget):
         self.resize(1280, 800)
         self._state_path = state_path
         self._vms: dict[str, tuple[CodeServer, QWebEngineProfile]] = {}
+        self._masters: dict[str, Master] = {}
+        """The connection that each VM's terminals share, by the VM's id."""
         self._menu: ActionMenu | None = None
         """Alt+A's, while it is open."""
         self._watched: QWindow | None = None
@@ -111,12 +143,19 @@ class Window(QWidget):
         self._fit_frame()
         try:
             self._zoom = state.zoom(state_path)
+            self._style = TerminalStyle(state_path, self._restyle)
             self._colours = Colours(state_path, self._paint)
             self._guard = Guard(state_path)
             self._gpu = Gpu(state_path)
             self._tab_keys = TabKeys(state_path)
             self._projects = ProjectsTab(
-                state_path, self._colours, self._guard, self._gpu, self._tab_keys, self._open
+                state_path,
+                self._colours,
+                self._guard,
+                self._gpu,
+                self._tab_keys,
+                self._open,
+                self._found,
             )
         except StateError as e:
             # Never start without the boxes: adding one would then overwrite the file.
@@ -204,7 +243,8 @@ class Window(QWidget):
         return widget is not None
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        """Ends every page, then the profiles they used, and stops watching the boxes."""
+        """Ends every page, then the profiles they used, and stops watching the boxes. A terminal
+        only detaches from its session."""
         self._watching = False
         if self._watched is not None and shiboken6.isValid(self._watched):
             self._watched.removeEventFilter(self)
@@ -316,7 +356,8 @@ class Window(QWidget):
         """Tints the VM's tabs with its colour, and its folders' pills in Projects."""
         self._projects.paint(vm)
         for page in self._tabs.pages():
-            if isinstance(page.widget, CodeTab) and page.widget.folder.vm.id == vm.id:
+            shows = _vm_of(page.widget)
+            if shows is not None and shows.id == vm.id:
                 page.colour = self._colours.of(vm)
                 self._tabs.retab(page)
 
@@ -336,8 +377,49 @@ class Window(QWidget):
             )
             return given.get(vm.id) or local_port(vm, given.values()), problem
 
+    def _open_terminal(self, lazygit: bool = False) -> None:
+        """In the VM and the folder of the tab that is shown, right after it; from a terminal,
+        where its shell is now. Not from the projects: no VM. With `lazygit`, lazygit runs there
+        rather than a shell.
+        """
+        shown = self._tabs.selected()
+        tab = None if shown is None else shown.widget
+        if isinstance(tab, CodeTab):
+            vm = tab.folder.vm
+            terminal = TerminalTab(vm, tab.shown_folder(), self._master(vm), lazygit=lazygit)
+        elif isinstance(tab, TerminalTab):
+            terminal = TerminalTab(
+                tab.vm, tab.folder, self._master(tab.vm), follow=tab.mark, lazygit=lazygit
+            )
+        else:
+            return
+        assert shown is not None
+        page = self._add_terminal(terminal, self._tabs.position(shown) + 1)
+        self._tabs.select(page)
+
+    def _open_lazygit(self) -> None:
+        """Alt+A's G alone: no key of its own, see D_lazygit."""
+        self._open_terminal(lazygit=True)
+
+    def _open_code(self) -> None:
+        """From a terminal, shows the code-server of the folder it started in, as after its tab was
+        closed; opens it right after the terminal if it has no tab."""
+        shown = self._tabs.selected()
+        if shown is None or not isinstance(shown.widget, TerminalTab):
+            return
+        tab = shown.widget
+        if tab.folder.startswith("/"):
+            said = f"code-server opens folders in the home of {tab.vm.label} only, not {tab.where}"
+            self._toasts.say(said)
+            return
+        # It runs, as the session is there. The terminal may have its VM from a folder's tab that
+        # started it, and so as it was then, off: a new tab would start it again.
+        running = replace(tab.vm, state=State.RUNNING)
+        self._open(Folder(running, tab.folder), self._tabs.position(shown) + 1)
+
     def _close_shown(self) -> None:
-        """As its close button does. Never Projects."""
+        """As its close button does: a terminal asks first if something other than its shell runs.
+        Never Projects."""
         shown = self._tabs.selected()
         if shown is not None:
             self._tabs.close_page(shown)
@@ -349,8 +431,12 @@ class Window(QWidget):
         shown = self._tabs.selected()
         if shown is None:
             return
-        in_vm = isinstance(shown.widget, CodeTab)
+        in_vm = _vm_of(shown.widget) is not None
+        in_terminal = isinstance(shown.widget, TerminalTab)
         actions = [
+            Action("New Terminal", self._open_terminal if in_vm else None, "Alt+T"),
+            Action("Open in code-server", self._open_code if in_terminal else None, "Alt+I"),
+            Action("Open in lazygit", self._open_lazygit if in_vm else None, "G"),
             Action("Close Tab", self._close_shown if in_vm else None, "Ctrl+Alt+W"),
             Action("Go to Projects", self._show_projects if in_vm else None, "Alt+0"),
             Action("Preferences", self._show_preferences, ","),
@@ -364,6 +450,54 @@ class Window(QWidget):
 
     def _show_preferences(self) -> None:
         Preferences(self._guard, self._gpu, self._tab_keys, self).open()
+
+    def _found(self, vm: VM, sessions: list[Session], problem: str | None) -> None:
+        """A tab for each session that has none yet, at the end, in the background, the oldest
+        first; and if the VM didn't say which sessions it has, why."""
+        terminals = [page.widget for page in self._tabs.pages()]
+        shown = [tab for tab in terminals if isinstance(tab, TerminalTab) and tab.vm.id == vm.id]
+        for session in sessions[:MOST_SESSIONS]:
+            if not any(tab.shows(session) for tab in shown):
+                terminal = TerminalTab(vm, session.folder, self._master(vm), listed=session)
+                self._add_terminal(terminal)
+        if len(sessions) > MOST_SESSIONS:
+            problem = f"{len(sessions)} sessions, and only the first {MOST_SESSIONS} get a tab"
+        if problem is not None:
+            self._toasts.say(f"Horda can't show every terminal in {vm.label}: {problem}", 0)
+
+    def _master(self, vm: VM) -> Master:
+        """The connection that the VM's terminals share, see D_shared_connections."""
+        if vm.id not in self._masters:
+            self._masters[vm.id] = Master(vm, self._guard)
+        return self._masters[vm.id]
+
+    def _restyle(self) -> None:
+        for page in self._tabs.pages():
+            if isinstance(page.widget, TerminalTab):
+                page.widget.set_theme(self._style.theme)
+                page.widget.set_font(self._style.font)
+
+    def _add_terminal(self, terminal: TerminalTab, position: int | None = None) -> Page:
+        """Its title names the folder it started in, which it keeps, and its icon says it is a
+        terminal, or lazygit, as its tooltip does too. It closes once its session ended, and before
+        that, ends the session, see TerminalTab.end."""
+        terminal.zoom(self._zoom)
+        terminal.set_theme(self._style.theme)
+        terminal.set_font(self._style.font)
+        vm = terminal.vm
+        program = " · lazygit" if terminal.lazygit else ""
+        page = Page(
+            terminal,
+            terminal.name,
+            tooltip=f"{vm.label} · {terminal.where}{program}",
+            icon=lazygit_icon() if terminal.lazygit else terminal_icon(),
+            closing=terminal.end,
+        )
+        terminal.ended.connect(lambda: self._tabs.close_page(page))
+        terminal.told.connect(lambda said: self._toasts.say(said, 0))
+        self._tabs.add(page, position)
+        self._paint(vm)
+        return page
 
     def _from_menu(self, event: QKeyEvent) -> Run | None:
         """What a key of Horda's does once the menu closed: what it does elsewhere, but Alt+A only
@@ -389,7 +523,8 @@ class Window(QWidget):
     def _alt_keys(self, key: Qt.Key, code: int) -> Run | None:
         """Alt+1 to Alt+9 show the first to the ninth tab after Projects, Alt+0 and Alt+Home show
         Projects, Alt+Page Up and Alt+Page Down the tab before or after, or Alt+Left and Alt+Right
-        if the preferences say so. Alt+A opens the menu. Which keys and why: D_keys.
+        if the preferences say so. Alt+T opens a terminal, Alt+I a terminal's code-server, Alt+A the
+        menu. Which keys and why: D_keys.
 
         A digit by the key's place: on a French, Czech or Slovak keyboard, the key 1 types `&` or
         `+`, and the digit needs Shift.
@@ -403,6 +538,10 @@ class Window(QWidget):
             return self._show_projects
         if code in DIGIT_KEYS:
             return lambda: self._tabs.select_nth(DIGIT_KEYS.index(code) + 1)
+        if key == Qt.Key.Key_T:
+            return self._open_terminal
+        if key == Qt.Key.Key_I:
+            return self._open_code
         if key == Qt.Key.Key_A:
             return self._show_menu
         return None
@@ -428,7 +567,7 @@ class Window(QWidget):
         return None
 
     def _zoom_keys(self, key: Qt.Key, code: int, keypad: bool) -> Run | None:
-        """Ctrl+= or Ctrl++ zooms every page in, Ctrl+- out, and Ctrl+0 back to 100 %.
+        """Ctrl+= or Ctrl++ zooms every page and terminal in, Ctrl+- out, and Ctrl+0 back to 100 %.
 
         Shift or not, by what the key types, as browsers do: `+` needs Shift on a US keyboard and
         `=` on a German one. But 0 by the key's place, as on a French keyboard it types `à`.
@@ -444,11 +583,11 @@ class Window(QWidget):
         return lambda: self._zoom_pages(level)
 
     def _zoom_pages(self, level: float) -> None:
-        """One zoom for all pages, as for tired eyes all are too small; one per VM could come
-        later. Says how far, as browsers do, and if it can't be kept, why."""
+        """One zoom for all pages and terminals, as for tired eyes all are too small; one per VM
+        could come later. Says how far, as browsers do, and if it can't be kept, why."""
         self._zoom = level
         for page in self._tabs.pages():
-            if isinstance(page.widget, CodeTab):
+            if isinstance(page.widget, CodeTab | TerminalTab):
                 page.widget.zoom(level)
         said, seconds = f"Zoom {round(level * 100)} %", 2
         try:
@@ -459,6 +598,16 @@ class Window(QWidget):
         if self._toast is not None and shiboken6.isValid(self._toast):
             self._toast.dismiss()
         self._toast = self._toasts.say(said, seconds)
+
+
+def _vm_of(tab: QWidget) -> VM | None:
+    """The VM whose folder or shell a tab shows; None for the projects."""
+    if isinstance(tab, CodeTab):
+        vm: VM = tab.folder.vm
+        return vm
+    if isinstance(tab, TerminalTab):
+        return tab.vm
+    return None
 
 
 def _status_page(title: str, description: str) -> QWidget:

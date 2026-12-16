@@ -32,11 +32,21 @@ setting that switches engines: it would be two Hordas to read, test and keep ali
 answer, 2026-12-15, was at first to stay with GTK 4; later that day, after the glitches above, a
 port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
 
-- `Q_terminals`: VTE is GTK's alone, and qtermwidget has no Python bindings in Fedora or Ubuntu.
-  Write bindings? Draw the terminals in a page? What the terminals need beyond a widget stays on
-  the branch: the tmux sessions (`horda/shell.py`, `horda/tmux.conf`), `ssh.login`, the connection
-  that a VM's terminals share (`horda/master.py`), the themes and the font, and waking from a
-  suspend.
+- `Q_terminals`: VTE is GTK's alone, and qtermwidget has no Python bindings in Fedora or Ubuntu
+  (R_qt_webengine). What the terminals need beyond a widget stayed on the branch: the tmux
+  sessions (`horda/shell.py`, `horda/tmux.conf`), `ssh.login`, the connection that a VM's
+  terminals share (`horda/master.py`), the themes and the font, and waking from a suspend.
+  - The owner's choice, 2026-12-16, in the branch `qt-terminals`: a widget
+    of Horda's own that paints pyte's screen, `python3-pyte` in both distributions. tmux keeps
+    the scrollback, copy mode and the wheel, so the terminal shows one screen, all that pyte has.
+    The VMs need nothing new, and master's tab carries over but for the drawing.
+  - Fallback, the owner's word, if pyte proves slow: qtermwidget, Qt's terminal widget, C++ in
+    both distributions; it would take Python bindings of Horda's own making, built with sip or
+    shiboken, which neither packages.
+  - Also weighed: ttyd in each VM, the terminal a web tab like code-server's, xterm.js drawn by
+    Chromium; every VM would need ttyd and one more forward, and master's connecting again would
+    be rebuilt around a page. xterm.js in a page of Horda's own: not in Fedora, and a bundle
+    copied in can't be read before it runs.
 - `Q_updates`: Qt WebEngine's Chromium is said to trail Chromium's own by months, with security
   fixes brought back by Qt; how far, and how Fedora's updates follow. The page engine is where a VM
   could reach the host, so this weighs most.
@@ -51,5 +61,25 @@ port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
    VM, no terminals, no lazygit; the gate is green. What Qt needed is in R_qt_webengine, and the
    touchpad, which Qt WebEngine scrolled 6 times too far, in R_touchpad_scrolling. To see on the
    laptop: a long Claude Code chat, the GPU's pool over a run like WebKit's (R_gpu_memory), the
-   side bar's "…" menus and the scroll bars of Why, and the touchpad.
-3. Before it merges: `Q_terminals` and `Q_updates`.
+   side bar's "…" menus and the scroll bars of Why, and the touchpad. Merged into master,
+   2026-12-16 (#7).
+3. Still open once it merged: `Q_terminals` and `Q_updates`.
+4. `Q_terminals` in `qt-terminals`, off master. GTK's terminals are at c713662, the last commit
+   before the merge:
+   1. Done, 2026-12-16, the spike: `horda/terminal.py`, a program in a pty and pyte's screen with
+      what tmux needs that pyte lacks (R_pyte, R_pty); `horda/ui/terminal_view.py`, which paints
+      it and makes keys and the mouse into xterm's bytes. Its screen is tmux's, cell for cell,
+      in the tests and after vim, htop and less. Tried on the dev box, 2026-12-16, offscreen with
+      Ubuntu's pyte 0.8.0 and tmux 3.6, over ssh: fish, vim, htop, a flood, a resize, Claude
+      Code's first screen. To see on a screen, in a terminal tab: a long Claude Code chat;
+      typing, dead keys and an input method; the touchpad in tmux; a display scaled up.
+   2. Done, 2026-12-16, the tab, as GTK's: `TerminalTab` with its banner, connecting again and
+      ending the session; Alt+T, Alt+A and G for lazygit, Alt+I, a tab for each session at start;
+      zoom. With GTK's tests, `test_terminal_tab.py`, `test_lazygit.py` and the terminals in
+      `test_real_ssh.py`, but those of the colours and the font, which come with the preferences.
+      A page's `closing` lets a terminal end its session before its tab goes, `Banner` is the
+      code tab's and the terminal's.
+   3. The preferences' Terminal tab back as GTK's: the preview, the font among the
+      monospace ones, and the list of colours with its search; and GTK's tests of them.
+   4. Then `Q_terminals` becomes a `D_` entry, and what D_terminal_escapes, D_terminal_tmux and
+      R_vte say of VTE is rewritten for pyte.

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QWidget
 
-from horda import boxes, process, ssh, wake
+from horda import boxes, process, shell, ssh, wake
 from horda.boxes import VM, Box, Report
 from horda.colours import Colours
 from horda.folders import Listing
@@ -31,7 +31,8 @@ class BoxGroup(Group):
     box goes through, and those to its VMs: see D_shared_connections.
 
     `on_folders` is called when a VM's folders changed, or `vms`, `problems` or `looking`;
-    `on_remove` when the user wants the box gone. The computer Horda runs on can't be removed.
+    `on_sessions` gets a VM's tmux sessions, see VMRow; `on_remove` is called when the user wants
+    the box gone. The computer Horda runs on can't be removed.
     """
 
     def __init__(
@@ -40,6 +41,7 @@ class BoxGroup(Group):
         colours: Colours,
         guard: Guard,
         on_folders: Callable[[], None],
+        on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_remove: Callable[["BoxGroup"], None],
     ) -> None:
         super().__init__(box.name)
@@ -47,6 +49,7 @@ class BoxGroup(Group):
         self._colours = colours
         self._guard = guard
         self._on_folders = on_folders
+        self._on_sessions = on_sessions
         self._rows: dict[str, VMRow] = {}
         self._shown: list[str] = []
         self._last: Report | None = None
@@ -210,7 +213,9 @@ class BoxGroup(Group):
             if vm.uuid in self._rows:
                 self._rows[vm.uuid].update_vm(vm)
             else:
-                self._rows[vm.uuid] = VMRow(vm, self._colours, self._guard, self._on_folders)
+                self._rows[vm.uuid] = VMRow(
+                    vm, self._colours, self._guard, self._on_folders, self._on_sessions
+                )
         uuids = [vm.uuid for vm in vms]
         if uuids == self._shown:
             return

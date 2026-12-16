@@ -1,0 +1,16 @@
+#!/bin/bash
+# Stands in for lazygit, in a VM's ~/.local/bin, where only its login shell looks. It writes where it
+# is, the mark in its environment and its process number into the VM's file `lazygit`, and says the
+# name of its folder. q ends it, as lazygit's does. With a file `broken` in the VM's folder, it fails
+# at once, as lazygit does where it finds no repository.
+folder="$(pwd -P)"
+echo "$folder $HORDA_TAB $$" > "$HOME/../lazygit"
+name="${folder##*/}"
+if [ -e "$HOME/../broken" ]; then
+  echo "$name is not a git repository"
+  exit 1
+fi
+echo "lazygit in $name"
+while read -rsn1 key; do
+  [ "$key" != q ] || exit 0
+done

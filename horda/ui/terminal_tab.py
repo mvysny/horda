@@ -1,0 +1,355 @@
+"""A tmux session in a VM, in a terminal."""
+
+import logging
+import os
+import time
+from collections.abc import Callable
+
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout, QWidget
+
+from horda import process, shell, ssh, wake
+from horda.boxes import VM
+from horda.master import Master
+from horda.themes import Theme
+from horda.ui.banner import Banner
+from horda.ui.rows import heading, label
+from horda.ui.terminal_view import TerminalView
+
+RETRY_SECONDS = (0, 1, 2, 5, 10, 30)
+"""How long a terminal that lost its connection waits before each try to connect again; the last
+one for every further try."""
+
+STEADY_SECONDS = 30
+"""How long a connection has to last for the tries to start from the first again."""
+
+MOST_NAMES = 5
+"""Of what still runs in a session, how many programs the question to end it names."""
+
+
+class TerminalTab(QWidget):
+    """A tmux session in the VM, as `ssh -t web tmux attach` in a terminal shows it: a new one,
+    whose login shell starts in `folder`, or where the shell of the terminal marked `follow` is; or
+    the session that the VM listed, `listed`, which started in `folder`. With `lazygit`, the new
+    session runs lazygit there instead of the shell, see D_lazygit. It goes through `master`, the
+    connection to the VM that its terminals share, which the tab holds while it is open.
+
+    What is typed before the first connection's ssh runs waits for it in the terminal's pty.
+
+    The session outlives the connection: a lost one connects again by itself, at once and then
+    less and less often, and so does each terminal when this computer wakes up. `ended` says that
+    the session ended, and the tab should close; closing it ends the session, see `end`. Closing
+    Horda only detaches. `told` says what the window should show, as the tab is closing.
+
+    What the VM prints drives the terminal, as in any terminal; see D_terminal_escapes.
+    """
+
+    ended = Signal()
+    told = Signal(str)
+
+    def __init__(
+        self,
+        vm: VM,
+        folder: str,
+        master: Master,
+        follow: str | None = None,
+        listed: shell.Session | None = None,
+        lazygit: bool = False,
+    ) -> None:
+        super().__init__()
+        self.vm = vm
+        self._master = master
+        self.folder = folder
+        """Where the shell started, as the VM said: below the home folder, or from the root if it
+        starts with `/`."""
+        self.mark: str | None = shell.new_mark() if listed is None else listed.mark
+        """What marks the session's shell, see `shell.create`; None in one made by hand."""
+        self.lazygit = lazygit if listed is None else listed.lazygit
+        """Whether the session runs lazygit rather than a shell."""
+        if listed is not None:
+            self._session = listed.target
+        else:
+            self._session = shell.own(self.mark or "", self.lazygit)
+        self._created = listed is not None
+        self._follow = follow
+        self._since = 0.0
+        """When ssh started, by time.monotonic()."""
+        self._attempt = 0
+        """Counted up when a connection starts or the tab closes; what is under way is dropped."""
+        self._failures = 0
+        """The tries to connect again since the connection last held."""
+        self._lost = False
+        """The connection was lost, and the tab connects again by itself."""
+        self._again = False
+        """ssh was told to end so that the tab connects again."""
+        self._over = False
+        """The session ended, or is gone: nothing is left to end."""
+        self._ending = False
+        """The user closes the tab, and the session is being ended."""
+        self._closed = False
+        """The tab or the window was closed."""
+
+        self._banner = Banner()
+        self._terminal = TerminalView()
+        self._terminal.exited.connect(self._ended)
+        whole = QVBoxLayout(self)
+        whole.setContentsMargins(0, 0, 0, 0)
+        whole.setSpacing(0)
+        whole.addWidget(self._banner)
+        whole.addWidget(self._terminal, 1)
+        # Also when coming back from another tab.
+        self.setFocusProxy(self._terminal)
+
+        self._let_go = master.hold()
+        self._unwatch = wake.watch(self._woken)
+        self._wait_for_keys()
+        self._connect()
+
+    @property
+    def where(self) -> str:
+        """`folder` as the user reads it: `~/work/shop`, `/srv` or `~`."""
+        if self.folder.startswith("/"):
+            return self.folder
+        return f"~/{self.folder}" if self.folder else "~"
+
+    @property
+    def name(self) -> str:
+        """The folder's own name, as its tab shows it: `shop`, `srv`, `~` or `/`."""
+        return self.where.rsplit("/", 1)[-1] or "/"
+
+    def shows(self, session: shell.Session) -> bool:
+        """Whether this is the tab of a session that the VM listed."""
+        return self._session in (session.target, f"={session.name}")
+
+    def text(self) -> str:
+        """What the terminal shows."""
+        return self._terminal.text()
+
+    def zoom(self, level: float) -> None:
+        """Scales the font, 1 for 100 %, as a code tab zooms its page."""
+        self._terminal.zoom(level)
+
+    def set_theme(self, theme: Theme) -> None:
+        """Paints the terminal in the theme's colours."""
+        self._terminal.set_theme(theme)
+
+    def set_font(self, font: str) -> None:
+        """As Pango describes it, such as `DejaVu Sans Mono 11`."""
+        self._terminal.set_font(font)
+
+    def end(self, done: Callable[[bool], None]) -> None:
+        """The user closes the tab: ends the session, but asks first if something other than its
+        shell runs in it. `done` gets whether the tab may close.
+
+        If the VM can't be reached, the tab closes all the same, and `told` says that the session
+        may still run.
+        """
+        if self._ending:
+            return
+        if self._over or not self._created:
+            done(True)
+            return
+        self._ending = True
+        self._end(False, done)
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        """The tab or the window was closed: ssh ends, attached to the session or not."""
+        self._closed = True
+        self._attempt += 1
+        self._unwatch()
+        self._unwatch = lambda: None
+        self._terminal.stop()
+        # After ssh: the last terminal ends the VM's master, which would end ssh as a lost one.
+        self._let_go()
+        self._let_go = lambda: None
+        event.accept()
+
+    def _end(self, whatever_runs: bool, done: Callable[[bool], None]) -> None:
+        def located(route: ssh.Route, socket: str | None) -> None:
+            ending = ssh.in_sh(shell.end(self._session, whatever_runs))
+            command = ssh.in_vm(self.vm, route, ending, via=socket)
+            process.ask(command, answered, fine=(0, shell.RUNNING))
+
+        def answered(answer: process.Answer) -> None:
+            if self._closed:
+                return  # the window was closed meanwhile
+            if answer.error is not None:
+                failed(answer.error)
+            elif answer.status == shell.RUNNING:
+                self._ask(answer.output.decode(errors="replace").splitlines(), done)
+            else:
+                self._over = True
+                done(True)
+
+        def failed(problem: str) -> None:
+            if self._closed:
+                return
+            vm = self.vm.label
+            self.told.emit(
+                f"Horda couldn't end the session in {vm}, which may still run: {problem}"
+            )
+            self._over = True
+            done(True)
+
+        self._master.reach(located, failed)
+
+    def _ask(self, running: list[str], done: Callable[[bool], None]) -> None:
+        """Whether to end the session all the same. The names are the VM's: plain text."""
+        names = list(dict.fromkeys(running))
+        listed = ", ".join(names[:MOST_NAMES]) + (", …" if len(names) > MOST_NAMES else "")
+        dialog = QDialog(self)
+        dialog.setWindowTitle("End the session?")
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        lines = QVBoxLayout(dialog)
+        lines.setContentsMargins(24, 24, 24, 18)
+        lines.setSpacing(12)
+        lines.addWidget(heading(f"End the session in {self.vm.label}?"))
+        lines.addWidget(label(f"Still running: {listed}", wrap=True))
+        buttons = QDialogButtonBox()
+        cancel = buttons.addButton("Cancel", QDialogButtonBox.ButtonRole.RejectRole)
+        end = buttons.addButton("End the session", QDialogButtonBox.ButtonRole.DestructiveRole)
+        cancel.setDefault(True)
+        cancel.clicked.connect(dialog.reject)
+        end.clicked.connect(dialog.accept)
+        lines.addWidget(buttons)
+
+        def chosen(result: int) -> None:
+            if self._closed:
+                return
+            if result == QDialog.DialogCode.Accepted:
+                self._end(True, done)
+                return
+            self._ending = False
+            done(False)
+            if not self._terminal.running and not self._lost:
+                self._connect()  # the session may have ended meanwhile, or ssh lost it
+
+        dialog.finished.connect(chosen)
+        dialog.open()
+
+    def _wait_for_keys(self) -> None:
+        """Gives the terminal its pty before ssh runs, so that the keys typed meanwhile wait there
+        and reach the shell; not echoed, as the shell shows them once it has them. Only until the
+        first try fails: on later ones, what is typed while the tab says it connects again would
+        run once it did."""
+        try:
+            self._terminal.hold_keys()
+        except OSError as e:
+            logging.getLogger(__name__).warning("keys typed ahead are lost: %s", e)
+
+    def _woken(self) -> None:
+        """The connection may be dead, and ssh would take a while to notice."""
+        if self._ending:
+            return
+        if self._terminal.running:
+            self._again = True
+            self._terminal.hang_up()
+        elif self._lost:
+            self._failures = 0
+            self._connect()
+
+    def _connect(self) -> None:
+        self._attempt += 1
+        attempt = self._attempt
+        self._lost = self._again = False
+        self._banner.hide()
+        # A lost connection leaves a hidden cursor and the mouse sent to tmux, which the reset puts
+        # right. What the screen shows stays: should the session be gone, its last words are still
+        # there to read; once attached, tmux draws it all again.
+        self._terminal.reset()
+
+        def located(route: ssh.Route, socket: str | None) -> None:
+            if attempt != self._attempt:
+                return
+            if self._created:
+                self._start(route, socket)
+            else:
+                self._create(route, socket)
+
+        def lost(problem: str) -> None:
+            if attempt == self._attempt:
+                self._say(f"{self.vm.label}: {problem}", retry=True)
+
+        self._master.reach(located, lost)
+
+    def _create(self, route: ssh.Route, socket: str | None) -> None:
+        attempt = self._attempt
+        assert self.mark is not None
+        command = shell.create(self.folder, self._follow, self.mark, self.lazygit)
+
+        def answered(answer: process.Answer) -> None:
+            if attempt != self._attempt:
+                return
+            if answer.status == shell.NO_TMUX:
+                self._say(f"{self.vm.label} has no tmux, which Horda's terminals need.")
+            elif answer.status == shell.NO_LAZYGIT:
+                said = f"{self.vm.label} has no lazygit where its login shell looks."
+                self._say(said, button="Try again")
+            elif answer.error is not None:
+                problem = ssh.advice_for_vm(self.vm, route, answer.error)
+                self._say(f"{self.vm.label}: {problem}", retry=answer.status in (ssh.FAILED, None))
+            else:
+                self._created = True
+                self._start(route, socket)
+
+        process.ask(ssh.in_vm(self.vm, route, ssh.in_sh(command), via=socket), answered)
+
+    def _start(self, route: ssh.Route, socket: str | None) -> None:
+        """ssh in the pty that holds the keys typed ahead, if it still does, or in a new one."""
+        # Below what an earlier connection left, if anything. Horda's own text, never the VM's.
+        if self._terminal.cursor_column > 0:
+            self._terminal.feed(b"\r\n")
+        argv = ssh.login(self.vm, route, shell.attach(self._session), via=socket)
+        try:
+            self._terminal.start(argv)
+        except OSError as e:
+            self._say(f"ssh doesn't start: {e}")
+            return
+        self._since = time.monotonic()
+
+    def _ended(self, status: int) -> None:
+        """`status` is as waitpid() gives it."""
+        if self._closed or self._ending:
+            return  # the tab is closing, which ended ssh, or ends the session
+        if self._again:
+            self._connect()
+            return
+        code = os.waitstatus_to_exitcode(status)
+        label = self.vm.label
+        if code == 0:
+            self._over = True
+            self.ended.emit()
+        elif code == shell.DETACHED:
+            self._say(f"Detached from the session in {label}, which goes on.")
+        elif code == shell.GONE:
+            self._over = True
+            self._say(f"The session in {label} is gone, as after a restart of {label}.", None)
+        elif code == shell.TMUX_FAILED:
+            self._say(f"tmux in {label} couldn't attach to the session, see above.")
+        else:
+            if time.monotonic() - self._since > STEADY_SECONDS:
+                self._failures = 0
+            self._say(f"The connection to {label} ended.", retry=True)
+
+    def _say(self, problem: str, button: str | None = "Connect again", retry: bool = False) -> None:
+        """Shows the problem, and a button that connects again; with `retry`, connects again later
+        by itself. Horda's own words, in the banner rather than in the terminal, where an error
+        that quotes the VM would be read as escape sequences, see D_terminal_escapes."""
+        self._terminal.drop_keys()
+        text = problem + (" Connecting again…" if retry else "")
+        self._banner.say(text, button, self._connect if button is not None else None)
+        if retry:
+            self._lost = True
+            self._retry()
+
+    def _retry(self) -> None:
+        attempt = self._attempt
+        seconds = RETRY_SECONDS[min(self._failures, len(RETRY_SECONDS) - 1)]
+        self._failures += 1
+
+        def again() -> None:
+            if attempt == self._attempt and not self._closed:
+                self._connect()
+
+        QTimer.singleShot(seconds * 1000, self, again)
