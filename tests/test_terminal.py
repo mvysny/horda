@@ -14,7 +14,17 @@ from pyte import graphics
 from pyte.screens import Char
 
 from horda import shell
-from horda.terminal import MOST_TITLE_BYTES, TITLE_LENGTH, Terminal, TitleReader
+from horda.terminal import (
+    MOST_SEQUENCE_BYTES,
+    MOST_TITLE_BYTES,
+    MOST_UNSENT,
+    TITLE_LENGTH,
+    ModeReader,
+    Program,
+    Terminal,
+    TitleReader,
+    WindowOpsFilter,
+)
 from tests.desktop import wait_until
 
 COLUMNS, LINES = 60, 12
@@ -328,3 +338,69 @@ def test_reads_the_titles_out_of_what_a_program_prints_also_cut_between_pieces()
     read = TitleReader()
     assert read(b"\x1b]2;" + b"x" * (MOST_TITLE_BYTES + 1)) is None
     assert read(b"\x07") is None
+
+
+def test_keys_that_a_program_never_reads_are_dropped_past_a_limit_and_told_of_once():
+    dropped: list[bool] = []
+    program = Program(
+        COLUMNS, LINES, lambda data: None, lambda status: None, lambda: dropped.append(True)
+    )
+    program.start(["sleep", "30"])
+    for _ in range(3):
+        program.write(b"x" * MOST_UNSENT)
+    assert len(dropped) == 1
+    program.close()
+
+
+def test_makes_the_window_operations_nothing_for_qtermwidget_also_cut_between_pieces():
+    """A VM's `CSI 8 ; lines ; columns t` would make qtermwidget's screen as large, see
+    horda.ui.qterm_view."""
+    sift = WindowOpsFilter()
+    assert sift(b"\x1b[1mbold\x1b[0m and text") == b"\x1b[1mbold\x1b[0m and text"
+    assert sift(b"a\x1b[8;20000;20000tb") == b"a\x1b[8;20000;20000}b"
+    # What qtermwidget reads in the middle of one: controls, which it carries out, DEL, which it
+    # skips, `:` for `;`, `$`; and CSI as U+009B.
+    for op in (
+        b"\x1b[8;100\n;100t",
+        b"\x1b[8;1\x7f00;100t",
+        b"\x1b[8:100:100t",
+        b"\x1b[8;100;100$t",
+        b"\xc2\x9b8;100;100t",
+    ):
+        assert WindowOpsFilter()(op) == op[:-1] + b"}"
+    # Kept whole, it joins nothing: qtermwidget ends `CSI 8` at U+009B, and prints what follows.
+    joined = b"\x1b[8\xc2\x9b1t;9999;9999t"
+    assert WindowOpsFilter()(joined) == b"\x1b[8\xc2\x9b1};9999;9999t"
+    # Cut anywhere, it waits for the rest: also U+009B, cut between its bytes.
+    whole = b"up \x1b[8;20000;20000t down \xc2\x9b8;9;9t end \xc2\xa0"
+    made_nothing = b"up \x1b[8;20000;20000} down \xc2\x9b8;9;9} end \xc2\xa0"
+    for cut in range(1, len(whole)):
+        sift = WindowOpsFilter()
+        assert sift(whole[:cut]) + sift(whole[cut:]) == made_nothing
+    # A sequence longer than any is held no longer, but ended, so that what follows is text.
+    sift = WindowOpsFilter()
+    endless = b"\x1b[8;" + b"1" * MOST_SEQUENCE_BYTES
+    assert sift(endless) == endless + b"}"
+    assert sift(b";9;9t") == b";9;9t"
+
+
+def test_reads_the_mouse_and_bracketed_paste_as_qtermwidget_sets_them():
+    modes = ModeReader()
+    modes(b"\x1b[?1000;1006h")
+    assert modes.mouse and not modes.bracketed_paste
+    modes(b"\x1b[?2004h\x1b[?1001l")  # turning off any of 1000 to 1003 turns the mouse off
+    assert not modes.mouse and modes.bracketed_paste
+    modes(b"\x1b[?1002h\x1b[?1002s\x1b[?1002l")
+    assert not modes.mouse
+    modes(b"\x1b[?1002r")
+    assert modes.mouse
+    modes(b"\x1b[?1002l\x1b[?1001h")  # which qtermwidget ignores
+    assert not modes.mouse
+    modes(b"\x1b[?1003h\x1b[?1003s\x1bc")  # RIS: all off, also as saved
+    assert not modes.mouse and not modes.bracketed_paste
+    modes(b"\x1b[?1003r")
+    assert not modes.mouse
+    modes(b"\xc2\x9b?2004h")
+    assert modes.bracketed_paste
+    modes(b"\x1b[?" + b"1" * 5000 + b"l")  # a number too long for int() breaks nothing
+    assert modes.bracketed_paste

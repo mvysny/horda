@@ -1,9 +1,15 @@
 """Terminals that qtermwidget draws, in the whole window: what a terminal tab does, with
 qtermwidget's widget in place of Horda's own. See D_qtermwidget and horda.ui.qterm_view."""
 
+import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from PySide6.QtGui import QGuiApplication
+import pytest
+import shiboken6
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QClipboard, QGuiApplication, QMouseEvent, QWheelEvent
+from PySide6.QtWidgets import QWidget
 
 from horda.ui.qterm_view import QTermView
 from horda.ui.window import Window
@@ -101,3 +107,143 @@ def test_lazygit_runs_in_it_and_q_closes_it(boxes, open_window, desktop, code_se
     assert started(vm)
     desktop.press("q")
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
+
+
+RAW = "stty -echo -icanon; echo ready; exec cat -v"
+"""Shows what is typed to it as it comes, ESC as `^[`."""
+
+
+@pytest.fixture
+def run() -> Iterator[Callable[[str], QTermView]]:
+    """A QTermView of its own, shown, with a shell script running in it, without ssh or tmux in
+    between: what it prints reaches qtermwidget as a VM's program may print it."""
+    views: list[QTermView] = []
+
+    def run_script(script: str) -> QTermView:
+        view = QTermView()
+        view.resize(640, 400)
+        view.show()
+        view.start(["sh", "-c", script])
+        views.append(view)
+        return view
+
+    yield run_script
+    for view in views:
+        if shiboken6.isValid(view):
+            view.stop()
+            shiboken6.delete(view)
+
+
+def display(view: QTermView) -> QWidget:
+    """qtermwidget's own widget, which takes the mouse."""
+    native = view.focusProxy()
+    assert native is not None
+    shown = native.focusProxy()
+    assert shown is not None
+    return shown
+
+
+def wheel(view: QTermView) -> None:
+    """One click of the wheel, up."""
+    at = QPointF(20, 20)
+    click = QWheelEvent(
+        at,
+        at,
+        QPoint(),
+        QPoint(0, 120),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+    QGuiApplication.sendEvent(display(view), click)
+
+
+def middle_click(view: QTermView) -> None:
+    at = QPointF(20, 20)
+    for kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease):
+        click = QMouseEvent(
+            kind,
+            at,
+            at,
+            Qt.MouseButton.MiddleButton,
+            Qt.MouseButton.MiddleButton
+            if kind == QEvent.Type.MouseButtonPress
+            else Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QGuiApplication.sendEvent(display(view), click)
+
+
+def typed(view: QTermView, text: str) -> None:
+    """Pastes `text`, and waits until the program shows it."""
+    QGuiApplication.clipboard().setText(text)
+    view.paste()
+    wait_until(lambda: text in view.text())
+
+
+def peak_memory() -> int:
+    """The most memory that this process held since `forget_peak`, in kB."""
+    status = Path("/proc/self/status").read_text()
+    return int(next(line for line in status.splitlines() if line.startswith("VmHWM:")).split()[1])
+
+
+def forget_peak() -> None:
+    Path("/proc/self/clear_refs").write_text("5")
+
+
+def test_what_a_program_prints_can_not_make_the_screen_any_size(run):
+    """qtermwidget would take `CSI 8 ; lines ; columns t` as the size of its screen, up to 40959
+    by 40959, until the size of its widget takes over again: gigabytes, for a moment, 375 MB
+    here. Also with CSI as U+009B, and cut between pieces."""
+    resize = r"printf '\033[8;5000;5000t\302\2338;5000;'; sleep 0.2; printf '5000t'"
+    view = run(f"sleep 0.5; {resize}; echo printed; sleep 30")
+    forget_peak()
+    before = peak_memory()
+    wait_until(lambda: "printed" in view.text())
+    assert peak_memory() - before < 100_000
+    assert view.screen_size != (5000, 5000)
+
+
+def test_a_paste_can_not_end_bracketed_paste_early(run):
+    """The clipboard may hold what a page of another VM's put there."""
+    view = run(r"printf '\033[?2004h'; " + RAW)
+    wait_until(lambda: "ready" in view.text())
+    QGuiApplication.clipboard().setText("one\x1b[201~two \x1b[201\x1b[201~~three")
+    view.paste()
+    wait_until(lambda: "^[[200~one[201~two [201[201~~three^[[201~" in view.text())
+
+
+def test_the_wheel_goes_to_a_program_that_takes_the_mouse_and_types_no_arrows_else(run):
+    view = run(RAW)
+    wait_until(lambda: "ready" in view.text())
+    wheel(view)
+    typed(view, "after the wheel")
+    assert "^[" not in view.text()
+    taking = run(r"printf '\033[?1000h'; " + RAW)
+    wait_until(lambda: "ready" in taking.text())
+    wheel(taking)
+    wait_until(lambda: "^[[M" in taking.text())
+
+
+def test_a_middle_click_pastes_what_is_selected_and_nothing_is_dropped_in(run):
+    view = run(r"printf '\033[?2004h'; " + RAW)
+    wait_until(lambda: "ready" in view.text())
+    assert not display(view).acceptDrops()  # qtermwidget would type it unbracketed
+    clipboard = QGuiApplication.clipboard()
+    if not clipboard.supportsSelection():
+        pytest.skip("this desktop has no selection to paste")
+    clipboard.setText("picked\x1b[201~", QClipboard.Mode.Selection)
+    middle_click(view)
+    wait_until(lambda: "^[[200~picked[201~^[[201~" in view.text())
+
+
+def test_its_program_ends_with_qtermwidget_also_without_a_stop(run):
+    """As when a tab goes before it was closed: what the program prints later would go into a pty
+    that Qt closed, whose number may be another file's by then."""
+    view = run("sleep 0.3; echo late; sleep 30")
+    assert view.running
+    shiboken6.delete(view)
+    assert not view.running
+    later = time.monotonic() + 0.6
+    wait_until(lambda: time.monotonic() > later)

@@ -5,7 +5,9 @@ qtermwidget, which draws in C++ what a `Program` prints, is horda.ui.qterm_view'
 
 What the program prints is the VM's. It moves the cursor, colours the cells, rings the bell and
 tells the window its title, and that is all: pyte has no clipboard, no links and no pictures, and
-what it answers goes back to the program alone. See D_terminal_escapes, D_bell and R_pyte.
+what it answers goes back to the program alone. See D_terminal_escapes, D_bell and R_pyte. For
+qtermwidget, which keeps what it reads to itself, Horda reads the title and the modes out of the
+bytes, and makes the window operations nothing: `TitleReader`, `ModeReader`, `WindowOpsFilter`.
 """
 
 import codecs
@@ -32,6 +34,11 @@ stays quick while a program prints without end. The rest waits for the main loop
 
 MOST_HELD = 256
 """How long a sequence cut off at the end of a piece may grow while it waits for the rest."""
+
+MOST_UNSENT = 1 << 20
+"""How much that is typed to a program may wait while it reads none of it, in bytes: keys, pastes
+and a terminal's answers. ssh's and the pty's own buffers fill first, so that only a program that
+stopped reading gets here."""
 
 TITLE_LENGTH = 200
 """How much of a title is kept, in characters: a tooltip shows it whole."""
@@ -101,6 +108,122 @@ class TitleReader:
         return title
 
 
+MOST_SEQUENCE_BYTES = 4096
+"""How long a control sequence that a piece of output ends in the middle of may grow while it
+waits for the rest, in bytes."""
+
+_IN_CSI = rb"[\x00-\x17\x19\x1c-\x3f\x7f]"
+"""What qtermwidget reads as still inside a control sequence, and some more: the parameter and
+intermediate bytes; DEL, which it skips; and the controls, which it carries out where they are and
+goes on, all but CAN, SUB and ESC, which end the sequence. Anything else ends it (R_qtermwidget)."""
+_WINDOW_OP = re.compile(rb"((?:\x1b\[|\xc2\x9b)" + _IN_CSI + rb"*)t")
+"""An xterm window operation, `CSI … t`; CSI also as U+009B, in UTF-8, which qtermwidget takes for
+it."""
+_NO_OP = rb"\1}"
+"""A window operation as qtermwidget reads it as nothing: `}`, a final byte it has no meaning for,
+whatever came before it (R_qtermwidget)."""
+_INCOMPLETE = rb"(?:[\xc0-\xdf]|[\xe0-\xef][\x80-\xbf]?|[\xf0-\xf7][\x80-\xbf]{0,2})"
+"""The start of a character that a piece cut in two."""
+_UNFINISHED_CSI = re.compile(
+    rb"(?:\x1b(?:\[" + _IN_CSI + rb"*)?|\xc2\x9b" + _IN_CSI + rb"*)" + _INCOMPLETE + rb"?|\xc2"
+)
+"""What a piece may end in before a control sequence's final byte, or before U+009B's second
+byte."""
+_MODE_CHANGE = re.compile(rb"(?:\x1b\[|\xc2\x9b)\?(" + _IN_CSI + rb"*)([hlrs])|\x1bc")
+"""`CSI ? … h`, `l`, `s` or `r`, which set, reset, save and restore private modes, or RIS."""
+_MOUSE_MODES = (1000, 1002, 1003)
+"""The modes that make qtermwidget send the mouse to the program, as it sets them; turning off
+1001 too turns the mouse off."""
+BRACKETED_PASTE = 2004
+
+
+class WindowOpsFilter:
+    """Makes xterm's window operations, `CSI … t`, nothing, in what goes into qtermwidget:
+    qtermwidget takes `CSI 8 ; lines ; columns t` as the size of its screen, up to 40959 by
+    40959, so that a VM could make Horda take gigabytes; pyte ignores them all (R_qtermwidget).
+
+    Each keeps its bytes, with `}` for its `t`: taken out, it would join what came before it with
+    what comes after, into a sequence of its own. More is made nothing than qtermwidget would read
+    as one, never less. A piece's end that may become one with the next piece waits for it; one
+    longer than MOST_SEQUENCE_BYTES goes on, ended with `}`.
+    """
+
+    def __init__(self) -> None:
+        self._held = b""
+
+    def __call__(self, data: bytes) -> bytes:
+        """What goes on of `data`, after what waited from before."""
+        text, self._held = _WINDOW_OP.sub(_NO_OP, self._held + data), b""
+        at = _unfinished(text)
+        if at is None:
+            return text
+        if len(text) - at > MOST_SEQUENCE_BYTES:
+            return text + b"}"
+        self._held = text[at:]
+        return text[:at]
+
+
+def _unfinished(text: bytes) -> int | None:
+    """Where `text` ends in the middle of a control sequence, or of U+009B, which starts one; None
+    if it doesn't. The earliest such start is the one: a sequence holds no ESC or U+009B, but a
+    character cut in two after it may start with U+009B's first byte."""
+    for at in sorted({text.rfind(b"\x1b"), text.rfind(b"\xc2\x9b"), text.rfind(b"\xc2")}):
+        if at >= 0 and _UNFINISHED_CSI.fullmatch(text, at):
+            return at
+    return None
+
+
+class ModeReader:
+    """Whether the program takes the mouse, and asked for bracketed paste, as qtermwidget sets
+    them from what it is sent, and keeps to itself (R_qtermwidget): `CSI ? … h`, `l`, `s` and `r`
+    with 1000, 1001, 1002, 1003 and 2004, and RIS. Reads what WindowOpsFilter passed on, which
+    holds back a sequence that a piece cut in two, Horda's own text too.
+
+    A program that wants them read wrong can have them so, as it could take the mouse anyway: the
+    keys that a wheel or a paste then types go to it alone, and a paste never ends early, see
+    horda.ui.terminal_view.paste_text.
+    """
+
+    def __init__(self) -> None:
+        self.mouse = False
+        """Whether a click or the wheel goes to the program, rather than to qtermwidget."""
+        self.bracketed_paste = False
+        self._on = dict.fromkeys((*_MOUSE_MODES, BRACKETED_PASTE), False)
+        self._saved = dict(self._on)
+
+    def __call__(self, data: bytes) -> None:
+        for change in _MODE_CHANGE.finditer(data):
+            action = change.group(2)
+            if action is None:  # RIS: every mode off, also as saved
+                self.mouse = self.bracketed_paste = False
+                self._on = dict.fromkeys(self._on, False)
+                self._saved = dict(self._on)
+                continue
+            for part in re.split(rb"[;:]", change.group(1)):
+                # qtermwidget stops a number once it passes 4096: 5 digits, the first not 0
+                digits = bytes(c for c in part if 0x30 <= c <= 0x39).lstrip(b"0")[:5]
+                self._change(int(digits or b"0"), action)
+
+    def _change(self, mode: int, action: bytes) -> None:
+        if mode == 1001:  # which qtermwidget only turns off, and the mouse with it
+            if action == b"l":
+                self.mouse = False
+            return
+        if mode not in self._on:
+            return
+        if action == b"r":
+            action = b"h" if self._saved[mode] else b"l"
+        if action == b"s":
+            self._saved[mode] = self._on[mode]
+            return
+        on = action == b"h"
+        self._on[mode] = on
+        if mode == BRACKETED_PASTE:
+            self.bracketed_paste = on
+        else:
+            self.mouse = on
+
+
 class Program:
     """A program in a pseudo-terminal of `columns` by `lines`, read on the main loop. What it
     prints goes to `on_output`, a piece at a time; its end to `on_exit`, after what it printed
@@ -108,7 +231,8 @@ class Program:
     printed.
 
     Keys written before the program starts wait in a pty made for them, see `hold_keys`; without
-    one, as VTE does, they are lost.
+    one, as VTE does, they are lost. Past MOST_UNSENT of them that the program doesn't read, they
+    are dropped, and `on_dropped` is called, once for each pty.
     """
 
     def __init__(
@@ -117,9 +241,11 @@ class Program:
         lines: int,
         on_output: Callable[[bytes], None],
         on_exit: Callable[[int], None],
+        on_dropped: Callable[[], None] | None = None,
     ) -> None:
         self._on_output = on_output
         self._on_exit = on_exit
+        self._on_dropped = on_dropped
         self._pty: _Pty | None = None
         self._pid: int | None = None
         self._size = (columns, lines, 0, 0)
@@ -134,7 +260,7 @@ class Program:
         """Makes the pty that the program will run in now, so that keys typed meanwhile wait
         there, unechoed, as the program shows them once it reads them (R_vte). Raises OSError."""
         if self._pty is None:
-            self._pty = _Pty(self._size, self._readable, quiet=True)
+            self._pty = _Pty(self._size, self._readable, self._on_dropped, quiet=True)
             self._pty.pause(self._paused)
 
     def drop_keys(self) -> None:
@@ -149,7 +275,7 @@ class Program:
         one. Raises OSError if it can't."""
         assert self._pid is None
         if self._pty is None:
-            self._pty = _Pty(self._size, self._readable)
+            self._pty = _Pty(self._size, self._readable, self._on_dropped)
             self._pty.pause(self._paused)
         pty = self._pty
         try:
@@ -222,7 +348,8 @@ class Terminal:
     which lines. `on_bell` is called after it if the program rang the bell, BEL on its own, once
     however often it rang. `on_exit` is called once the program ended, after what it printed last
     is drawn, with its status as waitpid() gives it. `on_titled` is called with `title` once it
-    changed. Every callback is on the main loop, GLib's, which is Qt's too.
+    changed. `on_dropped` as in Program. Every callback is on the main loop, GLib's, which is Qt's
+    too.
     """
 
     def __init__(
@@ -233,12 +360,13 @@ class Terminal:
         on_exit: Callable[[int], None],
         on_bell: Callable[[], None] | None = None,
         on_titled: Callable[[str], None] | None = None,
+        on_dropped: Callable[[], None] | None = None,
     ) -> None:
         self.screen = _Screen(columns, lines, self._answer, self._titled)
         self._stream = _Stream(self.screen)
         self._decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self._filter = _Filter()
-        self._program = Program(columns, lines, self._draw, self._exited)
+        self._program = Program(columns, lines, self._draw, self._exited, on_dropped)
         self._on_drawn = on_drawn
         self._on_exit = on_exit
         self._on_bell = on_bell
@@ -337,7 +465,11 @@ class _Pty:
     """A pseudo-terminal, read on the main loop, and the program in it."""
 
     def __init__(
-        self, size: tuple[int, int, int, int], on_readable: Callable[[], bool], quiet: bool = False
+        self,
+        size: tuple[int, int, int, int],
+        on_readable: Callable[[], bool],
+        on_dropped: Callable[[], None] | None,
+        quiet: bool = False,
     ) -> None:
         self._fd, program_side = os.openpty()
         self._program_side: int | None = program_side
@@ -350,6 +482,8 @@ class _Pty:
         self._unsent = bytearray()
         self._sending: int | None = None
         self._on_readable = on_readable
+        self._on_dropped = on_dropped
+        self._dropped = False
         self._reading: int | None = None
         self._read(True)
 
@@ -387,6 +521,16 @@ class _Pty:
             return None
 
     def write(self, data: bytes) -> None:
+        """Typed once the program reads; dropped while MOST_UNSENT waits, so that a program that
+        reads nothing, and asks the terminal questions, can't make Horda keep the answers without
+        end. The first drop is told of."""
+        if len(self._unsent) + len(data) > MOST_UNSENT:
+            if not self._dropped:
+                self._dropped = True
+                logging.getLogger(__name__).warning("the program reads nothing: keys dropped")
+                if self._on_dropped is not None:
+                    self._on_dropped()
+            return
         self._unsent += data
         self._send()
 

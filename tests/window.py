@@ -34,6 +34,7 @@ from horda.ui.tab_view import Page
 from horda.ui.terminal_tab import TerminalTab
 from horda.ui.terminal_view import TerminalView
 from horda.ui.title_bar import Tab
+from horda.ui.toasts import Toast
 from horda.ui.vm_row import STATUS, VMRow
 from horda.ui.window import Window, lazygit_icon, terminal_icon
 from tests.desktop import Desktop, wait_until
@@ -154,6 +155,11 @@ def tip(widget: QWidget) -> str:
     else:
         document.setPlainText(said)
     return document.toPlainText()
+
+
+def toasts(window: Window) -> list[str]:
+    """What the toasts that show say, the oldest first."""
+    return [w.text for w in widgets(window) if isinstance(w, Toast)]
 
 
 def shown(window: Window, text: str) -> bool:

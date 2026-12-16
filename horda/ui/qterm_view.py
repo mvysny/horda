@@ -14,15 +14,23 @@ from pathlib import Path
 
 import shiboken6
 from PySide6.QtCore import SIGNAL, QEvent, QObject, QPoint, QSocketNotifier, Qt, QUrl, Signal
-from PySide6.QtGui import QFont, QFontMetricsF, QGuiApplication, QKeyEvent, QWheelEvent
+from PySide6.QtGui import (
+    QClipboard,
+    QFont,
+    QFontMetricsF,
+    QGuiApplication,
+    QKeyEvent,
+    QMouseEvent,
+    QWheelEvent,
+)
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from horda import themes
-from horda.terminal import Program, TitleReader, plain_title
+from horda.terminal import ModeReader, Program, TitleReader, WindowOpsFilter, plain_title
 from horda.terminal_style import FALLBACK_FONT
 from horda.themes import Theme
 from horda.ui.qtermwidget import QTermWidget
-from horda.ui.terminal_view import ALT, CTRL, SHIFT, key_bytes, qt_font
+from horda.ui.terminal_view import ALT, CTRL, SHIFT, key_bytes, paste_text, qt_font
 
 _SHIFTED = {
     Qt.Key.Key_Up,
@@ -98,15 +106,20 @@ class QTermView(QWidget):
     The program runs in a pty of Horda's own, a `Program`, as in TerminalView; qtermwidget's pty
     runs nothing. What the program prints goes into qtermwidget's pty, and the keys and answers
     that qtermwidget writes there come out to the program: so Horda sees every byte, reads the
-    title out of them itself, and lets the program wait while qtermwidget can't take more. A
-    link that a program sets, OSC 8, never opens: its text may say another address
-    (D_terminal_links). Raises RuntimeError if qtermwidget can't draw here.
+    title out of them itself, makes xterm's window operations nothing, reads the modes that a
+    paste, the wheel and a middle click depend on, and lets the program wait while qtermwidget
+    can't take more. A link that a program sets, OSC 8, never opens: its text may say another
+    address (D_terminal_links). Horda pastes, not qtermwidget, and nothing dropped is typed
+    (D_qtermwidget). The program ends with qtermwidget's widget, however that goes. Raises
+    RuntimeError if qtermwidget can't draw here.
     """
 
     exited = Signal(int)
     rang = Signal()
     titled = Signal(str)
     followed = Signal(str)
+    dropped = Signal()
+    """The program reads nothing, and keys typed to it were dropped, see horda.terminal.Program."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -120,15 +133,23 @@ class QTermView(QWidget):
         whole.setContentsMargins(0, 0, 0, 0)
         whole.addWidget(native.widget)
         self.setFocusProxy(native.widget)
-        self._display: QWidget = native.widget.focusProxy() or native.widget
-        """qtermwidget's own widget that paints, takes the keys and the mouse."""
+        self._display = native.display
         self._display.installEventFilter(self)
+        self._display.setAcceptDrops(False)  # qtermwidget would type the text unbracketed
         self._fd = native.slave_fd
-        tty.setraw(self._fd)  # bytes as they are, and nothing echoed
-        os.set_blocking(self._fd, False)
+        try:
+            if self._fd < 0:
+                raise OSError("it has no pty")
+            tty.setraw(self._fd)  # bytes as they are, and nothing echoed
+            os.set_blocking(self._fd, False)
+            columns, lines = self._size()
+        except (OSError, termios.error) as e:
+            raise RuntimeError(f"qtermwidget's pty doesn't work: {e}") from e
         self._unsent = bytearray()
         self._at_line_start = True
         self._titles = TitleReader()
+        self._window_ops = WindowOpsFilter()
+        self._modes = ModeReader()
         self._title = ""
         self._stopped = False
         self._theme = themes.read(themes.DEFAULT)
@@ -138,8 +159,11 @@ class QTermView(QWidget):
         """A touchpad's pixels, or a wheel's angle, not yet a whole click."""
         self._passing = False
         """A wheel's click on its way to qtermwidget, which it takes as it is."""
-        columns, lines = self._size()
-        self._program = Program(columns, lines, self._printed, self._exited)
+        self._middle_pasted = False
+        """A middle button pressed, which pasted: its release is no click of the program's."""
+        self._program = Program(columns, lines, self._printed, self._exited, self._dropped)
+        # Also without `stop`: nothing writes into the pty that Qt closed with the widget.
+        native.widget.destroyed.connect(self._program.close)
         self._typed = QSocketNotifier(self._fd, QSocketNotifier.Type.Read, self)
         self._typed.activated.connect(self._read_keys)
         self._writable = QSocketNotifier(self._fd, QSocketNotifier.Type.Write, self)
@@ -171,6 +195,11 @@ class QTermView(QWidget):
         """How far the font is zoomed, 1 for 100 %."""
         return self._scale
 
+    @property
+    def screen_size(self) -> tuple[int, int]:
+        """The columns and lines of the screen that qtermwidget draws."""
+        return self._native.screen_size()
+
     def select_all(self) -> None:
         """Selects all that the screen shows, for Ctrl+Shift+C to copy."""
         self._native.select_all()
@@ -199,6 +228,7 @@ class QTermView(QWidget):
 
     def reset(self) -> None:
         """See Terminal.reset."""
+        self._window_ops = WindowOpsFilter()  # what the lost connection cut off never went on
         self._draw(RESET, line=False)
         self._titles = TitleReader()
         self._set_title("")
@@ -207,8 +237,12 @@ class QTermView(QWidget):
         self._program.hang_up()
 
     def stop(self) -> None:
-        """Hangs up on the program, and tells of nothing any more: the tab is closing."""
+        """Hangs up on the program, and tells of nothing any more, nor writes into qtermwidget's
+        pty: the tab is closing."""
         self._stopped = True
+        self._typed.setEnabled(False)
+        self._writable.setEnabled(False)
+        self._unsent.clear()
         self._program.close()
 
     def set_theme(self, theme: Theme) -> None:
@@ -234,16 +268,23 @@ class QTermView(QWidget):
         """What is selected, to the clipboard."""
         self._native.copy()
 
-    def paste(self) -> None:
-        self._native.paste()
+    def paste(self, mode: QClipboard.Mode = QClipboard.Mode.Clipboard) -> None:
+        """The clipboard, typed after the keys before it, as TerminalView pastes it: qtermwidget's
+        own paste, before 2.5.0, lets the text end bracketed paste early (R_qtermwidget)."""
+        text = QGuiApplication.clipboard().text(mode)
+        if text:
+            self._native.send(paste_text(text, self._modes.bracketed_paste))
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         """Of qtermwidget's display: Ctrl+Shift+C and Ctrl+Shift+V copy and paste, as in
         TerminalView, where qtermwidget would send ^C and ^V; the keys of `own_key` go to the
         program as Horda sends them, through qtermwidget, which writes its pty when it can, so
-        that they come after the keys typed before; a touchpad's scroll goes on as
-        whole clicks of the wheel, where qtermwidget makes each of its events one."""
-        if event.type() == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
+        that they come after the keys typed before. As in TerminalView, the wheel goes to a program
+        that takes the mouse, a touchpad's as whole clicks, where qtermwidget makes each of its
+        events one, and else nowhere, where qtermwidget would type arrows into the shell; a middle
+        click that doesn't go to the program pastes what is selected, Horda's way."""
+        kind = event.type()
+        if kind == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
             held = event.modifiers() & (SHIFT | ALT | CTRL)
             if held == CTRL | SHIFT and event.key() == Qt.Key.Key_C:
                 self.copy()
@@ -255,12 +296,26 @@ class QTermView(QWidget):
             if own is not None:
                 self._native.send(own.decode())
                 return True
-        elif event.type() == QEvent.Type.Wheel and isinstance(event, QWheelEvent):
+        elif kind == QEvent.Type.Wheel and isinstance(event, QWheelEvent):
             if self._passing:
                 return False
-            self._wheel(event)
+            if self._mouse_to_program(event):
+                self._wheel(event)
             return True
+        elif isinstance(event, QMouseEvent) and event.button() == Qt.MouseButton.MiddleButton:
+            pressed = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
+            if kind in pressed and not self._mouse_to_program(event):
+                self._middle_pasted = True
+                self.paste(QClipboard.Mode.Selection)
+                return True
+            if kind == QEvent.Type.MouseButtonRelease and self._middle_pasted:
+                self._middle_pasted = False
+                return True
         return False
+
+    def _mouse_to_program(self, event: QMouseEvent | QWheelEvent) -> bool:
+        """Whether the program takes the mouse, and Shift isn't held, as in TerminalView."""
+        return self._modes.mouse and not event.modifiers() & SHIFT
 
     def _wheel(self, event: QWheelEvent) -> None:
         """As TerminalView's wheelEvent: a touchpad's as one click for every line's height of the
@@ -305,7 +360,7 @@ class QTermView(QWidget):
 
     def _fit(self, *_: int) -> None:
         """The program's pty, the size of qtermwidget's, which tells the program."""
-        if shiboken6.isValid(self):
+        if shiboken6.isValid(self) and not self._native.gone:
             columns, lines = self._size()
             self._program.resize(columns, lines, self.width(), self.height())
 
@@ -318,15 +373,23 @@ class QTermView(QWidget):
             self._set_title(title)
 
     def _draw(self, data: bytes, line: bool = True) -> None:
-        if not data:
+        """What the program printed, or Horda's own text, into qtermwidget's pty, with xterm's
+        window operations made nothing, see WindowOpsFilter; the modes read from it."""
+        if self._stopped or self._native.gone:
             return
-        self._unsent += data
+        passed = self._window_ops(data)
+        if not passed:
+            return
+        self._modes(passed)
+        self._unsent += passed
         if line:
-            self._at_line_start = data.endswith(b"\n")
+            self._at_line_start = passed.endswith(b"\n")
         self._flush()
 
     def _flush(self) -> None:
         """As much as qtermwidget's pty takes; while it takes no more, the program waits."""
+        if self._stopped or self._native.gone:
+            return
         while self._unsent:
             try:
                 sent = os.write(self._fd, self._unsent)
@@ -344,6 +407,8 @@ class QTermView(QWidget):
 
     def _read_keys(self) -> None:
         """The keys, the mouse and the answers that qtermwidget sends the program."""
+        if self._stopped or self._native.gone:
+            return
         try:
             while data := os.read(self._fd, 65536):
                 self._program.write(data)
@@ -367,6 +432,10 @@ class QTermView(QWidget):
     def _bell(self, message: str) -> None:
         if not self._stopped and shiboken6.isValid(self):
             self.rang.emit()
+
+    def _dropped(self) -> None:
+        if not self._stopped and shiboken6.isValid(self):
+            self.dropped.emit()
 
     def _link(self, url: QUrl, from_menu: bool) -> None:
         """qtermwidget hands on every link clicked; one clicked with Shift held, as in

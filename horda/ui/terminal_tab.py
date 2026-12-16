@@ -122,6 +122,7 @@ class TerminalTab(QWidget):
         self._terminal.rang.connect(self.rang)
         self._terminal.titled.connect(self.titled)
         self._terminal.followed.connect(self._open_link)
+        self._terminal.dropped.connect(self._dropped)
         whole = QVBoxLayout(self)
         whole.setContentsMargins(0, 0, 0, 0)
         whole.setSpacing(0)
@@ -244,6 +245,12 @@ class TerminalTab(QWidget):
         """Says it in the window, unless the tab was closed meanwhile."""
         if not self._closed:
             self.told.emit(problem)
+
+    def _dropped(self) -> None:
+        self._warn(
+            f"The terminal in {self.vm.label} reads nothing of what is typed, so Horda dropped"
+            " some of it"
+        )
 
     def _ask(self, running: list[str], done: Callable[[bool], None]) -> None:
         """Whether to end the session all the same. The names are the VM's: plain text."""
