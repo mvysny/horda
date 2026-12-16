@@ -15,6 +15,7 @@ _desktop = Desktop()
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+from horda.ui.projects_tab import SIDE_BY_SIDE  # noqa: E402
 from horda.ui.window import Window  # noqa: E402
 from tests.window import close  # noqa: E402
 
@@ -57,12 +58,16 @@ def state_path(tmp_path: Path) -> Path:
 def open_window(state_path: Path, boxes: Boxes) -> Iterator[Callable[..., Window]]:
     windows = []
 
-    def open_with(*hosts: str) -> Window:
-        """Opens Horda as if these boxes had been added before."""
+    def open_with(*hosts: str, wide: bool = False) -> Window:
+        """Opens Horda as if these boxes had been added before. In a window narrower than
+        SIDE_BY_SIDE, where the boxes are below the projects and a search takes their place too,
+        unless `wide`."""
         if hosts:
             state.save(state_path, [at(host) for host in hosts])
         window = Window(state_path)
         windows.append(window)
+        if not wide:
+            window.resize(SIDE_BY_SIDE - 100, window.height())
         window.show()
         wait_until(window.isActiveWindow)
         return window

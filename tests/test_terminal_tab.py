@@ -209,7 +209,7 @@ def test_a_folder_name_is_never_a_command(boxes, open_window, desktop, code_serv
     name = 'it\'s $(touch pwned) `touch pwned` \\ "x"'
     vm = boxes.vm("local", "web", f"work/{name}")
     code_server(vm)
-    window = open_window()
+    window = open_window(wide=True)  # the whole folder fits in a line of the terminal
     open_folder(window, desktop, "pwned")
     wait_until(lambda: page(window) == f"/home/work/{name}:")
     desktop.press("Alt+t")

@@ -54,10 +54,13 @@ def tooltip(text: str) -> str:
     return f'<p style="white-space:pre-wrap">{html.escape(text, quote=False)}</p>'
 
 
-def heading(text: str) -> QLabel:
+def heading(text: str, *, big: bool = False) -> QLabel:
+    """Bold; `big` over a whole part of a tab, above the groups' own headings."""
     shown = label(text)
     font = shown.font()
     font.setWeight(QFont.Weight.Bold)
+    if big:
+        font.setPointSizeF(font.pointSizeF() * 1.3)
     shown.setFont(font)
     return shown
 
@@ -176,7 +179,8 @@ class Row(QFrame):
         super().mouseReleaseEvent(event)
 
     def _move(self, step: int) -> None:
-        """To the row above or below, by where it is in the window, also in another list."""
+        """To the row before or after, in the order `rows_in` reads them in the window: also in
+        another list, and from the bottom of a column to the top of the next."""
         shown = rows_in(self.window())
         place = shown.index(self) + step
         if 0 <= place < len(shown):
@@ -187,9 +191,16 @@ class Row(QFrame):
 
 
 def rows_in(widget: QWidget) -> list[Row]:
-    """The rows that are shown in the widget, from the top, by where they are: also across lists."""
+    """The rows that are shown in the widget, as they read, also across lists: a column from the
+    top, then the column to its right. Every row of a column starts at the same place, as a row
+    is as wide as its list, and a list as its column."""
+
+    def place(row: Row) -> tuple[int, int]:
+        at = row.mapTo(widget, QPoint())
+        return at.x(), at.y()
+
     shown = [row for row in widget.findChildren(Row) if row.isVisible()]
-    shown.sort(key=lambda row: row.mapTo(widget, QPoint()).y())
+    shown.sort(key=place)
     return shown
 
 
@@ -256,11 +267,17 @@ class Clamp(QWidget):
         super().__init__()
         child.setMaximumWidth(width)
         child.setSizePolicy(QSizePolicy.Policy.Expanding, child.sizePolicy().verticalPolicy())
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addStretch(1)
-        layout.addWidget(child, 1000)
-        layout.addStretch(1)
+        self._line = QHBoxLayout(self)
+        self._line.setContentsMargins(0, 0, 0, 0)
+        self._line.addStretch(1)
+        self._line.addWidget(child, 1000)
+        self._line.addStretch(1)
+
+    def lean(self, edge: Qt.AlignmentFlag | None) -> None:
+        """The child against the edge, `AlignLeft` or `AlignRight`, as a column is against the one
+        beside it; None, back in the middle."""
+        self._line.setStretch(0, 0 if edge == Qt.AlignmentFlag.AlignLeft else 1)
+        self._line.setStretch(2, 0 if edge == Qt.AlignmentFlag.AlignRight else 1)
 
 
 def dim(widget: QWidget) -> None:

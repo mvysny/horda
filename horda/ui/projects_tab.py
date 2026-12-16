@@ -4,10 +4,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QCloseEvent, QKeyEvent
+from PySide6.QtGui import QCloseEvent, QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
+    QHBoxLayout,
     QLineEdit,
     QScrollArea,
     QStackedWidget,
@@ -26,23 +27,35 @@ from horda.ui.box_group import BoxGroup
 from horda.ui.folder_list import FolderList
 from horda.ui.preferences import Preferences
 from horda.ui.recent_group import RecentGroup
-from horda.ui.rows import Button, Clamp, Group, Row, label, rows_in, show
+from horda.ui.rows import Button, Clamp, Group, Row, heading, label, rows_in, show
 
 WIDTH = 900
-"""The most the tab's content takes, in the middle of a wider window: rows wider than that are hard
-to read across."""
+"""The most a column of the tab takes, in a wider window: rows wider than that are hard to read
+across."""
+
+SIDE_BY_SIDE = 1100
+"""From this width of the tab on, the boxes go beside the projects: each column then has some 500
+pixels, as much as a box's meters and a VM's buttons need."""
 
 NEW_BOX = "Add a box: the hostname of a machine with VMs"
 
 
 class ProjectsTab(QWidget):
-    """The folders opened last, the boxes and their VMs; as soon as something is typed, the
-    matching folders instead. At the bottom, the button that opens the preferences.
+    """Two parts, each under its heading: Projects, the search and the folders opened last; and
+    Boxes, the boxes with their VMs. The boxes are beside the projects in a tab at least
+    SIDE_BY_SIDE wide, and below them, past a line, in a narrower one. As soon as something is
+    typed, the matching folders take the place of the folders opened last, and in a narrow tab of
+    the boxes too. At the bottom, the button that opens the preferences.
+
+    The search is under Projects, not over both parts: it finds folders, never a box or a VM. The
+    folders opened last are Recent under Projects, rather than Recent projects: some are plain
+    folders, such as `~/notes`.
 
     Typing anywhere in the tab goes into the search; Escape leaves it, and Tab and Shift+Tab go
-    through the tab in the order it reads. `on_open` gets the folder the user picked, `on_sessions`
-    a VM's tmux sessions, see VMRow. Keeps the boxes the user adds, and the folders opened last, in
-    the file at `state_path`; raises StateError if that file is unusable.
+    through the tab in the order it reads: Projects, then Boxes, then the preferences' button.
+    `on_open` gets the folder the user picked, `on_sessions` a VM's tmux sessions, see VMRow. Keeps
+    the boxes the user adds, and the folders opened last, in the file at `state_path`; raises
+    StateError if that file is unusable.
     """
 
     def __init__(
@@ -82,31 +95,73 @@ class ProjectsTab(QWidget):
         add = Group()
         add.add(self._new_box)
         add.add(self._new_box_problem)
-        page = QWidget()
-        parts = QVBoxLayout(page)
-        parts.setContentsMargins(0, 0, 0, 0)
-        parts.setSpacing(24)
-        parts.addWidget(self._recent)
-        parts.addLayout(self._boxes)
-        parts.addWidget(add)
-        parts.addStretch(1)
+        # Moves between the columns, see _arrange.
+        self._boxes_part = QWidget()
+        boxes_part = QVBoxLayout(self._boxes_part)
+        boxes_part.setContentsMargins(0, 0, 0, 0)
+        boxes_part.setSpacing(24)
+        boxes_part.addWidget(heading("Boxes", big=True))
+        boxes_part.addLayout(self._boxes)
+        boxes_part.addWidget(add)
 
-        # Each part on its own, so that the lists scroll from anywhere across the window.
+        projects_part = QWidget()
+        top = QVBoxLayout(projects_part)
+        top.setContentsMargins(0, 0, 0, 0)
+        top.setSpacing(12)
+        top.addWidget(heading("Projects", big=True))
+        top.addWidget(self._search)
+        top.addWidget(self._problems)
+        self._below_line = _line(Qt.Orientation.Horizontal)
+        recent_page = QWidget()
+        self._recent_column = QVBoxLayout(recent_page)
+        self._recent_column.setContentsMargins(0, 0, 0, 0)
+        self._recent_column.setSpacing(24)
+        self._recent_column.addWidget(self._recent)
+        self._recent_column.addWidget(self._below_line)
+        self._recent_column.addStretch(1)
+        boxes_page = QWidget()
+        self._boxes_column = QVBoxLayout(boxes_page)
+        self._boxes_column.setContentsMargins(0, 0, 0, 0)
+        self._boxes_column.addStretch(1)
+
+        # Each list scrolls on its own, and from anywhere beside it, out to the window's edge: its
+        # content leans towards the middle of the tab.
+        self._top = Clamp(projects_part, WIDTH)
+        self._recent_clamp = Clamp(recent_page, WIDTH)
+        self._folders_clamp = Clamp(self._folders, WIDTH)
+        self._recent_page = _scrolled(self._recent_clamp)
+        self._folders_page = _scrolled(self._folders_clamp)
         self._pages = QStackedWidget()
-        self._boxes_page = _scrolled(Clamp(page, WIDTH))
-        self._folders_page = _scrolled(Clamp(self._folders, WIDTH))
-        self._pages.addWidget(self._boxes_page)
+        self._pages.addWidget(self._recent_page)
         self._pages.addWidget(self._folders_page)
-        preferences = Button("Preferences")
-        preferences.clicked.connect(lambda: Preferences(guard, gpu, tab_keys, self.window()).open())
+        self._projects_column = QWidget()
+        projects_column = QVBoxLayout(self._projects_column)
+        projects_column.setContentsMargins(0, 0, 0, 0)
+        projects_column.setSpacing(12)
+        projects_column.addWidget(self._top)
+        projects_column.addWidget(self._pages, 1)
+        self._between_line = _line(Qt.Orientation.Vertical)
+        boxes_clamp = Clamp(boxes_page, WIDTH)
+        boxes_clamp.lean(Qt.AlignmentFlag.AlignLeft)
+        self._boxes_page = _scrolled(boxes_clamp)
+        columns = QHBoxLayout()
+        columns.setSpacing(24)
+        columns.addWidget(self._projects_column, 1)
+        columns.addWidget(self._between_line)
+        columns.addWidget(self._boxes_page, 1)
+
+        self._preferences = Button("Preferences")
+        self._preferences.clicked.connect(
+            lambda: Preferences(guard, gpu, tab_keys, self.window()).open()
+        )
         whole = QVBoxLayout(self)
         whole.setContentsMargins(24, 24, 24, 24)
         whole.setSpacing(12)
-        whole.addWidget(Clamp(self._search, WIDTH))
-        whole.addWidget(Clamp(self._problems, WIDTH))
-        whole.addWidget(self._pages, 1)
-        whole.addWidget(preferences, 0, Qt.AlignmentFlag.AlignHCenter)
+        whole.addLayout(columns, 1)
+        whole.addWidget(self._preferences, 0, Qt.AlignmentFlag.AlignHCenter)
         self.setFocusProxy(self._search)
+        self._wide = False
+        self._arrange()  # until the tab has its width
 
         for box in [boxes.LOCAL] * boxes.has_virsh() + self._added:
             self._show_box(box)
@@ -123,6 +178,31 @@ class ProjectsTab(QWidget):
         """Gives the VM's folders its colour, which the user changed."""
         self._recent.paint(vm)
         self._folders.paint(vm)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        wide = event.size().width() >= SIDE_BY_SIDE
+        if wide != self._wide:
+            self._wide = wide
+            self._arrange()
+
+    def _arrange(self) -> None:
+        """The boxes beside the projects, or below them, past a line. The focus stays where it
+        was, also in a box."""
+        focus = QApplication.focusWidget()
+        if self._wide:
+            self._boxes_column.insertWidget(0, self._boxes_part)
+        else:
+            self._recent_column.insertWidget(2, self._boxes_part)  # after the line
+        self._boxes_part.show()  # as a widget that moves is hidden
+        self._below_line.setVisible(not self._wide)
+        self._between_line.setVisible(self._wide)
+        self._boxes_page.setVisible(self._wide)
+        towards_the_boxes = Qt.AlignmentFlag.AlignRight if self._wide else None
+        for clamp in (self._top, self._recent_clamp, self._folders_clamp):
+            clamp.lean(towards_the_boxes)
+        if focus is not None and self._boxes_part.isAncestorOf(focus):
+            focus.setFocus()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """The window closes: the boxes are no longer watched."""
@@ -155,16 +235,20 @@ class ProjectsTab(QWidget):
 
     def focusNextPrevChild(self, next: bool) -> bool:
         """Tab and Shift+Tab go in the order the tab reads, not the order Qt made the widgets
-        in: rows come and go."""
+        in: rows come and go. Projects first, then Boxes, also beside it, then the preferences'
+        button."""
         window = self.window()
+        parts = (self._projects_column, self._boxes_page, self._preferences)
 
-        def place(widget: QWidget) -> tuple[int, int]:
+        def place(widget: QWidget) -> tuple[int, int, int]:
+            mine = (n for n, it in enumerate(parts) if it is widget or it.isAncestorOf(widget))
+            part = min(mine, default=len(parts))
             # A widget in a row goes by its row's place, so it comes right after the row.
             row: QWidget | None = widget
             while row is not None and not isinstance(row, Row):
                 row = row.parentWidget()
             at = (row or widget).mapTo(window, QPoint())
-            return at.y(), widget.mapTo(window, QPoint()).x()
+            return part, at.y(), widget.mapTo(window, QPoint()).x()
 
         takes = Qt.FocusPolicy.TabFocus
         chain = [
@@ -228,16 +312,17 @@ class ProjectsTab(QWidget):
 
     def _typed(self) -> None:
         typed = self._search.text().strip()
-        if typed and self._pages.currentWidget() is self._boxes_page:
+        if typed and self._pages.currentWidget() is self._recent_page:
             # There may be new folders since the last time.
             for group in self._groups:
                 group.refresh()
         self._folders.set_typed(typed)
-        self._pages.setCurrentWidget(self._folders_page if typed else self._boxes_page)
+        self._pages.setCurrentWidget(self._folders_page if typed else self._recent_page)
         self._show_problems()
 
     def _stop_search(self) -> bool:
-        """Back to the boxes, with the focus in the search. False if there was no search."""
+        """Back to the folders opened last, with the focus in the search. False if there was no
+        search."""
         if not self._search.text():
             return False
         self._search.clear()
@@ -277,6 +362,17 @@ class ProjectsTab(QWidget):
         self._problems.setText("\n".join(problems))
         searching = self._pages.currentWidget() is self._folders_page
         self._problems.setVisible(searching and bool(problems))
+
+
+def _line(orientation: Qt.Orientation) -> QFrame:
+    """A thin line between the two parts of the tab, as pale as a card's edge."""
+    line = QFrame()
+    line.setStyleSheet("background: rgba(127, 127, 127, 0.35); border: none;")
+    if orientation == Qt.Orientation.Vertical:
+        line.setFixedWidth(1)
+    else:
+        line.setFixedHeight(1)
+    return line
 
 
 def _scrolled(content: QWidget) -> QScrollArea:

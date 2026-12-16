@@ -134,7 +134,10 @@ Host web
   `.git` or a build tool's file, such as `pom.xml`, `build.gradle` or `pyproject.toml`. The folders
   inside a project are left out, and so are hidden folders and `node_modules`. Click a match to
   open it, or use the keys below.
-- **Recent:** the last 20 folders you opened, above the boxes, newest first. A folder in a VM that
+- **Projects and Boxes**, the two parts of the first tab, side by side; in a window narrower than
+  about 1100 pixels, Boxes is below Projects. Projects has the search, and the matches show there;
+  Boxes has the boxes and their VMs.
+- **Recent:** the last 20 folders you opened, under the search, newest first. A folder in a VM that
   is off opens all the same: its tab starts the VM, says that it boots, and shows code-server once
   the VM answers. A folder that is gone, or whose VM or box is, is left out. Its `×`, or Delete,
   takes a folder off the list at once; it is back the next time you open it.
@@ -159,7 +162,7 @@ Host web
   says in which VM a tab is. In Projects, each folder names its VM on a pill of that colour. A new
   VM gets the colour that the fewest others have; the dot in front of its name changes it or takes
   it away.
-- **Add a box** at the bottom of the list. Forget, in the `⋮` menu next to a box, only makes
+- **Add a box** at the bottom of Boxes. Forget, in the `⋮` menu next to a box, only makes
   Horda forget it.
 - **The tabs** are in the title bar, after Horda's name, each titled with its folder's own name,
   such as `shop`. The tooltip
@@ -192,8 +195,8 @@ Host web
 | letters | Projects | go into the search, also while a button has the focus |
 | Enter | the search | opens the first match, once all running VMs have answered |
 | Tab, then Up and Down | the search | go to the matches, or to the recent folders, and through them; Enter opens one |
-| Delete | a recent folder above the boxes | takes it off Recent, as its `×` does |
-| Escape | Projects | empties the search and goes back to the boxes |
+| Delete | a recent folder | takes it off Recent, as its `×` does |
+| Escape | Projects | empties the search and goes back to the recent folders |
 | Alt+A | any tab | opens the action menu under the tab: what can be done there, each with its keys |
 
 Horda takes these keys and no others. Every other key goes to the page in the tab, so Ctrl+Tab,
