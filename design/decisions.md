@@ -475,11 +475,16 @@ cursor. Why not Alt with the arrows: in a shell they move by a word, code-server
 split terminal's panes with them, and it shrinks and expands the selection with Shift+Alt and the
 arrows (`R_code_server_keys`).
 
-Whoever would rather give those up can have Alt with the arrows all the same: the preferences give
-them to the tabs, Shift with them to moving a tab (`horda.tab_keys`). In place of the page keys,
-not beside them: Horda takes one pair, and the other goes to the page. The page keys stay the
-default, as they take less and match code-server's and Firefox's keys for the tabs. The owner's
-call, 2026-12-16.
+Whoever would rather give up a shell's words and a split terminal's panes can have Alt with the
+arrows all the same: the preferences give them to the tabs (`horda.tab_keys`). In place of the page
+keys, not beside them: Horda takes one pair, and the other goes to the page. The page keys stay the
+default, as they take less and match code-server's and Firefox's keys for the tabs.
+
+Moving a tab with Shift+Alt and the arrows is a switch of its own, which shows only while the
+arrows change the tabs, and is off until it is turned on: it takes code-server's shrinking and
+expanding of the selection, which the owner keeps. Off, Shift+Alt with the page keys still moves
+the tab, as neither code-server nor bash, fish or Claude Code takes them (`R_code_server_keys`,
+`R_terminal_keys`). The owner's call, 2026-12-16.
 
 Alt+T opens a terminal, though it takes Claude Code's extended thinking, bash's and fish's
 transpose words and code-server's Terminal menu: all are rare, and Horda's terminal stands in for

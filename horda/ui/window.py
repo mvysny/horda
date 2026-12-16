@@ -49,6 +49,10 @@ them, and Qt as a key's native scan code."""
 ZERO_KEY = 19
 """The key 0 by its place, after the 9."""
 
+PAGE_KEYS = (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown)
+ARROWS = (Qt.Key.Key_Left, Qt.Key.Key_Right)
+"""The keys that, with Alt, go to the tab before and after, as the preferences say: D_keys."""
+
 ZOOM_IN = (Qt.Key.Key_Equal, Qt.Key.Key_Plus)
 ZOOM_OUT = (Qt.Key.Key_Minus,)
 
@@ -390,7 +394,7 @@ class Window(QWidget):
         A digit by the key's place: on a French, Czech or Slovak keyboard, the key 1 types `&` or
         `+`, and the digit needs Shift.
         """
-        before, after = self._before_after()
+        before, after = ARROWS if self._tab_keys.arrows else PAGE_KEYS
         if key == before:
             return self._tabs.select_previous
         if key == after:
@@ -410,24 +414,18 @@ class Window(QWidget):
 
     def _move_tab(self, key: Qt.Key) -> Run | None:
         """Shift+Alt+Page Up and Shift+Alt+Page Down move the tab that is shown one place over, as
-        dragging it does, or Shift+Alt+Left and Shift+Alt+Right if the preferences say so. Projects
-        stays first, as it is pinned."""
+        dragging it does, or Shift+Alt+Left and Shift+Alt+Right if the preferences say so, for
+        changing the tabs and for moving them. Projects stays first, as it is pinned."""
         shown = self._tabs.selected()
         if shown is None:
             return None
-        before, after = self._before_after()
+        arrows = self._tab_keys.arrows and self._tab_keys.arrows_move
+        before, after = ARROWS if arrows else PAGE_KEYS
         if key == before:
             return lambda: self._tabs.reorder(shown, self._tabs.position(shown) - 1)
         if key == after:
             return lambda: self._tabs.reorder(shown, self._tabs.position(shown) + 1)
         return None
-
-    def _before_after(self) -> tuple[Qt.Key, Qt.Key]:
-        """The keys that, with Alt, go to the tab before and after: the page keys, or the arrows
-        if the preferences say so. The others go to the page."""
-        if self._tab_keys.arrows:
-            return Qt.Key.Key_Left, Qt.Key.Key_Right
-        return Qt.Key.Key_PageUp, Qt.Key.Key_PageDown
 
     def _zoom_keys(self, key: Qt.Key, code: int, keypad: bool) -> Run | None:
         """Ctrl+= or Ctrl++ zooms every page in, Ctrl+- out, and Ctrl+0 back to 100 %.

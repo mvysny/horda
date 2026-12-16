@@ -700,33 +700,72 @@ def test_shift_alt_page_keys_move_the_tab_but_never_before_projects(
     wait_until(lambda: page(window) == "/home/work/api:x")
 
 
-def test_with_the_switch_alt_and_the_arrows_change_and_move_the_tabs_in_place_of_the_page_keys(
+def test_with_the_switch_alt_and_the_arrows_change_the_tabs_in_place_of_the_page_keys(
     boxes, open_window, desktop, code_server, state_path
 ):
     code_server(boxes.vm("local", "web", "work/shop", "work/api"))
     window = open_window()
+    open_tabs(window, desktop, "shop", "api")
     switch = preferences_switch(window, desktop, preferences.ARROWS)
     assert not switch.isChecked()
+    assert shown_switch(window, preferences.MOVE_ARROWS) is None
     desktop.press(" ")
     wait_until(lambda: state.arrows_change_tabs(state_path))
+    # Moving the tabs with them too shows now, and is off until the user says so.
+    wait_until(lambda: shown_switch(window, preferences.MOVE_ARROWS) is not None)
+    assert not shown_switch(window, preferences.MOVE_ARROWS).isChecked()
     desktop.press("Escape")
     preferences_closed(window)
-    open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.press("Alt+Right")
     wait_until(lambda: page(window) == "/home/work/api:")
+    # Shift+Alt with the arrows stays code-server's selection; the page keys still move the tab.
     desktop.press("Shift+Alt+Left")
-    wait_until(lambda: titles(window) == ["api", "shop"])
     desktop.press("Alt+PageDown")
+    wait_until(lambda: page(window) == "/home/work/api:M-ArrowLeftM-PageDown")
     desktop.press("Shift+Alt+PageUp")
-    wait_until(lambda: page(window) == "/home/work/api:M-PageDownM-PageUp")
-    assert titles(window) == ["api", "shop"]
+    wait_until(lambda: titles(window) == ["api", "shop"])
     desktop.press("Alt+Left")
     wait_until(lambda: tab_order(window) == ["[Projects]", "api", "shop"])
     close(window)
     window = open_window()
     assert preferences_switch(window, desktop, preferences.ARROWS).isChecked()
+
+
+def test_with_both_switches_shift_alt_and_the_arrows_move_the_tabs_until_the_first_is_off(
+    boxes, open_window, desktop, code_server, state_path
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    state.save_arrows_change_tabs(state_path, True)
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api")
+    preferences_switch(window, desktop, preferences.MOVE_ARROWS)
+    desktop.press(" ")
+    wait_until(lambda: state.arrows_move_tabs(state_path))
+    desktop.press("Escape")
+    preferences_closed(window)
+    desktop.press("Alt+2")
+    wait_until(lambda: page(window) == "/home/work/api:")
+    desktop.press("Shift+Alt+Left")
+    wait_until(lambda: titles(window) == ["api", "shop"])
+    desktop.press("Shift+Alt+PageDown")
+    wait_until(lambda: page(window) == "/home/work/api:M-PageDown")
+    assert titles(window) == ["api", "shop"]
+    # With the arrows off, moving with them is hidden and counts no more.
+    desktop.press("Alt+Home")
+    wait_until(lambda: "web" in rows(window))
+    preferences_switch(window, desktop, preferences.ARROWS)
+    desktop.press(" ")
+    wait_until(lambda: shown_switch(window, preferences.MOVE_ARROWS) is None)
+    desktop.press("Escape")
+    preferences_closed(window)
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/api:M-PageDown")
+    desktop.press("Shift+Alt+Right")
+    wait_until(lambda: page(window) == "/home/work/api:M-PageDownM-ArrowRight")
+    desktop.press("Shift+Alt+PageDown")
+    wait_until(lambda: titles(window) == ["shop", "api"])
 
 
 def test_alt_and_the_arrows_change_the_tabs_also_when_the_switch_can_not_be_kept(
@@ -1442,7 +1481,15 @@ def preferences_switch(
     dialog = preferences_dialog(window)
     assert dialog is not None
     wait_until(dialog.isActiveWindow)
-    switch = next(w for w in widgets(dialog) if isinstance(w, QCheckBox) and w.text() == title)
+    switch = shown_switch(window, title)
+    assert switch is not None
     switch.setFocus()
     wait_until(lambda: focus() is switch)
     return switch
+
+
+def shown_switch(window: Window, title: str) -> QCheckBox | None:
+    """The switch with that title in the open preferences, if it shows."""
+    dialog = preferences_dialog(window)
+    shown = widgets(dialog) if dialog is not None else iter(())
+    return next((w for w in shown if isinstance(w, QCheckBox) and w.text() == title), None)
