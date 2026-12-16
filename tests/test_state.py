@@ -3,6 +3,7 @@ import pytest
 from horda.boxes import at
 from horda.state import (
     StateError,
+    arrows_change_tabs,
     colours,
     font,
     load,
@@ -11,6 +12,7 @@ from horda.state import (
     ports,
     recent,
     save,
+    save_arrows_change_tabs,
     save_colours,
     save_font,
     save_only_clean,
@@ -83,6 +85,16 @@ def test_remembers_whether_the_pages_are_drawn_with_the_gpu(tmp_path):
     assert (pages_use_gpu(path), load(path)) == (True, [at("tower")])
 
 
+def test_remembers_whether_alt_and_the_arrows_change_the_tabs(tmp_path):
+    path = tmp_path / "state.json"
+    assert arrows_change_tabs(path) is False
+    save_arrows_change_tabs(path, True)
+    save(path, [at("tower")])
+    assert arrows_change_tabs(path) is True
+    save_arrows_change_tabs(path, False)
+    assert (arrows_change_tabs(path), load(path)) == (False, [at("tower")])
+
+
 def test_reads_the_first_version_which_had_no_ports_colours_zoom_theme_font_nor_recent(tmp_path):
     path = tmp_path / "state.json"
     path.write_text('{"boxes": ["tower"]}')
@@ -97,6 +109,7 @@ def test_reads_the_first_version_which_had_no_ports_colours_zoom_theme_font_nor_
     assert recent(path) == []
     assert only_clean(path) is False
     assert pages_use_gpu(path) is True
+    assert arrows_change_tabs(path) is False
 
 
 def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
@@ -139,6 +152,8 @@ def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
         '{"boxes": [], "only_clean_networks": 1}',
         '{"boxes": [], "pages_use_gpu": "no"}',
         '{"boxes": [], "pages_use_gpu": 0}',
+        '{"boxes": [], "arrows_change_tabs": "yes"}',
+        '{"boxes": [], "arrows_change_tabs": 1}',
     ],
 )
 def test_says_which_file_is_broken(tmp_path, text):

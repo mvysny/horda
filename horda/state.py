@@ -1,6 +1,7 @@
 """What Horda remembers between two runs: the boxes the user added, each VM's port and colour, how
 far the pages are zoomed, the terminals' theme and font, the folders opened last, whether Horda
-connects only to VMs whose network is clean, and whether the pages are drawn with the GPU."""
+connects only to VMs whose network is clean, whether the pages are drawn with the GPU, and whether
+Alt with the arrows changes the tabs."""
 
 import json
 import math
@@ -30,6 +31,7 @@ class _Saved:
     recent: list[tuple[str, str]]
     only_clean: bool
     gpu: bool
+    arrows: bool
 
 
 def load(path: Path) -> list[Box]:
@@ -79,6 +81,12 @@ def pages_use_gpu(path: Path) -> bool:
     return _read(path).gpu
 
 
+def arrows_change_tabs(path: Path) -> bool:
+    """Whether Alt with the arrows changes the tabs in place of Alt with the page keys, see
+    horda.tab_keys; not until the user says so."""
+    return _read(path).arrows
+
+
 def save(path: Path, added: list[Box]) -> None:
     """Replaces the boxes; the rest stays."""
     _write(path, replace(_read(path), boxes=added))
@@ -124,6 +132,11 @@ def save_pages_use_gpu(path: Path, on: bool) -> None:
     _write(path, replace(_read(path), gpu=on))
 
 
+def save_arrows_change_tabs(path: Path, on: bool) -> None:
+    """Replaces whether Alt with the arrows changes the tabs; the rest stays."""
+    _write(path, replace(_read(path), arrows=on))
+
+
 def _read(path: Path) -> _Saved:
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
@@ -134,6 +147,7 @@ def _read(path: Path) -> _Saved:
         opened = [(folder["vm"], folder["path"]) for folder in saved.get("recent", [])]
         clean = saved.get("only_clean_networks", False)
         gpu = saved.get("pages_use_gpu", True)
+        arrows = saved.get("arrows_change_tabs", False)
         if not all(isinstance(vm, str) and type(port) is int for vm, port in given.items()):
             raise ValueError("a port is no number")
         for vm, colour in painted.items():
@@ -151,11 +165,15 @@ def _read(path: Path) -> _Saved:
             raise ValueError("only_clean_networks is neither true nor false")
         if type(gpu) is not bool:
             raise ValueError("pages_use_gpu is neither true nor false")
+        if type(arrows) is not bool:
+            raise ValueError("arrows_change_tabs is neither true nor false")
     except FileNotFoundError:
-        return _Saved([], {}, {}, 1.0, None, None, [], False, True)
+        return _Saved([], {}, {}, 1.0, None, None, [], False, True, False)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise StateError(f"Can't read {path}: {e!r}") from e
-    return _Saved(added, dict(given), dict(painted), float(level), theme, font, opened, clean, gpu)
+    return _Saved(
+        added, dict(given), dict(painted), float(level), theme, font, opened, clean, gpu, arrows
+    )
 
 
 def _write(path: Path, saved: _Saved) -> None:
@@ -174,6 +192,7 @@ def _write(path: Path, saved: _Saved) -> None:
         "recent": recent,
         "only_clean_networks": saved.only_clean,
         "pages_use_gpu": saved.gpu,
+        "arrows_change_tabs": saved.arrows,
     }
     new.write_text(json.dumps(text, indent=2), encoding="utf-8")
     os.replace(new, path)

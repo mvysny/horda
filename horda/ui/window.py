@@ -29,6 +29,7 @@ from horda.folders import Folder
 from horda.gpu import Gpu
 from horda.guard import Guard
 from horda.state import StateError
+from horda.tab_keys import TabKeys
 from horda.ui.action_menu import Action, ActionMenu, Run
 from horda.ui.code_tab import CodeTab, browser_profile
 from horda.ui.preferences import Preferences
@@ -109,8 +110,9 @@ class Window(QWidget):
             self._colours = Colours(state_path, self._paint)
             self._guard = Guard(state_path)
             self._gpu = Gpu(state_path)
+            self._tab_keys = TabKeys(state_path)
             self._projects = ProjectsTab(
-                state_path, self._colours, self._guard, self._gpu, self._open
+                state_path, self._colours, self._guard, self._gpu, self._tab_keys, self._open
             )
         except StateError as e:
             # Never start without the boxes: adding one would then overwrite the file.
@@ -357,7 +359,7 @@ class Window(QWidget):
         self._menu = None
 
     def _show_preferences(self) -> None:
-        Preferences(self._guard, self._gpu, self).open()
+        Preferences(self._guard, self._gpu, self._tab_keys, self).open()
 
     def _from_menu(self, event: QKeyEvent) -> Run | None:
         """What a key of Horda's does once the menu closed: what it does elsewhere, but Alt+A only
@@ -382,15 +384,16 @@ class Window(QWidget):
 
     def _alt_keys(self, key: Qt.Key, code: int) -> Run | None:
         """Alt+1 to Alt+9 show the first to the ninth tab after Projects, Alt+0 and Alt+Home show
-        Projects, Alt+Page Up and Alt+Page Down the tab before or after. Alt+A opens the menu.
-        Which keys and why: D_keys.
+        Projects, Alt+Page Up and Alt+Page Down the tab before or after, or Alt+Left and Alt+Right
+        if the preferences say so. Alt+A opens the menu. Which keys and why: D_keys.
 
         A digit by the key's place: on a French, Czech or Slovak keyboard, the key 1 types `&` or
         `+`, and the digit needs Shift.
         """
-        if key == Qt.Key.Key_PageUp:
+        before, after = self._before_after()
+        if key == before:
             return self._tabs.select_previous
-        if key == Qt.Key.Key_PageDown:
+        if key == after:
             return self._tabs.select_next
         if key == Qt.Key.Key_Home or code == ZERO_KEY:
             return self._show_projects
@@ -407,15 +410,24 @@ class Window(QWidget):
 
     def _move_tab(self, key: Qt.Key) -> Run | None:
         """Shift+Alt+Page Up and Shift+Alt+Page Down move the tab that is shown one place over, as
-        dragging it does. Projects stays first, as it is pinned."""
+        dragging it does, or Shift+Alt+Left and Shift+Alt+Right if the preferences say so. Projects
+        stays first, as it is pinned."""
         shown = self._tabs.selected()
         if shown is None:
             return None
-        if key == Qt.Key.Key_PageUp:
+        before, after = self._before_after()
+        if key == before:
             return lambda: self._tabs.reorder(shown, self._tabs.position(shown) - 1)
-        if key == Qt.Key.Key_PageDown:
+        if key == after:
             return lambda: self._tabs.reorder(shown, self._tabs.position(shown) + 1)
         return None
+
+    def _before_after(self) -> tuple[Qt.Key, Qt.Key]:
+        """The keys that, with Alt, go to the tab before and after: the page keys, or the arrows
+        if the preferences say so. The others go to the page."""
+        if self._tab_keys.arrows:
+            return Qt.Key.Key_Left, Qt.Key.Key_Right
+        return Qt.Key.Key_PageUp, Qt.Key.Key_PageDown
 
     def _zoom_keys(self, key: Qt.Key, code: int, keypad: bool) -> Run | None:
         """Ctrl+= or Ctrl++ zooms every page in, Ctrl+- out, and Ctrl+0 back to 100 %.
