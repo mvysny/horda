@@ -68,8 +68,10 @@ port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
       what tmux needs that pyte lacks (R_pyte, R_pty); `horda/ui/terminal_view.py`, which paints
       it and makes keys and the mouse into xterm's bytes; `bin/try-terminal`, the two alone in a
       window. Its screen is tmux's, cell for cell, in the tests and after vim, htop and less.
-      To see on the laptop: `bin/try-terminal --stats ssh -t web tmux new -A -s try` with a long
-      Claude Code chat; typing, dead keys and an input method; the touchpad in tmux.
+      Tried on the dev box, 2026-12-16, offscreen with Ubuntu's pyte 0.8.0 and tmux 3.6, over
+      ssh: fish, vim, htop, a flood, a resize, Claude Code's first screen. To see on a screen:
+      `bin/try-terminal --stats ssh -t web tmux new -A -s try` with a long Claude Code chat;
+      typing, dead keys and an input method; the touchpad in tmux; a display scaled up.
    2. The tab, as on master: `TerminalTab` with its banner, connecting again and ending the
       session; Alt+T, Alt+A and G for lazygit, Alt+I, a tab for each session at start; zoom.
    3. The preferences' Terminal tab back as on master: the preview, the font among the

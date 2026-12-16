@@ -28,7 +28,7 @@ from pyte import graphics
 from pyte.screens import Char
 
 from horda import themes
-from horda.terminal import Terminal
+from horda.terminal import COLOURS, Terminal
 from horda.terminal_style import FALLBACK_FONT
 from horda.themes import Theme
 
@@ -36,13 +36,11 @@ SHIFT = Qt.KeyboardModifier.ShiftModifier
 ALT = Qt.KeyboardModifier.AltModifier
 CTRL = Qt.KeyboardModifier.ControlModifier
 
-_NAMES = ("black", "red", "green", "brown", "blue", "magenta", "cyan", "white")
-_PALETTE = {name: i for i, name in enumerate(_NAMES)}
-_PALETTE |= {f"bright{name}": i + 8 for i, name in enumerate(_NAMES)}
-_PALETTE |= {"bfightmagenta": 13}  # pyte's name for SGR 105, a typo
+_PALETTE = {name: i for i, name in enumerate(COLOURS)}
+_PALETTE |= {f"bright{name}": i + 8 for i, name in enumerate(COLOURS)}
 _PALETTE |= {graphics.FG_BG_256[i]: i for i in range(16)}
-"""Which of the theme's 16 colours a colour of pyte's is: by name, as SGR 30 to 37 and 90 to 97 give
-them, or by the value that pyte gives `CSI 38 ; 5 ; n m` for the first 16."""
+"""Which of the theme's 16 colours a colour of the screen is: by name, as SGR 30 to 37 and 90 to 97
+give them, or by the value that pyte gives `CSI 38 ; 5 ; n m` for the first 16."""
 
 _CURSOR_KEYS = {
     Qt.Key.Key_Up: "A",

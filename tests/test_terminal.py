@@ -180,6 +180,16 @@ def test_a_question_of_a_private_kind_breaks_nothing():
     assert terminal.screen.buffer[0][6].bold
 
 
+def test_bright_colours_are_bright_never_bold():
+    """pyte 0.8.0, Ubuntu's, makes SGR 90 to 97 the normal colour and bold; 0.8.2 doesn't."""
+    terminal = Terminal(20, 3, lambda: None, lambda status: None)
+    terminal.feed(b"\x1b[91;104mX\x1b[0;38;5;91;48;2;97;100;107mY\x1b[1;92;22;0;93mZ")
+    x, y, z = (terminal.screen.buffer[0][column] for column in range(3))
+    assert (x.fg, x.bg, x.bold) == ("brightred", "brightblue", False)
+    assert (y.fg, y.bg, y.bold) == (graphics.FG_BG_256[91], "61646b", False)
+    assert (z.fg, z.bold) == ("brightbrown", False)
+
+
 def test_lines_scrolled_in_take_the_background():
     terminal = Terminal(4, 4, lambda: None, lambda status: None)
     terminal.feed(b"1\r\n2\r\n3\r\n4\x1b[44m\x1b[2S")

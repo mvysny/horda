@@ -31,6 +31,10 @@ stays quick while a program prints without end. The rest waits for the main loop
 MOST_HELD = 256
 """How long a sequence cut off at the end of a piece may grow while it waits for the rest."""
 
+COLOURS = ("black", "red", "green", "brown", "blue", "magenta", "cyan", "white")
+"""pyte's names of the 8 colours that SGR 30 to 37 give, `brown` for yellow. The bright ones, SGR
+90 to 97, are `bright` and the name: see `_Screen.select_graphic_rendition`."""
+
 _START = re.compile(r"[\x1b\x90\x98\x9b\x9e\x9f]")
 """Where a sequence may start: ESC, or a C1 control that starts a control sequence or a string."""
 _CSI = re.compile(r"(?:\x1b\[|\x9b)([0-?]*)([ -/]*)[@-~]")
@@ -365,9 +369,38 @@ class _Screen(pyte.Screen):
         """As `set_title`."""
 
     def select_graphic_rendition(self, *attrs: int, private: bool = False) -> None:
-        """`CSI ? … m` is no colour: pyte's own takes no `private`, and would fail."""
-        if not private:
-            super().select_graphic_rendition(*attrs)
+        """pyte's, but the bright colours, SGR 90 to 97 and 100 to 107, are this one's: pyte 0.8.0,
+        Ubuntu's, makes them the normal colour and bold, also a bright background (R_pyte). In
+        `38;5;n` and `38;2;r;g;b` the numbers are a colour's, never an attribute.
+
+        `CSI ? … m` is no colour: pyte's own takes no `private`, and would fail."""
+        if private:
+            return
+        pyte_s: list[int] = []
+        at = 0
+        while at < len(attrs):
+            attr = attrs[at]
+            if attr in (38, 48):
+                kind = attrs[at + 1 : at + 2]
+                taken = 3 if kind == (5,) else 5 if kind == (2,) else 1
+                pyte_s += attrs[at : at + taken]
+                at += taken
+                continue
+            if 90 <= attr <= 97 or 100 <= attr <= 107:
+                # In their order: what comes before may reset them.
+                if pyte_s:
+                    super().select_graphic_rendition(*pyte_s)
+                    pyte_s = []
+                bright, attrs_now = f"bright{COLOURS[attr % 10]}", self.cursor.attrs
+                if attr < 100:
+                    self.cursor.attrs = attrs_now._replace(fg=bright)
+                else:
+                    self.cursor.attrs = attrs_now._replace(bg=bright)
+            else:
+                pyte_s.append(attr)
+            at += 1
+        if pyte_s or not attrs:
+            super().select_graphic_rendition(*pyte_s)
 
     def report_device_status(self, mode: int = 0, private: bool = False) -> None:
         """`CSI ? 996 n`, tmux's question whether the screen is dark or light, stays unanswered,
