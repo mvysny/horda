@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidgetItem,
 )
 
-from horda.ui.rows import heading, tool_button, tooltip
+from horda.ui.rows import dim, heading, tool_button, tooltip
 from horda.ui.tab_view import Page, TabView
 from horda.ui.tint import rgba, text_colour
 
@@ -26,6 +26,9 @@ TAB_HEIGHT = 34
 
 TITLE_WIDTH = 320
 """The most a tab's title takes; a longer one loses its start, and keeps the folder's own name."""
+
+KEYED = 10
+"""How many tabs, from the first, Alt and a digit show, Alt+0 Projects: see Window._alt_keys."""
 
 
 class TitleBar(QWidget):
@@ -91,7 +94,7 @@ class TitleBar(QWidget):
             if tab is None:
                 tab = self._tabs[page] = Tab(self._view, page, self._drop, self._menu)
             self._flow.put(tab, place)
-            tab.refresh()
+            tab.refresh(place)
         self._show()
 
     def _show(self) -> None:
@@ -136,8 +139,9 @@ class TitleBar(QWidget):
 
 
 class Tab(QFrame):
-    """A page's icon and title, and a button to close it. A pinned page has only its icon, or its
-    title if there is no icon, and it can be neither closed nor dragged.
+    """The digit that Alt takes to it, if any, paler, as `1:`; a page's icon and title, and a
+    button to close it. A pinned page has only its icon, or its title if there is no icon, and it
+    can be neither closed nor dragged.
 
     A tab looks like a flat button in a header bar, and the one that is shown like a pressed one,
     on a line of the text's colour; a tinted tab is in its VM's colour, deeper under the pointer
@@ -162,12 +166,16 @@ class Tab(QFrame):
         self._shown = False
         self._pressed_at: QPoint | None = None
         self._dragging = False
+        self._key = QLabel()
+        dim(self._key)
         self._icon = QLabel()
         self._title = QLabel()
         self._title.setTextFormat(Qt.TextFormat.PlainText)
         line = QHBoxLayout(self)
         line.setContentsMargins(9 if page.pinned else 8, 0, 9 if page.pinned else 2, 0)
-        line.setSpacing(6)
+        # The gaps are the icon's margins, as each depends on what is beside it: see refresh.
+        line.setSpacing(0)
+        line.addWidget(self._key)
         line.addWidget(self._icon)
         line.addWidget(self._title)
         if not page.pinned:
@@ -177,6 +185,7 @@ class Tab(QFrame):
             )
             close.setFixedSize(24, 24)
             close.clicked.connect(lambda: view.close_page(page))
+            line.addSpacing(6)
             line.addWidget(close)
 
     @property
@@ -184,13 +193,20 @@ class Tab(QFrame):
         return self.page.title
 
     @property
+    def key(self) -> str:
+        """The digit before its icon and title, as `1:`; empty past the tenth tab."""
+        return self._key.text()
+
+    @property
     def tint(self) -> str | None:
         """The colour of its VM."""
         return self.page.colour
 
-    def refresh(self) -> None:
-        """Shows what the page's tab says now."""
+    def refresh(self, place: int) -> None:
+        """Shows what the page's tab says now, at this place among the tabs, the first 0."""
         page = self.page
+        self._key.setText(f"{place}:" if place < KEYED else "")
+        self._key.setVisible(place < KEYED)
         icon = page.icon is not None and not page.icon.isNull()
         if icon:
             assert page.icon is not None
@@ -198,7 +214,10 @@ class Tab(QFrame):
         self._icon.setVisible(icon)
         metrics = self._title.fontMetrics()
         self._title.setText(metrics.elidedText(page.title, Qt.TextElideMode.ElideLeft, TITLE_WIDTH))
-        self._title.setVisible(not (page.pinned and icon))
+        titled = not (page.pinned and icon)
+        self._title.setVisible(titled)
+        # `1:api` reads as one, but an icon needs room on both sides.
+        self._icon.setContentsMargins(4 if place < KEYED else 0, 0, 6 if titled else 0, 0)
         self.setToolTip(tooltip(page.tooltip or page.title))
         self._style()
 

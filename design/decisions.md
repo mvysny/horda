@@ -468,6 +468,11 @@ show Projects: the tab before the first, and the browsers' key for the home page
 it is Claude Code's model picker, fish's pager, bash's search of the history and code-server's
 Find: keep the case.
 
+Each of those tabs shows its digit before its title, paler, as `1:api`, and Projects `0:` before
+its icon, so that no tab is counted to; the eleventh and later show none, as no digit takes them.
+The digit goes with the place, so a moved tab takes the one of its new place. The owner's call,
+2026-12-16.
+
 Alt+Page Up and Alt+Page Down show the tab before or after, and Shift with them moves it: a level
 above code-server's Ctrl+Page Up and Ctrl+Page Down, which do the same with its editors, as
 Firefox's do with its tabs. They take only code-server's scrolling by a page without moving the

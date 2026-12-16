@@ -56,6 +56,7 @@ from tests.window import (
     searched,
     shown,
     tab,
+    tab_keys,
     tab_order,
     tabs,
     tip,
@@ -875,6 +876,24 @@ def test_the_tabs_follow_horda_in_the_title_bar_and_wrap_onto_more_rows(
     # Each as wide as its title needs, and no wider.
     for shown_tab in shown:
         assert shown_tab.width() == shown_tab.sizeHint().width()
+
+
+def test_the_first_ten_tabs_show_the_digit_that_alt_takes_to_them(
+    boxes, open_window, desktop, code_server
+):
+    names = ("ant", "bee", "cat", "dog", "eel", "fox", "gnu", "hen", "jay", "kea")
+    code_server(boxes.vm("local", "web", *(f"work/{name}" for name in names)))
+    window = open_window()
+    open_tabs(window, desktop, *names)
+    wait_until(lambda: tab_keys(window) == [f"{n}:" for n in range(10)] + [""])
+    # A digit belongs to the place, not to the tab: one moved there takes it.
+    desktop.press("Alt+9")
+    wait_until(lambda: page(window) == "/home/work/jay:")
+    desktop.press("Shift+Alt+PageDown")
+    wait_until(lambda: titles(window)[-2:] == ["kea", "jay"])
+    assert tab_keys(window)[-2:] == ["9:", ""]
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: tab_keys(window) == [f"{n}:" for n in range(10)])
 
 
 def test_other_keys_that_change_tabs_elsewhere_go_to_the_page(

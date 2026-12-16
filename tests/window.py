@@ -176,6 +176,11 @@ def titles(window: Window) -> list[str]:
     return [title for title, _ in tabs(window)]
 
 
+def tab_keys(window: Window) -> list[str]:
+    """The digit that each tab shows before its title, as `1:`, Projects' first; empty if none."""
+    return [tab.key for tab in _tabs(window)]
+
+
 def said(page: Page) -> str:
     """What a page's tab says: its title, after `>_ ` if its icon is a terminal's, or after `⎇ `
     if it is lazygit's."""
