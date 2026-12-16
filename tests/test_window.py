@@ -195,9 +195,12 @@ def test_starts_a_vm_and_opens_its_folder(boxes, open_window, desktop, code_serv
     code_server(boxes.vm("tower", "web", "work/shop", state="off"))
     window = open_window("tower")
     wait_until(lambda: rows(window) == {"web": "Off"})
+    # No terminal until it runs: a terminal can't wait for a VM that boots yet.
+    assert not shown(window, "Terminal")
     button(window, "Start").setFocus()
     desktop.press("Enter")
     wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
+    assert shown(window, "Terminal")
     # The button had the focus and is gone; typing still searches, and Enter opens.
     desktop.type("shop")
     wait_until(lambda: "shop" in rows(window))
@@ -240,6 +243,7 @@ def test_shuts_a_vm_down_and_waits_until_it_is_off(boxes, open_window, desktop):
     desktop.press("Enter")
     wait_until(lambda: (web / "asked-to-shut-down").exists())
     assert rows(window) == {"web": "Running · Shutting down…"} and waiting(window)
+    assert not shown(window, "Terminal")
     # Asked, and the VM takes its time: a VM that ignores it may be asked again.
     wait_until(lambda: shown(window, "Shut down"))
     assert rows(window) == {"web": "Running · Shutting down…"} and waiting(window)
@@ -272,6 +276,7 @@ def test_a_paused_vm_says_so_and_offers_nothing(boxes, open_window):
     window = open_window("tower")
     wait_until(lambda: rows(window) == {"web": "Paused or shutting down · Paused or shutting down"})
     assert not shown(window, "Start") and not shown(window, "Shut down")
+    assert not shown(window, "Terminal")
 
 
 def vm_id(vm: Path) -> str:

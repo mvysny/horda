@@ -160,6 +160,8 @@ Host web
 - **A VM's state** is the icon in front of it: a green ▶ while it runs, a grey ■ while it is off,
   and its name dimmed, a grey ⏸ while it is paused or shutting down.
 - **Start** a VM with the Start in its row. Its folders can be found as soon as it answers.
+- **A terminal in a VM's home folder,** for looking after the VM, such as updating it: Terminal in
+  its row, while it runs. The terminal opens at the end of the tabs.
 - **Shut a VM down** with Shut down: its system is asked to shut down, as by its power button,
   and a spinner turns until the VM is off. A VM that ignores the
   request goes on running; Shut down asks again.
@@ -201,6 +203,7 @@ Host web
 | Enter | the search | opens the first match, once all running VMs have answered |
 | Tab, then Up and Down | the search | go to the matches, or to the recent folders, and through them; Enter opens one |
 | Delete | a recent folder | takes it off Recent, as its `×` does |
+| Alt+T | a folder or a VM in Projects | opens a terminal in that folder, or in the VM's home folder, at the end of the tabs |
 | Escape | Projects | empties the search and goes back to the recent folders |
 | Alt+A | any tab | opens the action menu under the tab: what can be done there, each with its keys |
 

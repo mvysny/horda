@@ -24,10 +24,11 @@ from horda.gpu import Gpu
 from horda.guard import Guard
 from horda.tab_keys import TabKeys
 from horda.ui.box_group import BoxGroup
-from horda.ui.folder_list import FolderList
+from horda.ui.folder_list import FolderList, FolderRow
 from horda.ui.preferences import Preferences
 from horda.ui.recent_group import RecentGroup
 from horda.ui.rows import Button, Clamp, Group, Row, heading, label, rows_in, show
+from horda.ui.vm_row import VMRow
 
 WIDTH = 900
 """The most a column of the tab takes, in a wider window: rows wider than that are hard to read
@@ -53,9 +54,10 @@ class ProjectsTab(QWidget):
 
     Typing anywhere in the tab goes into the search; Escape leaves it, and Tab and Shift+Tab go
     through the tab in the order it reads: Projects, then Boxes, then the preferences' button.
-    `on_open` gets the folder the user picked, `on_sessions` a VM's tmux sessions, see VMRow. Keeps
-    the boxes the user adds, and the folders opened last, in the file at `state_path`; raises
-    StateError if that file is unusable.
+    `on_open` gets the folder the user picked, `on_sessions` a VM's tmux sessions, see VMRow, and
+    `on_terminal` a VM and a folder in it for a terminal, from a VM's Terminal button: its home
+    folder, `""`. Keeps the boxes the user adds, and the folders opened last, in the file at
+    `state_path`; raises StateError if that file is unusable.
     """
 
     def __init__(
@@ -67,6 +69,7 @@ class ProjectsTab(QWidget):
         tab_keys: TabKeys,
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
+        on_terminal: Callable[[VM, str], None],
     ) -> None:
         super().__init__()
         self._state_path = state_path
@@ -76,6 +79,7 @@ class ProjectsTab(QWidget):
         self._groups: list[BoxGroup] = []
         self._on_open = on_open
         self._on_sessions = on_sessions
+        self._on_terminal = on_terminal
 
         self._search = QLineEdit(placeholderText="Type to find a folder in a running VM")
         self._search.setClearButtonEnabled(True)
@@ -173,6 +177,21 @@ class ProjectsTab(QWidget):
     def focus_search(self) -> None:
         """Wherever the focus was in this tab: typing then finds a folder, and Enter opens it."""
         self._search.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def chosen(self) -> tuple[VM, str] | None:
+        """Where Alt+T opens a terminal from this tab: the VM and the folder of the row that has
+        the focus, or a button in it, as `on_terminal` takes them; a VM's row gives its home
+        folder. None if the focus is in no row, as in the search."""
+        widget = QApplication.focusWidget()
+        if widget is None or not self.isAncestorOf(widget):
+            return None
+        while widget is not None and not isinstance(widget, Row):
+            widget = widget.parentWidget()
+        if isinstance(widget, FolderRow):
+            return widget.folder.vm, widget.folder.path
+        if isinstance(widget, VMRow):
+            return widget.vm, ""
+        return None
 
     def paint(self, vm: VM) -> None:
         """Gives the VM's folders its colour, which the user changed."""
@@ -276,6 +295,7 @@ class ProjectsTab(QWidget):
             self._guard,
             self._folders_changed,
             self._on_sessions,
+            lambda vm: self._on_terminal(vm, ""),
             self._remove_box,
         )
         self._groups.append(group)

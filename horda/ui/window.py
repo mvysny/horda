@@ -150,6 +150,7 @@ class Window(QWidget):
                 self._tab_keys,
                 self._open,
                 self._found,
+                self._open_terminal_in,
             )
         except StateError as e:
             # Never start without the boxes: adding one would then overwrite the file.
@@ -378,11 +379,17 @@ class Window(QWidget):
 
     def _open_terminal(self, lazygit: bool = False) -> None:
         """In the VM and the folder of the tab that is shown, right after it; from a terminal,
-        where its shell is now. Not from the projects: no VM. With `lazygit`, lazygit runs there
-        rather than a shell.
+        where its shell is now. From Projects, at the row that has the focus, see
+        ProjectsTab.chosen, and lazygit never: it would be in the home folder of a VM's row. With
+        `lazygit`, lazygit runs there rather than a shell.
         """
         shown = self._tabs.selected()
         tab = None if shown is None else shown.widget
+        if tab is self._projects:
+            chosen = self._projects.chosen()
+            if chosen is not None and not lazygit:
+                self._open_terminal_in(*chosen)
+            return
         if isinstance(tab, CodeTab):
             vm = tab.folder.vm
             terminal = TerminalTab(
@@ -402,6 +409,16 @@ class Window(QWidget):
         assert shown is not None
         page = self._add_terminal(terminal, self._tabs.position(shown) + 1)
         self._tabs.select(page)
+
+    def _open_terminal_in(self, vm: VM, folder: str) -> None:
+        """From Projects: at the end of the tabs, as a folder's code-server opens from there. Not in
+        a VM that doesn't run: a terminal can't wait for one that boots yet, see
+        design/ideas/booting-vm-retries.md."""
+        if vm.state is not State.RUNNING:
+            self._toasts.say(f"No terminal in {vm.label}: it is {vm.state.value}")
+            return
+        terminal = TerminalTab(vm, folder, self._master(vm), self._apps_of(vm))
+        self._tabs.select(self._add_terminal(terminal))
 
     def _open_lazygit(self) -> None:
         """Alt+A's G alone: no key of its own, see D_lazygit."""
@@ -439,8 +456,9 @@ class Window(QWidget):
             return
         in_vm = _vm_of(shown.widget) is not None
         in_terminal = isinstance(shown.widget, TerminalTab)
+        at_row = shown.widget is self._projects and self._projects.chosen() is not None
         actions = [
-            Action("New Terminal", self._open_terminal if in_vm else None, "Alt+T"),
+            Action("New Terminal", self._open_terminal if in_vm or at_row else None, "Alt+T"),
             Action("Open in code-server", self._open_code if in_terminal else None, "Alt+I"),
             Action("Open in lazygit", self._open_lazygit if in_vm else None, "G"),
             Action("Close Tab", self._close_shown if in_vm else None, "Ctrl+Alt+W"),
