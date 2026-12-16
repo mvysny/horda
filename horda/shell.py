@@ -155,7 +155,8 @@ def attach(target: str) -> str:
     Without tmux's status bar, as the tab bar lists the sessions, and with the mouse on: the wheel
     scrolls back through what the session showed (R_tmux_scrolling). And detached once the session
     ends, whatever the user's config says: else tmux would show another session, which another tab
-    shows already (R_tmux).
+    shows already (R_tmux). The bell goes on to the terminal, whatever that config says, as it
+    marks the tab (D_bell).
 
     With the title of the session's pane passed on to the terminal, as a program in it set it,
     once at the attach and again at every change, but not the VM's host name, which is a pane's
@@ -174,7 +175,8 @@ def attach(target: str) -> str:
             f"echo {keys} | base64 -d | tmux source-file - || exit {TMUX_FAILED}",
             'tmux attach-session -t "$t" ";" set status off ";" set mouse on'
             ' ";" set detach-on-destroy on ";" set key-table horda ";" set prefix None'
-            f' ";" set prefix2 None ";" set set-titles on ";" set set-titles-string "{TITLE}"'
+            ' ";" set prefix2 None ";" set bell-action any ";" set visual-bell off'
+            f' ";" set -w monitor-bell on ";" set set-titles on ";" set set-titles-string "{TITLE}"'
             f" || exit {TMUX_FAILED}",
             # The client ends with 0 also when something detached it, from here or elsewhere.
             f'if tmux has-session -t "$t" 2>/dev/null; then exit {DETACHED}; fi',

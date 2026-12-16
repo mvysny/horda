@@ -1,8 +1,9 @@
-"""A VM's colour on what belongs to it: its tabs, and the pill with its name on its folders."""
+"""A VM's colour on what belongs to it: its tabs, and the pill with its name on its folders; and the
+text's colour on a symbolic icon."""
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QPalette
-from PySide6.QtWidgets import QLabel, QWidget
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
 from horda import state
 
@@ -18,6 +19,19 @@ def rgba(colour: str | QColor, alpha: float) -> str:
 
 def text_colour(widget: QWidget) -> QColor:
     return widget.palette().color(QPalette.ColorRole.WindowText)
+
+
+def symbolic(pixmap: QPixmap) -> QIcon:
+    """The pixmap's shape in the colour of the window's text, as GTK draws a symbolic icon: Qt
+    draws the file's own colours. Empty if the pixmap is."""
+    if pixmap.isNull():
+        return QIcon()
+    tinted = QPixmap(pixmap)
+    painter = QPainter(tinted)
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+    painter.fillRect(tinted.rect(), QApplication.palette().windowText())
+    painter.end()
+    return QIcon(tinted)
 
 
 class Pill(QLabel):

@@ -2,9 +2,9 @@
 the screen that what it prints draws, cell by cell, through pyte. How that screen is painted, and
 how keys and the mouse become bytes, is horda.ui.terminal_view's.
 
-What the program prints is the VM's. It moves the cursor and colours the cells, and it may tell
-the window its title; that is all: pyte has no clipboard, no links and no pictures, and what it
-answers goes back to the program alone. See D_terminal_escapes and R_pyte.
+What the program prints is the VM's. It moves the cursor, colours the cells, rings the bell and
+tells the window its title, and that is all: pyte has no clipboard, no links and no pictures, and
+what it answers goes back to the program alone. See D_terminal_escapes, D_bell and R_pyte.
 """
 
 import codecs
@@ -60,9 +60,10 @@ class Terminal:
     """A screen of `columns` by `lines`, and a program in a pseudo-terminal of that size.
 
     `on_drawn` is called once what the program printed changed the screen: `screen.dirty` says
-    which lines. `on_exit` is called once the program ended, after what it printed last is drawn,
-    with its status as waitpid() gives it. `on_titled` is called with `title` once it changed.
-    Every callback is on the main loop, GLib's, which is Qt's too.
+    which lines. `on_bell` is called after it if the program rang the bell, BEL on its own, once
+    however often it rang. `on_exit` is called once the program ended, after what it printed last
+    is drawn, with its status as waitpid() gives it. `on_titled` is called with `title` once it
+    changed. Every callback is on the main loop, GLib's, which is Qt's too.
 
     Keys written before the program starts wait in a pty made for them, see `hold_keys`; without
     one, as VTE does, they are lost.
@@ -74,7 +75,8 @@ class Terminal:
         lines: int,
         on_drawn: Callable[[], None],
         on_exit: Callable[[int], None],
-        on_titled: Callable[[str], None] = lambda title: None,
+        on_bell: Callable[[], None] | None = None,
+        on_titled: Callable[[str], None] | None = None,
     ) -> None:
         self.screen = _Screen(columns, lines, self._answer, self._titled)
         self._stream = _Stream(self.screen)
@@ -82,6 +84,7 @@ class Terminal:
         self._filter = _Filter()
         self._on_drawn = on_drawn
         self._on_exit = on_exit
+        self._on_bell = on_bell
         self._on_titled = on_titled
         self._title = ""
         self._pty: _Pty | None = None
@@ -202,6 +205,10 @@ class Terminal:
             logging.getLogger(__name__).warning("pyte failed, and starts over: %r", e)
             self._stream = _Stream(self.screen)
         self._on_drawn()
+        if self.screen.rang:
+            self.screen.rang = False
+            if self._on_bell is not None:
+                self._on_bell()
 
     def _answer(self, data: str) -> None:
         """What pyte answers the program's questions, such as where the cursor is."""
@@ -216,7 +223,8 @@ class Terminal:
         title = " ".join(kept.split())
         if title != self._title:
             self._title = title
-            self._on_titled(title)
+            if self._on_titled is not None:
+                self._on_titled(title)
 
 
 class _Pty:
@@ -398,9 +406,16 @@ class _Screen(pyte.Screen):
         super().__init__(columns, lines)
         self._answer = answer
         self._titled = titled
+        self.rang = False
+        """Whether the program rang the bell since `Terminal` last looked."""
 
     def write_process_input(self, data: str) -> None:
         self._answer(data)
+
+    def bell(self, *args: object) -> None:
+        """BEL on its own. The one that ends an OSC, such as a title, pyte takes as its end, and
+        rings nothing (R_pyte)."""
+        self.rang = True
 
     def set_title(self, param: str) -> None:
         """`OSC 0` or `OSC 2`, which tmux sends, see shell.attach."""

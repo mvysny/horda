@@ -278,11 +278,11 @@ A terminal tab is what `ssh web` in GNOME's terminal is: the VM's programs need 
 that moves and whole screens of their own, such as an editor's, so what they print goes to pyte as
 it is, which draws it (`R_pyte`). What a terminal has a standard way to tell its surroundings may
 reach the window: the title that a program sets goes under its tab's title and ends its tooltip
-(`R_tmux`, `R_terminal_titles`), and a bell would be the same. Such a thing only tells; what would
-act on the host stays off. pyte has no clipboard, so a request to set or read it (OSC 52) does
-nothing; it opens no links, shows no pictures and sends no notifications; and it answers no request
-for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a command. The
-folder that a shell reports (OSC 7) isn't used: it would end up in a command, see
+(`R_tmux`, `R_terminal_titles`), and a bell that it rings marks the tab (`D_bell`). Such things only
+tell; what would act on the host stays off. pyte has no clipboard, so a request to set or read it
+(OSC 52) does nothing; it opens no links, shows no pictures and sends no notifications; and it
+answers no request for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a
+command. The folder that a shell reports (OSC 7) isn't used: it would end up in a command, see
 `D_terminal_folder`.
 
 A title is the VM's words, as the name of a session made by hand is (`D_terminal_tmux`): shown as
@@ -402,6 +402,30 @@ where lazygit run from that folder finds it (`R_lazygit`).
 lazygit's copying to the clipboard and its opening of links in a browser don't reach the host:
 VTE ignores the one (`R_vte`) and the VM has no screen for a browser. They stay off, as every
 terminal's do (`D_terminal_escapes`).
+
+## D_bell — Why does a bell mark its terminal's tab until the tab is seen, rather than Horda reading the title that the agent sets?
+
+An agent works in its terminal for minutes and then waits for the user, for a permission or the
+next prompt, while the user is in another tab or another app. A program in the session that rings
+the bell puts a bell on its tab, after the title. Claude Code rings one when it waits only if told
+to, with `preferredNotifChannel` set to `terminal_bell` in the VM, which the README says
+(`R_claude_code_bell`).
+
+A bell only tells, as a title does, so it may reach the window (`D_terminal_escapes`). Claude
+Code's title, shown under the tab's own (`D_title_bar`), says more, whether it works or waits, by a
+glyph before its words; but Horda shows the VM's words and never reads them, and that glyph's
+meaning is Claude Code's to change. A bell is any program's: a build that ends with one marks its
+tab too.
+
+The bell stays until the tab is seen: shown while Horda's window, or a dialog or menu of it, has
+the focus. So a bell in the tab that is seen marks nothing, such as bash's when a completion finds
+nothing; and one in the tab that is shown while another app has the focus stays until Horda's
+window has it again. However often it rang, it is one bell.
+
+tmux passes the bell on only as three of its options allow, which a user's config may set
+otherwise (`R_tmux`); Horda sets them for its sessions as it attaches, as it turns the status bar
+off. A bell rung while no Horda is attached, as during a suspend, is lost: tmux rings no client
+that attaches later.
 
 ## D_projects — Why does the list of folders stop at a project, and put projects first?
 

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import shiboken6
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QWindow
 from PySide6.QtWidgets import QApplication, QStackedWidget, QWidget
 
 
@@ -26,6 +26,8 @@ class Page:
     closing: Callable[[Callable[[bool], None]], None] | None = None
     """Asked before the page closes, if anything: it calls back, now or later, whether the page
     may close, as a terminal does once its session ended, or once the user said to leave it."""
+    rang: bool = False
+    """It rang the bell since it was last seen, so its tab shows one: see `TabView.ring`."""
 
 
 class TabView(QStackedWidget):
@@ -49,6 +51,7 @@ class TabView(QStackedWidget):
         app = QApplication.instance()
         assert isinstance(app, QApplication)
         app.focusChanged.connect(self._focused)
+        app.focusWindowChanged.connect(self._window_focused)
 
     def pages(self) -> list[Page]:
         return list(self._pages)
@@ -76,6 +79,14 @@ class TabView(QStackedWidget):
         if page in self._pages:
             self.retabbed.emit(page)
 
+    def ring(self, page: Page) -> None:
+        """The page rang the bell: its tab shows one until the page is seen, which is when it is
+        shown while the window, or a dialog or menu of it, has the focus. Not at all if it is seen
+        already, as a terminal is where the user types. See D_bell."""
+        if page in self._pages and not page.rang and not self._seen(page):
+            page.rang = True
+            self.retabbed.emit(page)
+
     def select(self, page: Page) -> None:
         if page not in self._pages:
             return
@@ -86,6 +97,7 @@ class TabView(QStackedWidget):
         else:
             page.widget.setFocus(Qt.FocusReason.OtherFocusReason)
         self.shown.emit()
+        self._unring()
 
     def select_nth(self, nth: int) -> None:
         if 0 <= nth < len(self._pages):
@@ -137,9 +149,25 @@ class TabView(QStackedWidget):
     def _page_of(self, widget: QWidget | None) -> Page | None:
         return next((page for page in self._pages if page.widget is widget), None)
 
+    def _seen(self, page: Page) -> bool:
+        """Shown while the window, or a dialog or menu of it, has the focus."""
+        window = self.window().windowHandle()
+        return page is self.selected() and window is not None and window.isActive()
+
+    def _unring(self) -> None:
+        """The page that is shown loses its bell, if it is seen now."""
+        shown = self.selected()
+        if shown is not None and shown.rang and self._seen(shown):
+            shown.rang = False
+            self.retabbed.emit(shown)
+
     def _focused(self, old: QWidget | None, new: QWidget | None) -> None:
         if new is None:
             return
         for page in self._pages:
             if page.widget.isAncestorOf(new):
                 self._focus[page.widget] = new
+
+    def _window_focused(self, window: QWindow | None) -> None:
+        """Another window has the focus, or none: Horda's may have got it back."""
+        self._unring()

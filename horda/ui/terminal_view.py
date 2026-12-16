@@ -193,7 +193,7 @@ class TerminalView(QWidget):
     """A program in a terminal, as VTE shows one: a screen of cells in the theme's colours and a
     monospace font, the size of the widget, and the keys typed there as the program's input. The
     program is started by `start`; `exited` tells of its end, with its status as waitpid() gives
-    it, and `titled` of the title that it set, see Terminal.title.
+    it, `rang` that it rang the bell, and `titled` of the title that it set, see Terminal.title.
 
     The mouse goes to the program when it asks for it, as tmux does; with Shift held, it selects
     instead, which Ctrl+Shift+C copies, and Ctrl+Shift+V pastes. There is no scrollback of its own:
@@ -203,6 +203,7 @@ class TerminalView(QWidget):
     """
 
     exited = Signal(int)
+    rang = Signal()
     titled = Signal(str)
 
     def __init__(self) -> None:
@@ -211,7 +212,7 @@ class TerminalView(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setCursor(Qt.CursorShape.IBeamCursor)
-        self._terminal = Terminal(80, 24, self._drawn, self._ended, self._titled)
+        self._terminal = Terminal(80, 24, self._drawn, self._ended, self._bell, self._titled)
         self._theme = themes.read(themes.DEFAULT)
         self._colours: dict[str, QColor] = {}
         self._font = qt_font(FALLBACK_FONT)
@@ -506,6 +507,10 @@ class TerminalView(QWidget):
         if shiboken6.isValid(self):
             self._drawn()
             self.exited.emit(status)
+
+    def _bell(self) -> None:
+        if shiboken6.isValid(self):
+            self.rang.emit()
 
     def _titled(self, title: str) -> None:
         if shiboken6.isValid(self):

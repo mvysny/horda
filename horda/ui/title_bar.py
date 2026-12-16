@@ -1,6 +1,7 @@
 """The window's title bar, which holds the tabs."""
 
 from collections.abc import Callable
+from functools import cache
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QFont, QFontMetrics, QIcon, QMouseEvent
@@ -20,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from horda.ui.rows import dim, heading, tool_button, tooltip
 from horda.ui.tab_view import Page, TabView
-from horda.ui.tint import rgba, text_colour
+from horda.ui.tint import rgba, symbolic, text_colour
 
 TAB_HEIGHT = 34
 """As tall as a button in a header bar; taller if the font needs it, see `tab_height`."""
@@ -58,6 +59,16 @@ def tab_height(font: QFont) -> int:
 
 KEYED = 10
 """How many tabs, from the first, Alt and a digit show, Alt+0 Projects: see Window._alt_keys."""
+
+BELL = "🔔"
+"""The bell, should the icon theme have none."""
+
+
+@cache
+def bell_icon() -> QIcon:
+    """Adwaita's bell, among its legacy icons, which versions 50 and 51 have, in the colour of the
+    window's text."""
+    return symbolic(QIcon.fromTheme("preferences-system-notifications-symbolic").pixmap(32, 32))
 
 
 class TitleBar(QWidget):
@@ -177,9 +188,9 @@ class TitleBar(QWidget):
 
 
 class Tab(QFrame):
-    """The digit that Alt takes to it, if any, paler, as `1:`; a page's icon and title, and a
-    button to close it. A pinned page has only its icon, or its title if there is no icon, and it
-    can be neither closed nor dragged.
+    """The digit that Alt takes to it, if any, paler, as `1:`; a page's icon and title, a bell if
+    the page rang one since it was seen, and a button to close it. A pinned page has only its icon,
+    or its title if there is no icon, and it can be neither closed nor dragged.
 
     A page's subtitle, a terminal's title, goes under its title, smaller and paler, and ends its
     tooltip. While there is one, the tab is wider by what SUBTITLE_WIDTH needs, whatever it says,
@@ -218,7 +229,7 @@ class Tab(QFrame):
         self._subtitle.setFont(subtitle_font(self._subtitle.font()))
         dim(self._subtitle)
         self._subtitle.hide()
-        # The digit and the icon in the middle beside the two.
+        # The digit, the icon and the bell in the middle beside the two.
         titles = QVBoxLayout()
         titles.setContentsMargins(0, 0, 0, 0)
         titles.setSpacing(0)
@@ -226,6 +237,14 @@ class Tab(QFrame):
         titles.addWidget(self._title)
         titles.addWidget(self._subtitle)
         titles.addStretch(1)
+        self._bell = QLabel()
+        bell = bell_icon()
+        if bell.isNull():
+            self._bell.setText(BELL)
+        else:
+            self._bell.setPixmap(bell.pixmap(16, 16))
+        self._bell.setContentsMargins(6, 0, 0, 0)
+        self._bell.hide()
         line = QHBoxLayout(self)
         line.setContentsMargins(9 if page.pinned else 8, 0, 9 if page.pinned else 2, 0)
         # The gaps are the icon's margins, as each depends on what is beside it: see refresh.
@@ -233,6 +252,7 @@ class Tab(QFrame):
         line.addWidget(self._key)
         line.addWidget(self._icon)
         line.addLayout(titles)
+        line.addWidget(self._bell)
         if not page.pinned:
             fallback = self.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarCloseButton)
             close = tool_button(
@@ -266,6 +286,11 @@ class Tab(QFrame):
         """The colour of its VM."""
         return self.page.colour
 
+    @property
+    def rings(self) -> bool:
+        """Whether it shows the bell."""
+        return self._bell.isVisibleTo(self)
+
     def refresh(self, place: int) -> None:
         """Shows what the page's tab says now, at this place among the tabs, the first 0."""
         page = self.page
@@ -289,6 +314,7 @@ class Tab(QFrame):
             self._subtitle.setText(small.elidedText(subtitle, Qt.TextElideMode.ElideRight, width))
             self._subtitle.setFixedWidth(width)
         self._subtitle.setVisible(bool(subtitle))
+        self._bell.setVisible(page.rang)
         said = page.tooltip or page.title
         self.setToolTip(tooltip(f"{said}\n{subtitle}" if subtitle else said))
         self._style()

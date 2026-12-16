@@ -40,7 +40,9 @@ class TerminalTab(QWidget):
     The session outlives the connection: a lost one connects again by itself, at once and then
     less and less often, and so does each terminal when this computer wakes up. `ended` says that
     the session ended, and the tab should close; closing it ends the session, see `end`. Closing
-    Horda only detaches. `told` says what the window should show, as the tab is closing.
+    Horda only detaches. `told` says what the window should show, as the tab is closing. `rang`
+    says that a program in the session rang the bell, as an agent that waits for the user does,
+    see D_bell.
 
     What the VM prints drives the terminal, as in any terminal, and its title, the title of the
     session's pane as tmux passes it on, goes to `titled` and `title`; see D_terminal_escapes.
@@ -48,6 +50,7 @@ class TerminalTab(QWidget):
 
     ended = Signal()
     told = Signal(str)
+    rang = Signal()
     titled = Signal(str)
 
     def __init__(
@@ -95,6 +98,7 @@ class TerminalTab(QWidget):
         self._banner = Banner()
         self._terminal = TerminalView()
         self._terminal.exited.connect(self._ended)
+        self._terminal.rang.connect(self.rang)
         self._terminal.titled.connect(self.titled)
         whole = QVBoxLayout(self)
         whole.setContentsMargins(0, 0, 0, 0)
