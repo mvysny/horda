@@ -700,6 +700,90 @@ def test_shift_alt_page_keys_move_the_tab_but_never_before_projects(
     wait_until(lambda: page(window) == "/home/work/api:x")
 
 
+def test_with_the_switch_alt_and_the_arrows_change_the_tabs_in_place_of_the_page_keys(
+    boxes, open_window, desktop, code_server, state_path
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api")
+    switch = preferences_switch(window, desktop, preferences.ARROWS)
+    assert not switch.isChecked()
+    assert shown_switch(window, preferences.MOVE_ARROWS) is None
+    desktop.press(" ")
+    wait_until(lambda: state.arrows_change_tabs(state_path))
+    # Moving the tabs with them too shows now, and is off until the user says so.
+    wait_until(lambda: shown_switch(window, preferences.MOVE_ARROWS) is not None)
+    assert not shown_switch(window, preferences.MOVE_ARROWS).isChecked()
+    desktop.press("Escape")
+    preferences_closed(window)
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.press("Alt+Right")
+    wait_until(lambda: page(window) == "/home/work/api:")
+    # Shift+Alt with the arrows stays code-server's selection; the page keys still move the tab.
+    desktop.press("Shift+Alt+Left")
+    desktop.press("Alt+PageDown")
+    wait_until(lambda: page(window) == "/home/work/api:M-ArrowLeftM-PageDown")
+    desktop.press("Shift+Alt+PageUp")
+    wait_until(lambda: titles(window) == ["api", "shop"])
+    desktop.press("Alt+Left")
+    wait_until(lambda: tab_order(window) == ["[Projects]", "api", "shop"])
+    close(window)
+    window = open_window()
+    assert preferences_switch(window, desktop, preferences.ARROWS).isChecked()
+
+
+def test_with_both_switches_shift_alt_and_the_arrows_move_the_tabs_until_the_first_is_off(
+    boxes, open_window, desktop, code_server, state_path
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    state.save_arrows_change_tabs(state_path, True)
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api")
+    preferences_switch(window, desktop, preferences.MOVE_ARROWS)
+    desktop.press(" ")
+    wait_until(lambda: state.arrows_move_tabs(state_path))
+    desktop.press("Escape")
+    preferences_closed(window)
+    desktop.press("Alt+2")
+    wait_until(lambda: page(window) == "/home/work/api:")
+    desktop.press("Shift+Alt+Left")
+    wait_until(lambda: titles(window) == ["api", "shop"])
+    desktop.press("Shift+Alt+PageDown")
+    wait_until(lambda: page(window) == "/home/work/api:M-PageDown")
+    assert titles(window) == ["api", "shop"]
+    # With the arrows off, moving with them is hidden and counts no more.
+    desktop.press("Alt+Home")
+    wait_until(lambda: "web" in rows(window))
+    preferences_switch(window, desktop, preferences.ARROWS)
+    desktop.press(" ")
+    wait_until(lambda: shown_switch(window, preferences.MOVE_ARROWS) is None)
+    desktop.press("Escape")
+    preferences_closed(window)
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/api:M-PageDown")
+    desktop.press("Shift+Alt+Right")
+    wait_until(lambda: page(window) == "/home/work/api:M-PageDownM-ArrowRight")
+    desktop.press("Shift+Alt+PageDown")
+    wait_until(lambda: titles(window) == ["shop", "api"])
+
+
+def test_alt_and_the_arrows_change_the_tabs_also_when_the_switch_can_not_be_kept(
+    boxes, open_window, desktop, code_server, state_path
+):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_tabs(window, desktop, "shop")
+    state_path.with_suffix(".new").mkdir(parents=True)
+    preferences_switch(window, desktop, preferences.ARROWS)
+    desktop.press(" ")
+    wait_until(lambda: "This is gone once Horda ends: [Errno 21]" in labels(window))
+    desktop.press("Escape")
+    preferences_closed(window)
+    desktop.press("Alt+Right")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+
+
 def test_the_pointer_drags_a_tab_to_another_place(boxes, open_window, desktop, code_server):
     code_server(boxes.vm("local", "web", "work/shop", "work/api", "work/docs"))
     window = open_window()
@@ -1331,7 +1415,7 @@ def test_the_switch_in_the_preferences_counts_from_the_next_connection_and_is_ke
     boxes.vm("local", "web", "work/shop")
     window = open_window()
     wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
-    switch = advanced_switch(window, desktop)
+    switch = preferences_switch(window, desktop)
     assert not switch.isChecked()
     desktop.press(" ")
     wait_until(lambda: state.only_clean(state_path))
@@ -1342,14 +1426,14 @@ def test_the_switch_in_the_preferences_counts_from_the_next_connection_and_is_ke
     close(window)
     window = open_window()
     wait_until(lambda: "web has no clean-traffic filter" in rows(window).get("web", ""))
-    assert advanced_switch(window, desktop).isChecked()
+    assert preferences_switch(window, desktop).isChecked()
 
 
 def test_says_when_it_can_not_keep_the_switch(boxes, open_window, desktop, state_path):
     # Where the file is written before it replaces the old one.
     state_path.with_suffix(".new").mkdir(parents=True)
     window = open_window()
-    advanced_switch(window, desktop)
+    preferences_switch(window, desktop)
     desktop.press(" ")
     wait_until(lambda: "This is gone once Horda ends: [Errno 21]" in labels(window))
 
@@ -1361,7 +1445,7 @@ def test_the_gpu_switch_counts_from_the_next_start_and_is_kept(
     code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
     assert Gpu(state_path).flags() == []
-    switch = advanced_switch(window, desktop, preferences.GPU)
+    switch = preferences_switch(window, desktop, preferences.GPU)
     assert switch.isChecked()
     desktop.press(" ")
     wait_until(lambda: not state.pages_use_gpu(state_path))
@@ -1375,18 +1459,18 @@ def test_the_gpu_switch_counts_from_the_next_start_and_is_kept(
     wait_until(lambda: page(window) == "/home/work/shop:x")
     close(window)
     window = open_window()
-    assert not advanced_switch(window, desktop, preferences.GPU).isChecked()
+    assert not preferences_switch(window, desktop, preferences.GPU).isChecked()
 
 
 def test_says_when_it_can_not_keep_the_gpu_switch(boxes, open_window, desktop, state_path):
     state_path.with_suffix(".new").mkdir(parents=True)
     window = open_window()
-    advanced_switch(window, desktop, preferences.GPU)
+    preferences_switch(window, desktop, preferences.GPU)
     desktop.press(" ")
     wait_until(lambda: "Horda can't keep this, so it changes nothing: [Errno 21]" in labels(window))
 
 
-def advanced_switch(
+def preferences_switch(
     window: Window, desktop: Desktop, title: str = preferences.ONLY_CLEAN
 ) -> QCheckBox:
     """Opens the preferences from Projects, with the keys, and puts the focus on the switch with
@@ -1397,7 +1481,15 @@ def advanced_switch(
     dialog = preferences_dialog(window)
     assert dialog is not None
     wait_until(dialog.isActiveWindow)
-    switch = next(w for w in widgets(dialog) if isinstance(w, QCheckBox) and w.text() == title)
+    switch = shown_switch(window, title)
+    assert switch is not None
     switch.setFocus()
     wait_until(lambda: focus() is switch)
     return switch
+
+
+def shown_switch(window: Window, title: str) -> QCheckBox | None:
+    """The switch with that title in the open preferences, if it shows."""
+    dialog = preferences_dialog(window)
+    shown = widgets(dialog) if dialog is not None else iter(())
+    return next((w for w in shown if isinstance(w, QCheckBox) and w.text() == title), None)
