@@ -278,15 +278,15 @@ breaks, and Horda's tabs have no developer tools.
 ## D_terminal_escapes — Why may what a VM prints drive a terminal on the host, and what of it reaches the window?
 
 A terminal tab is what `ssh web` in GNOME's terminal is: the VM's programs need colours, a cursor
-that moves and whole screens of their own, such as an editor's, so what they print goes to pyte as
-it is, which draws it (`R_pyte`). What a terminal has a standard way to tell its surroundings may
+that moves and whole screens of their own, such as an editor's, so what they print goes to the
+terminal as it is, qtermwidget or pyte (`D_qtermwidget`), which draws it (`R_qtermwidget`, `R_pyte`). What a terminal has a standard way to tell its surroundings may
 reach the window: the title that a program sets goes under its tab's title and ends its tooltip
 (`R_tmux`, `R_terminal_titles`), and a bell that it rings marks the tab (`D_bell`). Such things only
-tell; what would act on the host stays off. pyte has no clipboard, so a request to set or read it
-(OSC 52) does nothing; it opens no link that a program sets (OSC 8), shows no pictures and sends no
-notifications, as an address that the screen shows opens on the user's Shift+click alone
-(`D_terminal_links`); and it answers no request for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a
-command. The folder that a shell reports (OSC 7) isn't used: it would end up in a command, see
+tell; what would act on the host stays off. Neither terminal has a clipboard request, so one to
+set or read it (OSC 52) does nothing; neither opens a link that a program sets (OSC 8), qtermwidget
+because Horda turns it off, nor shows pictures nor sends notifications, as an address that the
+screen shows opens on the user's Shift+click alone (`D_terminal_links`); and neither answers a
+request for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a command. The folder that a shell reports (OSC 7) isn't used: it would end up in a command, see
 `D_terminal_folder`.
 
 A title is the VM's words, as the name of a session made by hand is (`D_terminal_tmux`): shown as
@@ -296,6 +296,39 @@ can title a tab like another of its own, but not like another VM's, whose colour
 quotes the VM would be read as escape sequences. Why not filter what the VM prints further: a
 filter has to read it as a terminal does, and it would still pass most of it on; `horda.terminal`
 takes out only what pyte would misread.
+
+## D_qtermwidget — Why does qtermwidget draw the terminals, reached through ctypes, and why does Horda's own drawing stay beside it?
+
+Horda's own terminal reads what tmux sends with pyte and paints it, both in Python: scrolling
+lazygit's diff quickly took a whole core and fell behind, where qtermwidget, LXQt's terminal widget,
+which does the same in C++, took an eighth of one and kept up (`R_qtermwidget`). qtermwidget is a Qt
+widget, as the window is, and both distributions package it (`R_qtermwidget`), so it draws the
+terminals unless the user turns it off in the preferences.
+
+Why through ctypes: neither distribution packages Python bindings for it, and the methods Horda
+needs are no slots, which Qt would call by name (`R_qtermwidget`). Bindings of Horda's own, made with
+sip or shiboken, or a shim in C++, would need a compiler and the libraries' development packages on
+every computer, and a build before Horda runs, which breaks "Readable before it runs"; shiboken's
+would have to be built again for every PySide that the distribution ships. ctypes calls the
+library's own symbols, which stay as long as its soname, with pointers and numbers alone; the
+widget is made by qtermwidget's own factory, so no size of it is needed (`horda.ui.qtermwidget`).
+What it costs: each call's arguments come from the header, read by hand, as a symbol says nothing of
+`this` (`R_qtermwidget`); a library that doesn't load, as after a new soname, leaves Horda's own
+drawing.
+
+Why the program runs in a pty of Horda's, with qtermwidget's pty in between, rather than
+qtermwidget running ssh: the tab keeps what `Program` does for it, the keys typed ahead, the exit
+status that says what ended (`D_terminal_tmux`), the hang-up after a suspend; and Horda sees every
+byte, so it reads the title itself, never through a C++ method that returns a QString, and lets the
+program wait while qtermwidget can't take more, as tmux expects of a slow terminal. Why not
+qtermwidget's teletype mode, made for this: it hands the keys to a signal that PySide can't pass on
+(`R_qtermwidget`). What the VM prints reaches no more of the host than in pyte: qtermwidget acts on
+nothing outside its widget, the links that programs set are off, and a link that it finds opens on
+Shift+click alone, as it hands on every click (`D_terminal_escapes`, `D_terminal_links`).
+
+Why Horda's own stays: for when qtermwidget isn't installed, doesn't load, or draws something
+wrong; the preferences say why it isn't there, and a toast once a run when it should have drawn a
+terminal. The tests of the terminals' cells and pixels are written for Horda's own.
 
 ## D_terminal_links — Why does a Shift+click open a web address that a terminal shows, found by how it looks, and why does one at the VM's `localhost` open at a port forwarded to it?
 

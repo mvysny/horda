@@ -9,6 +9,8 @@ from horda.gpu import Gpu
 from horda.guard import Guard
 from horda.state import StateError
 from horda.tab_keys import TabKeys
+from horda.terminal_drawing import TerminalDrawing
+from horda.ui import qtermwidget
 from horda.ui.rows import dim, heading, label
 
 ARROWS = "Change tabs with Alt and the arrows"
@@ -33,6 +35,14 @@ ONLY_CLEAN_DETAIL = (
     " virtui's health check adds it."
 )
 
+QTERMWIDGET = "Draw terminals with qtermwidget"
+
+QTERMWIDGET_DETAIL = (
+    "LXQt's terminal widget draws them, with an eighth of the processor that Horda's own takes,"
+    " which lazygit needs while its diff scrolls. Off, Horda's own draws them, in Python. Counts"
+    " from the next terminal on."
+)
+
 GPU = "Draw pages with the GPU"
 
 GPU_DETAIL = (
@@ -43,15 +53,24 @@ GPU_DETAIL = (
 
 class Preferences(QDialog):
     """Which keys go between the tabs, see horda.tab_keys; whether Horda connects to a VM whose
-    network lets another VM pose as it, see horda.guard; and whether Qt WebEngine draws the pages
-    with the GPU, see horda.gpu.
+    network lets another VM pose as it, see horda.guard; whether qtermwidget draws the terminals,
+    see horda.terminal_drawing; and whether Qt WebEngine draws the pages with the GPU, see
+    horda.gpu.
 
     Moving the tabs with the arrows shows only while the arrows change them. The keys count from
-    the next key on, the VMs from the next connection on, the GPU from Horda's next start. If the
-    state file can't keep one, the dialog says so under it. Escape closes it.
+    the next key on, the VMs from the next connection on, the terminals from the next one on, the
+    GPU from Horda's next start. If the state file can't keep one, the dialog says so under it;
+    if qtermwidget isn't there, why. Escape closes it.
     """
 
-    def __init__(self, guard: Guard, gpu: Gpu, tab_keys: TabKeys, parent: QWidget) -> None:
+    def __init__(
+        self,
+        guard: Guard,
+        gpu: Gpu,
+        tab_keys: TabKeys,
+        drawing: TerminalDrawing,
+        parent: QWidget,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Preferences")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -73,6 +92,13 @@ class Preferences(QDialog):
         page.addWidget(
             _Switch(ONLY_CLEAN, ONLY_CLEAN_DETAIL, guard.only_clean, guard.set_only_clean, lost)
         )
+        drawn = drawing.use_qtermwidget
+        page.addWidget(_Switch(QTERMWIDGET, QTERMWIDGET_DETAIL, drawing.qtermwidget, drawn, lost))
+        missing = qtermwidget.problem()
+        if missing is not None:
+            said = label(f"Horda's own draws them: {missing}", wrap=True, error=True)
+            said.setContentsMargins(26, 0, 0, 0)
+            page.addWidget(said)
         lost = "Horda can't keep this, so it changes nothing"
         page.addWidget(_Switch(GPU, GPU_DETAIL, gpu.wanted, gpu.want, lost))
         page.addStretch(1)

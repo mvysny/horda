@@ -33,6 +33,7 @@ class _Saved:
     gpu: bool
     arrows: bool
     arrows_move: bool
+    qtermwidget: bool
 
 
 def load(path: Path) -> list[Box]:
@@ -80,6 +81,12 @@ def only_clean(path: Path) -> bool:
 def pages_use_gpu(path: Path) -> bool:
     """Whether the pages are drawn with the GPU, see horda.gpu; until the user says otherwise."""
     return _read(path).gpu
+
+
+def terminals_use_qtermwidget(path: Path) -> bool:
+    """Whether qtermwidget draws the terminals, see horda.terminal_drawing; until the user says
+    otherwise."""
+    return _read(path).qtermwidget
 
 
 def arrows_change_tabs(path: Path) -> bool:
@@ -139,6 +146,11 @@ def save_pages_use_gpu(path: Path, on: bool) -> None:
     _write(path, replace(_read(path), gpu=on))
 
 
+def save_terminals_use_qtermwidget(path: Path, on: bool) -> None:
+    """Replaces whether qtermwidget draws the terminals; the rest stays."""
+    _write(path, replace(_read(path), qtermwidget=on))
+
+
 def save_arrows_change_tabs(path: Path, on: bool) -> None:
     """Replaces whether Alt with the arrows changes the tabs; the rest stays."""
     _write(path, replace(_read(path), arrows=on))
@@ -161,6 +173,7 @@ def _read(path: Path) -> _Saved:
         gpu = saved.get("pages_use_gpu", True)
         arrows = saved.get("arrows_change_tabs", False)
         arrows_move = saved.get("arrows_move_tabs", False)
+        qtermwidget = saved.get("terminals_use_qtermwidget", True)
         if not all(isinstance(vm, str) and type(port) is int for vm, port in given.items()):
             raise ValueError("a port is no number")
         for vm, colour in painted.items():
@@ -182,8 +195,10 @@ def _read(path: Path) -> _Saved:
             raise ValueError("arrows_change_tabs is neither true nor false")
         if type(arrows_move) is not bool:
             raise ValueError("arrows_move_tabs is neither true nor false")
+        if type(qtermwidget) is not bool:
+            raise ValueError("terminals_use_qtermwidget is neither true nor false")
     except FileNotFoundError:
-        return _Saved([], {}, {}, 1.0, None, None, [], False, True, False, False)
+        return _Saved([], {}, {}, 1.0, None, None, [], False, True, False, False, True)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise StateError(f"Can't read {path}: {e!r}") from e
     return _Saved(
@@ -198,6 +213,7 @@ def _read(path: Path) -> _Saved:
         gpu,
         arrows,
         arrows_move,
+        qtermwidget,
     )
 
 
@@ -219,6 +235,7 @@ def _write(path: Path, saved: _Saved) -> None:
         "pages_use_gpu": saved.gpu,
         "arrows_change_tabs": saved.arrows,
         "arrows_move_tabs": saved.arrows_move,
+        "terminals_use_qtermwidget": saved.qtermwidget,
     }
     new.write_text(json.dumps(text, indent=2), encoding="utf-8")
     os.replace(new, path)

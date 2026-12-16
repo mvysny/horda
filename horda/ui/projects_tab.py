@@ -23,6 +23,7 @@ from horda.folders import Folder
 from horda.gpu import Gpu
 from horda.guard import Guard
 from horda.tab_keys import TabKeys
+from horda.terminal_drawing import TerminalDrawing
 from horda.ui.box_group import BoxGroup
 from horda.ui.folder_list import FolderList
 from horda.ui.preferences import Preferences
@@ -65,6 +66,7 @@ class ProjectsTab(QWidget):
         guard: Guard,
         gpu: Gpu,
         tab_keys: TabKeys,
+        drawing: TerminalDrawing,
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
     ) -> None:
@@ -152,7 +154,7 @@ class ProjectsTab(QWidget):
 
         self._preferences = Button("Preferences")
         self._preferences.clicked.connect(
-            lambda: Preferences(guard, gpu, tab_keys, self.window()).open()
+            lambda: Preferences(guard, gpu, tab_keys, drawing, self.window()).open()
         )
         whole = QVBoxLayout(self)
         whole.setContentsMargins(24, 24, 24, 24)

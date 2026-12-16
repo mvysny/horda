@@ -1,6 +1,7 @@
-"""A program in a terminal of Horda's own, without the window: the pseudo-terminal it runs in, and
-the screen that what it prints draws, cell by cell, through pyte. How that screen is painted, and
-how keys and the mouse become bytes, is horda.ui.terminal_view's.
+"""A program in a terminal of Horda's own, without the window: the pseudo-terminal it runs in,
+`Program`, and the screen that what it prints draws, cell by cell, through pyte, `Terminal`. How
+that screen is painted, and how keys and the mouse become bytes, is horda.ui.terminal_view's;
+qtermwidget, which draws in C++ what a `Program` prints, is horda.ui.qterm_view's.
 
 What the program prints is the VM's. It moves the cursor, colours the cells, rings the bell and
 tells the window its title, and that is all: pyte has no clipboard, no links and no pictures, and
@@ -56,14 +57,55 @@ _READ_RIGHT = re.compile(r"\??[0-9;]*")
 """The parameters that pyte reads right: numbers, private or not."""
 
 
-class Terminal:
-    """A screen of `columns` by `lines`, and a program in a pseudo-terminal of that size.
+MOST_TITLE_BYTES = 4096
+"""How long a title that a piece of output ends in the middle of may grow while it waits for the
+rest, in bytes; a longer one is never seen."""
 
-    `on_drawn` is called once what the program printed changed the screen: `screen.dirty` says
-    which lines. `on_bell` is called after it if the program rang the bell, BEL on its own, once
-    however often it rang. `on_exit` is called once the program ended, after what it printed last
-    is drawn, with its status as waitpid() gives it. `on_titled` is called with `title` once it
-    changed. Every callback is on the main loop, GLib's, which is Qt's too.
+_TITLE = re.compile(rb"\x1b\][02];([^\x07\x1b]*)(?:\x07|\x1b\\)")
+"""`OSC 0` or `OSC 2`, a title, ended by BEL or ST."""
+_UNFINISHED_TITLE = re.compile(rb"\x1b\](?:[02](?:;[^\x07\x1b]*\x1b?)?)?")
+"""What a piece of output may end in before the end of a title."""
+
+
+def plain_title(title: str) -> str:
+    """A title as a program set it, cut to TITLE_LENGTH, without what _HIDDEN names, and with its
+    words one space apart, also where a tab or a line end was: one line, which reads as it is."""
+    cut = title[:TITLE_LENGTH]
+    kept = "".join(c for c in cut if c.isspace() or unicodedata.category(c) not in _HIDDEN)
+    return " ".join(kept.split())
+
+
+class TitleReader:
+    """Reads the titles that a program sets, `OSC 0` and `OSC 2`, out of what it prints, a piece
+    at a time, for a terminal that draws in C++ and keeps the title to itself, see
+    horda.ui.qterm_view. A title that a piece ends in the middle of waits for the next piece."""
+
+    def __init__(self) -> None:
+        self._held = b""
+
+    def __call__(self, data: bytes) -> str | None:
+        """The last title that `data` set, as the program wrote it; None if it set none."""
+        text, self._held = self._held + data, b""
+        if b"\x1b]" not in text:
+            if text.endswith(b"\x1b"):
+                self._held = b"\x1b"
+            return None
+        title, end = None, 0
+        for match in _TITLE.finditer(text):
+            title, end = match.group(1).decode("utf-8", "replace"), match.end()
+        at = text.rfind(b"\x1b]", end)
+        if at >= 0 and len(text) - at <= MOST_TITLE_BYTES and _UNFINISHED_TITLE.fullmatch(text, at):
+            self._held = text[at:]
+        elif text.endswith(b"\x1b"):
+            self._held = b"\x1b"
+        return title
+
+
+class Program:
+    """A program in a pseudo-terminal of `columns` by `lines`, read on the main loop. What it
+    prints goes to `on_output`, a piece at a time; its end to `on_exit`, after what it printed
+    last, with its status as waitpid() gives it. It draws nothing: a terminal does, with what it
+    printed.
 
     Keys written before the program starts wait in a pty made for them, see `hold_keys`; without
     one, as VTE does, they are lost.
@@ -73,46 +115,27 @@ class Terminal:
         self,
         columns: int,
         lines: int,
-        on_drawn: Callable[[], None],
+        on_output: Callable[[bytes], None],
         on_exit: Callable[[int], None],
-        on_bell: Callable[[], None] | None = None,
-        on_titled: Callable[[str], None] | None = None,
     ) -> None:
-        self.screen = _Screen(columns, lines, self._answer, self._titled)
-        self._stream = _Stream(self.screen)
-        self._decoder = codecs.getincrementaldecoder("utf-8")("replace")
-        self._filter = _Filter()
-        self._on_drawn = on_drawn
+        self._on_output = on_output
         self._on_exit = on_exit
-        self._on_bell = on_bell
-        self._on_titled = on_titled
-        self._title = ""
         self._pty: _Pty | None = None
         self._pid: int | None = None
         self._size = (columns, lines, 0, 0)
         """Columns, lines, and the width and height in pixels, as the pty gets them."""
+        self._paused = False
 
     @property
     def running(self) -> bool:
         return self._pid is not None
-
-    @property
-    def title(self) -> str:
-        """What the program last set as the terminal's title, `OSC 0` or `OSC 2`, as one line of
-        plain text: the VM's words, see D_terminal_escapes. Empty if none, and once the program
-        ended or the terminal was reset."""
-        return self._title
-
-    def private_mode(self, number: int) -> bool:
-        """Whether the program switched on the private mode `CSI ? number h`, such as 1000 for the
-        mouse or 2004 for bracketed paste."""
-        return (number << 5) in self.screen.mode
 
     def hold_keys(self) -> None:
         """Makes the pty that the program will run in now, so that keys typed meanwhile wait
         there, unechoed, as the program shows them once it reads them (R_vte). Raises OSError."""
         if self._pty is None:
             self._pty = _Pty(self._size, self._readable, quiet=True)
+            self._pty.pause(self._paused)
 
     def drop_keys(self) -> None:
         """Throws away the pty that holds keys typed ahead, with them, unless a program runs in
@@ -125,8 +148,10 @@ class Terminal:
         """Runs `argv`, found on the PATH, in the pty that holds the keys typed ahead, or in a new
         one. Raises OSError if it can't."""
         assert self._pid is None
-        pty = self._pty or _Pty(self._size, self._readable)
-        self._pty = pty
+        if self._pty is None:
+            self._pty = _Pty(self._size, self._readable)
+            self._pty.pause(self._paused)
+        pty = self._pty
         try:
             self._pid = pty.spawn(argv)
         except OSError:
@@ -140,26 +165,18 @@ class Terminal:
         if self._pty is not None:
             self._pty.write(data)
 
-    def feed(self, data: bytes) -> None:
-        """Draws Horda's own text, never a VM's, as if the program had printed it."""
-        self._draw(data)
-
     def resize(self, columns: int, lines: int, width: int, height: int) -> None:
-        """The screen, and the pty, which tells the program."""
+        """The pty's size, which tells the program."""
         self._size = (columns, lines, width, height)
-        self.screen.resize(lines, columns)
         if self._pty is not None:
             self._pty.resize(self._size)
 
-    def reset(self) -> None:
-        """Turns off what the program switched on, as a lost connection leaves it: a hidden
-        cursor, the mouse sent to tmux, the title. What the screen shows stays, as VTE's reset
-        keeps it."""
-        self.screen.soft_reset()
-        self._stream = _Stream(self.screen)
-        self._decoder.reset()
-        self._filter = _Filter()
-        self._titled("")
+    def pause(self, paused: bool) -> None:
+        """Whether what the program prints waits, while a terminal can't take more: in the pty,
+        and the program with it, as a slow terminal makes it wait."""
+        self._paused = paused
+        if self._pty is not None:
+            self._pty.pause(paused)
 
     def hang_up(self) -> None:
         """Ends the program as a lost terminal does: SIGHUP. `on_exit` tells of its end."""
@@ -178,22 +195,116 @@ class Terminal:
             self._pty = None
 
     def _readable(self) -> bool:
-        """Draws a piece of what the program printed; False once the pty has no more."""
+        """Hands on a piece of what the program printed; False once the pty has no more."""
         if self._pty is None:
             return False
         data = self._pty.read()
         if data:
-            self._draw(data)
+            self._on_output(data)
         return data is not None
 
     def _ended(self, pid: int, status: int, pty: "_Pty") -> None:
         if pty is not self._pty or pid != self._pid:
             return  # closed, and maybe started again, meanwhile
         while (data := pty.read()) is not None and data:
-            self._draw(data)
+            self._on_output(data)
         pty.close()
         self._pty = None
         self._pid = None
+        self._on_exit(status)
+
+
+class Terminal:
+    """A screen of `columns` by `lines`, and a program in a pseudo-terminal of that size, a
+    `Program`.
+
+    `on_drawn` is called once what the program printed changed the screen: `screen.dirty` says
+    which lines. `on_bell` is called after it if the program rang the bell, BEL on its own, once
+    however often it rang. `on_exit` is called once the program ended, after what it printed last
+    is drawn, with its status as waitpid() gives it. `on_titled` is called with `title` once it
+    changed. Every callback is on the main loop, GLib's, which is Qt's too.
+    """
+
+    def __init__(
+        self,
+        columns: int,
+        lines: int,
+        on_drawn: Callable[[], None],
+        on_exit: Callable[[int], None],
+        on_bell: Callable[[], None] | None = None,
+        on_titled: Callable[[str], None] | None = None,
+    ) -> None:
+        self.screen = _Screen(columns, lines, self._answer, self._titled)
+        self._stream = _Stream(self.screen)
+        self._decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        self._filter = _Filter()
+        self._program = Program(columns, lines, self._draw, self._exited)
+        self._on_drawn = on_drawn
+        self._on_exit = on_exit
+        self._on_bell = on_bell
+        self._on_titled = on_titled
+        self._title = ""
+
+    @property
+    def running(self) -> bool:
+        return self._program.running
+
+    @property
+    def title(self) -> str:
+        """What the program last set as the terminal's title, `OSC 0` or `OSC 2`, as one line of
+        plain text: the VM's words, see D_terminal_escapes. Empty if none, and once the program
+        ended or the terminal was reset."""
+        return self._title
+
+    def private_mode(self, number: int) -> bool:
+        """Whether the program switched on the private mode `CSI ? number h`, such as 1000 for the
+        mouse or 2004 for bracketed paste."""
+        return (number << 5) in self.screen.mode
+
+    def hold_keys(self) -> None:
+        """See Program.hold_keys."""
+        self._program.hold_keys()
+
+    def drop_keys(self) -> None:
+        """See Program.drop_keys."""
+        self._program.drop_keys()
+
+    def start(self, argv: list[str]) -> None:
+        """See Program.start."""
+        self._program.start(argv)
+
+    def write(self, data: bytes) -> None:
+        """Types `data` to the program; dropped if no pty is there for it."""
+        self._program.write(data)
+
+    def feed(self, data: bytes) -> None:
+        """Draws Horda's own text, never a VM's, as if the program had printed it."""
+        self._draw(data)
+
+    def resize(self, columns: int, lines: int, width: int, height: int) -> None:
+        """The screen, and the pty, which tells the program."""
+        self.screen.resize(lines, columns)
+        self._program.resize(columns, lines, width, height)
+
+    def reset(self) -> None:
+        """Turns off what the program switched on, as a lost connection leaves it: a hidden
+        cursor, the mouse sent to tmux, the title. What the screen shows stays, as VTE's reset
+        keeps it."""
+        self.screen.soft_reset()
+        self._stream = _Stream(self.screen)
+        self._decoder.reset()
+        self._filter = _Filter()
+        self._titled("")
+
+    def hang_up(self) -> None:
+        """See Program.hang_up."""
+        self._program.hang_up()
+
+    def close(self) -> None:
+        """Hangs up, and never calls back again."""
+        self._program.close()
+
+    def _exited(self, status: int) -> None:
         self._titled("")  # the program's, which is gone
         self._on_exit(status)
 
@@ -215,12 +326,7 @@ class Terminal:
         self.write(data.encode())
 
     def _titled(self, title: str) -> None:
-        """The title as the program set it, cut to TITLE_LENGTH, without what _HIDDEN names, and
-        with its words one space apart, also where a tab or a line end was: one line, which
-        reads as it is."""
-        cut = title[:TITLE_LENGTH]
-        kept = "".join(c for c in cut if c.isspace() or unicodedata.category(c) not in _HIDDEN)
-        title = " ".join(kept.split())
+        title = plain_title(title)
         if title != self._title:
             self._title = title
             if self._on_titled is not None:
@@ -244,10 +350,8 @@ class _Pty:
         self._unsent = bytearray()
         self._sending: int | None = None
         self._on_readable = on_readable
-        condition = GLib.IOCondition.IN | GLib.IOCondition.HUP | GLib.IOCondition.ERR
-        self._reading: int | None = GLibUnix.fd_add_full(
-            GLib.PRIORITY_DEFAULT, self._fd, condition, self._readable
-        )
+        self._reading: int | None = None
+        self._read(True)
 
     def spawn(self, argv: list[str]) -> int:
         """Starts the program, in a session of its own, whose controlling terminal the pty is:
@@ -292,6 +396,11 @@ class _Pty:
             self._fd, termios.TIOCSWINSZ, struct.pack("HHHH", lines, columns, width, height)
         )
 
+    def pause(self, paused: bool) -> None:
+        """Whether what the program prints waits in the pty, and the program with it."""
+        if self._fd >= 0:
+            self._read(not paused)
+
     def close(self) -> None:
         for source in (self._reading, self._sending):
             if source is not None:
@@ -304,9 +413,19 @@ class _Pty:
             os.close(self._fd)
             self._fd = -1
 
+    def _read(self, on: bool) -> None:
+        if on and self._reading is None:
+            condition = GLib.IOCondition.IN | GLib.IOCondition.HUP | GLib.IOCondition.ERR
+            self._reading = GLibUnix.fd_add_full(
+                GLib.PRIORITY_DEFAULT, self._fd, condition, self._readable
+            )
+        elif not on and self._reading is not None:
+            GLib.source_remove(self._reading)
+            self._reading = None
+
     def _readable(self, fd: int, condition: GLib.IOCondition) -> bool:
         if self._on_readable():
-            return True
+            return self._reading is not None  # unless paused meanwhile
         self._reading = None
         return False
 
