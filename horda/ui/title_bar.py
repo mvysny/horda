@@ -29,9 +29,10 @@ TAB_HEIGHT = 34
 TITLE_WIDTH = 320
 """The most a tab's title takes; a longer one loses its start, and keeps the folder's own name."""
 
-SUBTITLE_WIDTH = 130
+SUBTITLE_WIDTH = 170
 """How wide a tab's subtitle is, whatever it says, so that a new one moves no tab: the most it
-takes, and the least. Unless the title is wider: then as wide as that."""
+takes, and the least. Unless the line above it, the digit, the icon and the title, is wider: then
+as wide as that."""
 
 SUBTITLE_SCALE = 0.8
 """The size of the subtitle's font, to the title's."""
@@ -192,9 +193,10 @@ class Tab(QFrame):
     the page rang one since it was seen, and a button to close it. A pinned page has only its icon,
     or its title if there is no icon, and it can be neither closed nor dragged.
 
-    A page's subtitle, a terminal's title, goes under its title, smaller and paler, and ends its
-    tooltip. While there is one, the tab is wider by what SUBTITLE_WIDTH needs, whatever it says,
-    so that the subtitle a program changes many times a second moves no tab.
+    A page's subtitle, a terminal's title, goes under the digit, the icon and the title, smaller
+    and paler, and ends its tooltip. While there is one, the tab is as wide as SUBTITLE_WIDTH
+    needs, whatever it says, so that the subtitle a program changes many times a second moves no
+    tab.
 
     A tab looks like a flat button in a header bar, and the one that is shown like a pressed one,
     on a line of the text's colour; a tinted tab is in its VM's colour, deeper under the pointer
@@ -229,12 +231,21 @@ class Tab(QFrame):
         self._subtitle.setFont(subtitle_font(self._subtitle.font()))
         dim(self._subtitle)
         self._subtitle.hide()
-        # The digit, the icon and the bell in the middle beside the two.
+        # The digit and the title on one line, as tall as each other, so that they share a
+        # baseline; the icon in the middle of it; the subtitle under all three.
+        first = QHBoxLayout()
+        first.setContentsMargins(0, 0, 0, 0)
+        # The gaps are the icon's margins, as each depends on what is beside it: see refresh.
+        first.setSpacing(0)
+        first.addWidget(self._key)
+        first.addWidget(self._icon)
+        first.addWidget(self._title)
+        first.addStretch(1)
         titles = QVBoxLayout()
         titles.setContentsMargins(0, 0, 0, 0)
         titles.setSpacing(0)
         titles.addStretch(1)
-        titles.addWidget(self._title)
+        titles.addLayout(first)
         titles.addWidget(self._subtitle)
         titles.addStretch(1)
         self._bell = QLabel()
@@ -247,10 +258,7 @@ class Tab(QFrame):
         self._bell.hide()
         line = QHBoxLayout(self)
         line.setContentsMargins(9 if page.pinned else 8, 0, 9 if page.pinned else 2, 0)
-        # The gaps are the icon's margins, as each depends on what is beside it: see refresh.
         line.setSpacing(0)
-        line.addWidget(self._key)
-        line.addWidget(self._icon)
         line.addLayout(titles)
         line.addWidget(self._bell)
         if not page.pinned:
@@ -309,7 +317,9 @@ class Tab(QFrame):
         self._icon.setContentsMargins(4 if place < KEYED else 0, 0, 6 if titled else 0, 0)
         subtitle = page.subtitle if titled else ""
         if subtitle:
-            width = max(SUBTITLE_WIDTH, metrics.horizontalAdvance(self._title.text()))
+            above = (self._key, self._icon, self._title)
+            line = sum(shown.sizeHint().width() for shown in above if not shown.isHidden())
+            width = max(SUBTITLE_WIDTH, line)
             small = self._subtitle.fontMetrics()
             self._subtitle.setText(small.elidedText(subtitle, Qt.TextElideMode.ElideRight, width))
             self._subtitle.setFixedWidth(width)

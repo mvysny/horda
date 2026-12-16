@@ -584,8 +584,10 @@ works on: the tooltip tells them apart. A terminal's tab is titled as its folder
 terminal's icon; a folder's tab has none, so that the terminals stand out.
 
 Under a terminal's title goes the title that its program set, smaller and paler, such as an agent's
-`✳ Claude Code` (`D_terminal_escapes`), and the digit and the icon stay in the middle beside the
-two. While there is one, the tab is wider by as much, `title_bar.SUBTITLE_WIDTH`, whatever it says,
+`✳ Claude Code` (`D_terminal_escapes`). The digit and the icon are on the title's line, not in the
+middle beside the two lines: the digit's text then sits on the title's baseline, where centred in
+a box of its own it came out a pixel off, and the program's title takes the width under them too.
+While there is one, the tab is as wide as it needs, `title_bar.SUBTITLE_WIDTH`, whatever it says,
 and a longer one is cut short: a width that followed the text would move every tab after it at each
 change, and a program may change it many times a second, as a spinner in it would. Every tab is as
 tall as two lines need, so that the bar doesn't grow when a title comes: with Qt's 9 points that is
