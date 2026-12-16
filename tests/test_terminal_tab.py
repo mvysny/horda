@@ -4,11 +4,14 @@ import os
 import signal
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QClipboard, QGuiApplication
 from PySide6.QtWidgets import QWidget
 
 from horda import state
+from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen
 from horda.colours import PALETTE
 from horda.ui.terminal_view import TerminalView
 from horda.ui.title_bar import SUBTITLE_WIDTH
@@ -19,12 +22,14 @@ from tests.window import (
     button,
     close,
     drag_tab,
+    fetch,
     focus,
     has_keys,
     labels,
     open_folder,
     page,
     pick_colour,
+    point_at_text,
     prompted,
     ringing,
     rows,
@@ -695,6 +700,116 @@ def test_copies_and_pastes_with_ctrl_shift(boxes, open_window, desktop, code_ser
     wait_until(lambda: terminal(window).rstrip().endswith("echo pasted"))
     desktop.press("Enter")
     wait_until(lambda: "\npasted\n" in terminal(window))
+
+
+HAND = Qt.CursorShape.PointingHandCursor
+TEXT = Qt.CursorShape.IBeamCursor
+
+
+def shift_click(desktop: Desktop, shell: TerminalView) -> None:
+    """Holds Shift until the pointer is a hand over the link, and clicks."""
+    with desktop.holding("Shift"):
+        wait_until(lambda: shell.cursor().shape() == HAND)
+        desktop.button(True)
+        desktop.button(False)
+
+
+def test_shift_click_opens_a_link_in_the_normal_browser(boxes, open_window, desktop, code_server):
+    # As in Alacritty under tmux, which takes the mouse: with Shift. The address as the screen shows
+    # it, without the full stop after it. See D_terminal_links.
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/work/shop/links.txt").write_text("Docs at https://example.com/docs?a=1&b=2.\n")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "cat links.txt")
+    wait_until(lambda: "\nDocs at" in terminal(window))
+    shell = point_at_text(window, desktop, "example.com")
+    # Without Shift, the click is tmux's, and the pointer stays as it is over text. Taken in before
+    # Shift comes, as from a hand: the compositor may send a click after a key that came later.
+    desktop.button(True)
+    desktop.button(False)
+    later = time.monotonic() + 0.3
+    wait_until(lambda: time.monotonic() > later)
+    assert shell.cursor().shape() == TEXT
+    shift_click(desktop, shell)
+    opened = boxes.root / "opened"
+    wait_until(opened.exists)
+    assert opened.read_text() == "open https://example.com/docs?a=1&b=2\n"
+    wait_until(lambda: shell.cursor().shape() == TEXT)
+    # A drag from it selects, and opens nothing: from the l of example.com, 3 letters back.
+    with desktop.holding("Shift"):
+        wait_until(lambda: shell.cursor().shape() == HAND)
+        desktop.button(True)
+        desktop.move(-3 * shell.cell_width, 0, 3)
+        desktop.button(False)
+    selection = QGuiApplication.clipboard()
+    wait_until(lambda: selection.text(QClipboard.Mode.Selection) == "ampl")
+    later = time.monotonic() + 0.5
+    wait_until(lambda: time.monotonic() > later)
+    assert opened.read_text() == "open https://example.com/docs?a=1&b=2\n"
+
+
+def test_a_link_to_an_app_in_the_vm_opens_at_a_port_of_horda_s_own(
+    boxes, open_window, desktop, code_server
+):
+    # As a web app being written says where it is: at the VM's localhost, which the normal browser
+    # reaches at a port that Horda forwards to it, as a link from code-server. See D_app_ports.
+    vm = boxes.vm("local", "web", "work/shop")
+    server = code_server(vm)
+    shown = f"  Local:   http://localhost:{server.port}/app/?x=1#top\n"
+    (vm / "home/work/shop/links.txt").write_text(shown)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    # The terminal alone: the page's tab holds the VM's apps no longer.
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: len(window.tabs.pages()) == 2)
+    desktop.press("Alt+1")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "cat links.txt")
+    wait_until(lambda: "Local:" in terminal(window))
+    shift_click(desktop, point_at_text(window, desktop, "localhost"))
+    opened = boxes.root / "opened"
+    wait_until(opened.exists)
+    address = opened.read_text().removeprefix("open ").strip()
+    here = urlsplit(address)
+    assert (here.hostname, here.path, here.query, here.fragment) == (
+        "127.0.0.1",
+        "/app/",
+        "x=1",
+        "top",
+    )
+    assert here.port is not None and FIRST_APP_PORT <= here.port < FIRST_APP_PORT + APP_PORTS
+    assert fetch(address) == b"the app"
+    # It ends with the VM's last tab.
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: can_listen(here.port))
+
+
+def test_says_why_a_link_to_an_app_in_the_vm_does_not_open(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/work/shop/links.txt").write_text("at http://127.0.0.1:5173/\n")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    enter(desktop, "cat links.txt")
+    wait_until(lambda: "\nat http" in terminal(window))
+    # The terminal's own connection stays; the app's is a new one.
+    (vm / "refuses-login").touch()
+    shift_click(desktop, point_at_text(window, desktop, "127.0.0.1"))
+    said = "The app at port 5173 of web didn't open: web: Permission denied"
+    wait_until(lambda: said in labels(window))
+    assert not (boxes.root / "opened").exists()
 
 
 def test_keys_that_move_the_focus_elsewhere_stay_in_the_terminal(

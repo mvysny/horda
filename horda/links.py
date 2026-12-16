@@ -1,0 +1,153 @@
+"""The web addresses that a terminal shows, found as Alacritty finds them: by how they look, in the
+text on the screen, so that what opens is what the user read. Only `http` and `https`; one of an
+app in the VM itself, such as `http://localhost:5173/`, is told apart. See D_terminal_links.
+"""
+
+import ipaddress
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+_CHARACTER = r"[^\x00-\x20\x7f-\x9f\s<>\"{|}^`\\─-╿]"
+"""What an address may hold, as Alacritty has it: no controls, spaces, quotes or brackets that
+enclose it in text. Nor the lines that frame a program's boxes, which would join an address to its
+frame, or to the next line's."""
+_ADDRESS = re.compile(f"https?://{_CHARACTER}+")
+_ONE = re.compile(_CHARACTER)
+
+_TRAILING = ".,:;?!'(["
+"""What ends a sentence, or opens a bracket, after an address rather than in it (R_alacritty)."""
+_CLOSING = {")": "(", "]": "["}
+
+Row = Callable[[int], Sequence[str]]
+"""A line of the screen, by its number: each cell's text, `""` for the right half of a wide
+character, as pyte keeps them."""
+
+
+@dataclass(frozen=True)
+class Link:
+    """An address that the screen shows, and where."""
+
+    address: str
+    spans: tuple[tuple[int, int, int], ...]
+    """For each of its lines: the line, and the columns from and to, the last one excluded."""
+
+    def covers(self, column: int, line: int) -> bool:
+        return any(at == line and start <= column < end for at, start, end in self.spans)
+
+
+def link_at(row: Row, lines: int, column: int, line: int) -> Link | None:
+    """The address that the screen shows at this cell, if any. One that reaches the screen's right
+    edge goes on at the left of the next line, as a long one does that wrapped: pyte keeps no
+    word of where a line wrapped, so an address that a program wraps itself, after a margin, ends
+    at the edge (R_pyte)."""
+    rows: dict[int, Sequence[str]] = {}
+
+    def cells(at: int) -> Sequence[str]:
+        if at not in rows:
+            rows[at] = row(at)
+        return rows[at]
+
+    top = bottom = line
+    while top > 0 and _joined(cells(top - 1), cells(top)):
+        top -= 1
+    while bottom < lines - 1 and _joined(cells(bottom), cells(bottom + 1)):
+        bottom += 1
+    text: list[str] = []
+    owners: list[tuple[int, int]] = []
+    """For each character of `text`, its cell, as (line, column)."""
+    hit = -1
+    for at in range(top, bottom + 1):
+        for x, data in enumerate(cells(at)):
+            if (x, at) == (column, line):
+                # The right half of a wide character is the character's.
+                hit = len(text) if data else len(text) - 1
+            text.extend(data)
+            owners.extend([(at, x)] * len(data))
+    joined = "".join(text)
+    for found in _ADDRESS.finditer(joined):
+        address = _trim(found.group())
+        start, end = found.start(), found.start() + len(address)
+        if start <= hit < end and _valid(address):
+            return Link(address, _spans(owners[start:end], cells))
+    return None
+
+
+def local_app(address: str) -> tuple[str, int, str] | None:
+    """The scheme, the port and the rest of the address, from its path on, if it is an app's in
+    the VM itself, at `localhost` or a loopback or unspecified address, as the VM names itself:
+    `http://localhost:5173/` or `http://0.0.0.0:8080`. None for any other address. The port is
+    checked to be one: it is all of the address that goes into a command (D_app_ports)."""
+    try:
+        url = urlsplit(address)
+        port = url.port
+    except ValueError:
+        return None
+    if url.scheme not in ("http", "https") or url.hostname is None:
+        return None
+    if url.hostname != "localhost":
+        try:
+            ip = ipaddress.ip_address(url.hostname)
+        except ValueError:
+            return None
+        if not (ip.is_loopback or ip.is_unspecified):
+            return None
+    if port is None:
+        port = 443 if url.scheme == "https" else 80
+    if not 0 < port < 65536:
+        return None
+    rest = url.path or "/"
+    if url.query:
+        rest += f"?{url.query}"
+    if url.fragment:
+        rest += f"#{url.fragment}"
+    return url.scheme, port, rest
+
+
+def _joined(upper: Sequence[str], lower: Sequence[str]) -> bool:
+    """Whether an address could go on from the end of one line to the start of the next."""
+    return bool(upper and lower and _ONE.fullmatch(upper[-1]) and _ONE.fullmatch(lower[0]))
+
+
+def _trim(address: str) -> str:
+    """Without what text puts around it, as Alacritty's post-processing does: from a closing
+    bracket that no bracket before it opened, as in `(see https://…)` or Markdown's `[a](https://…)`,
+    and the marks of _TRAILING at its end."""
+    opened = dict.fromkeys(_CLOSING.values(), 0)
+    for at, character in enumerate(address):
+        if character in opened:
+            opened[character] += 1
+        elif character in _CLOSING:
+            if not opened[_CLOSING[character]]:
+                address = address[:at]
+                break
+            opened[_CLOSING[character]] -= 1
+    return address.rstrip(_TRAILING)
+
+
+def _valid(address: str) -> bool:
+    """Whether it names a host, and a port if any that is a number."""
+    try:
+        url = urlsplit(address)
+        url.port  # noqa: B018 - read for the ValueError it raises
+    except ValueError:
+        return False
+    return bool(url.hostname)
+
+
+def _spans(
+    owners: Sequence[tuple[int, int]], cells: Callable[[int], Sequence[str]]
+) -> tuple[tuple[int, int, int], ...]:
+    """The cells of these characters, line by line, with the right half of a wide one at the end."""
+    columns: dict[int, list[int]] = {}
+    for line, column in owners:
+        columns.setdefault(line, []).append(column)
+    spans = []
+    for line, taken in columns.items():
+        end = max(taken) + 1
+        row = cells(line)
+        if end < len(row) and row[end] == "":
+            end += 1
+        spans.append((line, min(taken), end))
+    return tuple(spans)

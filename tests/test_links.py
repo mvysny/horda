@@ -1,0 +1,153 @@
+"""The web addresses that a terminal shows, and those of an app in the VM itself."""
+
+from collections.abc import Sequence
+
+import pytest
+
+from horda.links import Link, link_at, local_app
+
+
+def find(lines: Sequence[Sequence[str]], column: int, line: int, columns: int = 40) -> Link | None:
+    """In a screen of these lines, each a text or its cells, filled with spaces to `columns`."""
+    rows = [list(cells) + [" "] * (columns - len(cells)) for cells in lines]
+    return link_at(lambda at: rows[at], len(rows), column, line)
+
+
+def address(text: str, column: int) -> str | None:
+    found = find([text], column, 0, columns=max(40, len(text)))
+    return None if found is None else found.address
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("see https://example.com/docs?a=1&b=2.", "https://example.com/docs?a=1&b=2"),
+        ("at http://example.com/a, or", "http://example.com/a"),
+        ("is it https://example.com/a?!", "https://example.com/a"),
+        (
+            "(see https://en.wikipedia.org/wiki/Cod_(fish)).",
+            "https://en.wikipedia.org/wiki/Cod_(fish)",
+        ),
+        ("[the docs](https://example.com/docs)", "https://example.com/docs"),
+        ("[https://example.com/a]", "https://example.com/a"),
+        ("<https://example.com/a>", "https://example.com/a"),
+        ('"https://example.com/a"', "https://example.com/a"),
+        ("'https://example.com/a'", "https://example.com/a"),
+        ("`https://example.com/a`", "https://example.com/a"),
+        ("│https://example.com/a│", "https://example.com/a"),
+        ("go https://example.com/a{b}", "https://example.com/a"),
+        ("https://example.com:8080/a#top", "https://example.com:8080/a#top"),
+        ("https://[::1]:8080/", "https://[::1]:8080/"),
+    ],
+)
+def test_finds_the_address_without_what_text_puts_around_it(text, shown):
+    assert address(text, text.index("://") + 3) == shown
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ftp://example.com/a",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "mailto:dev@example.com",
+        "ssh://example.com/a",
+        "HTTP://example.com/a",
+        "https://.",
+        "http://example.com:99999/",
+        "http://example.com:port/",
+        "http://[::1/",
+    ],
+)
+def test_only_a_web_address_with_a_host_is_a_link(text):
+    assert address(text, text.index(":") + 3) is None
+
+
+def test_only_where_the_address_is():
+    text = "see https://example.com/a here"
+    assert address(text, 0) is None
+    assert address(text, 3) is None
+    assert address(text, 4) == "https://example.com/a"
+    assert address(text, 24) == "https://example.com/a"
+    assert address(text, 25) is None
+
+
+def test_knows_its_cells():
+    found = find(["  https://example.com/a  "], 5, 0)
+    assert found is not None
+    assert found.spans == ((0, 2, 23),)
+    assert found.covers(2, 0) and found.covers(22, 0)
+    assert not found.covers(1, 0) and not found.covers(23, 0) and not found.covers(5, 1)
+
+
+def test_an_address_that_reaches_the_edge_goes_on_in_the_next_line():
+    lines = ["go to https://exampl", "e.com/a/b then", "more"]
+    for column, line in ((10, 0), (0, 1), (8, 1)):
+        found = find(lines, column, line, columns=20)
+        assert found is not None
+        assert found.address == "https://example.com/a/b"
+        assert found.spans == ((0, 6, 20), (1, 0, 9))
+    assert find(lines, 0, 2, columns=20) is None
+
+
+def test_an_address_that_ends_before_the_edge_ends_there():
+    found = find(["see https://x.org/a", "b"], 5, 0, columns=20)
+    assert found is not None
+    assert found.address == "https://x.org/a"
+    # At the edge, but the next line starts with a space.
+    found = find(["see https://x.org/ab", " more"], 5, 0, columns=20)
+    assert found is not None
+    assert found.address == "https://x.org/ab"
+
+
+def test_a_frame_at_the_edge_joins_no_lines():
+    found = find(["│ https://x.org/abc│", "│ more              "], 5, 0, columns=20)
+    assert found is not None
+    assert found.address == "https://x.org/abc"
+
+
+def test_a_wide_character_takes_two_cells():
+    # As pyte keeps it: the character, and an empty cell for its right half.
+    cells = ["漢", "", " ", *"https://x.org/", "字", "", " ", "x"]
+    found = find([cells], 3, 0)
+    assert found is not None
+    assert found.address == "https://x.org/字"
+    assert found.spans == ((0, 3, 19),)
+    # Its right half is the character's.
+    assert find([cells], 18, 0) == found
+    assert find([cells], 1, 0) is None
+
+
+@pytest.mark.parametrize(
+    ("shown", "app"),
+    [
+        ("http://localhost:5173/", ("http", 5173, "/")),
+        ("http://127.0.0.1:8080/app?x=1#top", ("http", 8080, "/app?x=1#top")),
+        ("http://127.0.0.2:8080", ("http", 8080, "/")),
+        ("https://[::1]:8443", ("https", 8443, "/")),
+        ("http://0.0.0.0:3000/x", ("http", 3000, "/x")),
+        ("http://[::]:3000/x", ("http", 3000, "/x")),
+        ("http://localhost/", ("http", 80, "/")),
+        ("https://LOCALHOST", ("https", 443, "/")),
+        ("http://user:secret@localhost:8080/a", ("http", 8080, "/a")),
+    ],
+)
+def test_knows_an_app_in_the_vm_itself(shown, app):
+    assert local_app(shown) == app
+
+
+@pytest.mark.parametrize(
+    "shown",
+    [
+        "http://example.com:8080/",
+        "http://192.168.122.5:8080/",
+        "http://localhost.example.com:8080/",
+        "http://127.0.0.1@example.com:8080/",
+        "http://localhost:0/",
+        "http://localhost:65536/",
+        "http://localhost:x/",
+        "ftp://localhost:21/",
+    ],
+)
+def test_any_other_address_is_no_app_in_the_vm(shown):
+    assert local_app(shown) is None

@@ -24,6 +24,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QGridLayout, QRhiWidget, QVBoxLayout, QWidget
 
 from horda import desktop_entry, state
+from horda.apps import Apps
 from horda.boxes import VM, State
 from horda.code_server import CodeServer, local_port
 from horda.colours import Colours
@@ -109,6 +110,7 @@ class Window(QWidget):
         self._state_path = state_path
         self._vms: dict[str, tuple[CodeServer, QWebEngineProfile]] = {}
         self._masters: dict[str, Master] = {}
+        self._apps: dict[str, Apps] = {}
         """The connection that each VM's terminals share, by the VM's id."""
         self._menu: ActionMenu | None = None
         """Alt+A's, while it is open."""
@@ -329,7 +331,12 @@ class Window(QWidget):
             self._vms[vm.id] = CodeServer(vm, port, self._guard), browser_profile(data, cache, self)
         server, profile = self._vms[vm.id]
         tab = CodeTab(
-            folder, server, profile, lambda opened: self._open_after(tab, opened), self._zoom
+            folder,
+            server,
+            self._apps_of(vm),
+            profile,
+            lambda opened: self._open_after(tab, opened),
+            self._zoom,
         )
         if problem is not None:
             tab.warn(problem)
@@ -378,10 +385,17 @@ class Window(QWidget):
         tab = None if shown is None else shown.widget
         if isinstance(tab, CodeTab):
             vm = tab.folder.vm
-            terminal = TerminalTab(vm, tab.shown_folder(), self._master(vm), lazygit=lazygit)
+            terminal = TerminalTab(
+                vm, tab.shown_folder(), self._master(vm), self._apps_of(vm), lazygit=lazygit
+            )
         elif isinstance(tab, TerminalTab):
             terminal = TerminalTab(
-                tab.vm, tab.folder, self._master(tab.vm), follow=tab.mark, lazygit=lazygit
+                tab.vm,
+                tab.folder,
+                self._master(tab.vm),
+                self._apps_of(tab.vm),
+                follow=tab.mark,
+                lazygit=lazygit,
             )
         else:
             return
@@ -450,7 +464,8 @@ class Window(QWidget):
         shown = [tab for tab in terminals if isinstance(tab, TerminalTab) and tab.vm.id == vm.id]
         for session in sessions[:MOST_SESSIONS]:
             if not any(tab.shows(session) for tab in shown):
-                terminal = TerminalTab(vm, session.folder, self._master(vm), listed=session)
+                master, apps = self._master(vm), self._apps_of(vm)
+                terminal = TerminalTab(vm, session.folder, master, apps, listed=session)
                 self._add_terminal(terminal)
         if len(sessions) > MOST_SESSIONS:
             problem = f"{len(sessions)} sessions, and only the first {MOST_SESSIONS} get a tab"
@@ -462,6 +477,12 @@ class Window(QWidget):
         if vm.id not in self._masters:
             self._masters[vm.id] = Master(vm, self._guard)
         return self._masters[vm.id]
+
+    def _apps_of(self, vm: VM) -> Apps:
+        """The VM's apps, which its tabs open in the normal browser, see D_app_ports."""
+        if vm.id not in self._apps:
+            self._apps[vm.id] = Apps(vm, self._guard)
+        return self._apps[vm.id]
 
     def _restyle(self) -> None:
         for page in self._tabs.pages():
