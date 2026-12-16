@@ -248,8 +248,13 @@ def colour(button: QToolButton) -> str | None:
 
 def pick_colour(window: Window, desktop: Desktop, vm: str, item: str) -> None:
     """Picks an item of the VM's colour menu, with the keys."""
+    pick(window, desktop, f"The colour of {vm}'s tabs", item)
+
+
+def pick(window: Window, desktop: Desktop, opener_name: str, item: str) -> None:
+    """Picks an item of the menu of the button with this text or tooltip, with the keys."""
     wait_until(lambda: has_keys(window))  # not at once after a menu or a dialog
-    opener = button(window, f"The colour of {vm}'s tabs")
+    opener = button(window, opener_name)
     assert isinstance(opener, QToolButton)
     opener.setFocus()
     wait_until(lambda: focus() is opener)

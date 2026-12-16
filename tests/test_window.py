@@ -43,6 +43,7 @@ from tests.window import (
     open_folder,
     open_tabs,
     page,
+    pick,
     pick_colour,
     pills,
     preferences_closed,
@@ -570,8 +571,7 @@ def test_forgets_a_box(boxes, open_window, desktop, state_path):
     boxes.vm("tower", "web")
     window = open_window("tower")
     wait_until(lambda: "web" in rows(window))
-    button(window, "Forget tower").setFocus()
-    desktop.press("Enter")
+    pick(window, desktop, "More for tower", "Forget tower")
     wait_until(lambda: "web" not in rows(window))
     assert state.load(state_path) == []
 

@@ -4,14 +4,14 @@ import logging
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QMenu, QProgressBar, QToolButton, QWidget
 
 from horda import boxes, process, shell, ssh, wake
 from horda.boxes import VM, Box, Report
 from horda.colours import Colours
 from horda.folders import Listing
 from horda.guard import Guard
-from horda.ui.rows import Button, Group, dim, label, tooltip
+from horda.ui.rows import Group, dim, label, tooltip
 from horda.ui.vm_row import VMRow
 
 RECONNECT_SECONDS = 5
@@ -67,14 +67,11 @@ class BoxGroup(Group):
         line = QHBoxLayout(beside_title)
         line.setContentsMargins(0, 0, 0, 0)
         line.setSpacing(18)
+        # Before the meters, which then end at the same place in every box, with a menu or without.
+        if box.host is not None:
+            line.addWidget(self._more(lambda: on_remove(self)))
         line.addWidget(self._cpu)
         line.addWidget(self._memory)
-        if box.host is not None:
-            remove = Button("\N{MINUS SIGN}")
-            remove.setFlat(True)
-            remove.setToolTip(tooltip(f"Forget {box.name}; nothing changes on it"))
-            remove.clicked.connect(lambda: on_remove(self))
-            line.addWidget(remove)
         self.set_header_suffix(beside_title)
 
         self._problem = label(wrap=True, error=True)
@@ -117,6 +114,20 @@ class BoxGroup(Group):
         """Asks the running VMs for their folders again."""
         for row in self._rows.values():
             row.refresh()
+
+    def _more(self, remove: Callable[[], None]) -> QToolButton:
+        """A ⋮ with what else there is to do with the box: forget it, the one thing so far."""
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        forget = menu.addAction(f"Forget {self.box.name}", remove)
+        forget.setToolTip(tooltip(f"Nothing changes on {self.box.name}"))
+        more = QToolButton(autoRaise=True)
+        more.setText("\N{VERTICAL ELLIPSIS}")
+        more.setToolTip(tooltip(f"More for {self.box.name}"))
+        more.setMenu(menu)
+        more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        more.setStyleSheet("QToolButton::menu-indicator { image: none; }")
+        return more
 
     def stop(self) -> None:
         """The box is gone from the list, or the window closed: no more watching."""

@@ -159,7 +159,8 @@ Host web
   says in which VM a tab is. In Projects, each folder names its VM on a pill of that colour. A new
   VM gets the colour that the fewest others have; the dot in front of its name changes it or takes
   it away.
-- **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.
+- **Add a box** at the bottom of the list. Forget, in the `⋮` menu next to a box, only makes
+  Horda forget it.
 - **The tabs** are in the title bar, after Horda's name, each titled with its folder's own name,
   such as `shop`. The tooltip
   names the VM and the whole folder. They wrap onto more rows when they don't fit, so every one
