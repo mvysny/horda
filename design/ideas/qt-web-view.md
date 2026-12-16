@@ -68,11 +68,10 @@ port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
    before the merge:
    1. Done, 2026-12-16, the spike: `horda/terminal.py`, a program in a pty and pyte's screen with
       what tmux needs that pyte lacks (R_pyte, R_pty); `horda/ui/terminal_view.py`, which paints
-      it and makes keys and the mouse into xterm's bytes; `bin/try-terminal`, the two alone in a
-      window. Its screen is tmux's, cell for cell, in the tests and after vim, htop and less.
-      Tried on the dev box, 2026-12-16, offscreen with Ubuntu's pyte 0.8.0 and tmux 3.6, over
-      ssh: fish, vim, htop, a flood, a resize, Claude Code's first screen. To see on a screen:
-      `bin/try-terminal --stats ssh -t web tmux new -A -s try` with a long Claude Code chat;
+      it and makes keys and the mouse into xterm's bytes. Its screen is tmux's, cell for cell,
+      in the tests and after vim, htop and less. Tried on the dev box, 2026-12-16, offscreen with
+      Ubuntu's pyte 0.8.0 and tmux 3.6, over ssh: fish, vim, htop, a flood, a resize, Claude
+      Code's first screen. To see on a screen, in a terminal tab: a long Claude Code chat;
       typing, dead keys and an input method; the touchpad in tmux; a display scaled up.
    2. Done, 2026-12-16, the tab, as GTK's: `TerminalTab` with its banner, connecting again and
       ending the session; Alt+T, Alt+A and G for lazygit, Alt+I, a tab for each session at start;
@@ -82,5 +81,5 @@ port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
       code tab's and the terminal's.
    3. The preferences' Terminal tab back as GTK's: the preview, the font among the
       monospace ones, and the list of colours with its search; and GTK's tests of them.
-   4. Then `Q_terminals` becomes a `D_` entry, `bin/try-terminal` goes, and what
-      D_terminal_escapes, D_terminal_tmux and R_vte say of VTE is rewritten for pyte.
+   4. Then `Q_terminals` becomes a `D_` entry, and what D_terminal_escapes, D_terminal_tmux and
+      R_vte say of VTE is rewritten for pyte.
