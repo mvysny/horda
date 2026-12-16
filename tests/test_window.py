@@ -106,7 +106,8 @@ def test_the_projects_stay_in_the_middle_as_wide_as_they_read_well(boxes, open_w
     boxes.vm("local", "web", "work/shop")
     window = open_window()
     wait_until(lambda: "web" in rows(window))
-    assert window.width() > projects_tab.WIDTH + 200
+    # Room to spare, in one column.
+    assert projects_tab.WIDTH + 50 < window.width() < projects_tab.SIDE_BY_SIDE
     for part in (search(window), row(window, "web")):
         # Once laid out: a new row is shown a moment before.
         wait_until(lambda part=part: part.width() > 100)
@@ -317,6 +318,51 @@ def test_down_goes_from_the_search_to_the_first_row_and_up_back(
     wait_until(lambda: focus() is row(window, "shop"))
     desktop.press("Enter")
     wait_until(lambda: page(window) == "/home/work/shop:")
+
+
+def test_the_boxes_go_beside_the_projects_in_a_wide_window(boxes, open_window, desktop, state_path):
+    web = boxes.vm("local", "web", "work/shop", "work/shelf")
+    state.save_recent(state_path, [(vm_id(web), "work/shelf")])
+    window = open_window(wide=True)
+    wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
+
+    def place(title: str) -> QPoint:
+        return row(window, title).mapTo(window, QPoint())
+
+    wait_until(lambda: place("web").x() > place("shelf").x() + row(window, "shelf").width())
+    # The matches take the place of the recent folders alone: the VMs stay in sight.
+    desktop.type("shop")
+    wait_until(lambda: rows(window) == {"shop": "~/work/shop [web]", "web": "Running · 3 folders"})
+    desktop.press("Escape")
+    wait_until(lambda: "shelf" in rows(window))
+    # Narrower, the boxes go below the projects.
+    window.resize(projects_tab.SIDE_BY_SIDE - 100, window.height())
+
+    def below() -> bool:
+        web, shelf = place("web"), place("shelf")
+        return web.x() == shelf.x() and web.y() > shelf.y()
+
+    wait_until(below)
+
+
+def test_the_keys_go_through_the_projects_before_the_boxes_beside_them(
+    boxes, open_window, desktop, state_path
+):
+    """The first VM's row is higher up than the first recent folder's, which has the search above
+    it: the keys still go down the projects first, as they read."""
+    web = boxes.vm("local", "web", "work/shop", "work/shelf")
+    state.save_recent(state_path, [(vm_id(web), "work/shop"), (vm_id(web), "work/shelf")])
+    window = open_window(wide=True)
+    wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
+    for title in ("shop", "shelf", "web"):
+        desktop.press("Down")
+        wait_until(lambda title=title: focus() is row(window, title))
+    desktop.press("Up")
+    wait_until(lambda: focus() is row(window, "shelf"))
+    desktop.press("Tab")
+    wait_until(lambda: focus() is row(window, "web"))
+    desktop.press("Shift+Tab")
+    wait_until(lambda: focus() is row(window, "shelf"))
 
 
 def test_leaves_out_a_recent_folder_that_is_gone(boxes, open_window, state_path):
