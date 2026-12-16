@@ -42,11 +42,13 @@ class TerminalTab(QWidget):
     the session ended, and the tab should close; closing it ends the session, see `end`. Closing
     Horda only detaches. `told` says what the window should show, as the tab is closing.
 
-    What the VM prints drives the terminal, as in any terminal; see D_terminal_escapes.
+    What the VM prints drives the terminal, as in any terminal, and its title, the title of the
+    session's pane as tmux passes it on, goes to `titled` and `title`; see D_terminal_escapes.
     """
 
     ended = Signal()
     told = Signal(str)
+    titled = Signal(str)
 
     def __init__(
         self,
@@ -93,6 +95,7 @@ class TerminalTab(QWidget):
         self._banner = Banner()
         self._terminal = TerminalView()
         self._terminal.exited.connect(self._ended)
+        self._terminal.titled.connect(self.titled)
         whole = QVBoxLayout(self)
         whole.setContentsMargins(0, 0, 0, 0)
         whole.setSpacing(0)
@@ -117,6 +120,11 @@ class TerminalTab(QWidget):
     def name(self) -> str:
         """The folder's own name, as its tab shows it: `shop`, `srv`, `~` or `/`."""
         return self.where.rsplit("/", 1)[-1] or "/"
+
+    @property
+    def title(self) -> str:
+        """The terminal's title, as the program in the session set it: plain text, the VM's."""
+        return self._terminal.title
 
     def shows(self, session: shell.Session) -> bool:
         """Whether this is the tab of a session that the VM listed."""

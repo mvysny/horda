@@ -17,6 +17,8 @@ class Page:
     widget: QWidget
     title: str
     tooltip: str = ""
+    subtitle: str = ""
+    """Under the title, smaller: a terminal's title, as the program in it set it; empty if none."""
     pinned: bool = False
     """Always first, and never closed."""
     icon: QIcon | None = None
@@ -30,11 +32,13 @@ class TabView(QStackedWidget):
     """The pages in their order, the pinned ones first, and the one that is shown.
 
     Showing a page gives the focus back to where it was in it, as a browser does, or else to the
-    page itself. `changed` says that a page came, went or moved, or that its tab changed;
-    `shown` that another page is shown.
+    page itself. `changed` says that a page came, went or moved; `retabbed` that a page's tab
+    changed, which a terminal's title may do many times a second; `shown` that another page is
+    shown.
     """
 
     changed = Signal()
+    retabbed = Signal(Page)
     shown = Signal()
 
     def __init__(self) -> None:
@@ -68,9 +72,9 @@ class TabView(QStackedWidget):
         return page
 
     def retab(self, page: Page) -> None:
-        """Its title, tooltip, icon or colour changed."""
+        """Its title, tooltip, subtitle, icon or colour changed."""
         if page in self._pages:
-            self.changed.emit()
+            self.retabbed.emit(page)
 
     def select(self, page: Page) -> None:
         if page not in self._pages:

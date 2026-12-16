@@ -479,8 +479,9 @@ class Window(QWidget):
 
     def _add_terminal(self, terminal: TerminalTab, position: int | None = None) -> Page:
         """Its title names the folder it started in, which it keeps, and its icon says it is a
-        terminal, or lazygit, as its tooltip does too. It closes once its session ended, and before
-        that, ends the session, see TerminalTab.end."""
+        terminal, or lazygit, as its tooltip does too; its subtitle is the terminal's title, see
+        D_terminal_escapes. It closes once its session ended, and before that, ends the session,
+        see TerminalTab.end."""
         terminal.zoom(self._zoom)
         terminal.set_theme(self._style.theme)
         terminal.set_font(self._style.font)
@@ -495,6 +496,12 @@ class Window(QWidget):
         )
         terminal.ended.connect(lambda: self._tabs.close_page(page))
         terminal.told.connect(lambda said: self._toasts.say(said, 0))
+
+        def titled(title: str) -> None:
+            page.subtitle = title
+            self._tabs.retab(page)
+
+        terminal.titled.connect(titled)
         self._tabs.add(page, position)
         self._paint(vm)
         return page

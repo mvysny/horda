@@ -200,7 +200,8 @@ as they change by the week.
 - What is inside a DCS, SOS, PM or APC string, as a sixel picture or kitty's, it prints. **[src: pyte 0.8.2, `Stream._parser_fsm`]**
 - Given fewer lines, `Screen.resize` drops the top ones, whatever is below the cursor: when a banner took two lines of a terminal whose session had just ended, its last words, at the top, were gone. **[src: pyte 0.8.2, `Screen.resize`; verified 2026-12-16, Horda's `test_says_when_the_session_is_gone`]**
 - It keeps every private mode that a program sets, as `mode << 5` in `Screen.mode`, but has one screen alone: `CSI ? 1049 h` switches nothing. **[src: pyte 0.8.2, `Screen.set_mode`]**
-- It answers DA with `CSI ? 6 c`, a VT102, also to `CSI > c`, and DSR 5 and 6. OSC 10 and 11, which ask for the colours, it leaves unanswered; OSC 0 to 2 it keeps as the title. **[src: pyte 0.8.2]**
+- It answers DA with `CSI ? 6 c`, a VT102, also to `CSI > c`, and DSR 5 and 6. OSC 10 and 11, which ask for the colours, it leaves unanswered. **[src: pyte 0.8.2]**
+- Of an OSC's number it reads the first digit alone: OSC 0 and 2 go to `Screen.set_title`, OSC 0 and 1 to `Screen.set_icon_name`, and so do OSC 10 and 11, with what follows the second digit, `;?`. The title is what comes before BEL or ST, control characters and all. **[src: pyte 0.8.0 and 0.8.2, `Stream._parser_fsm`]**
 - As it attaches to a terminal that says it is `xterm-256color`, tmux sends: its screen of its own (1049), DECCKM and DECKPAM, bracketed paste (2004), the dark-or-light reports (2031, `CSI ? 996 n`), DA, DA2, XTVERSION, DECRQM for synchronized output (2026), OSC 10 and 11, and with `mouse` on, 1000, 1002 and 1006. **[verified 2026-12-16, tmux 3.8]**
 - A sixel picture in a pane, tmux shows a terminal without sixel as `SIXEL IMAGE (1x1)`, written to that terminal alone, not into the pane. **[verified 2026-12-16, tmux 3.8]**
 - With what pyte misreads taken out, and SU, SD and `bce` added, as `horda.terminal` does, its screen was what `capture-pane -e` says tmux has, cell for cell, colours and cursor: after `ls --color`, 256 and true colours, wide characters, vim with a background, scrolled and split, htop, less searching and paging back, a flood and a resize; with 0.8.0, once its bright colours are taken over too. **[verified 2026-12-16, tmux 3.8 and pyte 0.8.2 on Fedora 45, tmux 3.6 and pyte 0.8.0 on Ubuntu 26.04]**
@@ -233,6 +234,12 @@ as they change by the week.
 - fzf's shell keys, once sourced, take Alt+C: it changes into a folder that fzf picks. **[src, fzf 0.75.0, shell/key-bindings.bash]**
 - tmux without a config takes Ctrl+B as its prefix and, outside it, only the mouse wheel on the status line. **[verified 2026-12-14, tmux 3.6]**
 
+## R_terminal_titles — Which titles do bash, fish and Claude Code set?
+
+- fish, in tmux, sets the folder, shortened, as its prompt shows it, `~/w/m/horda`, and the command before it while one runs, `sleep 3 ~/w/m/horda`. **[verified 2026-12-16, fish 4.2.1, tmux 3.6]**
+- bash with Ubuntu's `.bashrc` sets none in tmux: the `.bashrc` puts the title into the prompt only where `TERM` is `xterm*` or `rxvt*`, and tmux's is `tmux-256color`. **[src, Ubuntu 26.04's `/etc/skel/.bashrc`; verified 2026-12-16, tmux 3.6]**
+- Claude Code sets `✳ Claude Code` once it runs in a folder that the user trusts, and none while it asks whether to trust one. **[verified 2026-12-16, Claude Code 2.1.348, in tmux 3.6]**
+
 ## R_tmux — What does tmux do with its sessions, its clients and their terminals?
 
 - `attach-session` ends with 0 when the session ends, as its shell exits or `kill-session` or `kill-server` ends it, and also when the client is detached, from inside or by `detach-client`. It says which on its way out: `[exited]`, `[server exited]`, `[detached (from session x)]`. **[verified 2026-12-14, tmux 3.6 and 3.8]**
@@ -255,6 +262,8 @@ as they change by the week.
 - `remain-on-exit failed` keeps a pane whose program ended with a status other than 0, showing what it printed and `Pane is dead (status 1, <time>)`; a program that ends with 0 still ends the pane, and with it the session. Given in `new-session`'s own list of commands, it holds also for a program that fails at once. **[verified 2026-12-15, tmux 3.6]**
 - tmux writes that line after a line feed on the pane's last row, which scrolls the pane up by one: the first line that the program printed leaves the screen, into the history. **[verified 2026-12-15, tmux 3.6]**
 - Without a config, `mouse` is off in Ubuntu 26.04's tmux 3.6 and on in Fedora 45's 3.8; `history-limit` is 2000 lines. **[verified 2026-12-14, tmux 3.6 and 3.8]**
+- A pane's title is the host name, as `#{host}` names it, until a program in the pane sets one with OSC 0 or OSC 2, or `select-pane -T` does. **[verified 2026-12-16, tmux 3.6]**
+- With the session option `set-titles` on, off by default, tmux writes `set-titles-string`, expanded, to the terminals of the session's clients as `OSC 0 ; … BEL`: as they attach, and at every change, also with `status` off. 20 titles 30 ms apart came as 20. A title loses its control characters, and an ESC in it ends it. **[docs, tmux(1); verified 2026-12-16, tmux 3.6]**
 
 ## R_tmux_scrolling — How does a terminal that shows tmux scroll back?
 
