@@ -70,7 +70,8 @@ class TerminalTab(QWidget):
         follow: str | None = None,
         listed: shell.Session | None = None,
         lazygit: bool = False,
-        qtermwidget: bool = False,
+        *,
+        qtermwidget: bool,
     ) -> None:
         super().__init__()
         self.vm = vm

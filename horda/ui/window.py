@@ -428,7 +428,8 @@ class Window(QWidget):
         if vm.state is not State.RUNNING:
             self._toasts.say(f"No terminal in {vm.label}: it is {vm.state.value}")
             return
-        terminal = TerminalTab(vm, folder, self._master(vm), self._apps_of(vm))
+        master, apps = self._master(vm), self._apps_of(vm)
+        terminal = TerminalTab(vm, folder, master, apps, qtermwidget=self._drawing.qtermwidget)
         self._tabs.select(self._add_terminal(terminal))
 
     def _open_lazygit(self) -> None:
