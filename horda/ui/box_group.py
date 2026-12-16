@@ -31,8 +31,9 @@ class BoxGroup(Group):
     box goes through, and those to its VMs: see D_shared_connections.
 
     `on_folders` is called when a VM's folders changed, or `vms`, `problems` or `looking`;
-    `on_sessions` gets a VM's tmux sessions, see VMRow; `on_remove` is called when the user wants
-    the box gone. The computer Horda runs on can't be removed.
+    `on_sessions` gets a VM's tmux sessions, `on_terminal` a VM for a terminal, see VMRow;
+    `on_remove` is called when the user wants the box gone. The computer Horda runs on can't be
+    removed.
     """
 
     def __init__(
@@ -42,6 +43,7 @@ class BoxGroup(Group):
         guard: Guard,
         on_folders: Callable[[], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
+        on_terminal: Callable[[VM], None],
         on_remove: Callable[["BoxGroup"], None],
     ) -> None:
         super().__init__(box.name)
@@ -50,6 +52,7 @@ class BoxGroup(Group):
         self._guard = guard
         self._on_folders = on_folders
         self._on_sessions = on_sessions
+        self._on_terminal = on_terminal
         self._rows: dict[str, VMRow] = {}
         self._shown: list[str] = []
         self._last: Report | None = None
@@ -225,7 +228,12 @@ class BoxGroup(Group):
                 self._rows[vm.uuid].update_vm(vm)
             else:
                 self._rows[vm.uuid] = VMRow(
-                    vm, self._colours, self._guard, self._on_folders, self._on_sessions
+                    vm,
+                    self._colours,
+                    self._guard,
+                    self._on_folders,
+                    self._on_sessions,
+                    self._on_terminal,
                 )
         uuids = [vm.uuid for vm in vms]
         if uuids == self._shown:

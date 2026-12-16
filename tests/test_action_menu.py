@@ -14,6 +14,8 @@ from tests.window import (
     preferences_closed,
     preferences_dialog,
     prompted,
+    row,
+    rows,
     searched,
     tab,
     tab_order,
@@ -147,6 +149,26 @@ def test_t_in_the_menu_opens_a_terminal_and_alt_i_there_goes_back_to_the_page(
     menu_closed(window)
     # The page got none of the keys.
     assert page(window) == "/home/work/shop:"
+
+
+def test_t_in_the_menu_on_projects_opens_a_terminal_at_the_row_that_has_the_focus(
+    boxes, open_window, desktop
+):
+    boxes.vm("local", "web", "work/shop")
+    window = open_window()
+    wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
+    desktop.press("Down")
+    wait_until(lambda: focus() is row(window, "web"))
+    open_menu(window, desktop)
+    assert menu(window)[:3] == [
+        "New Terminal Alt+T",
+        "Open in code-server Alt+I (greyed)",
+        "Open in lazygit G (greyed)",
+    ]
+    desktop.press("t")
+    wait_until(lambda: tab_order(window) == ["Projects", "[>_ ~]"])
+    menu_closed(window)
+    wait_until(lambda: prompted(window))
 
 
 def test_horda_keys_in_the_menu_close_it_and_do_what_they_do_elsewhere(

@@ -29,13 +29,18 @@ ICONS = {
 
 
 class VMRow(Row):
-    """What the VM is doing, buttons to start it and to shut it down, and its colour, which the
-    user may change. While it runs, the row knows its folders, if `guard` lets Horda connect.
+    """What the VM is doing, buttons to start it, to open a terminal in it and to shut it down,
+    and its colour, which the user may change. While it runs, the row knows its folders, if
+    `guard` lets Horda connect.
 
     The state is a sign in front of the colour, as the box reported it last: a green ▶ for a VM
     that runs, a grey ■ or ⏸ for one that doesn't, whose name is dimmed too. The buttons say in
     words what they do. Icons alone, a green ▶ that started the VM and a red ■ that shut it down,
     were read as its state, the opposite one.
+
+    Terminal is there only while the VM runs: a terminal can't wait yet for a VM that boots, see
+    design/ideas/booting-vm-retries.md. It hands the VM to `on_terminal`, for a shell in its home
+    folder, where the owner looks after the VM, see D_vm_upkeep.
 
     `on_folders` is called whenever `listing` or `problem` changed. `on_sessions` gets the VM's
     tmux sessions, and what tmux complained about, once: when it first answered. `stop` ends what
@@ -49,6 +54,7 @@ class VMRow(Row):
         guard: Guard,
         on_folders: Callable[[], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
+        on_terminal: Callable[[VM], None],
     ) -> None:
         super().__init__(selectable=True)
         self.vm = vm
@@ -80,9 +86,12 @@ class VMRow(Row):
         self._start.clicked.connect(self._start_vm)
         self._waiting = Spinner()
         self._waiting.setVisible(False)
+        self._terminal = Button("Terminal")
+        self._terminal.setToolTip(tooltip(f"A shell in the home folder of {vm.name}"))
+        self._terminal.clicked.connect(lambda: on_terminal(self.vm))
         self._shutdown = Button("Shut down")
         self._shutdown.clicked.connect(self._shut_down)
-        for suffix in (self._waiting, self._start, self._shutdown):
+        for suffix in (self._waiting, self._start, self._terminal, self._shutdown):
             self.add_suffix(suffix)
 
         self._colours = colours
@@ -273,6 +282,7 @@ class VMRow(Row):
         self._status.setStyleSheet(f"color: {colour};" if colour else "color: palette(mid);")
         self.dim_title(state is not State.RUNNING)
         self._start.setVisible(state is State.OFF and not self._starting)
+        self._terminal.setVisible(state is State.RUNNING and not self._shutting_down)
         self._shutdown.setVisible(state is State.RUNNING and not self._asking_down)
         self._waiting.setVisible(self._starting or self._shutting_down)
         lines: list[str] = []

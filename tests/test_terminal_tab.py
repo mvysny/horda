@@ -32,6 +32,7 @@ from tests.window import (
     point_at_text,
     prompted,
     ringing,
+    row,
     rows,
     searched,
     shown_terminal,
@@ -266,7 +267,7 @@ def test_the_title_that_a_program_sets_goes_under_the_tabs_own(
     assert tip(shown) == "web · ~/work/shop"
 
 
-def test_the_projects_open_no_terminal(boxes, open_window, desktop):
+def test_alt_t_in_the_search_opens_no_terminal(boxes, open_window, desktop):
     boxes.vm("local", "web", "work/shop")
     window = open_window()
     wait_until(lambda: "web" in rows(window))
@@ -275,6 +276,61 @@ def test_the_projects_open_no_terminal(boxes, open_window, desktop):
     wait_until(lambda: "shop" in rows(window))
     assert searched(window) == "shop"
     assert tab_order(window) == ["[Projects]"]
+
+
+def test_a_vms_terminal_button_opens_its_home_folder_at_the_end_of_the_tabs(
+    boxes, open_window, desktop, code_server
+):
+    web = boxes.vm("local", "web", "work/shop")
+    code_server(web)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+Home")
+    wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
+    button(window, "Terminal").setFocus()
+    desktop.press("Enter")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ ~]"] and prompted(window))
+    assert shown_tooltip(window) == "web · ~"
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{web / 'home'}\n" in terminal(window))
+
+
+def test_alt_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
+    boxes, open_window, desktop, code_server
+):
+    """At the end of the tabs, as a folder's code-server opens from Projects: on a VM's row in its
+    home folder, on a folder's in that folder. A VM that is off gets none, and Horda says why."""
+    web = boxes.vm("local", "web", "work/shop", "work/api")
+    boxes.vm("local", "phone", state="off")
+    code_server(web)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+Home")
+    wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
+    # Down from the search: the folder opened last, then the VMs below it.
+    for title in ("shop", "phone"):
+        desktop.press("Down")
+        wait_until(lambda title=title: focus() is row(window, title))
+    desktop.press("Alt+t")
+    wait_until(lambda: "No terminal in phone: it is off" in labels(window))
+    assert tab_order(window) == ["[Projects]", "shop"]
+    desktop.press("Down")
+    wait_until(lambda: focus() is row(window, "web"))
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ ~]"] and prompted(window))
+    assert shown_tooltip(window) == "web · ~"
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{web / 'home'}\n" in terminal(window))
+    # A match of the search, in its folder.
+    desktop.press("Alt+Home")
+    desktop.type("api")
+    wait_until(lambda: "api" in rows(window))
+    desktop.press("Down")
+    wait_until(lambda: focus() is row(window, "api"))
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window)[-1] == "[>_ api]" and prompted(window))
+    enter(desktop, "pwd")
+    wait_until(lambda: f"\n{web / 'home/work/api'}\n" in terminal(window))
 
 
 def test_says_when_ssh_fails_and_connects_again(boxes, open_window, desktop, code_server):

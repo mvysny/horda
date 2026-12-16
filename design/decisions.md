@@ -414,7 +414,9 @@ output and gets the whole screen once more at every attach (`R_tmux_scrolling`).
 ## D_terminal_folder — Why does a new terminal look in the VM for its folder rather than hear it from the shell?
 
 A terminal opens in the folder that the tab it was opened from shows, and from a terminal where that
-terminal's shell is now. Each session's shell has a mark of Horda's own in its environment, and the
+terminal's shell is now. From Projects, it opens in the folder of the row that has the focus, or
+for a VM's row, and its Terminal button, in the VM's home folder: where the owner looks after the
+VM, and where a script there may call its neighbours as `./other`. Each session's shell has a mark of Horda's own in its environment, and the
 new terminal's command looks in the VM for the oldest process with that mark, which is the shell, and
 goes to its folder (`R_shell_folder`). Where the shell is never leaves the VM, and the command holds
 nothing of it. Why not the folder that the shell reports (OSC 7), which VTE keeps: fish 4 reports it,
@@ -472,6 +474,24 @@ where lazygit run from that folder finds it (`R_lazygit`).
 lazygit's copying to the clipboard and its opening of links in a browser don't reach the host:
 VTE ignores the one (`R_vte`) and the VM has no screen for a browser. They stay off, as every
 terminal's do (`D_terminal_escapes`).
+
+## D_vm_upkeep — Why does a VM get a terminal in its home folder, rather than Horda updating the VMs itself?
+
+The VMs need looking after by hand: their updates, a login, the dotfiles. Horda gives that a
+terminal in the VM's home folder (`D_terminal_folder`), from Terminal in the VM's row or Alt+T on
+it in Projects, and knows nothing of what runs there. Why not updates of Horda's own, with when
+each VM was updated last: an update talks to its user, with sudo's password, the package manager's
+question before it goes on, what it upgrades and whether a reboot is due, so Horda would show a
+terminal for it anyway, and guess which package manager each VM has. When a VM was updated last is
+in its package manager's logs, which differ by distro, and reading them is looking inside the VM;
+when the user last clicked says nothing of whether the update worked. A terminal suits an update
+too: its session (`D_terminal_tmux`) outlives a lost connection, a suspend and Horda's end, and
+closing its tab asks first while the update runs.
+
+Only while the VM runs: a terminal can't wait yet for a VM that boots, as a code tab does, so an
+off VM's row has Start alone, and Alt+T on it says that the VM is off. Why not a terminal in every
+VM at once, from the box's `⋮`: the owner looks after one VM at a time. Why no terminal on the box
+itself: the owner reaches the box with plain ssh.
 
 ## D_bell — Why does a bell mark its terminal's tab until the tab is seen, rather than Horda reading the title that the agent sets?
 

@@ -13,6 +13,13 @@ reset by peer`.
 - The tries are few and spaced past the shut-out.
 - The window says the VM is still starting rather than showing ssh's reset.
 
+## Decided (2026-12-16, with the Terminal button)
+
+- A VM's Terminal, and Alt+T on its row in Projects, start a VM that is off, and the terminal tab
+  waits until sshd lets it in, as a code tab does for a folder of an off VM. Until then, an off
+  VM's row has Start alone, and Alt+T on it says that the VM is off (`Window._open_terminal_in`,
+  `D_vm_upkeep`).
+
 ## Open
 
 - `Q_young`: until when is a VM "still starting": since the box first reported it running, or since
