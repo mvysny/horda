@@ -13,10 +13,9 @@ tab; a terminal in the same VM and folder goes next to it, in a tmux session tha
 connection and the window, and is a tab again when Horda starts. The folders you opened last come
 first, also those in a VM that is off.
 
-**This branch, `qt-webengine`,** is Horda on Qt 6 and Qt WebEngine, which is Chromium inside, in
-place of GTK 4 and WebKitGTK: to see whether code-server runs better there, how fast, how well, and
-whether the GPU's memory fills up (`design/ideas/qt-web-view.md`). It has no terminals, no lazygit
-and no terminal preferences; the rest works as on master.
+**This branch, `qt-terminals`,** brings the terminals back to Horda on Qt 6 and Qt WebEngine,
+drawn with pyte (`design/ideas/qt-web-view.md`). So far `bin/try-terminal` shows one alone in a
+window; the terminal tabs, lazygit and the terminal preferences are still to come.
 
 ## Why yet another agentic IDE?
 

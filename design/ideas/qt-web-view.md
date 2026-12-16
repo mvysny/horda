@@ -36,7 +36,7 @@ port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
   (R_qt_webengine). What the terminals need beyond a widget stayed on the branch: the tmux
   sessions (`horda/shell.py`, `horda/tmux.conf`), `ssh.login`, the connection that a VM's
   terminals share (`horda/master.py`), the themes and the font, and waking from a suspend.
-  - The owner's choice, 2026-12-16, in the branch `qt-terminals`, off `qt-webengine`: a widget
+  - The owner's choice, 2026-12-16, in the branch `qt-terminals`: a widget
     of Horda's own that paints pyte's screen, `python3-pyte` in both distributions. tmux keeps
     the scrollback, copy mode and the wheel, so the terminal shows one screen, all that pyte has.
     The VMs need nothing new, and master's tab carries over but for the drawing.
@@ -61,9 +61,11 @@ port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
    VM, no terminals, no lazygit; the gate is green. What Qt needed is in R_qt_webengine, and the
    touchpad, which Qt WebEngine scrolled 6 times too far, in R_touchpad_scrolling. To see on the
    laptop: a long Claude Code chat, the GPU's pool over a run like WebKit's (R_gpu_memory), the
-   side bar's "…" menus and the scroll bars of Why, and the touchpad.
-3. Before it merges: `Q_terminals` and `Q_updates`.
-4. `Q_terminals` in `qt-terminals`, which merges into `qt-webengine`:
+   side bar's "…" menus and the scroll bars of Why, and the touchpad. Merged into master,
+   2026-12-16 (#7).
+3. Still open once it merged: `Q_terminals` and `Q_updates`.
+4. `Q_terminals` in `qt-terminals`, off master. GTK's terminals are at c713662, the last commit
+   before the merge:
    1. Done, 2026-12-16, the spike: `horda/terminal.py`, a program in a pty and pyte's screen with
       what tmux needs that pyte lacks (R_pyte, R_pty); `horda/ui/terminal_view.py`, which paints
       it and makes keys and the mouse into xterm's bytes; `bin/try-terminal`, the two alone in a
@@ -72,10 +74,10 @@ port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
       ssh: fish, vim, htop, a flood, a resize, Claude Code's first screen. To see on a screen:
       `bin/try-terminal --stats ssh -t web tmux new -A -s try` with a long Claude Code chat;
       typing, dead keys and an input method; the touchpad in tmux; a display scaled up.
-   2. The tab, as on master: `TerminalTab` with its banner, connecting again and ending the
+   2. The tab, as GTK's: `TerminalTab` with its banner, connecting again and ending the
       session; Alt+T, Alt+A and G for lazygit, Alt+I, a tab for each session at start; zoom.
-   3. The preferences' Terminal tab back as on master: the preview, the font among the
+   3. The preferences' Terminal tab back as GTK's: the preview, the font among the
       monospace ones, and the list of colours with its search.
-   4. master's tests: `test_terminal_tab.py`, `test_lazygit.py`, the terminals in
+   4. GTK's tests: `test_terminal_tab.py`, `test_lazygit.py`, the terminals in
       `test_real_ssh.py`. Then `Q_terminals` becomes a `D_` entry, `bin/try-terminal` goes, and
       the GTK terminal's facts in R_vte that no longer hold with it are rewritten.
