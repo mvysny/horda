@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QWidget
 
 from horda import state
 from horda.colours import PALETTE
@@ -24,6 +25,7 @@ from tests.window import (
     page,
     pick_colour,
     prompted,
+    ringing,
     rows,
     searched,
     shown_terminal,
@@ -700,3 +702,47 @@ def test_a_terminal_zooms_with_the_pages(boxes, open_window, desktop, code_serve
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.press("Ctrl+0")
     wait_until(lambda: shell.scale == 1)
+
+
+def ring(boxes: Boxes, vm: Path) -> None:
+    """Rings the bell in the VM's only session, as Claude Code does when it waits for the user;
+    and then prints 42, which comes after the bell."""
+    (session,) = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
+    boxes.tmux_in(vm, "send-keys", "-t", f"={session}:", "-l", "printf '\\a'; echo $((6 * 7))")
+    boxes.tmux_in(vm, "send-keys", "-t", f"={session}:", "Enter")
+
+
+def test_a_bell_marks_the_tab_until_it_is_seen_whatever_tmux_is_told(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    # The user's own, which would keep the bell from the terminal.
+    (vm / "home/.tmux.conf").write_text(
+        "set -g bell-action none\nset -g visual-bell on\nsetw -g monitor-bell off\n"
+    )
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    # Where the user types, it is seen already.
+    ring(boxes, vm)
+    wait_until(lambda: "\n42" in terminal(window))
+    assert ringing(window) == []
+    # In another tab, until that one is shown.
+    desktop.press("Alt+1")
+    wait_until(lambda: tab_order(window)[1] == "[shop]")
+    ring(boxes, vm)
+    wait_until(lambda: ringing(window) == [">_ shop"])
+    desktop.press("Alt+2")
+    wait_until(lambda: tab_order(window)[2] == "[>_ shop]")
+    wait_until(lambda: ringing(window) == [])
+    # In the tab that is shown while another window has the focus, until Horda's has it again.
+    other = QWidget()
+    other.show()
+    wait_until(lambda: QGuiApplication.focusWindow() is other.windowHandle())
+    ring(boxes, vm)
+    wait_until(lambda: ringing(window) == [">_ shop"])
+    other.close()
+    wait_until(lambda: has_keys(window))
+    wait_until(lambda: ringing(window) == [])

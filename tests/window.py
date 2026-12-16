@@ -199,6 +199,11 @@ def tab(window: Window, title: str) -> Tab:
     return found
 
 
+def ringing(window: Window) -> list[str]:
+    """The tabs that show a bell, in their order, as `said` has them."""
+    return [said(tab.page) for tab in _tabs(window) if tab.rings]
+
+
 def tab_order(window: Window) -> list[str]:
     """The tabs in their order, as `said` has them, the one that is shown in brackets."""
     shown = window.tabs.selected()
