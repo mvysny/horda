@@ -1,0 +1,273 @@
+"""What Projects and the preferences are made of: rows in rounded lists, as GNOME draws its
+settings, labels and tooltips that never read markup, and buttons that Enter presses too."""
+
+import html
+
+from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtGui import QFont, QIcon, QKeyEvent, QMouseEvent, QPalette
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+ROW = "row"
+"""The object name of a row, for the style sheet."""
+CARD = "card"
+ERROR = "error"
+
+STYLE = f"""
+#{CARD} {{
+  border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 12px; background: palette(base);
+}}
+#{ROW} {{ border: 2px solid transparent; border-radius: 10px; background: transparent; }}
+#{ROW}[activatable="true"]:hover {{ background: rgba(127, 127, 127, 0.10); }}
+#{ROW}:focus {{ border-color: palette(highlight); }}
+QLabel#{ERROR} {{ color: #c01c28; }}
+"""
+"""Set on the window, so that every row and card in it looks the same."""
+
+ENTER = (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+
+
+def label(text: str = "", *, wrap: bool = False, error: bool = False) -> QLabel:
+    """Plain text, never markup: it may come from a VM. An error is red."""
+    shown = QLabel(text)
+    shown.setTextFormat(Qt.TextFormat.PlainText)
+    shown.setWordWrap(wrap)
+    if error:
+        shown.setObjectName(ERROR)
+    return shown
+
+
+def tooltip(text: str) -> str:
+    """For `setToolTip`: `text` as it is, never markup, as it may come from a VM. Qt shows a
+    tooltip as markup as soon as it starts like some, such as a folder named `<u>shop`, and has no
+    switch for plain text; so this is markup that says the text, its spaces and lines kept."""
+    return f'<p style="white-space:pre-wrap">{html.escape(text, quote=False)}</p>'
+
+
+def heading(text: str) -> QLabel:
+    shown = label(text)
+    font = shown.font()
+    font.setWeight(QFont.Weight.Bold)
+    shown.setFont(font)
+    return shown
+
+
+class Button(QPushButton):
+    """A push button that Enter presses too, as Space does: Qt's own do so only in a dialog."""
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in ENTER and not event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier:
+            self.click()
+            return
+        super().keyPressEvent(event)
+
+
+def tool_button(tip: str, *, text: str = "", icon: QIcon | None = None) -> QToolButton:
+    """A flat button with a sign or an icon, which says what it does in its tooltip, plain text.
+    It never takes the focus: a click leaves it where it was."""
+    button = QToolButton()
+    button.setText(text)
+    if icon is not None:
+        button.setIcon(icon)
+    button.setToolTip(tooltip(tip))
+    button.setAutoRaise(True)
+    button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    return button
+
+
+class Spinner(QProgressBar):
+    """Says that something is under way, without saying how far it is."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setRange(0, 0)
+        self.setTextVisible(False)
+        self.setFixedWidth(48)
+        self.setFixedHeight(8)
+
+
+class Row(QFrame):
+    """A line of a list: a title, a subtitle under it, and widgets before and after them.
+
+    It takes the focus, and Up and Down move it to the row above or below in the window. An
+    `activatable` row is `activated` by a click or by Enter. Texts are plain, never markup.
+    """
+
+    activated = Signal()
+
+    def __init__(self, *, activatable: bool = False, selectable: bool = False) -> None:
+        """`selectable`: the subtitle can be selected, as it may say what to type in a
+        terminal."""
+        super().__init__()
+        self.setObjectName(ROW)
+        self.setProperty("activatable", activatable)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, activatable)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._activatable = activatable
+        self._title = label()
+        self._subtitle = label(wrap=True)
+        self._subtitle.setVisible(False)
+        dim(self._subtitle)
+        if selectable:
+            self._subtitle.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        text.addWidget(self._title)
+        text.addWidget(self._subtitle)
+        self._prefixes = QHBoxLayout()
+        self._suffixes = QHBoxLayout()
+        line = QHBoxLayout(self)
+        line.setContentsMargins(10, 6, 10, 6)
+        line.setSpacing(10)
+        line.addLayout(self._prefixes)
+        line.addLayout(text, 1)
+        line.addLayout(self._suffixes)
+
+    def title(self) -> str:
+        return self._title.text()
+
+    def set_title(self, text: str) -> None:
+        self._title.setText(text)
+
+    def dim_title(self, dimmed: bool) -> None:
+        """Greys the title out, as for something that is off."""
+        self._title.setEnabled(not dimmed)
+
+    def subtitle(self) -> str:
+        return self._subtitle.text()
+
+    def set_subtitle(self, text: str) -> None:
+        self._subtitle.setText(text)
+        self._subtitle.setVisible(bool(text))
+
+    def add_prefix(self, widget: QWidget) -> None:
+        self._prefixes.addWidget(widget)
+
+    def add_suffix(self, widget: QWidget) -> None:
+        self._suffixes.addWidget(widget)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        held = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        if held == Qt.KeyboardModifier.NoModifier:
+            if event.key() in (*ENTER, Qt.Key.Key_Space) and self._activatable:
+                self.activated.emit()
+                return
+            if event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+                self._move(1 if event.key() == Qt.Key.Key_Down else -1)
+                return
+        super().keyPressEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        inside = self.rect().contains(event.position().toPoint())
+        if self._activatable and event.button() == Qt.MouseButton.LeftButton and inside:
+            self.activated.emit()
+            return
+        super().mouseReleaseEvent(event)
+
+    def _move(self, step: int) -> None:
+        """To the row above or below, by where it is in the window, also in another list."""
+        window = self.window()
+        shown = [row for row in window.findChildren(Row) if row.isVisible()]
+        shown.sort(key=lambda row: row.mapTo(window, QPoint()).y())
+        place = shown.index(self) + step
+        if 0 <= place < len(shown):
+            shown[place].setFocus(Qt.FocusReason.TabFocusReason)
+            show(shown[place])
+
+
+class Group(QWidget):
+    """Rows under a title, in a rounded card. Other widgets that it holds, such as what went
+    wrong, come between the title and the card. The card is gone while there are no rows."""
+
+    def __init__(self, title: str = "") -> None:
+        super().__init__()
+        self._title = heading(title)
+        self._header = QHBoxLayout()
+        self._header.setContentsMargins(4, 0, 0, 0)
+        self._header.addWidget(self._title, 1)
+        self._notes = QVBoxLayout()
+        self._card = QFrame()
+        self._card.setObjectName(CARD)
+        self._list = QVBoxLayout(self._card)
+        self._list.setContentsMargins(3, 3, 3, 3)
+        self._list.setSpacing(0)
+        self._card.setVisible(False)
+        whole = QVBoxLayout(self)
+        whole.setContentsMargins(0, 0, 0, 0)
+        whole.setSpacing(8)
+        whole.addLayout(self._header)
+        whole.addLayout(self._notes)
+        whole.addWidget(self._card)
+        self._title.setVisible(bool(title))
+
+    def title(self) -> str:
+        return self._title.text()
+
+    def set_title(self, text: str) -> None:
+        self._title.setText(text)
+        self._title.setVisible(bool(text))
+
+    def set_header_suffix(self, widget: QWidget) -> None:
+        self._header.addWidget(widget)
+
+    def add(self, widget: QWidget) -> None:
+        """A row goes into the card, at its end; anything else above it."""
+        if isinstance(widget, Row):
+            self._list.addWidget(widget)
+            self._card.setVisible(True)
+        else:
+            self._notes.addWidget(widget)
+
+    def remove(self, widget: QWidget) -> None:
+        """Takes the widget out, without deleting it: it may come back."""
+        widget.hide()
+        widget.setParent(None)
+        self._card.setVisible(self._list.count() > 0)
+
+    def rows(self) -> list[Row]:
+        """In their order."""
+        items = (self._list.itemAt(i) for i in range(self._list.count()))
+        return [row for item in items if item is not None and isinstance(row := item.widget(), Row)]
+
+
+class Clamp(QWidget):
+    """Its child in the middle, at most `width` wide: rows wider than that are hard to read
+    across."""
+
+    def __init__(self, child: QWidget, width: int) -> None:
+        super().__init__()
+        child.setMaximumWidth(width)
+        child.setSizePolicy(QSizePolicy.Policy.Expanding, child.sizePolicy().verticalPolicy())
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addStretch(1)
+        layout.addWidget(child, 1000)
+        layout.addStretch(1)
+
+
+def dim(widget: QWidget) -> None:
+    """Its text paler, as a subtitle's is, but still selectable, unlike a disabled one's."""
+    palette = widget.palette()
+    colour = palette.color(QPalette.ColorRole.WindowText)
+    colour.setAlphaF(0.65)
+    palette.setColor(QPalette.ColorRole.WindowText, colour)
+    widget.setPalette(palette)
+
+
+def show(widget: QWidget) -> None:
+    """Scrolls the area that holds the widget, if any, until the widget is in sight."""
+    parent = widget.parentWidget()
+    while parent is not None and not isinstance(parent, QScrollArea):
+        parent = parent.parentWidget()
+    if parent is not None:
+        parent.ensureWidgetVisible(widget)

@@ -2,222 +2,330 @@
 
 from collections.abc import Callable
 
-from gi.repository import Adw, Gdk, GLib, GObject, Gtk, Pango
+from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtGui import QIcon, QMouseEvent
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLayout,
+    QLayoutItem,
+    QMenu,
+    QStyle,
+    QWidget,
+    QWidgetItem,
+)
 
-from horda.ui import tint
+from horda.ui.rows import heading, tool_button, tooltip
+from horda.ui.tab_view import Page, TabView
+from horda.ui.tint import rgba, text_colour
 
 TAB_HEIGHT = 34
 """As tall as a button in a header bar."""
 
-CSS = f"""
-.horda-tab {{
-  min-height: {TAB_HEIGHT}px; padding: 0 2px 0 8px; border-radius: 9px 9px 4px 4px;
-}}
-.horda-tab.pinned {{ padding: 0 9px; }}
-.horda-tab:hover {{ background-color: alpha(currentColor, 0.07); }}
-.horda-tab.shown {{
-  background-color: alpha(currentColor, 0.12);
-  background-image: linear-gradient(to top, currentColor 3px, transparent 3px);
-}}
-.horda-tab > button {{ min-width: 24px; min-height: 24px; padding: 0; }}
-"""
-"""A tab looks like a flat button in a header bar, and the one that is shown like a pressed one,
-on a line of the text's colour; a tinted tab's line is its VM's colour, see `tint.TINT`. Not the
-accent colour for Projects: a VM may have that one. The bottom corners are less round, for the
-line."""
+TITLE_WIDTH = 320
+"""The most a tab's title takes; a longer one loses its start, and keeps the folder's own name."""
 
 
-class TitleBar(Gtk.WindowHandle):
+class TitleBar(QWidget):
     """Horda's name, a tab for each page of the view, and the window's buttons. The tabs take what
     width their titles need, and wrap onto more rows when they don't fit; the window's buttons stay
     beside the first row. See D_title_bar.
 
-    A click shows a tab's page, its close button or the middle button closes it, and dragging
-    it onto another tab moves it to that one's place. A right click shows the page too, and then
+    A click shows a tab's page, its close button or the middle button closes it, and dragging it
+    onto another tab moves it to that one's place. A right click shows the page too, and then
     calls `menu`, for the page's menu rather than the window's, see D_title_bar. The rest of the
-    bar moves the window, as a title bar does.
+    bar moves the window, and a double click there maximizes it, as a title bar does.
     """
 
-    def __init__(self, view: Adw.TabView, menu: Callable[[], None]) -> None:
+    def __init__(self, view: TabView, menu: Callable[[], None]) -> None:
         super().__init__()
-        tint.style(self.get_display(), CSS)
         self._view = view
         self._menu = menu
-        self._tabs: dict[Adw.TabPage, _Tab] = {}
-        self._strip = Adw.WrapBox(
-            child_spacing=3,
-            line_spacing=3,
-            hexpand=True,
-            valign=Gtk.Align.CENTER,
-            accessible_role=Gtk.AccessibleRole.TAB_LIST,
-        )
-        name = Gtk.Label(
-            label="Horda",
-            css_classes=["heading"],
-            margin_start=6,
-            margin_end=6,
-            valign=Gtk.Align.START,
-            height_request=TAB_HEIGHT,
-        )
-        start, end = _controls(Gtk.PackType.START), _controls(Gtk.PackType.END)
-        bar = Gtk.Box(spacing=6, css_classes=["toolbar"])
-        for part in (start, name, self._strip, end):
-            bar.append(part)
-        self.set_child(bar)
-        # Held: the view keeps only a weak reference, and the list would go with its signals.
-        self._pages = view.get_pages()
-        self._pages.connect("items-changed", lambda *_: self._list())
-        self._pages.connect("selection-changed", lambda *_: self._show())
+        self._tabs: dict[Page, Tab] = {}
+        """A tab keeps its widget when it moves."""
+        self._strip = QWidget()
+        self._flow = _Flow(self._strip)
+        name = heading("Horda")
+        name.setFixedHeight(TAB_HEIGHT)
+        name.setContentsMargins(6, 0, 6, 0)
+        bar = QHBoxLayout(self)
+        bar.setContentsMargins(6, 4, 4, 4)
+        bar.setSpacing(6)
+        bar.addWidget(name, 0, Qt.AlignmentFlag.AlignTop)
+        bar.addWidget(self._strip, 1)
+        bar.addLayout(self._controls(), 0)
+        view.changed.connect(self._list)
+        view.currentChanged.connect(lambda _: self._show())
         self._list()
 
+    def pop_up(self, menu: QMenu, page: Page) -> None:
+        """Shows the menu under the page's tab, until it closes; once."""
+        tab = self._tabs[page]
+        menu.popup(tab.mapToGlobal(QPoint(0, tab.height())))
+
+    def tab_of(self, page: Page) -> "Tab":
+        return self._tabs[page]
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        window = self.window().windowHandle()
+        if event.button() == Qt.MouseButton.LeftButton and window is not None:
+            window.startSystemMove()
+            return
+        super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._maximize()
+
     def _list(self) -> None:
-        """A tab for each page, in the view's order; a tab keeps its widget when it moves."""
-        pages = [self._view.get_nth_page(i) for i in range(self._view.get_n_pages())]
-        for page in [page for page in self._tabs if page not in pages]:
-            self._strip.remove(self._tabs.pop(page))
-        before = None
-        for page in pages:
+        """A tab for each page, in the view's order."""
+        pages = self._view.pages()
+        for page in self._tabs.keys() - set(pages):
+            gone = self._tabs.pop(page)
+            self._flow.take(gone)
+            gone.deleteLater()
+        for place, page in enumerate(pages):
             tab = self._tabs.get(page)
             if tab is None:
-                tab = self._tabs[page] = _Tab(self._view, page, self._move, self._menu)
-                self._strip.insert_child_after(tab, before)
-            else:
-                self._strip.reorder_child_after(tab, before)
-            before = tab
+                tab = self._tabs[page] = Tab(self._view, page, self._drop, self._menu)
+            self._flow.put(tab, place)
+            tab.refresh()
         self._show()
 
-    def paint(self, page: Adw.TabPage, colour: str | None) -> None:
-        """Tints the page's tab with the colour of its VM, `#rrggbb`; None takes the tint away."""
-        self._tabs[page].paint(colour)
-
-    def pop_up(self, popover: Gtk.Popover, page: Adw.TabPage) -> None:
-        """Shows the popover under the page's tab, pointing at it, until it closes; once."""
-        bounds = self._tabs[page].compute_bounds(self)[1]
-        at = Gdk.Rectangle()
-        at.x, at.y = round(bounds.get_x()), round(bounds.get_y())
-        at.width, at.height = round(bounds.get_width()), round(bounds.get_height())
-        popover.set_parent(self)
-        popover.set_pointing_to(at)
-        # Later: popdown() still uses the parent once the signal is done.
-        popover.connect("closed", lambda _: GLib.idle_add(popover.unparent))
-        popover.popup()
-
     def _show(self) -> None:
-        shown = self._view.get_selected_page()
-        for page, tab in self._tabs.items():
-            tab.mark_shown(page == shown)
+        shown = self._view.selected()
+        for tab in self._tabs.values():
+            tab.mark_shown(tab.page is shown)
 
-    def _move(self, page: Adw.TabPage, onto: Adw.TabPage) -> bool:
-        """Puts the page in the place of another one, but never before a pinned one; and only a
-        page of this view, should a tab of another window be dropped here."""
-        if page not in self._tabs or page == onto:
-            return False
-        position = self._view.get_page_position(onto)
-        self._view.reorder_page(page, max(position, self._view.get_n_pinned_pages()))
-        return True
+    def _drop(self, page: Page, at: QPoint) -> None:
+        """Puts the page in the place of the tab it was dropped on, but never before a pinned
+        one; dropped elsewhere, it stays where it was."""
+        found = self._strip.childAt(self._strip.mapFromGlobal(at))
+        while found is not None and not isinstance(found, Tab):
+            found = found.parentWidget()
+        if found is not None and found.page is not page:
+            self._view.reorder(page, self._view.position(found.page))
+
+    def _controls(self) -> QHBoxLayout:
+        """The window's buttons."""
+        controls = QHBoxLayout()
+        controls.setSpacing(2)
+        style = self.style()
+        for tip, icon, act in (
+            ("Minimize", QStyle.StandardPixmap.SP_TitleBarMinButton, self._minimize),
+            ("Maximize", QStyle.StandardPixmap.SP_TitleBarMaxButton, self._maximize),
+            ("Close", QStyle.StandardPixmap.SP_TitleBarCloseButton, lambda: self.window().close()),
+        ):
+            button = tool_button(tip, icon=style.standardIcon(icon))
+            button.setFixedSize(TAB_HEIGHT, TAB_HEIGHT)
+            button.clicked.connect(act)
+            controls.addWidget(button, 0, Qt.AlignmentFlag.AlignTop)
+        return controls
+
+    def _minimize(self) -> None:
+        self.window().showMinimized()
+
+    def _maximize(self) -> None:
+        window = self.window()
+        if window.isMaximized():
+            window.showNormal()
+        else:
+            window.showMaximized()
 
 
-class _Tab(Gtk.Box):
-    """A page's icon and title, and a button to close it. A pinned page has only its icon, and it
-    can be neither closed nor dragged. Whether it is pinned is read once, as Horda pins only
-    Projects, and at once."""
+class Tab(QFrame):
+    """A page's icon and title, and a button to close it. A pinned page has only its icon, or its
+    title if there is no icon, and it can be neither closed nor dragged.
+
+    A tab looks like a flat button in a header bar, and the one that is shown like a pressed one,
+    on a line of the text's colour; a tinted tab is in its VM's colour, deeper under the pointer
+    and deeper still when it is shown, on a line of the full colour.
+    """
 
     def __init__(
         self,
-        view: Adw.TabView,
-        page: Adw.TabPage,
-        move: Callable[[Adw.TabPage, Adw.TabPage], bool],
+        view: TabView,
+        page: Page,
+        drop: Callable[[Page, QPoint], None],
         menu: Callable[[], None],
     ) -> None:
-        super().__init__(
-            spacing=6, css_classes=["horda-tab"], accessible_role=Gtk.AccessibleRole.TAB
-        )
+        super().__init__()
+        self.setObjectName("tab")
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        self.setFixedHeight(TAB_HEIGHT)
+        self.page = page
         self._view = view
-        self._page = page
+        self._drop = drop
         self._menu = menu
-        icon = Gtk.Image()
-        page.bind_property("icon", icon, "gicon", GObject.BindingFlags.SYNC_CREATE)
-        page.bind_property(
-            "icon",
-            icon,
-            "visible",
-            GObject.BindingFlags.SYNC_CREATE,
-            lambda _, gicon: gicon is not None,
-        )
-        self.append(icon)
-        # Shown, not used as markup: a title names a folder in the VM. The page's tooltip is
-        # markup, which the window escapes.
-        if page.get_pinned():
-            self.add_css_class("pinned")
-            page.bind_property("title", self, "tooltip-text", GObject.BindingFlags.SYNC_CREATE)
-        else:
-            title = Gtk.Label(ellipsize=Pango.EllipsizeMode.START)
-            page.bind_property("title", title, "label", GObject.BindingFlags.SYNC_CREATE)
-            page.bind_property("tooltip", self, "tooltip-markup", GObject.BindingFlags.SYNC_CREATE)
-            close = Gtk.Button(
-                icon_name="window-close-symbolic",
-                tooltip_text="Close Tab",
-                focusable=False,
-                valign=Gtk.Align.CENTER,
-                css_classes=["flat", "circular"],
+        self._shown = False
+        self._pressed_at: QPoint | None = None
+        self._dragging = False
+        self._icon = QLabel()
+        self._title = QLabel()
+        self._title.setTextFormat(Qt.TextFormat.PlainText)
+        line = QHBoxLayout(self)
+        line.setContentsMargins(9 if page.pinned else 8, 0, 9 if page.pinned else 2, 0)
+        line.setSpacing(6)
+        line.addWidget(self._icon)
+        line.addWidget(self._title)
+        if not page.pinned:
+            fallback = self.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarCloseButton)
+            close = tool_button(
+                "Close Tab", icon=QIcon.fromTheme("window-close-symbolic", fallback)
             )
-            close.connect("clicked", lambda _: view.close_page(page))
-            self.append(title)
-            self.append(close)
+            close.setFixedSize(24, 24)
+            close.clicked.connect(lambda: view.close_page(page))
+            line.addWidget(close)
 
-        # The tab claims the press, so that the window neither moves nor maximizes; the drag is in
-        # the click's group, so that the claim leaves it be. See R_gtk_drag.
-        click = Gtk.GestureClick(button=0)
-        click.connect("pressed", lambda gesture, _, x, y: self._pressed(gesture, x, y))
-        self.add_controller(click)
-        if not page.get_pinned():
-            drag = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
-            drag.connect("prepare", lambda _, x, y: self._dragged(drag, x, y))
-            self.add_controller(drag)
-            click.group(drag)
-        drop = Gtk.DropTarget.new(Adw.TabPage, Gdk.DragAction.MOVE)
-        drop.connect("drop", lambda _, dragged, *__: move(dragged, page))
-        self.add_controller(drop)
+    @property
+    def title(self) -> str:
+        return self.page.title
+
+    @property
+    def tint(self) -> str | None:
+        """The colour of its VM."""
+        return self.page.colour
+
+    def refresh(self) -> None:
+        """Shows what the page's tab says now."""
+        page = self.page
+        icon = page.icon is not None and not page.icon.isNull()
+        if icon:
+            assert page.icon is not None
+            self._icon.setPixmap(page.icon.pixmap(16, 16))
+        self._icon.setVisible(icon)
+        metrics = self._title.fontMetrics()
+        self._title.setText(metrics.elidedText(page.title, Qt.TextElideMode.ElideLeft, TITLE_WIDTH))
+        self._title.setVisible(not (page.pinned and icon))
+        self.setToolTip(tooltip(page.tooltip or page.title))
+        self._style()
 
     def mark_shown(self, shown: bool) -> None:
         """Whether this is the tab whose page is shown."""
-        if shown:
-            self.add_css_class("shown")
-        else:
-            self.remove_css_class("shown")
+        if shown != self._shown:
+            self._shown = shown
+            self._style()
 
-    def paint(self, colour: str | None) -> None:
-        tint.paint(self, colour)
-
-    def _pressed(self, gesture: Gtk.GestureClick, x: float, y: float) -> None:
-        button = gesture.get_current_button()
-        on = self.pick(x, y, Gtk.PickFlags.DEFAULT)
-        if button == Gdk.BUTTON_PRIMARY and on is not None and on.get_ancestor(Gtk.Button):
-            return  # the close button's, which a claim here would cancel
-        if button == Gdk.BUTTON_PRIMARY:
-            self._view.set_selected_page(self._page)
-        elif button == Gdk.BUTTON_SECONDARY:
-            self._view.set_selected_page(self._page)
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        button = event.button()
+        if button == Qt.MouseButton.LeftButton:
+            self._view.select(self.page)
+            self._pressed_at = event.globalPosition().toPoint()
+        elif button == Qt.MouseButton.RightButton:
+            self._view.select(self.page)
             self._menu()
-        elif button == Gdk.BUTTON_MIDDLE and not self._page.get_pinned():
-            self._view.close_page(self._page)
+        elif button == Qt.MouseButton.MiddleButton:
+            self._view.close_page(self.page)
         else:
-            return  # the title bar's, as on the rest of it
-        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+            super().mousePressEvent(event)
 
-    def _dragged(self, drag: Gtk.DragSource, x: float, y: float) -> Gdk.ContentProvider:
-        """The page, and a picture of the tab under the pointer where it was taken."""
-        drag.set_icon(Gtk.WidgetPaintable(widget=self), int(x), int(y))
-        return Gdk.ContentProvider.new_for_value(GObject.Value(Adw.TabPage, self._page))
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._pressed_at is None or self.page.pinned:
+            return
+        moved = (event.globalPosition().toPoint() - self._pressed_at).manhattanLength()
+        if not self._dragging and moved >= QApplication.startDragDistance():
+            self._dragging = True
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._dragging:
+            self.unsetCursor()
+            self._drop(self.page, event.globalPosition().toPoint())
+        self._pressed_at = None
+        self._dragging = False
+
+    def _style(self) -> None:
+        colour = self.page.colour
+        text = text_colour(self)
+        if colour is None:
+            normal, hover, shown, line = "transparent", rgba(text, 0.07), rgba(text, 0.12), text
+            line_colour = rgba(line, 1)
+        else:
+            normal, hover, shown = rgba(colour, 0.16), rgba(colour, 0.24), rgba(colour, 0.34)
+            line_colour = rgba(colour, 1)
+        background = shown if self._shown else normal
+        under = line_colour if self._shown else "transparent"
+        self.setStyleSheet(
+            f"#tab {{ background: {background}; border: none; border-bottom: 3px solid {under};"
+            " border-top-left-radius: 9px; border-top-right-radius: 9px;"
+            " border-bottom-left-radius: 4px; border-bottom-right-radius: 4px; }"
+            f" #tab:hover {{ background: {shown if self._shown else hover}; }}"
+        )
 
 
-def _controls(side: Gtk.PackType) -> Gtk.WindowControls:
-    """The window's buttons that the desktop puts on this side, if any."""
-    controls = Gtk.WindowControls(side=side, valign=Gtk.Align.START, height_request=TAB_HEIGHT)
-    controls.bind_property(
-        "empty",
-        controls,
-        "visible",
-        GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.INVERT_BOOLEAN,
-    )
-    return controls
+class _Flow(QLayout):
+    """Widgets in a row, each as wide as it wants, onto the next row when one is full."""
+
+    SPACING = 3
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setContentsMargins(0, 0, 0, 0)
+        self._items: list[QLayoutItem] = []
+
+    def put(self, widget: QWidget, place: int) -> None:
+        """At `place`, whether it was in here already or not."""
+        found = next((item for item in self._items if item.widget() is widget), None)
+        if found is not None:
+            if self._items.index(found) == place:
+                return
+            self._items.remove(found)
+        else:
+            self.addChildWidget(widget)
+            found = QWidgetItem(widget)
+        self._items.insert(place, found)
+        self.invalidate()
+
+    def take(self, widget: QWidget) -> None:
+        self._items = [item for item in self._items if item.widget() is not widget]
+        widget.hide()
+        self.invalidate()
+
+    def addItem(self, item: QLayoutItem) -> None:
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int) -> QLayoutItem | None:
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index: int) -> QLayoutItem | None:
+        return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+    def expandingDirections(self) -> Qt.Orientation:
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        return self._lay_out(QRect(0, 0, width, 0), apply=False)
+
+    def setGeometry(self, rect: QRect) -> None:
+        super().setGeometry(rect)
+        self._lay_out(rect, apply=True)
+
+    def sizeHint(self) -> QSize:
+        return self.minimumSize()
+
+    def minimumSize(self) -> QSize:
+        size = QSize()
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        return size
+
+    def _lay_out(self, rect: QRect, *, apply: bool) -> int:
+        """Places the widgets, if `apply`; returns how high they take."""
+        x, y, row_height = rect.x(), rect.y(), 0
+        for item in self._items:
+            hint = item.sizeHint()
+            if x + hint.width() > rect.right() + 1 and row_height > 0:
+                x, y, row_height = rect.x(), y + row_height + self.SPACING, 0
+            if apply:
+                item.setGeometry(QRect(QPoint(x, y), hint))
+            x += hint.width() + self.SPACING
+            row_height = max(row_height, hint.height())
+        return y + row_height - rect.y()

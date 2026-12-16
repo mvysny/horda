@@ -28,24 +28,26 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Invariants
 
-- **Whatever comes from a VM is untrusted.** It is shown as plain text, never as markup, and never becomes part of a command but as base64 (`D_terminal_folder`) or as a port number checked to be one, for an app's page (`D_app_ports`).
+- **Whatever comes from a VM is untrusted.** It is shown as plain text, never as markup, and never becomes part of a command but as base64 (`D_terminal_folder`) or as a port number checked to be one, for an app's page (`D_app_ports`). A tooltip is markup to Qt as soon as it looks like some: it goes through `rows.tooltip`.
 - **Commands name a box only as `boxes.at` accepted it, a VM only by its UUID, and a tmux session only by Horda's own name or tmux's id.** Any other name would need quoting for a shell that may be bash or fish.
 - **ssh checks a box's key, never a VM's.** Where a VM's network isn't clean another VM can answer in its place, unless the preferences' switch refuses such a VM. See `D_vm_keys`.
-- **Nothing waits on GTK's main loop.** A VM that is off takes seconds to fail; run programs through `process.ask`, which answers later.
-- **GTK, Adw, WebKit and VTE are imported only after `horda.ui`.** That package picks their versions, and the first import decides.
+- **Nothing waits on the main loop,** GLib's, which is Qt's too. A VM that is off takes seconds to fail; run programs through `process.ask`, which answers later.
+- **Qt WebEngine is loaded before the QApplication is made:** importing `horda.ui` loads it.
+- **No application-wide event filter in Python:** PySide crashes on Qt WebEngine's own objects. A window's keys are taken at its `QWindow`, see `horda.ui.watch` (`R_qt_webengine`).
 
 ## Module map
 
 - `bin/` — `horda` starts the app from its checkout, `check` is the gate, `testbed` runs the app without a screen, `vms` keeps the real VMs to try it against.
-- `horda/` — what needs no window: the boxes and their VMs, whether another VM could pose as one, the folders in a VM, the way to its code-server and to the apps whose pages it passes on, each an ssh tunnel of its own, the tmux session that a terminal shows, a shell's or lazygit's, and the only keys tmux takes there (`horda/tmux.conf`), the connection that a VM's terminals share, waking from a suspend, running programs here and over ssh, the saved state, whether WebKit draws the pages with the GPU, each VM's colour, the terminals' themes (alacritty-theme's files, copied into `horda/alacritty-themes/`) and font, the folders opened last, the desktop entry that gives GNOME Horda's icon.
-- `horda/ui/` — the window, its tabs, Alt+A's menu and the preferences.
-- `tests/` — pytest; `desktop.py` is the headless compositor, `boxes.py` and `bin/` turn folders into boxes and VMs, each with a tmux of its own and, if asked, a lazygit, `sshd.py` puts the real ssh in between, `code_server.py` is what listens in a VM.
+- `horda/` — what needs no window: the boxes and their VMs, whether another VM could pose as one, the folders in a VM, the way to its code-server and to the apps whose pages it passes on, each an ssh tunnel of its own, the tmux session that a terminal shows, a shell's or lazygit's, and the only keys tmux takes there (`horda/tmux.conf`), the connection that a VM's terminals share, waking from a suspend, running programs here and over ssh, the saved state, whether Chromium draws the pages with the GPU, each VM's colour, the terminals' themes (alacritty-theme's files, copied into `horda/alacritty-themes/`) and font, the folders opened last, the desktop entry that gives GNOME Horda's icon, one Horda for each user.
+- `horda/ui/` — the window, its tabs, Alt+A's menu and the preferences, in PySide6; each code tab a `QWebEngineView`.
+- `tests/` — pytest; `desktop.py` is the headless compositor, `boxes.py` and `bin/` turn folders into boxes and VMs, each with a tmux of its own, `sshd.py` puts the real ssh in between, `code_server.py` is what listens in a VM.
 
 ## Conventions
 
-- **Python 3.11+, GTK 4, libadwaita, WebKitGTK, VTE, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
+- **This branch, `qt-webengine`, tries Qt WebEngine in place of WebKitGTK,** without terminals and lazygit; their code that needs no GTK stays in `horda/`, for Qt's terminal to come. See `design/ideas/qt-web-view.md`.
+- **Python 3.11+, Qt 6 through PySide6 with Qt WebEngine for the window, PyGObject's GLib and Gio for the rest, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
 - **Linux everywhere,** on the host, the boxes and the VMs: GNU tools and `/proc` are there, and nothing is done for macOS or Windows.
-- **Type hints everywhere in `horda/`, checked by `mypy --strict`.** PyGObject has no type information, so GTK calls are covered by the window tests instead.
+- **Type hints everywhere in `horda/`, checked by `mypy --strict`.** PySide6 ships its own stubs; PyGObject's GLib and Gio have none.
 - **Tests drive the real window with real keys;** only the boxes and VMs are stand-ins. No mocks.
 - **`@dataclass(frozen=True)` for data,** plain functions where no state is kept.
 - **Docs and examples use invented names,** the VMs `web` and `phone` on the box `tower`, never anybody's own setup.

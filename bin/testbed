@@ -67,22 +67,21 @@ def main() -> None:
 
 
 def run(steps: list[tuple[str, str]], desktop: Desktop, folder: Path) -> None:
-    # Only now: GTK connects to the display as soon as it is imported.
+    from PySide6.QtWidgets import QApplication
+
     from horda import state
     from horda.boxes import at
     from horda.ui.window import Window
-    from tests.window import save_png, text
+    from tests.window import close, save_png, text
 
-    from gi.repository import Adw  # isort: skip - after horda.ui, which picks the versions
-
-    desktop.set_up_gtk()
-    app = Adw.Application(application_id="local.HordaTestbed")
-    app.register()
+    # Only now that the compositor is up: Qt connects to it as the QApplication is made.
+    app = QApplication(["horda-testbed"])
+    app.setDesktopFileName("local.HordaTestbed")
     state_path = folder / "state" / "state.json"
     state.save(state_path, [at("tower")])
-    window = Window(app, state_path)
-    window.present()
-    wait_until(window.is_active)
+    window = Window(state_path)
+    window.show()
+    wait_until(window.isActiveWindow)
     try:
         for name, value in steps:
             if name == "wait":
@@ -102,7 +101,7 @@ def run(steps: list[tuple[str, str]], desktop: Desktop, folder: Path) -> None:
                 save_png(window, Path(value))
                 print(f"saved {value}")
     finally:
-        window.destroy()
+        close(window)
 
 
 main()

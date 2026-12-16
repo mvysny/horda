@@ -1,371 +1,302 @@
 """What a test sees in the window, and how it gets to a folder."""
 
+import contextlib
 import http.client
+import os
 import time
 from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import shiboken6
+from PySide6.QtCore import QPoint
+from PySide6.QtGui import QCursor, QGuiApplication, Qt, QTextDocument
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QApplication,
+    QColorDialog,
+    QLabel,
+    QLineEdit,
+    QProgressBar,
+    QScrollArea,
+    QToolButton,
+    QWidget,
+)
+
 from horda.ui.action_menu import ActionMenu
-from horda.ui.tint import PILL, TINTED
-from horda.ui.title_bar import TitleBar
-from horda.ui.vm_row import STATUS
-from horda.ui.window import LAZYGIT_ICON, TERMINAL_ICON, Window
+from horda.ui.folder_list import FolderRow
+from horda.ui.preferences import Preferences
+from horda.ui.projects_tab import NEW_BOX
+from horda.ui.rows import Group, Row, Spinner
+from horda.ui.title_bar import Tab
+from horda.ui.vm_row import STATUS, VMRow
+from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 
-from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gtk, Vte, WebKit  # isort: skip - after horda.ui, which picks the versions
+
+def close(window: Window) -> None:
+    """As the user closes it, and then gone, as Python may hold it for long."""
+    if shiboken6.isValid(window):
+        window.close()
+        window.deleteLater()
+        wait_until(lambda: not shiboken6.isValid(window))
 
 
-def widgets(parent: Gtk.Widget) -> Iterator[Gtk.Widget]:
-    """Everything visible below a widget, top to bottom."""
-    child = parent.get_first_child()
-    while child is not None:
-        if child.get_mapped():
+def widgets(parent: QWidget) -> Iterator[QWidget]:
+    """Everything visible below a widget, also in its dialogs and menus."""
+    for child in parent.findChildren(QWidget):
+        if child.isVisible():
             yield child
-            yield from widgets(child)
-        child = child.get_next_sibling()
+
+
+def _top(widget: QWidget) -> tuple[int, int]:
+    """Where a widget is, for the order things are read in: top to bottom, left to right."""
+    at = widget.mapToGlobal(QPoint())
+    return at.y(), at.x()
+
+
+def _rows(window: Window) -> list[Row]:
+    return sorted((w for w in widgets(window) if isinstance(w, Row)), key=_top)
 
 
 def rows(window: Window) -> dict[str, str]:
-    """The VMs or the folders, whichever are shown, with what is said about each: a VM's starts
-    with its state, from its icon's tooltip, a folder's ends with its VM's name in brackets, from
-    its pill."""
-    shown = (w for w in widgets(window) if isinstance(w, Adw.ActionRow))
-    return {row.get_title(): _about(row) for row in shown}
+    """The VMs or the folders, whichever are shown, top to bottom, with what is said about each: a
+    VM's starts with its state, from its sign's tooltip, a folder's ends with its VM's name in
+    brackets, from its pill."""
+    return {row.title(): _about(row) for row in _rows(window)}
 
 
-def _about(row: Adw.ActionRow) -> str:
-    said = row.get_subtitle()
-    if (pill := _pill(row)) is not None:
-        return f"{said} [{pill.get_label()}]"
-    status = next((w for w in widgets(row) if w.has_css_class(STATUS)), None)
+def _about(row: Row) -> str:
+    said = row.subtitle()
+    if isinstance(row, FolderRow):
+        return f"{said} [{row.pill.text()}]"
+    status = next((w for w in widgets(row) if w.objectName() == STATUS), None)
     if status is not None:
-        state = status.get_tooltip_text()
+        state = tip(status)
         return f"{state} · {said}" if said else state
     return said
 
 
 def pills(window: Window) -> dict[str, str | None]:
     """The folders that are shown, by name, with the colour of each one's pill."""
-    shown = (w for w in widgets(window) if isinstance(w, Adw.ActionRow))
-    return {row.get_title(): _tint(pill) for row in shown if (pill := _pill(row)) is not None}
-
-
-def _pill(row: Adw.ActionRow) -> Gtk.Label | None:
-    """The pill with the VM's name on a folder's row."""
-    return next((w for w in widgets(row) if w.has_css_class(PILL)), None)
+    return {row.title(): row.pill.tint for row in _rows(window) if isinstance(row, FolderRow)}
 
 
 def groups(window: Window) -> list[tuple[str, list[str]]]:
     """The groups of rows that are shown, each with its title and the titles of its rows."""
-    shown = (w for w in widgets(window) if isinstance(w, Adw.PreferencesGroup))
+    shown = sorted((w for w in widgets(window) if isinstance(w, Group)), key=_top)
     return [
-        (group.get_title(), [w.get_title() for w in widgets(group) if isinstance(w, Adw.ActionRow)])
-        for group in shown
+        (group.title(), [row.title() for row in group.rows() if row.isVisible()]) for group in shown
     ]
 
 
 def labels(window: Window) -> str:
-    return "\n".join(w.get_label() for w in widgets(window) if isinstance(w, Gtk.Label))
+    return "\n".join(w.text() for w in widgets(window) if isinstance(w, QLabel))
 
 
 def meters(window: Window) -> str:
-    return " ".join(w.get_text() for w in widgets(window) if isinstance(w, Gtk.ProgressBar))
+    return " ".join(w.text() for w in widgets(window) if type(w) is QProgressBar)
 
 
 def waiting(window: Window) -> bool:
     """Whether a spinner is shown, as for a VM that starts or shuts down."""
-    return any(isinstance(w, Adw.Spinner) for w in widgets(window))
+    return any(isinstance(w, Spinner) for w in widgets(window))
+
+
+def search(window: Window) -> QLineEdit:
+    found = window.findChildren(QLineEdit)
+    return next(w for w in found if w.placeholderText().startswith("Type to find"))
 
 
 def searched(window: Window) -> str:
     """What is in the search."""
-    return next(w.get_text() for w in widgets(window) if isinstance(w, Gtk.SearchEntry))
+    return search(window).text()
 
 
-def row(window: Window, title: str) -> Adw.ActionRow:
+def new_box(window: Window) -> QLineEdit:
+    return next(w for w in window.findChildren(QLineEdit) if w.placeholderText() == NEW_BOX)
+
+
+def focus() -> QWidget | None:
+    return QApplication.focusWidget()
+
+
+def has_keys(window: Window) -> bool:
+    """Whether mutter gives the keys to the window. Not yet for a moment after a menu or a dialog
+    over it closed, whatever Qt's focus widget says: a key then goes to what is gone. See
+    R_qt_webengine."""
+    return QGuiApplication.focusWindow() is window.windowHandle()
+
+
+def row(window: Window, title: str) -> Row:
     """The VM or the folder of this name."""
-    return next(
-        w for w in widgets(window) if isinstance(w, Adw.ActionRow) and w.get_title() == title
-    )
+    return next(w for w in _rows(window) if w.title() == title)
 
 
-def button(window: Window, name: str) -> Gtk.Button | Gtk.MenuButton:
-    """A visible button with this label or tooltip, also a label beside an icon."""
-    buttons = (w for w in widgets(window) if isinstance(w, Gtk.Button | Gtk.MenuButton))
+def button(window: Window, name: str) -> QAbstractButton:
+    """A visible button with this text or tooltip."""
+    buttons = (w for w in widgets(window) if isinstance(w, QAbstractButton))
+    return next(b for b in buttons if name in b.text() or name in tip(b))
 
-    def said(button: Gtk.Button | Gtk.MenuButton) -> str:
-        content = button.get_child()
-        if isinstance(content, Adw.ButtonContent):
-            return content.get_label()
-        return button.get_label() or button.get_tooltip_text() or ""
 
-    return next(b for b in buttons if name in said(b))
+def tip(widget: QWidget) -> str:
+    """The widget's tooltip as Qt shows it: as markup if it looks like some, as `QToolTip` does,
+    else as it is."""
+    said = widget.toolTip()
+    document = QTextDocument()
+    if Qt.mightBeRichText(said):
+        document.setHtml(said)
+    else:
+        document.setPlainText(said)
+    return document.toPlainText()
+
+
+def shown(window: Window, text: str) -> bool:
+    """Whether a button with this text is shown."""
+    return any(isinstance(w, QAbstractButton) and w.text() == text for w in widgets(window))
+
+
+def _tabs(window: Window) -> list[Tab]:
+    """The tabs in the title bar, in their order."""
+    return sorted((w for w in widgets(window) if isinstance(w, Tab)), key=_top)
 
 
 def tabs(window: Window) -> list[tuple[str, str | None]]:
-    """The tabs of folders and terminals in their order: what each says, see `said`, and the
-    colour it is tinted with."""
-    titled = (tab for tab in _tabs(window) if any(isinstance(w, Gtk.Label) for w in widgets(tab)))
-    return [(said(tab), _tint(tab)) for tab in titled]
+    """The tabs of folders in their order: what each says, and the colour it is tinted with."""
+    return [(tab.title, tab.tint) for tab in _tabs(window) if not tab.page.pinned]
 
 
 def titles(window: Window) -> list[str]:
-    """Of the folders' and terminals' tabs, in their order."""
+    """Of the folders' tabs, in their order."""
     return [title for title, _ in tabs(window)]
 
 
-def said(tab: Gtk.Widget) -> str:
-    """What a tab in the title bar says: its title, after `>_ ` if its icon is a terminal's, or
-    after `⎇ ` if it is lazygit's. Projects shows only its icon, and its title as the tooltip."""
-    label = next((w for w in widgets(tab) if isinstance(w, Gtk.Label)), None)
-    if label is None:
-        return tab.get_tooltip_text() or ""
-    return _with_icon(label.get_label(), tab.get_first_child().get_gicon())
-
-
-def _with_icon(title: str, icon: Gio.Icon | None) -> str:
-    if icon is not None and icon.equal(TERMINAL_ICON):
-        return f">_ {title}"
-    if icon is not None and icon.equal(LAZYGIT_ICON):
-        return f"⎇ {title}"
-    return title
-
-
-def _tabs(window: Window) -> list[Gtk.Widget]:
-    """The tabs in the title bar, in their order."""
-    bar = next(w for w in widgets(window) if isinstance(w, TitleBar))
-    return [w for w in widgets(bar) if w.get_accessible_role() == Gtk.AccessibleRole.TAB]
-
-
-def menu(window: Window) -> list[str]:
-    """The lines of Alt+A's menu, if it is open: each action's title and its keys, as GTK writes
-    them, and whether it is greyed out."""
-    shown = next((w for w in widgets(window) if isinstance(w, ActionMenu)), None)
-    if shown is None:
-        return []
-    lines = [w for w in widgets(shown) if isinstance(w, Gtk.ListBoxRow)]
-    return [_line(line) for line in lines]
-
-
-def menu_closed(window: Window) -> None:
-    """Waits until Alt+A's menu is closed, the focus is out of it, and the compositor has heard it:
-    until then, the next key would go to the menu."""
-
-    def closed() -> bool:
-        focus = window.get_focus()
-        return not menu(window) and (focus is None or focus.get_ancestor(ActionMenu) is None)
-
-    wait_until(closed)
-    window.get_display().sync()
-
-
-def _line(line: Gtk.ListBoxRow) -> str:
-    title = next(w for w in widgets(line) if isinstance(w, Gtk.Label)).get_label()
-    keys = next(w for w in widgets(line) if isinstance(w, Adw.ShortcutLabel)).get_accelerator()
-    return f"{title} {keys}" + ("" if line.get_sensitive() else " (greyed)")
-
-
-def menu_points_at(window: Window, title: str) -> bool:
-    """Whether Alt+A's menu points at the tab that says this, see `said`."""
-    shown = next(w for w in widgets(window) if isinstance(w, ActionMenu))
-    at = shown.get_pointing_to()[1]
-    bounds = tab(window, title).compute_bounds(shown.get_parent())[1]
-    return (at.x, at.y, at.width, at.height) == tuple(
-        round(n) for n in (bounds.get_x(), bounds.get_y(), bounds.get_width(), bounds.get_height())
-    )
-
-
-def _tint(tinted: Gtk.Widget) -> str | None:
-    """`#rrggbb`, from the class that tints a tab or a pill; None if none does."""
-    found = (name for name in tinted.get_css_classes() if name.startswith(TINTED))
-    return next((f"#{name.removeprefix(TINTED)}" for name in found), None)
-
-
-def drag_tab(
-    window: Window, desktop: Desktop, title: str, onto: str | None = None, down: float = 0
-) -> None:
-    """Drags the tab of this title with the pointer onto the place of another one, or this far
-    down, and drops it."""
-    start = _point_at(window, desktop, tab(window, title))
-    desktop.button(True)
-    # As a hand does: GTK starts no drag in the first 100 ms of a press. See R_gtk_drag.
-    held = time.monotonic() + 0.2
-    wait_until(lambda: time.monotonic() > held)
-    end = start if onto is None else _centre(window, tab(window, onto))
-    # A first step starts the drag, so it goes past GTK's threshold also to a narrow tab next door;
-    # the rest go to the tab it is dropped on.
-    x, y = end.x - start.x, down
-    past = Gtk.Settings.get_default().get_property("gtk-dnd-drag-threshold") + 2
-    first = max(0.1, past / max(abs(x), abs(y)))
-    desktop.move(x * first, y * first, 1)
-    desktop.move(x * (1 - first), y * (1 - first), 9)
-    desktop.button(False)
-
-
-def click(window: Window, desktop: Desktop, widget: Gtk.Widget, button: str = "left") -> None:
-    """Clicks the middle of the widget with the pointer, with a button of `desktop.BUTTONS`."""
-    _point_at(window, desktop, widget)
-    desktop.button(True, button)
-    desktop.button(False, button)
-
-
-def _point_at(window: Window, desktop: Desktop, widget: Gtk.Widget) -> Graphene.Point:
-    """Moves the pointer to the middle of the widget, and says where that is in the window."""
-    # Where the pointer is in the window, as the test can't know where the window is on the screen;
-    # and again after each move, as a window that just opened still moves into its place under the
-    # pointer. See R_headless_keys.
-    seen: list[tuple[float, float]] = []
-    pointer = Gtk.EventControllerMotion(propagation_phase=Gtk.PropagationPhase.CAPTURE)
-    pointer.connect("motion", lambda _, x, y: seen.append((x, y)))
-    window.add_controller(pointer)
-    desktop.point()
-    centre = _centre(window, widget)
-    for moves in range(6):
-        x, y = centre.x - seen[-1][0], centre.y - seen[-1][1]
-        if abs(x) < 1 and abs(y) < 1:
-            break
-        if moves == 5:
-            raise AssertionError(f"the pointer stays at {seen[-1]}, not at {centre.x, centre.y}")
-        desktop.move(x, y, 1)
-    window.remove_controller(pointer)
-    return centre
-
-
-def _centre(window: Window, widget: Gtk.Widget) -> Graphene.Point:
-    """Where the middle of the widget is in the window. Only once the window has laid it out: a
-    tab that just moved or closed has a new place only after the main loop ran, as while the
-    pointer moved."""
-    return widget.compute_bounds(window)[1].get_center()
-
-
-def tab(window: Window, title: str) -> Gtk.Widget:
-    """The first tab in the title bar that says this, see `said`."""
-    found = next((tab for tab in _tabs(window) if said(tab) == title), None)
+def tab(window: Window, title: str) -> Tab:
+    """The first tab in the title bar that says this."""
+    found = next((tab for tab in _tabs(window) if tab.title == title), None)
     if found is None:
         raise AssertionError(f"no tab {title!r}")
     return found
 
 
+def tab_order(window: Window) -> list[str]:
+    """The titles of the tabs in their order, the one that is shown in brackets."""
+    shown = window.tabs.selected()
+    pages = window.tabs.pages()
+    return [f"[{page.title}]" if page is shown else page.title for page in pages]
+
+
+def menu(window: Window) -> list[str]:
+    """The lines of Alt+A's menu, if it is open: each action's title and its keys, and whether it
+    is greyed out."""
+    shown = next((w for w in widgets(window) if isinstance(w, ActionMenu)), None)
+    if shown is None:
+        return []
+    return [f"{title} {keys}" + ("" if on else " (greyed)") for title, keys, on in shown.lines()]
+
+
+def menu_closed(window: Window) -> None:
+    """Waits until Alt+A's menu is closed and the window has the keys again: until then, the next
+    key would go to the menu, or nowhere."""
+    wait_until(lambda: not menu(window) and has_keys(window))
+
+
+def preferences_closed(window: Window) -> None:
+    """Waits until the preferences are closed and the window has the keys again."""
+    wait_until(lambda: preferences_dialog(window) is None and has_keys(window))
+
+
+def menu_points_at(window: Window, title: str) -> bool:
+    """Whether Alt+A's menu is right under the tab that says this."""
+    shown = next(w for w in widgets(window) if isinstance(w, ActionMenu))
+    under = tab(window, title)
+    return shown.pos() == under.mapToGlobal(QPoint(0, under.height()))
+
+
 def dots(window: Window) -> dict[str, str | None]:
     """The VMs by name, with the colour of each one's dot."""
-    shown = (w for w in widgets(window) if isinstance(w, Adw.ActionRow))
     return {
-        row.get_title(): colour(menu.get_child().get_paintable())
-        for row in shown
-        for menu in widgets(row)
-        if isinstance(menu, Gtk.MenuButton)
+        vm.title(): colour(button)
+        for vm in _rows(window)
+        if isinstance(vm, VMRow)
+        for button in widgets(vm)
+        if isinstance(button, QToolButton) and button.menu() is not None
     }
 
 
-def colour(dot: object) -> str | None:
-    """`#rrggbb` in the middle of a dot; None if there is nothing there, as in a ring."""
-    if not isinstance(dot, Gdk.Texture):
-        return None
-    downloader = Gdk.TextureDownloader.new(dot)
-    downloader.set_format(Gdk.MemoryFormat.R8G8B8A8)
-    pixels, stride = downloader.download_bytes()
-    middle = dot.get_height() // 2 * stride + dot.get_width() // 2 * 4
-    red, green, blue, alpha = pixels.get_data()[middle : middle + 4]
-    return f"#{red:02x}{green:02x}{blue:02x}" if alpha else None
+def colour(button: QToolButton) -> str | None:
+    """`#rrggbb` in the middle of a button's dot; None if there is nothing there, as in a ring."""
+    image = button.icon().pixmap(64, 64).toImage()
+    middle = image.pixelColor(image.width() // 2, image.height() // 2)
+    return middle.name() if middle.alpha() else None
 
 
 def pick_colour(window: Window, desktop: Desktop, vm: str, item: str) -> None:
     """Picks an item of the VM's colour menu, with the keys."""
-    wait_until(window.is_active)  # takes the keys again after a dialog
-    menu = button(window, f"The colour of {vm}'s tabs")
-    menu.grab_focus()
-    desktop.press("Enter")
+    wait_until(lambda: has_keys(window))  # not at once after a menu or a dialog
+    opener = button(window, f"The colour of {vm}'s tabs")
+    assert isinstance(opener, QToolButton)
+    opener.setFocus()
+    wait_until(lambda: focus() is opener)
+    shown = opener.menu()
+    assert shown is not None
+    desktop.press(" ", until=shown.isVisible)  # see Desktop.press
 
-    def focused() -> str:
-        focus = window.get_focus()
-        return focus.get_property("text") if focus.get_ancestor(Gtk.PopoverMenu) else ""
+    def active() -> str:
+        line = shown.activeAction()
+        return "" if line is None else line.text()
 
-    wait_until(focused)
-    for _ in range(3):
-        if focused() == item:
+    for _ in range(4):
+        if active() == item:
             desktop.press("Enter")
-            wait_until(lambda: not menu.get_popover().get_visible())
-            # Until the compositor has heard that the menu is gone, the next key would go there.
-            window.get_display().sync()
+            wait_until(lambda: not shown.isVisible())
             return
-        before = focused()
+        before = active()
         desktop.press("Down")
-        wait_until(lambda before=before: focused() != before)
+        wait_until(lambda before=before: active() != before)
     raise AssertionError(f"no {item} in the menu")
 
 
-def colour_dialog() -> Gtk.ColorChooserDialog:
-    """The one that is open."""
-    shown: list[Gtk.ColorChooserDialog] = []
+def colour_dialog() -> QColorDialog:
+    """The one that is open, once it has the keyboard."""
+    found: list[QColorDialog] = []
 
     def find() -> bool:
-        windows = Gtk.Window.list_toplevels()
-        shown[:] = [w for w in windows if isinstance(w, Gtk.ColorChooserDialog) and w.is_active()]
-        return bool(shown)
+        windows = QApplication.topLevelWidgets()
+        found[:] = [w for w in windows if isinstance(w, QColorDialog) and w.isActiveWindow()]
+        return bool(found)
 
     wait_until(find)
-    return shown[0]
+    return found[0]
+
+
+def preferences_dialog(window: Window) -> Preferences | None:
+    return next((w for w in widgets(window) if isinstance(w, Preferences)), None)
+
+
+def _web(window: Window) -> QWebEngineView | None:
+    return next((w for w in widgets(window) if isinstance(w, QWebEngineView)), None)
 
 
 def page(window: Window) -> str:
     """The title of the web page that is shown."""
-    return next((w.get_title() for w in widgets(window) if isinstance(w, WebKit.WebView)), "")
+    web = _web(window)
+    return "" if web is None else web.page().title()
 
 
 def zoom(window: Window) -> float:
     """How far the page that is shown is zoomed, as the page itself sees it: it is narrower."""
-    web = next(w for w in widgets(window) if isinstance(w, WebKit.WebView))
-    width = int(_ask_pages(window, "return innerWidth")[0])
-    return round(web.get_width() / width, 2) if width else 0  # 0 until the page is laid out
-
-
-def gpu(window: Window) -> bool:
-    """Whether WebKit draws the page that is shown with the GPU, as Horda told it."""
-    web = next(w for w in widgets(window) if isinstance(w, WebKit.WebView))
-    policy = web.get_settings().get_hardware_acceleration_policy()
-    return bool(policy == WebKit.HardwareAccelerationPolicy.ALWAYS)
+    web = _web(window)
+    assert web is not None
+    width = int(_ask_pages(window, "innerWidth")[0] or 0)
+    return round(web.width() / width, 2) if width else 0  # 0 until the page is laid out
 
 
 def wheeled(window: Window) -> float:
     """The clicks of the wheel that the page shown has seen, as VS Code reads them; down is
     negative. See tests.code_server.PAGE."""
-    return float(_ask_pages(window, "return wheeled")[0])
-
-
-def terminal(window: Window) -> str:
-    """What the terminal that is shown shows. Right after a key that opens or switches a tab, still
-    the old tab's, until GTK has handled the key: see `open_terminal`."""
-    shown = (w for w in widgets(window) if isinstance(w, Vte.Terminal))
-    return "\n".join(w.get_text_format(Vte.Format.TEXT) for w in shown)
-
-
-def open_terminal(window: Window, desktop: Desktop) -> None:
-    """Alt+T, and waits until the new terminal is shown and its program printed something: until
-    GTK has handled the key, `terminal` reads the tab it came from."""
-    before = {id(w) for w in widgets(window) if isinstance(w, Vte.Terminal)}
-    desktop.press("Alt+t")
-
-    def printed() -> bool:
-        shown = (w for w in widgets(window) if isinstance(w, Vte.Terminal) and id(w) not in before)
-        return any(w.get_text_format(Vte.Format.TEXT).strip() for w in shown)
-
-    wait_until(printed, 10)
-
-
-def prompted(window: Window) -> bool:
-    """Whether bash, as the stand-in for ssh starts it, waits for a command; `#` if root runs it."""
-    return terminal(window).rstrip().endswith(("$", "#"))
-
-
-def tab_order(window: Window) -> list[str]:
-    """The titles of the tabs in their order, after `>_ ` for a terminal and `⎇ ` for lazygit, the
-    one that is shown in brackets."""
-    view = next(w for w in widgets(window) if isinstance(w, Adw.TabView))
-    shown = view.get_selected_page()
-    pages = (view.get_nth_page(i) for i in range(view.get_n_pages()))
-    titles = ((p, _with_icon(p.get_title(), p.get_icon())) for p in pages)
-    return [f"[{title}]" if p == shown else title for p, title in titles]
+    return float(_ask_pages(window, "wheeled")[0])
 
 
 def open_folder(window: Window, desktop: Desktop, name: str) -> None:
@@ -395,39 +326,106 @@ def fetch(address: str) -> bytes:
 
 
 def text(window: Window) -> str:
-    """Everything there is to read, in the web page and the terminal too."""
-    words = "return document.title + '\\n' + (document.body?.innerText ?? '')"
-    return "\n".join([labels(window), meters(window), *_ask_pages(window, words), terminal(window)])
+    """Everything there is to read, in the web page too."""
+    words = "document.title + '\\n' + (document.body?.innerText ?? '')"
+    return "\n".join([labels(window), meters(window), *map(str, _ask_pages(window, words))])
+
+
+def click(window: Window, desktop: Desktop, widget: QWidget, button: str = "left") -> None:
+    """Clicks the middle of the widget with the pointer, with a button of `desktop.BUTTONS`."""
+    _point_at(window, desktop, widget)
+    desktop.button(True, button)
+    desktop.button(False, button)
+
+
+def scroll(window: Window, desktop: Desktop, widget: QWidget, pixels: int) -> None:
+    """Scrolls this far down with two fingers on a touchpad, over the middle of the widget."""
+    _point_at(window, desktop, widget)
+    desktop.scroll(pixels)
+
+
+def scrolled(window: Window) -> int:
+    """How far down the list shown in Projects is scrolled, in pixels."""
+    area = next(w for w in widgets(window) if isinstance(w, QScrollArea))
+    return area.verticalScrollBar().value()
+
+
+def drag_tab(
+    window: Window, desktop: Desktop, title: str, onto: str | None = None, down: float = 0
+) -> None:
+    """Drags the tab of this title with the pointer onto the place of another one, or this far
+    down, and drops it."""
+    start = _point_at(window, desktop, tab(window, title))
+    desktop.button(True)
+    end = start if onto is None else _centre(window, tab(window, onto))
+    x, y = end.x() - start.x(), down
+    # A first step past Qt's threshold starts the drag, also to a narrow tab next door; the rest go
+    # to the tab it is dropped on.
+    past = QApplication.startDragDistance() + 2
+    first = max(0.1, past / max(abs(x), abs(y)))
+    desktop.move(x * first, y * first, 1)
+    desktop.move(x * (1 - first), y * (1 - first), 9)
+    desktop.button(False)
+
+
+def _point_at(window: Window, desktop: Desktop, widget: QWidget) -> QPoint:
+    """Moves the pointer to the middle of the widget, and says where that is in the window.
+
+    Where the pointer is in the window, Qt has from the compositor's last move, as the test can't
+    know where the window is on the screen; and again after each move. See R_headless_keys."""
+    desktop.point()
+    centre = _centre(window, widget)
+    for moves in range(6):
+        pointer = window.mapFromGlobal(QCursor.pos())
+        x, y = centre.x() - pointer.x(), centre.y() - pointer.y()
+        if abs(x) < 1 and abs(y) < 1:
+            break
+        if moves == 5:
+            raise AssertionError(f"the pointer stays at {pointer}, not at {centre}")
+        desktop.move(x, y, 1)
+    return centre
+
+
+def _centre(window: Window, widget: QWidget) -> QPoint:
+    """Where the middle of the widget is in the window."""
+    return widget.mapTo(window, widget.rect().center())
 
 
 def save_png(window: Window, path: Path) -> None:
     """A picture of the window as it is now."""
-    # code-server's text is there a second or two before it can be seen.
-    drawn = "for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)"
-    _ask_pages(window, drawn)
-    # The window itself is also a moment late, and a new tab slides in.
-    settled = []
-    GLib.timeout_add(500, lambda: settled.append(True))
-    wait_until(lambda: settled)
-    snapshot = Gtk.Snapshot()
-    paintable = Gtk.WidgetPaintable(widget=window)
-    paintable.snapshot(snapshot, window.get_width(), window.get_height())
-    texture = window.get_renderer().render_texture(snapshot.to_node(), None)
-    assert texture.save_to_png(str(path)), f"can't write {path}"
+    # The page is drawn a moment after it has its text.
+    later = time.monotonic() + 1
+    wait_until(lambda: time.monotonic() > later)
+    assert window.grab().save(str(path)), f"can't write {path}"
 
 
-def _ask_pages(window: Window, script: str) -> list[str]:
-    """What the body of a JavaScript function returns in the page that is shown, if one is."""
-    pages = [w for w in widgets(window) if isinstance(w, WebKit.WebView)]
-    answers = []
+def web_processes() -> set[int]:
+    """The processes that run pages for this test, Chromium's renderers, but not those that just
+    ended. Children of its zygote, so they are looked for among all of this process's
+    descendants."""
+    children: dict[int, list[int]] = {}
+    for entry in Path("/proc").iterdir():
+        if entry.name.isdigit():
+            with contextlib.suppress(OSError, ValueError, IndexError):
+                stat = (entry / "stat").read_text()
+                parent = int(stat[stat.rindex(")") + 2 :].split()[1])
+                children.setdefault(parent, []).append(int(entry.name))
+    found, todo = set(), [os.getpid()]
+    while todo:
+        for child in children.get(todo.pop(), []):
+            todo.append(child)
+            with contextlib.suppress(OSError):
+                if b"--type=renderer" in Path("/proc", str(child), "cmdline").read_bytes():
+                    found.add(child)
+    return found
 
-    def answered(web: WebKit.WebView, result: Gio.AsyncResult) -> None:
-        try:
-            answers.append(web.call_async_javascript_function_finish(result).to_string())
-        except GLib.Error as e:
-            answers.append(f"the page doesn't answer: {e.message}")
 
-    for web in pages:
-        web.call_async_javascript_function(script, -1, None, None, None, None, answered)
-    wait_until(lambda: len(answers) == len(pages), 10)
+def _ask_pages(window: Window, expression: str) -> list[object]:
+    """What a JavaScript expression comes to in the page that is shown, if one is."""
+    web = _web(window)
+    if web is None:
+        return []
+    answers: list[object] = []
+    web.page().runJavaScript(expression, 0, answers.append)
+    wait_until(lambda: answers, 10)
     return answers

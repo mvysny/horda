@@ -2,16 +2,20 @@
 
 from collections.abc import Callable, Mapping
 
-from gi.repository import Adw, Gdk, Gtk
+import shiboken6
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtWidgets import QApplication, QFrame, QVBoxLayout, QWidget
 
 from horda import folders
 from horda.boxes import VM, State
 from horda.colours import Colours
 from horda.folders import Folder, Haystack, Listing
-from horda.ui import tint
+from horda.ui.rows import CARD, Group, Row, label, tool_button
+from horda.ui.tint import Pill
 
 
-class FolderRow(Adw.ActionRow):
+class FolderRow(Row):
     """One folder: its name, where it is and whether its VM is off; at the end, its VM's name on a
     pill of the VM's colour, `#rrggbb` or None, which looks like the tab the folder opens in.
 
@@ -19,7 +23,7 @@ class FolderRow(Adw.ActionRow):
     `on_forget`, at once, as nothing is lost that opening the folder again wouldn't bring back.
 
     Not the name in the VM's colour: as text, a colour has to be darkened to be read on the light
-    background, which turns orange into red; and a subtitle that is part coloured would be markup.
+    background, which turns orange into red.
     """
 
     def __init__(
@@ -28,47 +32,37 @@ class FolderRow(Adw.ActionRow):
         colour: str | None,
         on_forget: Callable[[Folder], None] | None = None,
     ) -> None:
-        # Without use_markup=False, a folder called "<b>" in a VM would be read as markup.
-        super().__init__(use_markup=False, activatable=True)
+        super().__init__(activatable=True)
         self.folder = folder
         self.set_title(folder.name)
         about = f"~/{folder.path}"
         if folder.vm.state is not State.RUNNING:
             about += f" · {folder.vm.state.value}"
         self.set_subtitle(about)
-        self._pill = tint.pill(folder.vm.label, colour)
-        self.add_suffix(self._pill)
+        self.pill = Pill(folder.vm.label, colour)
+        self.add_suffix(self.pill)
+        self._on_forget = on_forget
         if on_forget is not None:
-            forget = Gtk.Button(
-                icon_name="window-close-symbolic",
-                tooltip_text=f"Forget {folder.name}; nothing changes in the VM",
-                valign=Gtk.Align.CENTER,
-                # A click leaves the focus where it was, mostly in the search.
-                focus_on_click=False,
-                css_classes=["flat", "circular"],
-            )
-            forget.connect("clicked", lambda _: on_forget(folder))
+            # A click leaves the focus where it was, mostly in the search.
+            forget = tool_button(f"Forget {folder.name}; nothing changes in the VM", text="✕")
+            forget.clicked.connect(lambda: on_forget(folder))
             self.add_suffix(forget)
-            delete = Gtk.EventControllerKey()
-            delete.connect("key-pressed", lambda _, key, code, held: self._deleted(key, held))
-            self.add_controller(delete)
-            self._on_forget = on_forget
 
-    def _deleted(self, key: int, held: Gdk.ModifierType) -> bool:
-        """Whether that was Delete, with no Ctrl, Alt or Shift; then the folder is forgotten."""
-        if key not in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete):
-            return False
-        if held & Gtk.accelerator_get_default_mod_mask():
-            return False
-        self._on_forget(self.folder)
-        return True
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        """Delete, with no Ctrl, Alt or Shift, forgets the folder."""
+        held = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        delete = event.key() == Qt.Key.Key_Delete and held == Qt.KeyboardModifier.NoModifier
+        if delete and self._on_forget is not None:
+            self._on_forget(self.folder)
+            return
+        super().keyPressEvent(event)
 
     def paint(self, colour: str | None) -> None:
         """The VM's colour, which the user changed."""
-        tint.paint(self._pill, colour)
+        self.pill.paint(colour)
 
 
-class FolderList(Gtk.Box):
+class FolderList(QWidget):
     """Takes the folders of the VMs, the folders opened last and what was typed, and shows the
     matches in two groups: under Recent those opened last, also in a VM that is off, as
     folders.search orders them; then the others, as Haystack.search orders them.
@@ -77,7 +71,7 @@ class FolderList(Gtk.Box):
     """
 
     def __init__(self, colours: Colours, on_open: Callable[[Folder], None]) -> None:
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=24)
+        super().__init__()
         self._colours = colours
         self._haystack = Haystack({})
         self._recent: list[Folder] = []
@@ -87,17 +81,27 @@ class FolderList(Gtk.Box):
         self._up_to_date = False
         self._open_best = False
         self._on_open = on_open
-        self._recent_group = Adw.PreferencesGroup(title="Recent", visible=False)
-        self._others_group = Adw.PreferencesGroup(visible=False)
+        self._recent_group = Group("Recent")
+        self._recent_group.setVisible(False)
+        self._others_group = Group()
+        self._others_group.setVisible(False)
         self._recent_rows: list[FolderRow] = []
         self._other_rows: list[FolderRow] = []
         # In a card, where the matches would be.
-        self._empty = Gtk.Label(margin_top=24, margin_bottom=24, wrap=True, hexpand=True)
-        self._nothing = Gtk.Box(css_classes=["card"])
-        self._nothing.append(self._empty)
+        self._empty = label(wrap=True)
+        self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._nothing = QFrame()
+        self._nothing.setObjectName(CARD)
+        inside = QVBoxLayout(self._nothing)
+        inside.setContentsMargins(12, 24, 12, 24)
+        inside.addWidget(self._empty)
         self._others_group.add(self._nothing)
-        self.append(self._recent_group)
-        self.append(self._others_group)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(24)
+        layout.addWidget(self._recent_group)
+        layout.addWidget(self._others_group)
+        layout.addStretch(1)
 
     def set_listings(self, listings: Mapping[VM, Listing], looking: bool) -> None:
         """Each VM's folders; `looking` if more may come."""
@@ -144,12 +148,13 @@ class FolderList(Gtk.Box):
         asked, typed, haystack = self._search, self._typed, self._haystack
 
         def recent_found(recent: list[Folder], error: str | None) -> None:
-            # A slower answer to what was typed before must not replace the present one.
-            if asked != self._search:
+            # A slower answer to what was typed before must not replace the present one; nor go
+            # to a list whose window is gone.
+            if asked != self._search or not shiboken6.isValid(self):
                 return
 
             def others_found(others: list[Folder], other_error: str | None) -> None:
-                if asked == self._search:
+                if asked == self._search and shiboken6.isValid(self):
                     shown = {folder.key for folder in recent}
                     others = [folder for folder in others if folder.key not in shown]
                     self._show(recent, others, error or other_error)
@@ -160,36 +165,36 @@ class FolderList(Gtk.Box):
 
     def _show(self, recent: list[Folder], others: list[Folder], error: str | None) -> None:
         # The match the user went to with the keys stays chosen; if it is gone, the best one. Not
-        # in a tab in the background: the row would keep the focus when that tab is shown again.
-        focused = (row for row in self._recent_rows + self._other_rows if row.is_focus())
-        chosen = next((row.folder.key for row in focused if row.get_mapped()), None)
+        # while the list isn't shown: the row would keep the focus when it is shown again.
+        focus = QApplication.focusWidget()
+        focused = (row for row in self._recent_rows + self._other_rows if row is focus)
+        chosen = next((row.folder.key for row in focused if row.isVisible()), None)
         self._recent_rows = self._fill(self._recent_group, self._recent_rows, recent)
         self._other_rows = self._fill(self._others_group, self._other_rows, others)
         rows = self._recent_rows + self._other_rows
-        if chosen is not None and rows:
-            keys = [row.folder.key for row in rows]
-            rows[keys.index(chosen) if chosen in keys else 0].grab_focus()
 
-        self._recent_group.set_visible(bool(recent))
+        self._recent_group.setVisible(bool(recent))
         self._others_group.set_title("Other folders" if recent else "")
         # The recent matches may be all there is; or not yet, or not all that could be found.
         nothing = not others and (not recent or self._looking or error is not None)
         looked = "Still looking for folders…" if self._looking else "No such folder in a running VM"
-        self._empty.set_label(error or looked)
-        self._nothing.set_visible(nothing)
-        self._others_group.set_visible(bool(others) or nothing)
+        self._empty.setText(error or looked)
+        self._nothing.setVisible(nothing)
+        self._others_group.setVisible(bool(others) or nothing)
+        if chosen is not None and rows:
+            keys = [row.folder.key for row in rows]
+            rows[keys.index(chosen) if chosen in keys else 0].setFocus()
         self._up_to_date = True
         if self._open_best and not self._looking:
             self._open_first()
 
-    def _fill(
-        self, group: Adw.PreferencesGroup, rows: list[FolderRow], found: list[Folder]
-    ) -> list[FolderRow]:
+    def _fill(self, group: Group, rows: list[FolderRow], found: list[Folder]) -> list[FolderRow]:
         """Puts a row for each folder in the group, in place of the rows it had."""
         for row in rows:
             group.remove(row)
+            row.deleteLater()
         rows = [FolderRow(folder, self._colours.of(folder.vm)) for folder in found]
         for row in rows:
-            row.connect("activated", lambda row: self._on_open(row.folder))
+            row.activated.connect(lambda row=row: self._on_open(row.folder))
             group.add(row)
         return rows

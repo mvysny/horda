@@ -73,7 +73,7 @@ def test_remembers_whether_horda_connects_only_to_vms_whose_network_is_clean(tmp
     assert (only_clean(path), load(path)) == (False, [at("tower")])
 
 
-def test_remembers_whether_webkit_draws_the_pages_with_the_gpu(tmp_path):
+def test_remembers_whether_the_pages_are_drawn_with_the_gpu(tmp_path):
     path = tmp_path / "state.json"
     assert pages_use_gpu(path) is True
     save_pages_use_gpu(path, False)

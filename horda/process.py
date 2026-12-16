@@ -1,4 +1,5 @@
-"""Runs programs without making the window wait for them. Every callback is on GTK's main loop.
+"""Runs programs without making the window wait for them. Every callback is on the main loop,
+GLib's, which on Linux is Qt's too, see horda.__main__.check_loop.
 
 What a program prints is read in pieces, and only up to a limit: a VM can answer without end.
 """

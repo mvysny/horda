@@ -10,8 +10,6 @@ filterwarnings = ["ignore::DeprecationWarning:gi.*"]
 [tool.mypy]
 strict = true
 files = ["horda"]
-# PyGObject ships no type information, so every GTK class is Any to mypy.
-disallow_subclassing_any = false
 
 [[tool.mypy.overrides]]
 module = ["gi.*", "yaml"]

@@ -33,7 +33,10 @@ answer, 2026-12-15, was at first to stay with GTK 4; later that day, after the g
 port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
 
 - `Q_terminals`: VTE is GTK's alone, and qtermwidget has no Python bindings in Fedora or Ubuntu.
-  Write bindings? Draw the terminals in a page?
+  Write bindings? Draw the terminals in a page? What the terminals need beyond a widget stays on
+  the branch: the tmux sessions (`horda/shell.py`, `horda/tmux.conf`), `ssh.login`, the connection
+  that a VM's terminals share (`horda/master.py`), the themes and the font, and waking from a
+  suspend.
 - `Q_updates`: Qt WebEngine's Chromium is said to trail Chromium's own by months, with security
   fixes brought back by Qt; how far, and how Fedora's updates follow. The page engine is where a VM
   could reach the host, so this weighs most.
@@ -44,4 +47,9 @@ port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
 
 1. Done, 2026-12-15: WebKit with "Draw pages with the GPU" off; see Why.
 2. The port, in the branch `qt-webengine`, which the owner works in to see whether Qt holds up.
+   Done, 2026-12-15: the window in PySide6, each code tab a `QWebEngineView` with a profile per
+   VM, no terminals, no lazygit; the gate is green. What Qt needed is in R_qt_webengine, and the
+   touchpad, which Qt WebEngine scrolled 6 times too far, in R_touchpad_scrolling. To see on the
+   laptop: a long Claude Code chat, the GPU's pool over a run like WebKit's (R_gpu_memory), the
+   side bar's "…" menus and the scroll bars of Why, and the touchpad.
 3. Before it merges: `Q_terminals` and `Q_updates`.

@@ -13,6 +13,11 @@ tab; a terminal in the same VM and folder goes next to it, in a tmux session tha
 connection and the window, and is a tab again when Horda starts. The folders you opened last come
 first, also those in a VM that is off.
 
+**This branch, `qt-webengine`,** is Horda on Qt 6 and Qt WebEngine, which is Chromium inside, in
+place of GTK 4 and WebKitGTK: to see whether code-server runs better there, how fast, how well, and
+whether the GPU's memory fills up (`design/ideas/qt-web-view.md`). It has no terminals, no lazygit
+and no terminal preferences; the rest works as on master.
+
 ## Why yet another agentic IDE?
 
 Horda isn't one. It has no editor, no agent chat and no diff viewer: the IDE is the code-server in
@@ -79,10 +84,7 @@ added in Horda by its hostname. A box needs:
 - [code-server](https://github.com/coder/code-server), running as a service of the user that ssh logs
   in as. Horda reads its address and its password from `~/.config/code-server/config.yaml` and logs
   you in. Keep `auth: password`: other users of your computer can reach the forwarded port too. Keep
-  `cert: false`, as ssh encrypts already,
-- tmux, which keeps each terminal's shell, and the agent in it, running while Horda is away,
-- if you want it, [lazygit](https://github.com/jesseduffield/lazygit), where your login shell finds
-  it, as in `~/.local/bin`.
+  `cert: false`, as ssh encrypts already.
 
 A VM doesn't need fzf: it only lists its folders, and Horda searches the lists of all VMs at once.
 
@@ -94,13 +96,13 @@ project. The less a VM holds, the less an accident in it can cost.
 On your computer, from your distribution's own packages. On Fedora:
 
 ```
-sudo dnf install python3-gobject gtk4 libadwaita webkitgtk6.0 vte291-gtk4 python3-pyyaml openssh-clients fzf
+sudo dnf install python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml openssh-clients fzf
 ```
 
 On Ubuntu 26.04:
 
 ```
-sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit-6.0 gir1.2-vte-3.91 python3-yaml openssh-client fzf libglib2.0-bin
+sudo apt install python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml openssh-client fzf libglib2.0-bin
 ```
 
 Get a checkout of this repository and start it:
@@ -137,30 +139,10 @@ Host web
   is off opens all the same: its tab starts the VM, says that it boots, and shows code-server once
   the VM answers. A folder that is gone, or whose VM or box is, is left out. Its `×`, or Delete,
   takes a folder off the list at once; it is back the next time you open it.
-- **A terminal** opens with Alt+T, right after the tab you are in, logged in to the same VM, in the
-  folder that tab shows; from a terminal, where its shell is now. Its title names the folder it
-  started in. It is a tmux session in the VM, which goes on when the connection is lost, when your
-  computer sleeps and when Horda ends; the tab connects again by itself. The wheel and Shift+Page
-  Up scroll back through what it showed, Shift+Page Down on, unless a program in it, such as an
-  editor, has a screen of its own. tmux's own keys are off in it, also those of your tmux config,
-  so no window or pane opens that no tab shows; your config's options, such as the history's length,
-  still hold. It closes when its shell ends. Closing it ends the session, and asks first if
-  something other than the shell still runs in it. Alt+I in it shows code-server again on the
-  folder it started in, right after it if its tab was closed.
-- **lazygit** opens with Alt+A and then G, right after the tab you are in, in the folder where a
-  terminal would open; it has no key of its own. It runs in a tmux session as a terminal's shell
-  does, without a shell around it, so `q` closes its tab. If it fails as it starts, its tab stays
-  and shows what it said. What it copies stays in the VM, and a link it opens goes nowhere: neither
-  reaches your computer.
-- **Every tmux session** in a running VM has a tab once Horda starts, also one you started by hand.
-- **Preferences**, the button at the bottom of Projects, or Alt+A and then `,`, set how the
-  terminals look, with a few lines to try it on. The font is any monospace one on your computer, at
-  any size, from GTK's font dialog; until you pick one, it is the one GNOME gives terminals. The
-  colours are the 180 themes of [alacritty-theme](https://github.com/alacritty/alacritty-theme),
-  each with a swatch, and a search. Every terminal takes what you choose at once, a theme also with
-  the arrow keys, so you can look through them. Until you pick one, it is Catppuccin Latte. Their
-  Advanced page can have WebKit draw code-server's pages without the GPU, from Horda's next start,
-  should a page glitch or the GPU's memory fill up. Enter or Escape closes the preferences.
+- **Preferences**, the button at the bottom of Projects, or Alt+A and then `,`: whether Horda
+  connects only to VMs that no other VM can pose as, and whether Chromium draws code-server's pages
+  with the GPU, from Horda's next start, should a page glitch or the GPU's memory fill up. Escape
+  closes them.
 - **A link** in code-server opens in your normal browser, also one in an extension's panel, such as
   Claude Code's chat. A link to an app that runs in the VM, such as the `localhost:8080` that a web
   app opens as it starts, opens there too, at a port of Horda's that leads to the app: between
@@ -171,7 +153,7 @@ Host web
   and its name dimmed, a grey ⏸ while it is paused or shutting down.
 - **Start** a VM with the Start in its row. Its folders can be found as soon as it answers.
 - **Shut a VM down** with Shut down: its system is asked to shut down, as by its power button,
-  and a spinner turns until the VM is off. Its tmux sessions end with it. A VM that ignores the
+  and a spinner turns until the VM is off. A VM that ignores the
   request goes on running; Shut down asks again.
 - **A colour** per VM tints its tabs, and a line of it marks the tab that is shown, so a glance
   says in which VM a tab is. In Projects, each folder names its VM on a pill of that colour. A new
@@ -179,16 +161,15 @@ Host web
   it away.
 - **Add a box** at the bottom of the list. The `−` next to a box only makes Horda forget it.
 - **The tabs** are in the title bar, after Horda's name, each titled with its folder's own name,
-  such as `shop`; a terminal's has a terminal's icon in front, and lazygit's a branch. The tooltip
+  such as `shop`. The tooltip
   names the VM and the whole folder. They wrap onto more rows when they don't fit, so every one
   stays in sight; the window's buttons stay beside the first row.
 - **Move a tab** by dragging it onto another one, or with the keys below. Projects stays first.
 - **Close a tab** with its `×`, with Ctrl+Alt+W, or click it with the middle button.
 - **The action menu**, Alt+A, opens under the tab you are in; a right click on a tab shows that tab
-  and opens the menu under it. It has a new terminal, code-server for a
-  terminal's folder, lazygit, closing the tab, Projects and the preferences, each with its keys, so
-  it reminds you of them. What the tab can't do is greyed out. In the menu, the last of those keys
-  alone does it too, such as T for Alt+T, and so do Enter on a line and a click; any other key of
+  and opens the menu under it. It has closing the tab, Projects and the preferences, each with its
+  keys, so it reminds you of them. What the tab can't do is greyed out. In the menu, the last of
+  those keys alone does it too, such as W for Ctrl+Alt+W, and so do Enter on a line and a click; any other key of
   Horda's closes the menu and does what it does elsewhere. Escape or Alt+A closes it.
 
 ### Keys
@@ -198,24 +179,20 @@ Host web
 | Alt+1 to Alt+9 | any tab | show the first to the ninth tab after Projects |
 | Alt+0, Alt+Home | any tab | show Projects, with the focus in its search |
 | Alt+Page Up, Alt+Page Down | any tab | show the tab before or after, up to the first or the last |
-| Shift+Alt+Page Up, Shift+Alt+Page Down | a folder or a terminal | move the tab one place back or on; never before Projects |
-| Ctrl+Alt+W | a folder or a terminal | closes the tab, as its `×` does |
-| Ctrl+= or Ctrl++, Ctrl+- | any tab | zoom every code-server page and terminal in or out, as a browser does; Projects stays as it is |
-| Ctrl+0 | any tab | zooms the pages and terminals back to 100 % |
+| Shift+Alt+Page Up, Shift+Alt+Page Down | a folder | move the tab one place back or on; never before Projects |
+| Ctrl+Alt+W | a folder | closes the tab, as its `×` does |
+| Ctrl+= or Ctrl++, Ctrl+- | any tab | zoom every code-server page in or out, as a browser does; Projects stays as it is |
+| Ctrl+0 | any tab | zooms the pages back to 100 % |
 | letters | Projects | go into the search, also while a button has the focus |
 | Enter | the search | opens the first match, once all running VMs have answered |
 | Tab, then Up and Down | the search | go to the matches, or to the recent folders, and through them; Enter opens one |
 | Delete | a recent folder above the boxes | takes it off Recent, as its `×` does |
 | Escape | Projects | empties the search and goes back to the boxes |
-| Alt+T | a folder or a terminal | opens a terminal in the same VM and folder, right after the tab |
-| Alt+I | a terminal | shows code-server on the folder the terminal started in |
 | Alt+A | any tab | opens the action menu under the tab: what can be done there, each with its keys |
-| Ctrl+Shift+C, Ctrl+Shift+V | a terminal | copy and paste |
 
-Horda takes these keys and no others. Every other key goes to the page or the terminal in the tab,
-so Ctrl+Tab, Ctrl+Page Up, Ctrl+Page Down and Ctrl+W belong to code-server or the shell, and so do
-Alt with the arrows, a word back and on in a shell, and Shift+Alt with them, which shrink and
-expand code-server's selection. Neither gets the ones above. Alt+0 to Alt+9 and Ctrl+0 go by the
+Horda takes these keys and no others. Every other key goes to the page in the tab, so Ctrl+Tab,
+Ctrl+Page Up, Ctrl+Page Down and Ctrl+W belong to code-server, and so do Alt with the arrows and
+Shift+Alt with them, which shrink and expand code-server's selection. Neither gets the ones above. Alt+0 to Alt+9 and Ctrl+0 go by the
 key's place on the keyboard, not by what it types: on a French or Czech keyboard they need no
 Shift. Ctrl+= and Ctrl+- go by what the key types, with Shift or without.
 

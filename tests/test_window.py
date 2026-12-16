@@ -1,62 +1,74 @@
 """The whole window, on a real compositor and with real keys. Only the boxes and VMs are folders."""
 
-import contextlib
 import itertools
 import os
 import re
 import shutil
 import signal
 import socket
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID
 
 import pytest
+import shiboken6
+from gi.repository import GLib
+from PySide6.QtCore import QPoint
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QCheckBox, QLabel, QToolButton
 
 from horda import state
 from horda.boxes import LOCAL, VM, State, at
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen, local_port
 from horda.colours import PALETTE
 from horda.desktop_entry import CHECKOUT, entry
+from horda.gpu import Gpu
 from horda.ui import preferences, projects_tab, vm_row
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 from tests.window import (
     button,
     click,
+    close,
     colour_dialog,
     dots,
     drag_tab,
     fetch,
-    gpu,
+    focus,
     groups,
     labels,
     meters,
+    new_box,
     open_folder,
     open_tabs,
     page,
     pick_colour,
     pills,
-    prompted,
+    preferences_closed,
+    preferences_dialog,
     row,
     rows,
+    scroll,
+    scrolled,
+    search,
     searched,
+    shown,
     tab,
     tab_order,
     tabs,
-    terminal,
+    tip,
     titles,
     waiting,
+    web_processes,
     wheeled,
     widgets,
     zoom,
 )
 
-from gi.repository import Adw, Gdk, GLib, Gtk  # isort: skip - after horda.ui, which picks the versions
-
 
 def focus_new_box(window: Window) -> None:
-    next(w for w in widgets(window) if isinstance(w, Adw.EntryRow)).grab_focus()
+    new_box(window).setFocus()
 
 
 def test_tells_gnome_its_icon_through_a_desktop_entry_of_this_checkout(open_window):
@@ -92,14 +104,13 @@ def test_the_projects_stay_in_the_middle_as_wide_as_they_read_well(boxes, open_w
     boxes.vm("local", "web", "work/shop")
     window = open_window()
     wait_until(lambda: "web" in rows(window))
-    assert window.get_width() > projects_tab.WIDTH + 200
-    search = next(w for w in widgets(window) if isinstance(w, Gtk.SearchEntry))
-    for part in (search, row(window, "web")):
+    assert window.width() > projects_tab.WIDTH + 200
+    for part in (search(window), row(window, "web")):
         # Once laid out: a new row is shown a moment before.
-        wait_until(lambda part=part: part.compute_bounds(window)[1].get_width() > 100)
-        place = part.compute_bounds(window)[1]
-        assert projects_tab.WIDTH - 10 < place.get_width() <= projects_tab.WIDTH
-        assert abs(place.get_x() + place.get_width() / 2 - window.get_width() / 2) < 1
+        wait_until(lambda part=part: part.width() > 100)
+        x = part.mapTo(window, QPoint()).x()
+        assert projects_tab.WIDTH - 10 < part.width() <= projects_tab.WIDTH
+        assert abs(x + part.width() / 2 - window.width() / 2) <= 1
 
 
 def test_shows_how_busy_a_box_is(boxes, open_window):
@@ -134,7 +145,7 @@ def test_escape_goes_back_from_the_matches_too(boxes, open_window, desktop):
     desktop.type("shop")
     wait_until(lambda: "shop" in rows(window))
     desktop.press("Tab")
-    wait_until(lambda: window.get_focus() == row(window, "shop"))
+    wait_until(lambda: focus() is row(window, "shop"))
     desktop.press("Escape")
     wait_until(lambda: "web" in rows(window))
     # The focus went back, so typing searches again.
@@ -155,12 +166,12 @@ def test_the_chosen_match_stays_chosen_while_the_vms_change(
     desktop.type("sh")
     wait_until(lambda: "shed" in rows(window))
     chosen = row(window, "shed")
-    chosen.grab_focus()
+    chosen.setFocus()
     # Asked again, and refused as before: nothing changed.
     refused = boxes.root / "refused"
     tries = refused.read_text().count("\n")
     wait_until(lambda: refused.read_text().count("\n") > tries + 1)
-    assert window.get_focus() == chosen
+    assert focus() is chosen
     # It answers, with another match.
     (phone / "home" / "work" / "shell").mkdir(parents=True)
     wait_until(lambda: "shell" in rows(window))
@@ -181,7 +192,7 @@ def test_starts_a_vm_and_opens_its_folder(boxes, open_window, desktop, code_serv
     code_server(boxes.vm("tower", "web", "work/shop", state="off"))
     window = open_window("tower")
     wait_until(lambda: rows(window) == {"web": "Off"})
-    button(window, "Start").grab_focus()
+    button(window, "Start").setFocus()
     desktop.press("Enter")
     wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
     # The button had the focus and is gone; typing still searches, and Enter opens.
@@ -196,7 +207,7 @@ def test_says_why_a_vm_does_not_start(boxes, open_window, desktop):
     (boxes.vm("tower", "web", state="off") / "cannot-start").touch()
     window = open_window("tower")
     wait_until(lambda: rows(window) == {"web": "Off"})
-    button(window, "Start").grab_focus()
+    button(window, "Start").setFocus()
     desktop.press("Enter")
     wait_until(lambda: "It didn't start: error: Failed to start" in rows(window)["web"])
     assert rows(window)["web"].startswith("Off · It didn't start")
@@ -209,12 +220,12 @@ def test_a_vm_that_ends_at_once_can_be_started_again(boxes, open_window, desktop
     window = open_window("tower")
     wait_until(lambda: rows(window) == {"web": "Off"})
     start = button(window, "Start")
-    start.grab_focus()
+    start.setFocus()
     desktop.press("Enter")
     wait_until(lambda: rows(window) == {"web": "Off · Starting…"})
     assert waiting(window) and not shown(window, "Start")
     wait_until(lambda: rows(window) == {"web": "Off"})
-    assert start.get_visible() and not waiting(window)
+    assert start.isVisible() and not waiting(window)
 
 
 def test_shuts_a_vm_down_and_waits_until_it_is_off(boxes, open_window, desktop):
@@ -222,7 +233,7 @@ def test_shuts_a_vm_down_and_waits_until_it_is_off(boxes, open_window, desktop):
     window = open_window("tower")
     wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
     assert not waiting(window)
-    button(window, "Shut down").grab_focus()
+    button(window, "Shut down").setFocus()
     desktop.press("Enter")
     wait_until(lambda: (web / "asked-to-shut-down").exists())
     assert rows(window) == {"web": "Running · Shutting down…"} and waiting(window)
@@ -236,7 +247,7 @@ def test_shuts_a_vm_down_and_waits_until_it_is_off(boxes, open_window, desktop):
     (web / "state").write_text("off\n")
     wait_until(lambda: rows(window) == {"web": "Off"})
     assert not waiting(window)
-    button(window, "Start").grab_focus()
+    button(window, "Start").setFocus()
     desktop.press("Enter")
     wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
 
@@ -246,11 +257,11 @@ def test_says_why_a_vm_does_not_shut_down(boxes, open_window, desktop):
     window = open_window("tower")
     wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
     shutdown = button(window, "Shut down")
-    shutdown.grab_focus()
+    shutdown.setFocus()
     desktop.press("Enter")
     wait_until(lambda: "It didn't shut down: error: Failed to shutdown" in rows(window)["web"])
     assert rows(window)["web"].startswith("Running · 2 folders\n") and not waiting(window)
-    assert shutdown.get_visible()
+    assert shutdown.isVisible()
 
 
 def test_a_paused_vm_says_so_and_offers_nothing(boxes, open_window):
@@ -258,11 +269,6 @@ def test_a_paused_vm_says_so_and_offers_nothing(boxes, open_window):
     window = open_window("tower")
     wait_until(lambda: rows(window) == {"web": "Paused or shutting down · Paused or shutting down"})
     assert not shown(window, "Start") and not shown(window, "Shut down")
-
-
-def shown(window: Window, label: str) -> bool:
-    """Whether a button with this label is shown."""
-    return any(isinstance(w, Gtk.Button) and w.get_label() == label for w in widgets(window))
 
 
 def vm_id(vm: Path) -> str:
@@ -281,7 +287,7 @@ def test_the_folders_opened_last_come_first(boxes, open_window, desktop, code_se
     wait_until(lambda: list(rows(window))[:3] == ["shop", "api", "web"])
     assert rows(window)["api"] == "~/work/api [web]"
     # Kept, and two keys away.
-    window.destroy()
+    close(window)
     window = open_window()
     wait_until(lambda: list(rows(window))[:2] == ["shop", "api"])
     desktop.press("Tab")
@@ -325,7 +331,7 @@ def test_a_recent_folder_starts_its_vm_and_its_tab_waits_until_it_booted(
     desktop.press("Alt+Home")
     wait_until(lambda: rows(window).get("shop") == "~/work/shop [web on tower]")
     # The focus is back in the search, not in the row: there, Tab would go on to the box.
-    assert window.get_focus().get_ancestor(Gtk.SearchEntry) is not None
+    assert focus() is search(window)
     desktop.press("Tab")
     desktop.press("Enter")
     wait_until(lambda: "booting up" in labels(window))
@@ -347,7 +353,7 @@ def test_says_why_the_vm_of_a_recent_folder_does_not_start(
     desktop.press("Enter")
     wait_until(lambda: "web didn't start: error: Failed to start domain" in labels(window))
     (web / "cannot-start").unlink()
-    button(window, "Try again").activate()
+    button(window, "Try again").click()
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
 
 
@@ -373,35 +379,36 @@ def test_delete_or_the_x_forgets_a_recent_folder_at_once(boxes, open_window, des
 
     # With the keys: the next one takes its place, and the focus, so Delete goes on down the list.
     desktop.press("Tab")
-    wait_until(lambda: window.get_focus() == row(window, "shop"))
+    wait_until(lambda: focus() is row(window, "shop"))
     desktop.press("Delete")
     wait_until(lambda: list(rows(window)) == ["api", "docs", "web"])
-    assert window.get_focus() == row(window, "api")
+    assert focus() is row(window, "api")
     assert state.recent(state_path) == [api, docs]
 
     # With the pointer: the focus stays where it was. Once the new rows are laid out, as the
     # pointer goes by where they are, and a hand is slower than the window.
     def laid_out() -> bool:
-        api, docs = (row(window, name).compute_bounds(window)[1] for name in ("api", "docs"))
-        return docs.get_y() >= api.get_y() + api.get_height() > 0
+        api, docs = (row(window, name) for name in ("api", "docs"))
+        top = api.mapTo(window, QPoint()).y()
+        return docs.mapTo(window, QPoint()).y() >= top + api.height() > 0
 
     wait_until(laid_out)
     click(window, desktop, button(window, "Forget docs"))
     wait_until(lambda: list(rows(window)) == ["api", "web"])
-    assert window.get_focus() == row(window, "api")
+    assert focus() is row(window, "api")
     assert state.recent(state_path) == [api]
 
     # The last one: the group is gone, the focus is back in the search, and letters find folders,
     # none of them a recent one.
     desktop.press("Delete")
     wait_until(lambda: list(rows(window)) == ["web"])
-    assert window.get_focus().get_ancestor(Gtk.SearchEntry) is not None
+    assert focus() is search(window)
     assert state.recent(state_path) == []
     desktop.type("api")
     wait_until(lambda: groups(window) == [("", ["api"])])
 
     # Kept.
-    window.destroy()
+    close(window)
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 4 folders")
     assert list(rows(window)) == ["web"]
@@ -423,17 +430,18 @@ def test_the_recent_matches_come_first_and_not_again_after_them(
     )
     assert rows(window)["shell"] == "~/work/shell · off [attic]"
 
-    # Down goes on from the recent ones to the others; once they are laid out, as GTK goes by
+    # Down goes on from the recent ones to the others; once they are laid out, as Horda goes by
     # where they are, and a hand is slower than the window.
     def laid_out() -> bool:
-        shell, shop = (row(window, name).compute_bounds(window)[1] for name in ("shell", "shop"))
-        return shop.get_y() >= shell.get_y() + shell.get_height() > 0
+        shell, shop = (row(window, name) for name in ("shell", "shop"))
+        top = shell.mapTo(window, QPoint()).y()
+        return shop.mapTo(window, QPoint()).y() >= top + shell.height() > 0
 
     wait_until(laid_out)
     desktop.press("Tab")
     desktop.press("Down")
     desktop.press("Down")
-    wait_until(lambda: window.get_focus() == row(window, "shop"))
+    wait_until(lambda: focus() is row(window, "shop"))
     desktop.press("Enter")
     wait_until(lambda: page(window) == "/home/work/shop:")
     # Now it is a recent one too, and the best match.
@@ -562,18 +570,38 @@ def test_forgets_a_box(boxes, open_window, desktop, state_path):
     boxes.vm("tower", "web")
     window = open_window("tower")
     wait_until(lambda: "web" in rows(window))
-    button(window, "Forget tower").grab_focus()
+    button(window, "Forget tower").setFocus()
     desktop.press("Enter")
     wait_until(lambda: "web" not in rows(window))
     assert state.load(state_path) == []
 
 
-def test_a_folder_name_is_never_markup(boxes, open_window, desktop):
-    boxes.vm("local", "<i>web", "work/<b>bold & co")
+def test_two_fingers_scroll_projects_too(boxes, open_window, desktop):
+    """Window._touchpad hands on a page's scroll alone: Qt would give one it sent on to the row
+    under the pointer, never to the list around it."""
+    for n in range(25):
+        boxes.vm("local", f"vm{n:02}")
+    window = open_window()
+    wait_until(lambda: "vm24" in rows(window))
+    scroll(window, desktop, row(window, "vm03"), 100)
+    wait_until(lambda: scrolled(window) > 0)
+
+
+def test_a_folder_name_is_never_markup(boxes, open_window, desktop, code_server):
+    """Nor are the tooltips that name it: Qt shows one as markup if it starts like some."""
+    code_server(boxes.vm("local", "<i>web", "work/<b>bold & co"))
     window = open_window()
     wait_until(lambda: "<i>web" in labels(window) and "2 folders" in labels(window))
+    assert tip(button(window, "The colour of")) == "The colour of <i>web's tabs"
     desktop.type("bold")
     wait_until(lambda: "<b>bold & co" in labels(window))
+    desktop.press("Enter")
+    wait_until(lambda: titles(window) == ["<b>bold & co"])
+    assert tip(tab(window, "<b>bold & co")) == "<i>web · ~/work/<b>bold & co"
+    desktop.press("Alt+Home")
+    wait_until(lambda: "<b>bold & co" in rows(window))
+    forget = tip(button(window, "Forget <b>bold"))
+    assert forget == "Forget <b>bold & co; nothing changes in the VM"
 
 
 def test_does_not_overwrite_a_state_it_can_not_read(open_window, state_path):
@@ -643,7 +671,7 @@ def test_alt_0_puts_the_focus_in_the_search_wherever_it_was_in_projects(
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
     desktop.press("Alt+0")
     wait_until(lambda: tab_order(window) == ["[Projects]", "shop"])
-    assert window.get_focus().get_ancestor(Gtk.SearchEntry) is not None
+    assert focus() is search(window)
     open_folder(window, desktop, "api")
     wait_until(lambda: page(window) == "/home/work/api:")
 
@@ -715,7 +743,7 @@ def test_a_click_shows_a_tab_and_its_x_or_the_middle_button_closes_one(
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/api:x")
     shop = tab(window, "shop")
-    click(window, desktop, next(w for w in widgets(shop) if isinstance(w, Gtk.Button)))
+    click(window, desktop, next(w for w in widgets(shop) if isinstance(w, QToolButton)))
     wait_until(lambda: titles(window) == ["api", "docs"])
     click(window, desktop, tab(window, "docs"), "middle")
     wait_until(lambda: titles(window) == ["api"])
@@ -749,18 +777,20 @@ def test_the_tabs_follow_horda_in_the_title_bar_and_wrap_onto_more_rows(
     names = ("shop-storefront", "billing-payments", "user-documentation")
     code_server(boxes.vm("local", "web", *(f"work/{name}" for name in names)))
     window = open_window()
-    window.set_default_size(600, 500)
-    wait_until(lambda: window.get_width() == 600)
     open_tabs(window, desktop, *names)
+    window.resize(600, 500)
     shown = [tab(window, title) for title in ["Projects", *titles(window)]]
-    places = [shown_tab.compute_bounds(window)[1] for shown_tab in shown]
-    name = next(w for w in widgets(window) if isinstance(w, Gtk.Label) and w.get_label() == "Horda")
-    assert name.compute_bounds(window)[1].get_x() < places[0].get_x()
-    assert len({place.get_y() for place in places}) > 1
-    assert all(place.get_x() + place.get_width() <= 600 for place in places)
+
+    def places() -> list[QPoint]:
+        return [shown_tab.mapTo(window, QPoint()) for shown_tab in shown]
+
+    wait_until(lambda: window.width() == 600 and len({place.y() for place in places()}) > 1)
+    name = next(w for w in widgets(window) if isinstance(w, QLabel) and w.text() == "Horda")
+    assert name.mapTo(window, QPoint()).x() < places()[0].x()
+    assert all(place.x() + t.width() <= 600 for t, place in zip(shown, places(), strict=True))
     # Each as wide as its title needs, and no wider.
-    for shown_tab, place in zip(shown, places, strict=True):
-        assert place.get_width() == shown_tab.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+    for shown_tab in shown:
+        assert shown_tab.width() == shown_tab.sizeHint().width()
 
 
 def test_other_keys_that_change_tabs_elsewhere_go_to_the_page(
@@ -842,7 +872,7 @@ def test_tries_again_after_a_crash(boxes, open_window, desktop, code_server):
     for pid in web_processes():
         os.kill(int(pid), signal.SIGKILL)
     wait_until(lambda: "The page crashed." in labels(window))
-    button(window, "Try again").activate()
+    button(window, "Try again").click()
     wait_until(lambda: page(window) == "/home/work/shop:")
     assert server.logins == 2
 
@@ -892,9 +922,6 @@ def test_each_vm_has_a_colour_of_its_own_on_its_tabs(
     assert pills(window) == {"phone-app": PALETTE[0], "web-app": PALETTE[1]}
 
 
-# What Gtk.ColorDialog shows is a ColorChooserDialog, whose calls are deprecated for an app's own
-# use. With them, the test chooses a colour as the user would type it into the dialog.
-@pytest.mark.filterwarnings("ignore:Gtk.*is deprecated:DeprecationWarning")
 def test_the_user_changes_the_colour_of_a_vm_or_takes_it_away(
     boxes, open_window, desktop, code_server
 ):
@@ -917,14 +944,13 @@ def test_the_user_changes_the_colour_of_a_vm_or_takes_it_away(
     pick_colour(window, desktop, "web", "Choose a colour…")
     dialog = colour_dialog()
     desktop.press("Escape")
-    wait_until(lambda: not dialog.get_visible())
+    wait_until(lambda: not (shiboken6.isValid(dialog) and dialog.isVisible()))
     assert tabs(window) == [("shop", PALETTE[1])]
     pick_colour(window, desktop, "web", "Choose a colour…")
     dialog = colour_dialog()
-    chosen = Gdk.RGBA()
-    chosen.parse("#123456")
-    dialog.set_rgba(chosen)
-    dialog.response(Gtk.ResponseType.OK)
+    # As the user would type it into the dialog.
+    dialog.setCurrentColor(QColor("#123456"))
+    dialog.accept()
     wait_until(lambda: tabs(window) == [("shop", "#123456")])
     assert dots(window) == {"web": "#123456"} and pills(window) == {"shop": "#123456"}
 
@@ -986,7 +1012,7 @@ def test_ctrl_plus_and_minus_zoom_every_page_and_the_zoom_is_kept(
     desktop.press("Ctrl+=")
     wait_until(lambda: zoom(window) == 1.1)
     assert state.zoom(state_path) == 1.1
-    window.destroy()
+    close(window)
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:" and zoom(window) == 1.1)
@@ -1010,7 +1036,7 @@ def test_says_when_code_server_does_not_run(boxes, open_window, desktop, code_se
     shutil.rmtree(vm / "home" / ".config")
     code_server(vm)
     # On another port, which Try again reads, and connects anew.
-    button(window, "Try again").activate()
+    button(window, "Try again").click()
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
 
 
@@ -1161,7 +1187,7 @@ def test_an_app_opens_in_the_normal_browser_at_a_port_of_horda_s_own(
     wait_until(lambda: len(opened.read_text().splitlines()) == 2)
     assert opened.read_text().splitlines() == [f"open {address}"] * 2
     # It ends with the VM's last tab.
-    button(window, "Close Tab").activate()
+    button(window, "Close Tab").click()
     wait_until(lambda: can_listen(here.port))
 
 
@@ -1203,31 +1229,26 @@ def test_a_page_can_not_put_files_on_this_computer(boxes, open_window, desktop, 
     wait_until(lambda: page(window) == "/home/work/shop:x")
 
 
-def test_a_page_reads_twenty_pixels_of_touchpad_as_about_one_click_of_the_wheel(
+def test_a_page_reads_twenty_pixels_of_touchpad_as_twenty_pixels(
     boxes, open_window, desktop, code_server
 ):
+    """Qt WebEngine on Wayland would read 20 px as two clicks, see Window._touchpad."""
     code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.point()
+    # Once Qt knows the pointer is over the page: before, the wheel goes elsewhere.
+    pointed = time.monotonic() + 0.5
+    wait_until(lambda: time.monotonic() > pointed)
     desktop.wheel(1)
     wait_until(lambda: wheeled(window) == -1)
-    # WebKit alone would make each pixel a click, 20 more. See code_tab.TOUCHPAD.
+    # A pixel of the finger is a pixel of the page; VS Code reads 20 px as a third of a click.
     desktop.scroll(20)
-    wait_until(lambda: wheeled(window) <= -2.25)
-    assert wheeled(window) == -2.25
-
-
-def web_processes() -> set[str]:
-    """The processes that run pages for this test, but not those that just ended."""
-    children = Path(f"/proc/self/task/{os.getpid()}/children").read_text().split()
-    running = set()
-    for pid in children:
-        with contextlib.suppress(FileNotFoundError, ProcessLookupError):
-            if b"WebKitWebProcess" in Path("/proc", pid, "cmdline").read_bytes():
-                running.add(pid)
-    return running
+    wait_until(lambda: wheeled(window) < -1)
+    settled = time.monotonic() + 0.5
+    wait_until(lambda: time.monotonic() > settled)
+    assert wheeled(window) == pytest.approx(-1 - 40 / 120), wheeled(window)
 
 
 def test_closing_the_last_tab_of_a_vm_ends_its_page_and_its_ssh(
@@ -1241,7 +1262,7 @@ def test_closing_the_last_tab_of_a_vm_ends_its_page_and_its_ssh(
     ssh = Path("/proc", (vm / "forwarding").read_text().strip())
     assert ssh.exists()
     assert web_processes()
-    button(window, "Close Tab").activate()
+    button(window, "Close Tab").click()
     wait_until(lambda: "web" in rows(window))
     wait_until(lambda: not ssh.exists())
     wait_until(lambda: not web_processes())
@@ -1311,45 +1332,17 @@ def test_the_switch_in_the_preferences_counts_from_the_next_connection_and_is_ke
     window = open_window()
     wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
     switch = advanced_switch(window, desktop)
-    assert not switch.get_active()
+    assert not switch.isChecked()
     desktop.press(" ")
     wait_until(lambda: state.only_clean(state_path))
     desktop.press("Escape")
-    wait_until(lambda: not any(isinstance(w, Adw.PreferencesDialog) for w in widgets(window)))
+    preferences_closed(window)
     # The connection that the row made stays; Horda's next one is refused.
     assert rows(window) == {"web": "Running · 2 folders"}
-    window.destroy()
+    close(window)
     window = open_window()
     wait_until(lambda: "web has no clean-traffic filter" in rows(window).get("web", ""))
-    assert advanced_switch(window, desktop).get_active()
-
-
-def test_the_switch_keeps_an_open_terminal_and_refuses_the_next_one(
-    boxes, open_window, desktop, code_server, state_path
-):
-    """The VM's terminals share a connection made without its check, which then takes no new
-    session: see D_shared_connections."""
-    vm = boxes.vm("local", "web", "work/shop")
-    code_server(vm)
-    window = open_window()
-    open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:")
-    desktop.press("Alt+t")
-    wait_until(lambda: prompted(window))
-    desktop.press("Alt+0")
-    wait_until(lambda: "web" in rows(window))
-    advanced_switch(window, desktop)
-    desktop.press(" ")
-    wait_until(lambda: state.only_clean(state_path))
-    desktop.press("Escape")
-    wait_until(lambda: not any(isinstance(w, Adw.PreferencesDialog) for w in widgets(window)))
-    desktop.press("Alt+2")
-    desktop.press("Alt+t")
-    wait_until(lambda: "web has no clean-traffic filter" in labels(window), 10)
-    desktop.press("Alt+2")
-    desktop.type("echo sti''ll")
-    desktop.press("Enter")
-    wait_until(lambda: "\nstill\n" in terminal(window))
+    assert advanced_switch(window, desktop).isChecked()
 
 
 def test_says_when_it_can_not_keep_the_switch(boxes, open_window, desktop, state_path):
@@ -1364,37 +1357,25 @@ def test_says_when_it_can_not_keep_the_switch(boxes, open_window, desktop, state
 def test_the_gpu_switch_counts_from_the_next_start_and_is_kept(
     boxes, open_window, desktop, code_server, state_path
 ):
-    code_server(boxes.vm("local", "web", "work/shop", "work/app"))
+    """Chromium takes it as a switch when Horda starts, for all the pages of the run."""
+    code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
-    open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:")
-    assert gpu(window)
-    desktop.press("Alt+Home")
-    wait_until(lambda: "Preferences" in labels(window))
+    assert Gpu(state_path).flags() == []
     switch = advanced_switch(window, desktop, preferences.GPU)
-    assert switch.get_active()
+    assert switch.isChecked()
     desktop.press(" ")
     wait_until(lambda: not state.pages_use_gpu(state_path))
     desktop.press("Escape")
-    wait_until(lambda: not any(isinstance(w, Adw.PreferencesDialog) for w in widgets(window)))
-    # All the pages of a run are drawn the same way: the open one, and one opened now.
-    open_folder(window, desktop, "app")
-    wait_until(lambda: page(window) == "/home/work/app:")
-    assert gpu(window)
-    desktop.press("Alt+1")
-    wait_until(lambda: page(window) == "/home/work/shop:")
-    assert gpu(window)
-    window.destroy()
-    window = open_window()
+    preferences_closed(window)
+    assert Gpu(state_path).flags() == ["--disable-gpu"]
+    # The pages of this run are as they were, and work.
     open_folder(window, desktop, "shop")
-    # Drawn and working all the same: the page has its script's title, and gets the keys.
     wait_until(lambda: page(window) == "/home/work/shop:")
-    assert not gpu(window)
     desktop.press("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
-    desktop.press("Alt+Home")
-    wait_until(lambda: "Preferences" in labels(window))
-    assert not advanced_switch(window, desktop, preferences.GPU).get_active()
+    close(window)
+    window = open_window()
+    assert not advanced_switch(window, desktop, preferences.GPU).isChecked()
 
 
 def test_says_when_it_can_not_keep_the_gpu_switch(boxes, open_window, desktop, state_path):
@@ -1407,21 +1388,16 @@ def test_says_when_it_can_not_keep_the_gpu_switch(boxes, open_window, desktop, s
 
 def advanced_switch(
     window: Window, desktop: Desktop, title: str = preferences.ONLY_CLEAN
-) -> Adw.SwitchRow:
-    """Opens the preferences at their Advanced page, from Projects, with the keys, and puts the
-    focus on the switch with that title there."""
-    button(window, "Preferences").grab_focus()
+) -> QCheckBox:
+    """Opens the preferences from Projects, with the keys, and puts the focus on the switch with
+    that title there."""
+    button(window, "Preferences").setFocus()
     desktop.press(" ")
-    wait_until(lambda: "Advanced" in labels(window))
-    label = next(
-        w for w in widgets(window) if isinstance(w, Gtk.Label) and w.get_label() == "Advanced"
-    )
-    label.get_ancestor(Gtk.Button).grab_focus()
-    desktop.press(" ")
-    wait_until(lambda: any(isinstance(w, Adw.SwitchRow) for w in widgets(window)))
-    switch = next(
-        w for w in widgets(window) if isinstance(w, Adw.SwitchRow) and w.get_title() == title
-    )
-    switch.grab_focus()
-    wait_until(lambda: window.get_focus() == switch)
+    wait_until(lambda: preferences_dialog(window) is not None)
+    dialog = preferences_dialog(window)
+    assert dialog is not None
+    wait_until(dialog.isActiveWindow)
+    switch = next(w for w in widgets(dialog) if isinstance(w, QCheckBox) and w.text() == title)
+    switch.setFocus()
+    wait_until(lambda: focus() is switch)
     return switch

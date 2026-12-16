@@ -9,22 +9,22 @@ from urllib.parse import parse_qs, urlsplit
 # `l` or a click opens a link the way VS Code does, an empty window first. Then it tries for more,
 # with a second window and a second address for the first one, and adds to the title whether that
 # one is still there. `e` opens a link `later`, as VS Code does for Claude Code's chat once its
-# extension in the VM asked for it, when WebKit no longer counts the key as the reason; `s` six
-# seconds after, and adds whether it opened. `w` opens the folder's worktree `later`, as VS Code
-# opens a folder in a new window: at its address; `r` opens the root folder so. The page of a
-# folder named `pushy` opens a window by itself as it loads, and adds whether it opened. `p` opens
-# the page of an app, as VS Code opens a link to localhost: under `/proxy/<port>/`, where the app
-# is this server itself, at `/app/`. `d` downloads a file, `f` follows a plain link that turns out
-# to be one. `u` opens the folder above, as VS Code opens another folder: at its address. A key
+# extension in the VM asked for it, when the engine may no longer count the key as the reason;
+# `s` six seconds after, and adds whether it opened. `w` opens the folder's worktree `later`, as
+# VS Code opens a folder in a new window: at its address; `r` opens the root folder so. The page
+# of a folder named `pushy` opens a window by itself as it loads, and adds whether it opened. `p`
+# opens the page of an app, as VS Code opens a link to localhost: under `/proxy/<port>/`, where the
+# app is this server itself, at `/app/`. `d` downloads a file, `f` follows a plain link that turns
+# out to be one. `u` opens the folder above, as VS Code opens another folder: at its address. A key
 # with Ctrl is taken, as VS Code takes Ctrl+Tab, and written as ^Tab. One with Alt is written as
-# M-ArrowLeft and left to WebKit, as VS Code leaves the Alt keys it has no use for. `wheeled` adds
-# up the clicks of the wheel as VS Code reads them, from `wheelDeltaY`, down being negative.
+# M-ArrowLeft and left to the engine, as VS Code leaves the Alt keys it has no use for. `wheeled`
+# adds up the clicks of the wheel as VS Code reads them, from `wheelDeltaY`, down being negative.
 PAGE = """<!doctype html><title>{title}</title><script>
 setInterval(() => fetch("/alive").catch(() => {{}}), 100);
 var wheeled = 0;
 addEventListener("wheel", event => wheeled += event.wheelDeltaY / 120);
 const folder = new URLSearchParams(location.search).get("folder") || "";
-const later = 1500;  // ms; WebKit counts a timer of 300 ms as the key, R_webkit_new_windows
+const later = 1500;  // ms; WebKit counted a timer of 300 ms as the key, R_webkit_new_windows
 const opened = () => document.title += open() ? "opened" : "refused";
 if (folder.endsWith("/pushy")) opened();
 function link() {{
@@ -84,6 +84,8 @@ class CodeServer:
                     handler.answer(200, "")
                 elif url.path == "/app/":
                     handler.answer(200, "the app")
+                elif url.path == "/favicon.ico":  # Chromium asks for it
+                    handler.answer(404, "")
                 elif password is not None and handler.headers["Cookie"] != "session=yes":
                     handler.answer(200, page("asks for the password"))
                 else:

@@ -1,8 +1,7 @@
-"""The window and what is in it. Picks the GTK versions before any module here imports them."""
+"""The window and what is in it, in Qt 6 through PySide6.
 
-import gi
+Loads Qt WebEngine before any module here can make the QApplication: Qt WebEngine has to be loaded
+first, as it shares its OpenGL contexts with the window's. See R_qt_webengine.
+"""
 
-gi.require_version("Gtk", "4.0")
-gi.require_version("Adw", "1")
-gi.require_version("WebKit", "6.0")
-gi.require_version("Vte", "3.91")
+from PySide6 import QtWebEngineWidgets  # noqa: F401
