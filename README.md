@@ -14,8 +14,9 @@ connection and the window, and is a tab again when Horda starts. The folders you
 first, also those in a VM that is off.
 
 **This branch, `qt-terminals`,** brings the terminals back to Horda on Qt 6 and Qt WebEngine,
-drawn with pyte (`design/ideas/qt-web-view.md`). The terminal tabs and lazygit are back; the
-terminal preferences, their colours and font, are still to come.
+drawn by qtermwidget, LXQt's terminal widget, or, if you turn it off in the preferences or it isn't
+there, by Horda's own, with pyte (`design/ideas/qt-web-view.md`). The terminal tabs and lazygit are
+back; the terminal preferences, their colours and font, are still to come.
 
 ## Why yet another agentic IDE?
 
@@ -95,13 +96,13 @@ project. The less a VM holds, the less an accident in it can cost.
 On your computer, from your distribution's own packages. On Fedora:
 
 ```
-sudo dnf install python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte openssh-clients fzf
+sudo dnf install python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte qtermwidget openssh-clients fzf
 ```
 
 On Ubuntu 26.04:
 
 ```
-sudo apt install python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml python3-pyte openssh-client fzf libglib2.0-bin
+sudo apt install python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml python3-pyte libqtermwidget6-2 openssh-client fzf libglib2.0-bin
 ```
 
 Get a checkout of this repository and start it:

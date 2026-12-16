@@ -28,6 +28,7 @@ from horda.ui.action_menu import ActionMenu
 from horda.ui.folder_list import FolderRow
 from horda.ui.preferences import Preferences
 from horda.ui.projects_tab import NEW_BOX
+from horda.ui.qterm_view import QTermView
 from horda.ui.rows import Group, Row, Spinner
 from horda.ui.tab_view import Page
 from horda.ui.terminal_tab import TerminalTab
@@ -329,11 +330,13 @@ def wheeled(window: Window) -> float:
     return float(_ask_pages(window, "wheeled")[0])
 
 
-def shown_terminal(window: Window) -> TerminalView | None:
+def shown_terminal(window: Window) -> TerminalView | QTermView | None:
+    """Horda's own, or qtermwidget's, see D_qtermwidget."""
     shown = window.tabs.selected()
     if shown is None or not isinstance(shown.widget, TerminalTab):
         return None
-    return next((w for w in widgets(shown.widget) if isinstance(w, TerminalView)), None)
+    views = (w for w in widgets(shown.widget) if isinstance(w, (TerminalView, QTermView)))
+    return next(views, None)
 
 
 def terminal(window: Window) -> str:

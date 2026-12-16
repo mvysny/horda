@@ -15,6 +15,7 @@ from horda.boxes import VM
 from horda.master import Master
 from horda.themes import Theme
 from horda.ui.banner import Banner
+from horda.ui.qterm_view import QTermView
 from horda.ui.rows import heading, label
 from horda.ui.terminal_view import TerminalView
 
@@ -50,6 +51,9 @@ class TerminalTab(QWidget):
     session's pane as tmux passes it on, goes to `titled` and `title`; see D_terminal_escapes. A web
     address that it shows opens in the normal browser on Shift+click; one of an app in the VM,
     such as `http://localhost:5173/`, at a port forwarded to it, see D_terminal_links.
+
+    With `qtermwidget`, qtermwidget draws the terminal, a QTermView; else, or if it can't draw here,
+    Horda's own, a TerminalView, and `fallback` says why. See D_qtermwidget.
     """
 
     ended = Signal()
@@ -66,6 +70,8 @@ class TerminalTab(QWidget):
         follow: str | None = None,
         listed: shell.Session | None = None,
         lazygit: bool = False,
+        *,
+        qtermwidget: bool,
     ) -> None:
         super().__init__()
         self.vm = vm
@@ -102,7 +108,16 @@ class TerminalTab(QWidget):
         """The tab or the window was closed."""
 
         self._banner = Banner()
-        self._terminal = TerminalView()
+        self.fallback: str | None = None
+        """Why qtermwidget doesn't draw the terminal, though it should; None if it does, or
+        shouldn't."""
+        self._terminal: QTermView | TerminalView
+        try:
+            self._terminal = QTermView() if qtermwidget else TerminalView()
+        except RuntimeError as e:
+            logging.getLogger(__name__).warning("qtermwidget can't draw the terminal: %s", e)
+            self.fallback = str(e)
+            self._terminal = TerminalView()
         self._terminal.exited.connect(self._ended)
         self._terminal.rang.connect(self.rang)
         self._terminal.titled.connect(self.titled)
@@ -334,7 +349,7 @@ class TerminalTab(QWidget):
     def _start(self, route: ssh.Route, socket: str | None) -> None:
         """ssh in the pty that holds the keys typed ahead, if it still does, or in a new one."""
         # Below what an earlier connection left, if anything. Horda's own text, never the VM's.
-        if self._terminal.cursor_column > 0:
+        if not self._terminal.at_line_start:
             self._terminal.feed(b"\r\n")
         argv = ssh.login(self.vm, route, shell.attach(self._session), via=socket)
         try:

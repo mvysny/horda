@@ -255,8 +255,9 @@ class TerminalView(QWidget):
         return self._terminal.title
 
     @property
-    def cursor_column(self) -> int:
-        return int(self._terminal.screen.cursor.x)
+    def at_line_start(self) -> bool:
+        """Whether the cursor is at the start of a line."""
+        return int(self._terminal.screen.cursor.x) == 0
 
     @property
     def scale(self) -> float:

@@ -1,0 +1,195 @@
+"""qtermwidget, LXQt's terminal widget, which draws in C++: the library as Fedora and Ubuntu ship
+it, reached through ctypes, with nothing built (D_qtermwidget). Neither ships Python bindings for
+it, and the methods Horda needs are no slots, so Qt can't call them by name (R_qtermwidget).
+
+A call goes to the method's own symbol, its C++ name as the compiler mangles it, which a library
+keeps for as long as its soname, `libqtermwidget6.so.2`. Its arguments are pointers and numbers
+alone: a QFont is PySide's own object, and a QString is laid out here as Qt 6 lays out one that
+holds text it doesn't own, `QString::fromRawData`'s. A QTermWidget is made by qtermwidget's own
+factory, so Horda needs no size of it.
+"""
+
+import ctypes
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import shiboken6
+from PySide6.QtCore import QBuffer, QIODevice
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import QWidget
+
+LIBRARY = "libqtermwidget6.so.2"
+
+_P = ctypes.c_void_p
+_INT = ctypes.c_int
+_BOOL = ctypes.c_bool
+
+_SIGNATURES: dict[str, tuple[str, Any, list[Any]]] = {
+    "create": ("_ZNK11QTermWidget12createWidgetEi", _P, [_P, _INT]),
+    "slave_fd": ("_ZNK11QTermWidget13getPtySlaveFdEv", _INT, [_P]),
+    "set_font": ("_ZN11QTermWidget15setTerminalFontERK5QFont", None, [_P, _P]),
+    "set_colour_scheme": ("_ZN11QTermWidget14setColorSchemeERK7QString", None, [_P, _P]),
+    "set_history_size": ("_ZN11QTermWidget14setHistorySizeEi", None, [_P, _INT]),
+    "set_size_hint": ("_ZN11QTermWidget19setTerminalSizeHintEb", None, [_P, _BOOL]),
+    "set_margin": ("_ZN11QTermWidget9setMarginEi", None, [_P, _INT]),
+    "save_history": ("_ZN11QTermWidget11saveHistoryEP9QIODevice", None, [_P, _P]),
+    "send_text": ("_ZN11QTermWidget8sendTextERK7QString", None, [_P, _P]),
+    "copy": ("_ZN11QTermWidget13copyClipboardEv", None, [_P]),
+    "paste": ("_ZN11QTermWidget14pasteClipboardEv", None, [_P]),
+    "select_from": ("_ZN11QTermWidget17setSelectionStartEii", None, [_P, _INT, _INT]),
+    "select_to": ("_ZN11QTermWidget15setSelectionEndEii", None, [_P, _INT, _INT]),
+    "columns": ("_ZN11QTermWidget18screenColumnsCountEv", _INT, [_P]),
+    "lines": ("_ZN11QTermWidget16screenLinesCountEv", _INT, [_P]),
+}
+"""What Horda calls: its name here, its symbol, what it returns and takes, `this` first. Each
+is a member, never static, as qtermwidget.h declares it: a symbol doesn't say which a method is,
+and a static one would take no `this`. qtermwidget 2.3.0, Ubuntu 26.04's, has them all."""
+
+_LINKS_OF_PROGRAMS = ("_ZN11QTermWidget24setOsc8HyperlinksEnabledEb", None, [_P, _BOOL])
+"""The switch for the links that programs set, OSC 8: qtermwidget 2.5.0 has it, and the links;
+2.3.0 neither (R_qtermwidget)."""
+
+_KNOWS_LINKS_OF_PROGRAMS = "_ZN7Konsole15HyperlinkFilter16staticMetaObjectE"
+"""What a qtermwidget that draws the links that programs set has."""
+
+
+class _QString(ctypes.Structure):
+    """Qt 6's QString, as `QString::fromRawData` makes one: no data of Qt's own (`d` null), the
+    UTF-16 text at `ptr`, `size` units long. A copy that Qt keeps points at the same text, so the
+    text is kept for as long as Horda runs, see `_MADE`."""
+
+    _fields_ = (("d", ctypes.c_void_p), ("ptr", ctypes.c_void_p), ("size", ctypes.c_ssize_t))
+
+
+_MADE: dict[str, tuple[ctypes.Array[ctypes.c_char], _QString]] = {}
+"""The QStrings handed to qtermwidget, with their text, by the text: a few, the paths of the
+colour schemes and what Horda sends for some keys, made once each."""
+
+
+class _Library:
+    def __init__(self) -> None:
+        library = ctypes.CDLL(LIBRARY)
+        self.calls: dict[str, Callable[..., Any]] = {}
+        for name, (symbol, returned, taken) in _SIGNATURES.items():
+            function = getattr(library, symbol)
+            function.restype, function.argtypes = returned, taken
+            self.calls[name] = function
+        symbol, returned, taken = _LINKS_OF_PROGRAMS
+        self.links_off: Callable[..., Any] | None = None
+        if hasattr(library, symbol):
+            function = getattr(library, symbol)
+            function.restype, function.argtypes = returned, taken
+            self.links_off = function
+        elif hasattr(library, _KNOWS_LINKS_OF_PROGRAMS):
+            raise AttributeError("it opens the links that programs set, and can't be told not to")
+
+
+_loaded: "_Library | str | None" = None
+
+
+def _library() -> "_Library | str":
+    global _loaded
+    if _loaded is None:
+        try:
+            _loaded = _Library()
+        except (OSError, AttributeError) as e:
+            _loaded = str(e)
+    return _loaded
+
+
+def problem() -> str | None:
+    """Why qtermwidget can't draw here, as the user reads it; None if it can."""
+    loaded = _library()
+    if isinstance(loaded, str):
+        return f"{LIBRARY} doesn't load: {loaded}"
+    return None
+
+
+def qstring(text: str) -> ctypes.c_void_p:
+    """A QString for qtermwidget to read, kept for as long as Horda runs."""
+    if text not in _MADE:
+        data = text.encode("utf-16-le")
+        buffer = ctypes.create_string_buffer(data + b"\0\0", len(data) + 2)
+        _MADE[text] = (buffer, _QString(None, ctypes.addressof(buffer), len(data) // 2))
+    return ctypes.c_void_p(ctypes.addressof(_MADE[text][1]))
+
+
+def _whole(part: int) -> int:
+    """The object that `part`, a base class's part of it, belongs to, as `dynamic_cast<void*>`
+    finds it: the C++ ABI of Linux, Itanium's, keeps the distance at the start of the part's
+    vtable, two pointers before where the part points ("offset to top")."""
+    vtable = ctypes.c_void_p.from_address(part).value
+    assert vtable is not None
+    return part + ctypes.c_ssize_t.from_address(vtable - 2 * ctypes.sizeof(_P)).value
+
+
+class QTermWidget:
+    """A QTermWidget, as `widget`, the QWidget that PySide knows it as, which a layout then
+    takes, and Qt deletes with its parent; its signals are Qt's, connected by name. Its pty runs
+    no program: its other side, `slave_fd`, is Horda's, where what the program prints goes in,
+    and the keys that it sends the program come out. Raises RuntimeError if qtermwidget can't
+    draw here, see `problem`."""
+
+    def __init__(self) -> None:
+        loaded = _library()
+        if isinstance(loaded, str):
+            raise RuntimeError(f"{LIBRARY} doesn't load: {loaded}")
+        self._call = loaded.calls
+        self._links_off = loaded.links_off
+        # `createWidget` is `new QTermWidget(startnow)`: it reads nothing of the widget it is
+        # called on, and none is there yet. It gives the QTermWidgetInterface part of the new one.
+        this = _whole(self._call["create"](None, 0))
+        self._this = this
+        widget = shiboken6.wrapInstance(this, QWidget)
+        assert isinstance(widget, QWidget)
+        self.widget = widget
+        self.slave_fd: int = self._call["slave_fd"](this)
+
+    def set_font(self, font: QFont) -> None:
+        self._call["set_font"](self._this, shiboken6.getCppPointer(font)[0])
+
+    def set_colour_scheme(self, path: Path) -> None:
+        """From a Konsole `.colorscheme` file; qtermwidget keeps it by the file's name, so a
+        changed scheme needs a new name."""
+        self._call["set_colour_scheme"](self._this, qstring(str(path)))
+
+    def set_history_size(self, lines: int) -> None:
+        self._call["set_history_size"](self._this, lines)
+
+    def turn_off_links_of_programs(self) -> None:
+        """A link that a program sets, OSC 8, opens nothing: its text may say another address. A
+        qtermwidget without the switch has no such links."""
+        if self._links_off is not None:
+            self._links_off(self._this, False)
+
+    def set_size_hint(self, on: bool) -> None:
+        """Whether the columns and lines show over the terminal while it is resized."""
+        self._call["set_size_hint"](self._this, on)
+
+    def set_margin(self, pixels: int) -> None:
+        self._call["set_margin"](self._this, pixels)
+
+    def text(self) -> str:
+        """What the screen shows, and the history before it, a line each."""
+        buffer = QBuffer()
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        self._call["save_history"](self._this, shiboken6.getCppPointer(buffer)[0])
+        return bytes(buffer.data().data()).decode("utf-8", "replace")
+
+    def select_all(self) -> None:
+        columns, lines = self._call["columns"](self._this), self._call["lines"](self._this)
+        self._call["select_from"](self._this, 0, 0)
+        self._call["select_to"](self._this, lines - 1, columns)
+
+    def send(self, text: str) -> None:
+        """Types `text` to the program as qtermwidget types a key, after the keys before it."""
+        self._call["send_text"](self._this, qstring(text))
+
+    def copy(self) -> None:
+        """What is selected, to the clipboard."""
+        self._call["copy"](self._this)
+
+    def paste(self) -> None:
+        """The clipboard, typed, between bracketed paste's marks if the program asked for them."""
+        self._call["paste"](self._this)

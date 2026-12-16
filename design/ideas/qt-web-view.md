@@ -40,9 +40,9 @@ port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
     of Horda's own that paints pyte's screen, `python3-pyte` in both distributions. tmux keeps
     the scrollback, copy mode and the wheel, so the terminal shows one screen, all that pyte has.
     The VMs need nothing new, and master's tab carries over but for the drawing.
-  - Fallback, the owner's word, if pyte proves slow: qtermwidget, Qt's terminal widget, C++ in
-    both distributions; it would take Python bindings of Horda's own making, built with sip or
-    shiboken, which neither packages.
+  - pyte proved slow, 2026-12-16: lazygit's diff, scrolled quickly, took a whole core. The owner's
+    fallback, qtermwidget, draws the terminals since, by default, reached through ctypes with
+    nothing built; pyte stays, a switch in the preferences (D_qtermwidget, R_qtermwidget).
   - Also weighed: ttyd in each VM, the terminal a web tab like code-server's, xterm.js drawn by
     Chromium; every VM would need ttyd and one more forward, and master's connecting again would
     be rebuilt around a page. xterm.js in a page of Horda's own: not in Fedora, and a bundle
@@ -81,5 +81,12 @@ port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
       code tab's and the terminal's.
    3. The preferences' Terminal tab back as GTK's: the preview, the font among the
       monospace ones, and the list of colours with its search; and GTK's tests of them.
-   4. Then `Q_terminals` becomes a `D_` entry, and what D_terminal_escapes, D_terminal_tmux and
-      R_vte say of VTE is rewritten for pyte.
+   4. Done, 2026-12-16, in the branch `faster-terminal`: `QTermView`, qtermwidget's, beside
+      `TerminalView`, the same to `TerminalTab`; a `Program` of `horda.terminal` runs ssh for both.
+      Still to do for it, as `TerminalView` has it: the theme's cursor and selection colours; the
+      address under the pointer underlined while Shift is held, and a link opened as the button is
+      let go; the wheel off tmux, which qtermwidget makes Up and Down keys; and the tests of
+      `test_terminal_tab.py` run against both. To see on the laptop: lazygit's diff scrolled with
+      the touchpad, a long Claude Code chat, an input method.
+   5. Then `Q_terminals` becomes a `D_` entry beside D_qtermwidget, and what D_terminal_tmux and
+      R_vte say of VTE is rewritten for qtermwidget and pyte.

@@ -35,6 +35,7 @@ from horda.master import Master
 from horda.shell import MOST_SESSIONS, Session
 from horda.state import StateError
 from horda.tab_keys import TabKeys
+from horda.terminal_drawing import TerminalDrawing
 from horda.terminal_style import TerminalStyle
 from horda.ui.action_menu import Action, ActionMenu, Run
 from horda.ui.code_tab import CodeTab, browser_profile
@@ -118,6 +119,8 @@ class Window(QWidget):
         self._watching = False
         """Whether the window takes its keys: not if the state is unusable."""
         self._rescaling = False
+        self._said_fallback = False
+        """Whether a toast said why qtermwidget doesn't draw the terminals: once a run."""
         # Ready for the pages from the start: Qt would make the window anew, hidden and shown
         # again, as the first web view comes into it, whose drawing needs another kind of surface.
         QRhiWidget(self).hide()
@@ -142,12 +145,14 @@ class Window(QWidget):
             self._guard = Guard(state_path)
             self._gpu = Gpu(state_path)
             self._tab_keys = TabKeys(state_path)
+            self._drawing = TerminalDrawing(state_path)
             self._projects = ProjectsTab(
                 state_path,
                 self._colours,
                 self._guard,
                 self._gpu,
                 self._tab_keys,
+                self._drawing,
                 self._open,
                 self._found,
                 self._open_terminal_in,
@@ -393,7 +398,12 @@ class Window(QWidget):
         if isinstance(tab, CodeTab):
             vm = tab.folder.vm
             terminal = TerminalTab(
-                vm, tab.shown_folder(), self._master(vm), self._apps_of(vm), lazygit=lazygit
+                vm,
+                tab.shown_folder(),
+                self._master(vm),
+                self._apps_of(vm),
+                lazygit=lazygit,
+                qtermwidget=self._drawing.qtermwidget,
             )
         elif isinstance(tab, TerminalTab):
             terminal = TerminalTab(
@@ -403,6 +413,7 @@ class Window(QWidget):
                 self._apps_of(tab.vm),
                 follow=tab.mark,
                 lazygit=lazygit,
+                qtermwidget=self._drawing.qtermwidget,
             )
         else:
             return
@@ -417,7 +428,8 @@ class Window(QWidget):
         if vm.state is not State.RUNNING:
             self._toasts.say(f"No terminal in {vm.label}: it is {vm.state.value}")
             return
-        terminal = TerminalTab(vm, folder, self._master(vm), self._apps_of(vm))
+        master, apps = self._master(vm), self._apps_of(vm)
+        terminal = TerminalTab(vm, folder, master, apps, qtermwidget=self._drawing.qtermwidget)
         self._tabs.select(self._add_terminal(terminal))
 
     def _open_lazygit(self) -> None:
@@ -473,7 +485,7 @@ class Window(QWidget):
         self._menu = None
 
     def _show_preferences(self) -> None:
-        Preferences(self._guard, self._gpu, self._tab_keys, self).open()
+        Preferences(self._guard, self._gpu, self._tab_keys, self._drawing, self).open()
 
     def _found(self, vm: VM, sessions: list[Session], problem: str | None) -> None:
         """A tab for each session that has none yet, at the end, in the background, the oldest
@@ -483,7 +495,14 @@ class Window(QWidget):
         for session in sessions[:MOST_SESSIONS]:
             if not any(tab.shows(session) for tab in shown):
                 master, apps = self._master(vm), self._apps_of(vm)
-                terminal = TerminalTab(vm, session.folder, master, apps, listed=session)
+                terminal = TerminalTab(
+                    vm,
+                    session.folder,
+                    master,
+                    apps,
+                    listed=session,
+                    qtermwidget=self._drawing.qtermwidget,
+                )
                 self._add_terminal(terminal)
         if len(sessions) > MOST_SESSIONS:
             problem = f"{len(sessions)} sessions, and only the first {MOST_SESSIONS} get a tab"
@@ -513,6 +532,10 @@ class Window(QWidget):
         terminal, or lazygit, as its tooltip does too; its subtitle is the terminal's title, see
         D_terminal_escapes. A bell rung in it marks its tab until it is seen, see TabView.ring. It
         closes once its session ended, and before that, ends the session, see TerminalTab.end."""
+        if terminal.fallback is not None and not self._said_fallback:
+            self._said_fallback = True
+            said = f"Horda's own draws the terminals, as qtermwidget can't: {terminal.fallback}"
+            self._toasts.say(said, 0)
         terminal.zoom(self._zoom)
         terminal.set_theme(self._style.theme)
         terminal.set_font(self._style.font)

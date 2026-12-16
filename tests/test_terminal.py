@@ -14,7 +14,7 @@ from pyte import graphics
 from pyte.screens import Char
 
 from horda import shell
-from horda.terminal import TITLE_LENGTH, Terminal
+from horda.terminal import MOST_TITLE_BYTES, TITLE_LENGTH, Terminal, TitleReader
 from tests.desktop import wait_until
 
 COLUMNS, LINES = 60, 12
@@ -307,3 +307,24 @@ def test_the_pty_is_the_programs_terminal_and_tells_it_of_a_resize():
     wait_until(lambda: text(terminal).endswith("10 40"))
     terminal.close()
     wait_until(lambda: not terminal.running)
+
+
+def test_reads_the_titles_out_of_what_a_program_prints_also_cut_between_pieces():
+    """For qtermwidget, which keeps the title to itself, see horda.ui.qterm_view."""
+    read = TitleReader()
+    assert read(b"plain text") is None
+    assert read(b"\x1b]2;first\x07 and \x1b]0;second\x1b\\ after") == "second"
+    # Cut anywhere, the title waits for the rest.
+    whole = b"before \x1b]2;Fix the cart\x1b\\ after"
+    for cut in range(1, len(whole)):
+        read = TitleReader()
+        assert (read(whole[:cut]), read(whole[cut:])) in (
+            (None, "Fix the cart"),
+            ("Fix the cart", None),
+        )
+    # Other OSCs, such as a question for the colours, are no title.
+    assert TitleReader()(b"\x1b]11;?\x07\x1b]1;icon\x07") is None
+    # A title longer than any shown is dropped rather than held without end.
+    read = TitleReader()
+    assert read(b"\x1b]2;" + b"x" * (MOST_TITLE_BYTES + 1)) is None
+    assert read(b"\x07") is None

@@ -1,0 +1,376 @@
+"""A terminal in the window that qtermwidget draws, in C++: as horda.ui.terminal_view's, but with
+an eighth of the processor, which lazygit's diff needs while it scrolls (R_qtermwidget,
+D_qtermwidget)."""
+
+import fcntl
+import hashlib
+import logging
+import os
+import struct
+import tempfile
+import termios
+import tty
+from pathlib import Path
+
+import shiboken6
+from PySide6.QtCore import SIGNAL, QEvent, QObject, QPoint, QSocketNotifier, Qt, QUrl, Signal
+from PySide6.QtGui import QFont, QFontMetricsF, QGuiApplication, QKeyEvent, QWheelEvent
+from PySide6.QtWidgets import QVBoxLayout, QWidget
+
+from horda import themes
+from horda.terminal import Program, TitleReader, plain_title
+from horda.terminal_style import FALLBACK_FONT
+from horda.themes import Theme
+from horda.ui.qtermwidget import QTermWidget
+from horda.ui.terminal_view import ALT, CTRL, SHIFT, key_bytes, qt_font
+
+_SHIFTED = {
+    Qt.Key.Key_Up,
+    Qt.Key.Key_Down,
+    Qt.Key.Key_Left,
+    Qt.Key.Key_Right,
+    Qt.Key.Key_PageUp,
+    Qt.Key.Key_PageDown,
+    Qt.Key.Key_Home,
+    Qt.Key.Key_End,
+}
+_FIRST_F_KEYS = {Qt.Key.Key_F1, Qt.Key.Key_F2, Qt.Key.Key_F3, Qt.Key.Key_F4}
+
+
+def own_key(event: QKeyEvent) -> bytes | None:
+    """What Horda sends for a key that qtermwidget's `default.keytab` sends other than xterm and
+    VTE do, or other in one version than in another (R_qtermwidget), as TerminalView sends it:
+    Backspace, `^?`, and `^H` with Ctrl; Ctrl+Space, NUL; Shift+Return, Return; F1 to F4 with
+    modifiers; Shift with the arrows, the page keys, Home and End, also off the alternate screen,
+    where qtermwidget would scroll a history that tmux keeps instead (D_terminal_tmux). None for
+    the others, which qtermwidget sends."""
+    key, held = event.key(), event.modifiers() & (SHIFT | ALT | CTRL)
+    ours = (
+        key == Qt.Key.Key_Backspace
+        or (key == Qt.Key.Key_Space and held & CTRL)
+        or (key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and held & SHIFT)
+        or (key in _FIRST_F_KEYS and held)
+        or (key in _SHIFTED and held & SHIFT)
+    )
+    return key_bytes(event, application_cursor=False) if ours else None
+
+
+RESET = (
+    b"\x1b[0m\x1b7\x1b[r\x1b8\x1b[?25h\x1b[?1l\x1b>"
+    b"\x1b[?9l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1005l\x1b[?1006l\x1b[?1015l"
+    b"\x1b[?1004l\x1b[?2004l"
+)
+"""What a lost connection leaves switched on, switched off, and the cursor where it is: the
+colours, the margins, a hidden cursor, the cursor keys' and keypad's modes, the mouse sent to
+the program, the focus reported to it, bracketed paste. What the screen shows stays."""
+
+_schemes: tempfile.TemporaryDirectory[str] | None = None
+"""The themes as qtermwidget reads them, for as long as Horda runs; made for the first."""
+
+
+def colour_scheme(theme: Theme) -> Path:
+    """The theme as a Konsole colour scheme, which qtermwidget reads, in a file named after what
+    it holds: qtermwidget keeps a scheme by its name. Its bright foreground and background are the
+    normal ones."""
+    lines = ["[General]", f"Description=Horda {theme.id}", "Opacity=1", ""]
+    entries = [("Foreground", theme.foreground), ("Background", theme.background)]
+    entries += [("ForegroundIntense", theme.foreground), ("BackgroundIntense", theme.background)]
+    entries += [(f"Color{i}", theme.palette[i]) for i in range(8)]
+    entries += [(f"Color{i}Intense", theme.palette[i + 8]) for i in range(8)]
+    for name, colour in entries:
+        red, green, blue = (int(colour[at : at + 2], 16) for at in (1, 3, 5))
+        lines += [f"[{name}]", f"Color={red},{green},{blue}", ""]
+    text = "\n".join(lines)
+    name = "horda-" + hashlib.sha256(text.encode()).hexdigest()[:16]
+    global _schemes
+    if _schemes is None:
+        _schemes = tempfile.TemporaryDirectory(prefix="horda-colours-")
+    path = Path(_schemes.name) / f"{name}.colorscheme"
+    if not path.exists():
+        path.write_text(text, encoding="utf-8")
+    return path
+
+
+class QTermView(QWidget):
+    """A program in a terminal that qtermwidget draws: what TerminalView is, to TerminalTab, but
+    for the screen's cells, which qtermwidget keeps.
+
+    The program runs in a pty of Horda's own, a `Program`, as in TerminalView; qtermwidget's pty
+    runs nothing. What the program prints goes into qtermwidget's pty, and the keys and answers
+    that qtermwidget writes there come out to the program: so Horda sees every byte, reads the
+    title out of them itself, and lets the program wait while qtermwidget can't take more. A
+    link that a program sets, OSC 8, never opens: its text may say another address
+    (D_terminal_links). Raises RuntimeError if qtermwidget can't draw here.
+    """
+
+    exited = Signal(int)
+    rang = Signal()
+    titled = Signal(str)
+    followed = Signal(str)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._native = QTermWidget()
+        native = self._native
+        native.set_history_size(0)  # tmux keeps what scrolled off, see D_terminal_tmux
+        native.turn_off_links_of_programs()
+        native.set_size_hint(False)
+        whole = QVBoxLayout(self)
+        whole.setContentsMargins(0, 0, 0, 0)
+        whole.addWidget(native.widget)
+        self.setFocusProxy(native.widget)
+        self._display: QWidget = native.widget.focusProxy() or native.widget
+        """qtermwidget's own widget that paints, takes the keys and the mouse."""
+        self._display.installEventFilter(self)
+        self._fd = native.slave_fd
+        tty.setraw(self._fd)  # bytes as they are, and nothing echoed
+        os.set_blocking(self._fd, False)
+        self._unsent = bytearray()
+        self._at_line_start = True
+        self._titles = TitleReader()
+        self._title = ""
+        self._stopped = False
+        self._theme = themes.read(themes.DEFAULT)
+        self._font = qt_font(FALLBACK_FONT)
+        self._scale = 1.0
+        self._scrolled = 0.0
+        """A touchpad's pixels, or a wheel's angle, not yet a whole click."""
+        self._passing = False
+        """A wheel's click on its way to qtermwidget, which it takes as it is."""
+        columns, lines = self._size()
+        self._program = Program(columns, lines, self._printed, self._exited)
+        self._typed = QSocketNotifier(self._fd, QSocketNotifier.Type.Read, self)
+        self._typed.activated.connect(self._read_keys)
+        self._writable = QSocketNotifier(self._fd, QSocketNotifier.Type.Write, self)
+        self._writable.setEnabled(False)
+        self._writable.activated.connect(self._flush)
+        QObject.connect(native.widget, SIGNAL("bell(QString)"), self._bell)
+        QObject.connect(native.widget, SIGNAL("urlActivated(QUrl,bool)"), self._link)
+        QObject.connect(self._display, SIGNAL("changedContentSizeSignal(int,int)"), self._fit)
+        self.set_theme(self._theme)
+        self._apply_font()
+
+    @property
+    def running(self) -> bool:
+        return self._program.running
+
+    @property
+    def title(self) -> str:
+        """See Terminal.title."""
+        return self._title
+
+    @property
+    def at_line_start(self) -> bool:
+        """Whether the cursor is at the start of a line, as far as Horda can tell: whether what
+        was drawn last, if anything, ended a line. qtermwidget keeps the cursor to itself."""
+        return self._at_line_start
+
+    @property
+    def scale(self) -> float:
+        """How far the font is zoomed, 1 for 100 %."""
+        return self._scale
+
+    def select_all(self) -> None:
+        """Selects all that the screen shows, for Ctrl+Shift+C to copy."""
+        self._native.select_all()
+
+    def text(self) -> str:
+        """What the screen shows, a line each, without the spaces at their ends."""
+        lines = [line.rstrip() for line in self._native.text().splitlines()]
+        return "\n".join(lines).rstrip("\n")
+
+    def start(self, argv: list[str]) -> None:
+        """Runs `argv` in the terminal. Raises OSError if it can't."""
+        self._fit()
+        self._program.start(argv)
+
+    def hold_keys(self) -> None:
+        """See Program.hold_keys."""
+        self._fit()
+        self._program.hold_keys()
+
+    def drop_keys(self) -> None:
+        self._program.drop_keys()
+
+    def feed(self, data: bytes) -> None:
+        """Horda's own text, never a VM's."""
+        self._draw(data)
+
+    def reset(self) -> None:
+        """See Terminal.reset."""
+        self._draw(RESET, line=False)
+        self._titles = TitleReader()
+        self._set_title("")
+
+    def hang_up(self) -> None:
+        self._program.hang_up()
+
+    def stop(self) -> None:
+        """Hangs up on the program, and tells of nothing any more: the tab is closing."""
+        self._stopped = True
+        self._program.close()
+
+    def set_theme(self, theme: Theme) -> None:
+        self._theme = theme
+        try:
+            self._native.set_colour_scheme(colour_scheme(theme))
+        except OSError as e:
+            logging.getLogger(__name__).warning(
+                "the colours of %s stay as they were: %s", theme.id, e
+            )
+
+    def set_font(self, description: str) -> None:
+        """As Pango describes it, such as `DejaVu Sans Mono 11`."""
+        self._font = qt_font(description)
+        self._apply_font()
+
+    def zoom(self, level: float) -> None:
+        """Scales the font, 1 for 100 %, as a code tab zooms its page."""
+        self._scale = level
+        self._apply_font()
+
+    def copy(self) -> None:
+        """What is selected, to the clipboard."""
+        self._native.copy()
+
+    def paste(self) -> None:
+        self._native.paste()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        """Of qtermwidget's display: Ctrl+Shift+C and Ctrl+Shift+V copy and paste, as in
+        TerminalView, where qtermwidget would send ^C and ^V; the keys of `own_key` go to the
+        program as Horda sends them, through qtermwidget, which writes its pty when it can, so
+        that they come after the keys typed before; a touchpad's scroll goes on as
+        whole clicks of the wheel, where qtermwidget makes each of its events one."""
+        if event.type() == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
+            held = event.modifiers() & (SHIFT | ALT | CTRL)
+            if held == CTRL | SHIFT and event.key() == Qt.Key.Key_C:
+                self.copy()
+                return True
+            if held == CTRL | SHIFT and event.key() == Qt.Key.Key_V:
+                self.paste()
+                return True
+            own = own_key(event)
+            if own is not None:
+                self._native.send(own.decode())
+                return True
+        elif event.type() == QEvent.Type.Wheel and isinstance(event, QWheelEvent):
+            if self._passing:
+                return False
+            self._wheel(event)
+            return True
+        return False
+
+    def _wheel(self, event: QWheelEvent) -> None:
+        """As TerminalView's wheelEvent: a touchpad's as one click for every line's height of the
+        finger (R_touchpad_scrolling)."""
+        touchpad = event.phase() != Qt.ScrollPhase.NoScrollPhase
+        if touchpad and not event.pixelDelta().isNull():
+            self._scrolled += event.pixelDelta().y() / QFontMetricsF(self._scaled()).height()
+        else:
+            self._scrolled += event.angleDelta().y() / 120
+        clicks = int(self._scrolled)
+        self._scrolled -= clicks
+        for _ in range(abs(clicks)):
+            click = QWheelEvent(
+                event.position(),
+                event.globalPosition(),
+                QPoint(),
+                QPoint(0, 120 if clicks > 0 else -120),
+                event.buttons(),
+                event.modifiers(),
+                Qt.ScrollPhase.NoScrollPhase,
+                False,
+            )
+            self._passing = True
+            try:
+                QGuiApplication.sendEvent(self._display, click)
+            finally:
+                self._passing = False
+
+    def _scaled(self) -> QFont:
+        font = QFont(self._font)
+        font.setPointSizeF(self._font.pointSizeF() * self._scale)
+        return font
+
+    def _apply_font(self) -> None:
+        self._native.set_font(self._scaled())
+
+    def _size(self) -> tuple[int, int]:
+        """Columns and lines, as qtermwidget gave its pty."""
+        packed = fcntl.ioctl(self._fd, termios.TIOCGWINSZ, b"\0" * 8)
+        lines, columns, _, _ = struct.unpack("HHHH", packed)
+        return max(columns, 2), max(lines, 1)
+
+    def _fit(self, *_: int) -> None:
+        """The program's pty, the size of qtermwidget's, which tells the program."""
+        if shiboken6.isValid(self):
+            columns, lines = self._size()
+            self._program.resize(columns, lines, self.width(), self.height())
+
+    def _printed(self, data: bytes) -> None:
+        """What the program printed, the VM's: into qtermwidget's pty, and its title, if it set
+        one, to `titled`, as plain text (D_terminal_escapes)."""
+        title = self._titles(data)
+        self._draw(data)
+        if title is not None:
+            self._set_title(title)
+
+    def _draw(self, data: bytes, line: bool = True) -> None:
+        if not data:
+            return
+        self._unsent += data
+        if line:
+            self._at_line_start = data.endswith(b"\n")
+        self._flush()
+
+    def _flush(self) -> None:
+        """As much as qtermwidget's pty takes; while it takes no more, the program waits."""
+        while self._unsent:
+            try:
+                sent = os.write(self._fd, self._unsent)
+            except BlockingIOError:
+                self._writable.setEnabled(True)
+                self._program.pause(True)
+                return
+            except OSError as e:
+                logging.getLogger(__name__).warning("what the program printed is lost: %s", e)
+                self._unsent.clear()
+                break
+            del self._unsent[:sent]
+        self._writable.setEnabled(False)
+        self._program.pause(False)
+
+    def _read_keys(self) -> None:
+        """The keys, the mouse and the answers that qtermwidget sends the program."""
+        try:
+            while data := os.read(self._fd, 65536):
+                self._program.write(data)
+        except BlockingIOError:
+            pass
+        except OSError as e:
+            logging.getLogger(__name__).warning("keys lost: %s", e)
+
+    def _set_title(self, title: str) -> None:
+        title = plain_title(title)
+        if title != self._title:
+            self._title = title
+            if not self._stopped and shiboken6.isValid(self):
+                self.titled.emit(title)
+
+    def _exited(self, status: int) -> None:
+        if not self._stopped and shiboken6.isValid(self):
+            self._set_title("")  # the program's, which is gone
+            self.exited.emit(status)
+
+    def _bell(self, message: str) -> None:
+        if not self._stopped and shiboken6.isValid(self):
+            self.rang.emit()
+
+    def _link(self, url: QUrl, from_menu: bool) -> None:
+        """qtermwidget hands on every link clicked; one clicked with Shift held, as in
+        TerminalView, goes to `followed` (D_terminal_links)."""
+        held = QGuiApplication.queryKeyboardModifiers()
+        if not from_menu and held & SHIFT and shiboken6.isValid(self):
+            self.followed.emit(url.toString())

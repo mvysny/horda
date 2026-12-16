@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -5,6 +6,7 @@ import pytest
 
 from horda import state
 from horda.boxes import at
+from horda.state import StateError
 from tests.boxes import Boxes, make
 from tests.code_server import CodeServer
 from tests.desktop import Desktop, wait_until
@@ -58,12 +60,19 @@ def state_path(tmp_path: Path) -> Path:
 def open_window(state_path: Path, boxes: Boxes) -> Iterator[Callable[..., Window]]:
     windows = []
 
-    def open_with(*hosts: str, wide: bool = False) -> Window:
+    def open_with(*hosts: str, wide: bool = False, qtermwidget: bool = False) -> Window:
         """Opens Horda as if these boxes had been added before. In a window narrower than
         SIDE_BY_SIDE, where the boxes are below the projects and a search takes their place too,
-        unless `wide`."""
+        unless `wide`. Its terminals are Horda's own, TerminalViews, unless `qtermwidget`: the
+        tests of their cells and pixels are written for those."""
         if hosts:
             state.save(state_path, [at(host) for host in hosts])
+        try:
+            if state.terminals_use_qtermwidget(state_path) != qtermwidget:
+                state.save_terminals_use_qtermwidget(state_path, qtermwidget)
+        except (StateError, OSError) as e:
+            # A test of a state file that Horda can't read or keep: it opens no terminal.
+            logging.getLogger(__name__).info("terminals as the state file says: %s", e)
         window = Window(state_path)
         windows.append(window)
         if not wide:
