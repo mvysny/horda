@@ -280,7 +280,8 @@ what they print goes to VTE as it is. What could reach the host stays off (`R_vt
 request to set or read the clipboard, answers a request for the title with an empty one, so that a
 title can't be typed back to the shell as a command, and Horda leaves links, pictures and
 notifications off. Horda doesn't use the title or the folder that a program sets: the tab's title
-would be the VM's words, and the folder would end up in a command; see `D_terminal_folder`. Its own
+would be the VM's words, and the folder would end up in a command; see `D_terminal_folder`. It
+takes only the bell, which says nothing but that it rang (`D_bell`). Its own
 messages go into a banner, never into the terminal, where an error that quotes the VM would be read
 as escape sequences. Why not filter what the VM prints: a filter has to read it as a terminal does, which is
 more code on the host than all of Horda, and it would still pass most of it on.
@@ -394,6 +395,30 @@ where lazygit run from that folder finds it (`R_lazygit`).
 lazygit's copying to the clipboard and its opening of links in a browser don't reach the host:
 VTE ignores the one (`R_vte`) and the VM has no screen for a browser. They stay off, as every
 terminal's do (`D_terminal_escapes`).
+
+## D_bell — Why does a bell mark its terminal's tab until the tab is seen, rather than the title that the agent sets?
+
+An agent works in its terminal for minutes and then waits for the user, for a permission or the
+next prompt, while the user is in another tab or another app. A program in the session that rings
+the bell puts a bell on its tab, after the title. Claude Code rings one when it waits only if told
+to, with `preferredNotifChannel` set to `terminal_bell` in the VM, which the README says
+(`R_claude_code_bell`).
+
+The bell is the one thing that Horda takes from what a VM prints (`D_terminal_escapes`), as it says
+nothing but that it rang: none of the VM's words reach the host's window. Claude Code's title says
+more, whether it works or waits, but it is the VM's text, and Horda would have to read a glyph in
+it whose meaning Claude Code may change. A bell is any program's: a build that ends with one marks
+its tab too.
+
+The bell stays until the tab is seen: shown while Horda's window, or a dialog or menu of it, has
+the focus. So a bell in the tab that is seen marks nothing, such as bash's when a completion finds
+nothing; and one in the tab that is shown while another app has the focus stays until Horda's
+window has it again. However often it rang, it is one bell.
+
+tmux passes the bell on only as three of its options allow, which a user's config may set
+otherwise (`R_tmux`); Horda sets them for its sessions as it attaches, as it turns the status bar
+off. A bell rung while no Horda is attached, as during a suspend, is lost: tmux rings no client
+that attaches later.
 
 ## D_projects — Why does the list of folders stop at a project, and put projects first?
 

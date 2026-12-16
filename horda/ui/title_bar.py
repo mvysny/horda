@@ -1,6 +1,7 @@
 """The window's title bar, which holds the tabs."""
 
 from collections.abc import Callable
+from functools import cache
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QIcon, QMouseEvent
@@ -19,7 +20,7 @@ from PySide6.QtWidgets import (
 
 from horda.ui.rows import dim, heading, tool_button, tooltip
 from horda.ui.tab_view import Page, TabView
-from horda.ui.tint import rgba, text_colour
+from horda.ui.tint import rgba, symbolic, text_colour
 
 TAB_HEIGHT = 34
 """As tall as a button in a header bar."""
@@ -29,6 +30,16 @@ TITLE_WIDTH = 320
 
 KEYED = 10
 """How many tabs, from the first, Alt and a digit show, Alt+0 Projects: see Window._alt_keys."""
+
+BELL = "🔔"
+"""The bell, should the icon theme have none."""
+
+
+@cache
+def bell_icon() -> QIcon:
+    """Adwaita's bell, among its legacy icons, which versions 50 and 51 have, in the colour of the
+    window's text."""
+    return symbolic(QIcon.fromTheme("preferences-system-notifications-symbolic").pixmap(32, 32))
 
 
 class TitleBar(QWidget):
@@ -139,9 +150,9 @@ class TitleBar(QWidget):
 
 
 class Tab(QFrame):
-    """The digit that Alt takes to it, if any, paler, as `1:`; a page's icon and title, and a
-    button to close it. A pinned page has only its icon, or its title if there is no icon, and it
-    can be neither closed nor dragged.
+    """The digit that Alt takes to it, if any, paler, as `1:`; a page's icon and title, a bell if
+    the page rang one since it was seen, and a button to close it. A pinned page has only its icon,
+    or its title if there is no icon, and it can be neither closed nor dragged.
 
     A tab looks like a flat button in a header bar, and the one that is shown like a pressed one,
     on a line of the text's colour; a tinted tab is in its VM's colour, deeper under the pointer
@@ -171,6 +182,14 @@ class Tab(QFrame):
         self._icon = QLabel()
         self._title = QLabel()
         self._title.setTextFormat(Qt.TextFormat.PlainText)
+        self._bell = QLabel()
+        bell = bell_icon()
+        if bell.isNull():
+            self._bell.setText(BELL)
+        else:
+            self._bell.setPixmap(bell.pixmap(16, 16))
+        self._bell.setContentsMargins(6, 0, 0, 0)
+        self._bell.hide()
         line = QHBoxLayout(self)
         line.setContentsMargins(9 if page.pinned else 8, 0, 9 if page.pinned else 2, 0)
         # The gaps are the icon's margins, as each depends on what is beside it: see refresh.
@@ -178,6 +197,7 @@ class Tab(QFrame):
         line.addWidget(self._key)
         line.addWidget(self._icon)
         line.addWidget(self._title)
+        line.addWidget(self._bell)
         if not page.pinned:
             fallback = self.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarCloseButton)
             close = tool_button(
@@ -202,6 +222,11 @@ class Tab(QFrame):
         """The colour of its VM."""
         return self.page.colour
 
+    @property
+    def rings(self) -> bool:
+        """Whether it shows the bell."""
+        return self._bell.isVisibleTo(self)
+
     def refresh(self, place: int) -> None:
         """Shows what the page's tab says now, at this place among the tabs, the first 0."""
         page = self.page
@@ -218,6 +243,7 @@ class Tab(QFrame):
         self._title.setVisible(titled)
         # `1:api` reads as one, but an icon needs room on both sides.
         self._icon.setContentsMargins(4 if place < KEYED else 0, 0, 6 if titled else 0, 0)
+        self._bell.setVisible(page.rang)
         self.setToolTip(tooltip(page.tooltip or page.title))
         self._style()
 

@@ -201,6 +201,7 @@ as they change by the week.
 - Given fewer lines, `Screen.resize` drops the top ones, whatever is below the cursor: when a banner took two lines of a terminal whose session had just ended, its last words, at the top, were gone. **[src: pyte 0.8.2, `Screen.resize`; verified 2026-12-16, Horda's `test_says_when_the_session_is_gone`]**
 - It keeps every private mode that a program sets, as `mode << 5` in `Screen.mode`, but has one screen alone: `CSI ? 1049 h` switches nothing. **[src: pyte 0.8.2, `Screen.set_mode`]**
 - It answers DA with `CSI ? 6 c`, a VT102, also to `CSI > c`, and DSR 5 and 6. OSC 10 and 11, which ask for the colours, it leaves unanswered; OSC 0 to 2 it keeps as the title. **[src: pyte 0.8.2]**
+- A BEL on its own it hands to `Screen.bell`, which does nothing; one that ends an OSC, such as a title, ends it and rings nothing. **[src: pyte 0.8.2, `Stream._parser_fsm`; verified 2026-12-16, pyte 0.8.0 and 0.8.2]**
 - As it attaches to a terminal that says it is `xterm-256color`, tmux sends: its screen of its own (1049), DECCKM and DECKPAM, bracketed paste (2004), the dark-or-light reports (2031, `CSI ? 996 n`), DA, DA2, XTVERSION, DECRQM for synchronized output (2026), OSC 10 and 11, and with `mouse` on, 1000, 1002 and 1006. **[verified 2026-12-16, tmux 3.8]**
 - A sixel picture in a pane, tmux shows a terminal without sixel as `SIXEL IMAGE (1x1)`, written to that terminal alone, not into the pane. **[verified 2026-12-16, tmux 3.8]**
 - With what pyte misreads taken out, and SU, SD and `bce` added, as `horda.terminal` does, its screen was what `capture-pane -e` says tmux has, cell for cell, colours and cursor: after `ls --color`, 256 and true colours, wide characters, vim with a background, scrolled and split, htop, less searching and paging back, a flood and a resize; with 0.8.0, once its bright colours are taken over too. **[verified 2026-12-16, tmux 3.8 and pyte 0.8.2 on Fedora 45, tmux 3.6 and pyte 0.8.0 on Ubuntu 26.04]**
@@ -233,6 +234,12 @@ as they change by the week.
 - fzf's shell keys, once sourced, take Alt+C: it changes into a folder that fzf picks. **[src, fzf 0.75.0, shell/key-bindings.bash]**
 - tmux without a config takes Ctrl+B as its prefix and, outside it, only the mouse wheel on the status line. **[verified 2026-12-14, tmux 3.6]**
 
+## R_claude_code_bell — When does Claude Code ring a terminal's bell?
+
+- When it waits for the user, Claude Code tells by its setting `preferredNotifChannel`. `auto`, the default, sends a desktop notification in iTerm2, Ghostty and Kitty, rings the bell in macOS's Terminal.app only while that one's own bell is off, and does nothing in any other terminal, tmux among them. `terminal_bell` rings the bell, BEL, in any terminal. The setting is in `/config`, as "Local notifications", or in `~/.claude/settings.json`. **[docs, code.claude.com/docs/en/settings and /terminal-config, 2026-12-16]**
+- Its `Notification` hook runs about 6 s after a permission prompt shows, unless a key is typed, and about 60 s after a turn ends with nothing typed. Whether the bell rings at the same moments, the docs don't say. **[docs, code.claude.com/docs/en/hooks, 2026-12-16]**
+- It sets the terminal's title to one it makes from the conversation, after a glyph for its state; `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` stops it. **[docs, code.claude.com/docs/en/settings, /env-vars and /terminal-config, 2026-12-16]**
+
 ## R_tmux — What does tmux do with its sessions, its clients and their terminals?
 
 - `attach-session` ends with 0 when the session ends, as its shell exits or `kill-session` or `kill-server` ends it, and also when the client is detached, from inside or by `detach-client`. It says which on its way out: `[exited]`, `[server exited]`, `[detached (from session x)]`. **[verified 2026-12-14, tmux 3.6 and 3.8]**
@@ -255,6 +262,9 @@ as they change by the week.
 - `remain-on-exit failed` keeps a pane whose program ended with a status other than 0, showing what it printed and `Pane is dead (status 1, <time>)`; a program that ends with 0 still ends the pane, and with it the session. Given in `new-session`'s own list of commands, it holds also for a program that fails at once. **[verified 2026-12-15, tmux 3.6]**
 - tmux writes that line after a line feed on the pane's last row, which scrolls the pane up by one: the first line that the program printed leaves the screen, into the history. **[verified 2026-12-15, tmux 3.6]**
 - Without a config, `mouse` is off in Ubuntu 26.04's tmux 3.6 and on in Fedora 45's 3.8; `history-limit` is 2000 lines. **[verified 2026-12-14, tmux 3.6 and 3.8]**
+- A bell that a pane's program rings, BEL, tmux rings in the terminal of each client attached to the session, by default: while the window option `monitor-bell` is `on`, and the session options `bell-action` and `visual-bell` are `any` and `off`. Any one of `monitor-bell off`, `bell-action none` or `visual-bell on` keeps it from them. **[verified 2026-12-16, tmux 3.6 and 3.8]**
+- A bell rung while no client is attached sets the window's `window_bell_flag`, and rings no client that attaches later; the attach clears the flag. **[verified 2026-12-16, tmux 3.6 and 3.8]**
+- With `set-titles` on, tmux sets the title of a client's terminal by `OSC 0`, ended by a BEL. A desktop notification that a pane's program sends, `OSC 9`, reaches no client. **[verified 2026-12-16, tmux 3.6 and 3.8]**
 
 ## R_tmux_scrolling — How does a terminal that shows tmux scroll back?
 

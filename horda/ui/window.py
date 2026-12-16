@@ -15,7 +15,6 @@ from PySide6.QtGui import (
     QMouseEvent,
     QPainter,
     QPaintEvent,
-    QPixmap,
     QShowEvent,
     QWheelEvent,
     QWindow,
@@ -43,6 +42,7 @@ from horda.ui.projects_tab import ProjectsTab
 from horda.ui.rows import STYLE, heading, label
 from horda.ui.tab_view import Page, TabView
 from horda.ui.terminal_tab import TerminalTab
+from horda.ui.tint import symbolic
 from horda.ui.title_bar import TitleBar
 from horda.ui.toasts import Toast, Toasts
 from horda.ui.watch import follow_window
@@ -85,15 +85,7 @@ def terminal_icon() -> QIcon:
 @cache
 def lazygit_icon() -> QIcon:
     """Horda's own, as Adwaita has none for git: a branch, in the colour of the window's text."""
-    pixmap = QIcon(str(LAZYGIT)).pixmap(32, 32)
-    if pixmap.isNull():
-        return QIcon()
-    tinted = QPixmap(pixmap)
-    painter = QPainter(tinted)
-    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-    painter.fillRect(tinted.rect(), QApplication.palette().windowText())
-    painter.end()
-    return QIcon(tinted)
+    return symbolic(QIcon(str(LAZYGIT)).pixmap(32, 32))
 
 
 class Window(QWidget):
@@ -479,8 +471,9 @@ class Window(QWidget):
 
     def _add_terminal(self, terminal: TerminalTab, position: int | None = None) -> Page:
         """Its title names the folder it started in, which it keeps, and its icon says it is a
-        terminal, or lazygit, as its tooltip does too. It closes once its session ended, and before
-        that, ends the session, see TerminalTab.end."""
+        terminal, or lazygit, as its tooltip does too. A bell rung in it marks its tab until it is
+        seen, see TabView.ring. It closes once its session ended, and before that, ends the
+        session, see TerminalTab.end."""
         terminal.zoom(self._zoom)
         terminal.set_theme(self._style.theme)
         terminal.set_font(self._style.font)
@@ -495,6 +488,7 @@ class Window(QWidget):
         )
         terminal.ended.connect(lambda: self._tabs.close_page(page))
         terminal.told.connect(lambda said: self._toasts.say(said, 0))
+        terminal.rang.connect(lambda: self._tabs.ring(page))
         self._tabs.add(page, position)
         self._paint(vm)
         return page

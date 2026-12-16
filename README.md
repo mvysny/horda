@@ -167,6 +167,11 @@ Host web
   stays in sight; the window's buttons stay beside the first row.
 - **Move a tab** by dragging it onto another one, or with the keys below. Projects stays first.
 - **Close a tab** with its `×`, with Ctrl+Alt+W, or click it with the middle button.
+- **A bell** on a terminal's tab, after its title, says that a program there rang the terminal's
+  bell, as Claude Code does when it waits for you, once it is told to: put
+  `"preferredNotifChannel": "terminal_bell"` into the VM's `~/.claude/settings.json`, or pick it in
+  Claude Code's `/config`. The bell stays until you look at the tab: until it is shown while
+  Horda's window has the focus.
 - **The action menu**, Alt+A, opens under the tab you are in; a right click on a tab shows that tab
   and opens the menu under it. It has closing the tab, Projects and the preferences, each with its
   keys, so it reminds you of them. What the tab can't do is greyed out. In the menu, the last of

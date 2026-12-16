@@ -172,6 +172,18 @@ def test_leaves_out_what_pyte_would_misread():
     assert not any(terminal.screen.buffer[0][x].underscore for x in range(9))
 
 
+def test_tells_of_the_bell_once_a_piece_but_not_of_the_end_of_a_title():
+    rang: list[None] = []
+    terminal = Terminal(20, 3, lambda: None, lambda status: None, lambda: rang.append(None))
+    terminal.feed(b"\x1b]2;title\x07\x1b]0;and icon\x07drawn")
+    assert not rang
+    terminal.feed(b"\x07\x07")
+    assert len(rang) == 1
+    terminal.feed(b"\x07")
+    assert len(rang) == 2
+    assert text(terminal) == "drawn"
+
+
 def test_a_question_of_a_private_kind_breaks_nothing():
     """pyte's own handlers of these take no `private`, and its parser would end for good."""
     terminal = Terminal(20, 3, lambda: None, lambda status: None)
