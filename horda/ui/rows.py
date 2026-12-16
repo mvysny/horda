@@ -99,8 +99,9 @@ class Spinner(QProgressBar):
 class Row(QFrame):
     """A line of a list: a title, a subtitle under it, and widgets before and after them.
 
-    It takes the focus, and Up and Down move it to the row above or below in the window. An
-    `activatable` row is `activated` by a click or by Enter. Texts are plain, never markup.
+    It takes the focus, and Up and Down move it to the row above or below in the window; Up on the
+    topmost row, to what Shift+Tab goes to, such as the search above the rows. An `activatable`
+    row is `activated` by a click or by Enter. Texts are plain, never markup.
     """
 
     activated = Signal()
@@ -176,13 +177,20 @@ class Row(QFrame):
 
     def _move(self, step: int) -> None:
         """To the row above or below, by where it is in the window, also in another list."""
-        window = self.window()
-        shown = [row for row in window.findChildren(Row) if row.isVisible()]
-        shown.sort(key=lambda row: row.mapTo(window, QPoint()).y())
+        shown = rows_in(self.window())
         place = shown.index(self) + step
         if 0 <= place < len(shown):
             shown[place].setFocus(Qt.FocusReason.TabFocusReason)
             show(shown[place])
+        elif place < 0:
+            self.focusPreviousChild()
+
+
+def rows_in(widget: QWidget) -> list[Row]:
+    """The rows that are shown in the widget, from the top, by where they are: also across lists."""
+    shown = [row for row in widget.findChildren(Row) if row.isVisible()]
+    shown.sort(key=lambda row: row.mapTo(widget, QPoint()).y())
+    return shown
 
 
 class Group(QWidget):

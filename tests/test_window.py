@@ -297,6 +297,28 @@ def test_the_folders_opened_last_come_first(boxes, open_window, desktop, code_se
     wait_until(lambda: page(window) == "/home/work/shop:")
 
 
+def test_down_goes_from_the_search_to_the_first_row_and_up_back(
+    boxes, open_window, desktop, code_server, state_path
+):
+    web = boxes.vm("local", "web", "work/shop", "work/shelf")
+    code_server(web)
+    state.save_recent(state_path, [(vm_id(web), "work/shelf")])
+    window = open_window()
+    wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
+    assert focus() is search(window)
+    desktop.press("Down")
+    wait_until(lambda: focus() is row(window, "shelf"))
+    desktop.press("Up")
+    wait_until(lambda: focus() is search(window))
+    # While searching, to the best match: Enter there opens it, as it would in the search.
+    desktop.type("shop")
+    wait_until(lambda: groups(window) == [("", ["shop"])])
+    desktop.press("Down")
+    wait_until(lambda: focus() is row(window, "shop"))
+    desktop.press("Enter")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+
+
 def test_leaves_out_a_recent_folder_that_is_gone(boxes, open_window, state_path):
     web = boxes.vm("local", "web", "work/shop")
     recent = [(vm_id(web), "work/shop"), (vm_id(web), "work/api"), ("0-gone", "work/old")]

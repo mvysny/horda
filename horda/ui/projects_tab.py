@@ -26,7 +26,7 @@ from horda.ui.box_group import BoxGroup
 from horda.ui.folder_list import FolderList
 from horda.ui.preferences import Preferences
 from horda.ui.recent_group import RecentGroup
-from horda.ui.rows import Button, Clamp, Group, Row, label, show
+from horda.ui.rows import Button, Clamp, Group, Row, label, rows_in, show
 
 WIDTH = 900
 """The most the tab's content takes, in the middle of a wider window: rows wider than that are hard
@@ -133,11 +133,18 @@ class ProjectsTab(QWidget):
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """What a widget in the tab left alone: a letter goes into the search, also while a button
         has the focus, such as the Start that was just clicked; then Enter opens the best match.
-        Escape goes back from the matches."""
-        held = event.modifiers() & ~(
-            Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.KeypadModifier
-        )
+        Escape goes back from the matches. Down in the search goes to the first row below it: the
+        best match, or the folder opened last."""
+        pressed = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        held = pressed & ~Qt.KeyboardModifier.ShiftModifier
         if event.key() == Qt.Key.Key_Escape and self._stop_search():
+            return
+        down = event.key() == Qt.Key.Key_Down and pressed == Qt.KeyboardModifier.NoModifier
+        if down and self._search.hasFocus():
+            shown = rows_in(self._pages)  # the page that is shown: the other's rows are hidden
+            if shown:
+                shown[0].setFocus(Qt.FocusReason.TabFocusReason)
+                show(shown[0])
             return
         typed = event.text()
         if held == Qt.KeyboardModifier.NoModifier and typed.isprintable() and typed.strip():
