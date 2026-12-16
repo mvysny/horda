@@ -18,6 +18,9 @@ first opens some project's code-server, then Alt+T, then `cd`.
 - **It opens in `~`,** not in a project: a script there may call its neighbours as `./other`.
   `TerminalTab(vm, "", master)` does it already, and names the tab `~`.
 - **At the end of the tab bar,** as a code tab from Projects opens.
+- **Only on a running VM's row,** until step 3: an off VM's row shows Start alone, no Terminal
+  greyed out.
+- **Alt+T reaches a VM's row:** Up and Down in the Projects search land on VMs' rows too.
 
 Already true, and why a terminal suits an update: the tmux session outlives Horda's end, a suspend
 and a dropped network, and comes back as a tab; closing the tab asks first if anything besides
@@ -34,9 +37,3 @@ itself. *Untested in Horda.*
    `booting-vm-retries.md`: a booting VM's sshd shuts out the box after two refused logins, and
    its `Q_where` asks whether the terminal tab's retries can wait out a booting VM. Step 3
    comes with that idea.
-
-## Open
-
-- `Q_off_button`: until step 3, does an off VM's row show Terminal greyed out, or only Start?
-- `Q_select`: can the Projects tab's selection reach a VM's row from the search, or only folder rows?
-  Step 2 is no use if Down and Up never land on one.
