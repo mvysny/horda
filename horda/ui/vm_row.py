@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QColorDialog, QLabel, QMenu, QToolButton
 
-from horda import boxes, folders, process, ssh
+from horda import boxes, folders, process, shell, ssh
 from horda.boxes import VM, State
 from horda.colours import Colours
 from horda.guard import Guard
@@ -37,11 +37,18 @@ class VMRow(Row):
     words what they do. Icons alone, a green ▶ that started the VM and a red ■ that shut it down,
     were read as its state, the opposite one.
 
-    `on_folders` is called whenever `listing` or `problem` changed. `stop` ends what the row asks.
+    `on_folders` is called whenever `listing` or `problem` changed. `on_sessions` gets the VM's
+    tmux sessions, and what tmux complained about, once: when it first answered. `stop` ends what
+    the row asks.
     """
 
     def __init__(
-        self, vm: VM, colours: Colours, guard: Guard, on_folders: Callable[[], None]
+        self,
+        vm: VM,
+        colours: Colours,
+        guard: Guard,
+        on_folders: Callable[[], None],
+        on_sessions: Callable[[VM, list[shell.Session], str | None], None],
     ) -> None:
         super().__init__(selectable=True)
         self.vm = vm
@@ -51,6 +58,8 @@ class VMRow(Row):
         self.problem: str | None = None
         """Why the VM didn't answer, if it didn't."""
         self._on_folders = on_folders
+        self._on_sessions = on_sessions
+        self._sessions_asked = False
         self._stopped = False
         self._asking = False
         self._retry_seconds = RETRY_SECONDS
@@ -146,6 +155,10 @@ class VMRow(Row):
             self._failed(ssh.advice_for_vm(self.vm, route, answer.error))
             return
         self._asking = False
+        if self.vm.state is State.RUNNING and not self._sessions_asked:
+            self._sessions_asked = True
+            command = ssh.in_vm(self.vm, route, ssh.in_sh(shell.LIST_COMMAND))
+            process.ask(command, partial(self._got_sessions, route))
         if self.vm.state is State.RUNNING:
             self._retry_seconds = RETRY_SECONDS
             listing = folders.parse_listing(answer.output)
@@ -153,6 +166,18 @@ class VMRow(Row):
             self.listing, self.problem = listing, None
             if changed:
                 self._changed()
+
+    def _got_sessions(self, route: ssh.Route, answer: process.Answer) -> None:
+        if self._stopped:
+            return
+        problem = answer.error and ssh.advice_for_vm(self.vm, route, answer.error)
+        if problem and answer.status in (ssh.FAILED, None):
+            # Asked again with the folders, as for a VM that doesn't answer for a moment.
+            self._sessions_asked = False
+            self._failed(problem)
+            return
+        sessions = shell.parse_sessions(answer.output.decode(errors="replace"))
+        self._on_sessions(self.vm, sessions, problem)
 
     def _failed(self, problem: str) -> None:
         """Tries again later: a VM that was just started needs a while until ssh answers."""

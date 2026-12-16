@@ -29,9 +29,12 @@ from horda.ui.folder_list import FolderRow
 from horda.ui.preferences import Preferences
 from horda.ui.projects_tab import NEW_BOX
 from horda.ui.rows import Group, Row, Spinner
+from horda.ui.tab_view import Page
+from horda.ui.terminal_tab import TerminalTab
+from horda.ui.terminal_view import TerminalView
 from horda.ui.title_bar import Tab
 from horda.ui.vm_row import STATUS, VMRow
-from horda.ui.window import Window
+from horda.ui.window import Window, lazygit_icon, terminal_icon
 from tests.desktop import Desktop, wait_until
 
 
@@ -163,28 +166,39 @@ def _tabs(window: Window) -> list[Tab]:
 
 
 def tabs(window: Window) -> list[tuple[str, str | None]]:
-    """The tabs of folders in their order: what each says, and the colour it is tinted with."""
-    return [(tab.title, tab.tint) for tab in _tabs(window) if not tab.page.pinned]
+    """The tabs of folders and terminals in their order: what each says, see `said`, and the
+    colour it is tinted with."""
+    return [(said(tab.page), tab.tint) for tab in _tabs(window) if not tab.page.pinned]
 
 
 def titles(window: Window) -> list[str]:
-    """Of the folders' tabs, in their order."""
+    """Of the folders' and terminals' tabs, in their order."""
     return [title for title, _ in tabs(window)]
 
 
+def said(page: Page) -> str:
+    """What a page's tab says: its title, after `>_ ` if its icon is a terminal's, or after `⎇ `
+    if it is lazygit's."""
+    if page.icon is terminal_icon():
+        return f">_ {page.title}"
+    if page.icon is lazygit_icon():
+        return f"⎇ {page.title}"
+    return page.title
+
+
 def tab(window: Window, title: str) -> Tab:
-    """The first tab in the title bar that says this."""
-    found = next((tab for tab in _tabs(window) if tab.title == title), None)
+    """The first tab in the title bar that says this, see `said`."""
+    found = next((tab for tab in _tabs(window) if said(tab.page) == title), None)
     if found is None:
         raise AssertionError(f"no tab {title!r}")
     return found
 
 
 def tab_order(window: Window) -> list[str]:
-    """The titles of the tabs in their order, the one that is shown in brackets."""
+    """The tabs in their order, as `said` has them, the one that is shown in brackets."""
     shown = window.tabs.selected()
     pages = window.tabs.pages()
-    return [f"[{page.title}]" if page is shown else page.title for page in pages]
+    return [f"[{said(page)}]" if page is shown else said(page) for page in pages]
 
 
 def menu(window: Window) -> list[str]:
@@ -297,6 +311,36 @@ def wheeled(window: Window) -> float:
     """The clicks of the wheel that the page shown has seen, as VS Code reads them; down is
     negative. See tests.code_server.PAGE."""
     return float(_ask_pages(window, "wheeled")[0])
+
+
+def shown_terminal(window: Window) -> TerminalView | None:
+    shown = window.tabs.selected()
+    if shown is None or not isinstance(shown.widget, TerminalTab):
+        return None
+    return next((w for w in widgets(shown.widget) if isinstance(w, TerminalView)), None)
+
+
+def terminal(window: Window) -> str:
+    """What the terminal that is shown shows; nothing if a terminal isn't shown."""
+    shown = shown_terminal(window)
+    return "" if shown is None else shown.text()
+
+
+def open_terminal(window: Window, desktop: Desktop) -> None:
+    """Alt+T, and waits until the new terminal is shown and its program printed something."""
+    before = {id(page.widget) for page in window.tabs.pages()}
+    desktop.press("Alt+t")
+
+    def printed() -> bool:
+        shown = window.tabs.selected()
+        return shown is not None and id(shown.widget) not in before and bool(terminal(window))
+
+    wait_until(printed, 10)
+
+
+def prompted(window: Window) -> bool:
+    """Whether bash, as the stand-in for ssh starts it, waits for a command; `#` if root runs it."""
+    return terminal(window).rstrip().endswith(("$", "#"))
 
 
 def open_folder(window: Window, desktop: Desktop, name: str) -> None:

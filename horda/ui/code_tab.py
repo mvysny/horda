@@ -20,19 +20,13 @@ from PySide6.QtWebEngineCore import (
     QWebEngineSettings,
 )
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import (
-    QApplication,
-    QFrame,
-    QHBoxLayout,
-    QStackedWidget,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
 
 from horda import boxes, process, ssh
 from horda.boxes import State
 from horda.code_server import CodeServer, Settings
 from horda.folders import Folder
+from horda.ui.banner import Banner
 from horda.ui.rows import Button, label
 from horda.ui.watch import follow_window
 
@@ -84,7 +78,7 @@ class CodeTab(QWidget):
         """The page of this connection; None while there is none."""
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-        self._banner = _Banner()
+        self._banner = Banner()
         # A label of our own, plain text: the VM's words are never markup.
         self._status = label(wrap=True)
         self._status.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -119,6 +113,14 @@ class CodeTab(QWidget):
     def shows(self, folder: Folder) -> bool:
         """Whether this is the folder's tab, also if its VM was off when the tab opened."""
         return (self.folder.vm.id, self.folder.path) == (folder.vm.id, folder.path)
+
+    def shown_folder(self) -> str:
+        """The folder the page shows, as a TerminalTab's `folder`. code-server goes to the address
+        of another folder when the user opens one; until the page is there, the tab's own. From
+        the VM, as the page is."""
+        address = "" if self._page is None else self._page.url().toString()
+        shown = self._server.folder_at(address)
+        return self.folder.path if shown is None else shown
 
     def zoom(self, level: float) -> None:
         """Zooms the page, 1 for 100 %: text, pictures and layout, as Ctrl+= in a browser."""
@@ -398,28 +400,6 @@ class _Window(QWebEnginePage):
             # Later, as Chromium is still in the middle of deciding.
             self.deleteLater()
         return False
-
-
-class _Banner(QFrame):
-    """Something said above the page until the user closes it."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.setObjectName("banner")
-        self.setStyleSheet("#banner { background: rgba(53, 132, 228, 0.18); }")
-        self._said = label(wrap=True)
-        close = Button("Close")
-        close.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        close.clicked.connect(self.hide)
-        line = QHBoxLayout(self)
-        line.setContentsMargins(12, 6, 12, 6)
-        line.addWidget(self._said, 1)
-        line.addWidget(close)
-        self.setVisible(False)
-
-    def say(self, text: str) -> None:
-        self._said.setText(text)
-        self.setVisible(True)
 
 
 def browser_profile(folder: Path, cache: Path, parent: QObject) -> QWebEngineProfile:

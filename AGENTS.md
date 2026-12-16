@@ -44,7 +44,7 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Conventions
 
-- **This branch, `qt-terminals`, brings the terminals back to Horda on Qt WebEngine,** drawn with pyte (`R_pyte`); the tabs, lazygit and the preferences' colours and font come as GTK's Horda had them, at c713662. See `design/ideas/qt-web-view.md`.
+- **This branch, `qt-terminals`, brings the terminals back to Horda on Qt WebEngine,** drawn with pyte (`R_pyte`); the tabs and lazygit are back as GTK's Horda had them, at c713662, the preferences' colours and font come next. See `design/ideas/qt-web-view.md`.
 - **Python 3.11+, Qt 6 through PySide6 with Qt WebEngine for the window, PyGObject's GLib and Gio for the rest, pyte for the terminals' screens, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
 - **Linux everywhere,** on the host, the boxes and the VMs: GNU tools and `/proc` are there, and nothing is done for macOS or Windows.
 - **Type hints everywhere in `horda/`, checked by `mypy --strict`.** PySide6 ships its own stubs; PyGObject's GLib and Gio have none.

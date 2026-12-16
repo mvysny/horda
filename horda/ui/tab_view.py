@@ -1,5 +1,6 @@
 """The pages behind the tabs, one shown at a time."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import shiboken6
@@ -20,6 +21,9 @@ class Page:
     """Always first, and never closed."""
     icon: QIcon | None = None
     colour: str | None = None
+    closing: Callable[[Callable[[bool], None]], None] | None = None
+    """Asked before the page closes, if anything: it calls back, now or later, whether the page
+    may close, as a terminal does once its session ended, or once the user said to leave it."""
 
 
 class TabView(QStackedWidget):
@@ -104,10 +108,18 @@ class TabView(QStackedWidget):
             self.changed.emit()
 
     def close_page(self, page: Page) -> None:
-        """Closes the page's widget, never a pinned one. If it was shown, the one after it is
-        shown now, or else the one before."""
+        """Closes the page's widget, never a pinned one, once its `closing` says it may. If it was
+        shown, the one after it is shown now, or else the one before."""
         if page.pinned or page not in self._pages:
             return
+        if page.closing is None:
+            self._close(page)
+        else:
+            page.closing(lambda may: self._close(page) if may else None)
+
+    def _close(self, page: Page) -> None:
+        if page not in self._pages:
+            return  # closed meanwhile, as with the window
         if page is self.selected():
             place = self.position(page)
             self.select(self._pages[place + 1 if place + 1 < len(self._pages) else place - 1])

@@ -438,6 +438,22 @@ class _Screen(pyte.Screen):
         if scrolls:
             self._blank(range(bottom, bottom + 1))
 
+    def resize(self, lines: int | None = None, columns: int | None = None) -> None:
+        """As xterm does it: fewer lines drop those below the cursor first, and the top ones only
+        once the cursor is on the last line, so that what was printed last stays in sight, as the
+        last words of a session that is gone while a banner takes some of the height. pyte's own
+        drops the top ones first. See R_pyte."""
+        lines = lines or self.lines
+        below = self.lines - 1 - self.cursor.y
+        dropped = min(max(self.lines - lines, 0), max(below, 0))
+        for y in range(self.lines - dropped, self.lines):
+            self.buffer.pop(y, None)
+        self.lines -= dropped
+        super().resize(lines, columns)
+        if dropped:
+            self.dirty.update(range(self.lines))
+            self.set_margins()
+
     def soft_reset(self) -> None:
         """Turns off what a program switched on, but keeps what the screen shows."""
         self.mode = {modes.DECAWM, modes.DECTCEM}

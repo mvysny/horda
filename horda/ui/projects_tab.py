@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from horda import boxes, state
+from horda import boxes, shell, state
 from horda.boxes import VM, Box
 from horda.colours import Colours
 from horda.folders import Folder
@@ -39,9 +39,9 @@ class ProjectsTab(QWidget):
     matching folders instead. At the bottom, the button that opens the preferences.
 
     Typing anywhere in the tab goes into the search; Escape leaves it, and Tab and Shift+Tab go
-    through the tab in the order it reads. `on_open` gets the folder the user picked. Keeps the
-    boxes the user adds, and the folders opened last, in the file at `state_path`; raises
-    StateError if that file is unusable.
+    through the tab in the order it reads. `on_open` gets the folder the user picked, `on_sessions`
+    a VM's tmux sessions, see VMRow. Keeps the boxes the user adds, and the folders opened last, in
+    the file at `state_path`; raises StateError if that file is unusable.
     """
 
     def __init__(
@@ -51,6 +51,7 @@ class ProjectsTab(QWidget):
         guard: Guard,
         gpu: Gpu,
         on_open: Callable[[Folder], None],
+        on_sessions: Callable[[VM, list[shell.Session], str | None], None],
     ) -> None:
         super().__init__()
         self._state_path = state_path
@@ -59,6 +60,7 @@ class ProjectsTab(QWidget):
         self._added = state.load(state_path)
         self._groups: list[BoxGroup] = []
         self._on_open = on_open
+        self._on_sessions = on_sessions
 
         self._search = QLineEdit(placeholderText="Type to find a folder in a running VM")
         self._search.setClearButtonEnabled(True)
@@ -175,7 +177,14 @@ class ProjectsTab(QWidget):
         return True
 
     def _show_box(self, box: Box) -> None:
-        group = BoxGroup(box, self._colours, self._guard, self._folders_changed, self._remove_box)
+        group = BoxGroup(
+            box,
+            self._colours,
+            self._guard,
+            self._folders_changed,
+            self._on_sessions,
+            self._remove_box,
+        )
         self._groups.append(group)
         self._boxes.addWidget(group)
         self._folders_changed()  # its folders are to come

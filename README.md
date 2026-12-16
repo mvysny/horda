@@ -14,8 +14,8 @@ connection and the window, and is a tab again when Horda starts. The folders you
 first, also those in a VM that is off.
 
 **This branch, `qt-terminals`,** brings the terminals back to Horda on Qt 6 and Qt WebEngine,
-drawn with pyte (`design/ideas/qt-web-view.md`). So far `bin/try-terminal` shows one alone in a
-window; the terminal tabs, lazygit and the terminal preferences are still to come.
+drawn with pyte (`design/ideas/qt-web-view.md`). The terminal tabs and lazygit are back; the
+terminal preferences, their colours and font, are still to come.
 
 ## Why yet another agentic IDE?
 

@@ -235,6 +235,22 @@ class TerminalView(QWidget):
     def cursor_column(self) -> int:
         return int(self._terminal.screen.cursor.x)
 
+    @property
+    def scale(self) -> float:
+        """How far the font is zoomed, 1 for 100 %."""
+        return self._scale
+
+    @property
+    def cell_height(self) -> int:
+        """A line's height in pixels."""
+        return self._cell[1]
+
+    def select_all(self) -> None:
+        """Selects all that the screen shows, for Ctrl+Shift+C to copy."""
+        screen = self._terminal.screen
+        self._selection = _Selection((0, 0), (screen.columns - 1, screen.lines - 1))
+        self.update()
+
     def text(self) -> str:
         """What the screen shows, a line each, without the spaces at their ends."""
         lines = [line.rstrip() for line in self._terminal.screen.display]

@@ -201,6 +201,20 @@ def test_lines_scrolled_in_take_the_background():
     assert terminal.screen.buffer[3][3].bg == "green"
 
 
+def test_fewer_lines_drop_those_below_the_cursor_first():
+    """As a banner above the terminal takes some of its height: the screen keeps what it shows."""
+    terminal = Terminal(10, 5, lambda: None, lambda status: None)
+    terminal.feed(b"last\r\nwords")
+    terminal.resize(10, 3, 100, 30)
+    assert text(terminal) == "last\nwords"
+    terminal.resize(10, 5, 100, 50)
+    assert text(terminal) == "last\nwords"
+    # With the cursor on the last line, the top ones go, as pyte has it.
+    terminal.feed(b"\r\n1\r\n2\r\n3")
+    terminal.resize(10, 3, 100, 30)
+    assert text(terminal) == "1\n2\n3"
+
+
 def started(
     argv: list[str], columns: int = COLUMNS, lines: int = LINES
 ) -> tuple[Terminal, list[int]]:
