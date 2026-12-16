@@ -21,6 +21,7 @@ from horda.colours import Colours
 from horda.folders import Folder
 from horda.gpu import Gpu
 from horda.guard import Guard
+from horda.tab_keys import TabKeys
 from horda.ui.box_group import BoxGroup
 from horda.ui.folder_list import FolderList
 from horda.ui.preferences import Preferences
@@ -50,6 +51,7 @@ class ProjectsTab(QWidget):
         colours: Colours,
         guard: Guard,
         gpu: Gpu,
+        tab_keys: TabKeys,
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
     ) -> None:
@@ -96,7 +98,7 @@ class ProjectsTab(QWidget):
         self._pages.addWidget(self._boxes_page)
         self._pages.addWidget(self._folders_page)
         preferences = Button("Preferences")
-        preferences.clicked.connect(lambda: Preferences(guard, gpu, self.window()).open())
+        preferences.clicked.connect(lambda: Preferences(guard, gpu, tab_keys, self.window()).open())
         whole = QVBoxLayout(self)
         whole.setContentsMargins(24, 24, 24, 24)
         whole.setSpacing(12)

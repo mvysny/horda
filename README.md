@@ -138,10 +138,11 @@ Host web
   is off opens all the same: its tab starts the VM, says that it boots, and shows code-server once
   the VM answers. A folder that is gone, or whose VM or box is, is left out. Its `×`, or Delete,
   takes a folder off the list at once; it is back the next time you open it.
-- **Preferences**, the button at the bottom of Projects, or Alt+A and then `,`: whether Horda
-  connects only to VMs that no other VM can pose as, and whether Chromium draws code-server's pages
-  with the GPU, from Horda's next start, should a page glitch or the GPU's memory fill up. Escape
-  closes them.
+- **Preferences**, the button at the bottom of Projects, or Alt+A and then `,`: whether Alt with
+  the arrows changes the tabs in place of Alt with the page keys, and then whether Shift+Alt with
+  them moves the tabs too; whether Horda connects only to VMs that no other VM can pose as; and
+  whether Chromium draws code-server's pages with the GPU, from Horda's next start, should a page
+  glitch or the GPU's memory fill up. Escape closes them.
 - **A link** in code-server opens in your normal browser, also one in an extension's panel, such as
   Claude Code's chat. A link to an app that runs in the VM, such as the `localhost:8080` that a web
   app opens as it starts, opens there too, at a port of Horda's that leads to the app: between
@@ -177,8 +178,8 @@ Host web
 |---|---|---|
 | Alt+1 to Alt+9 | any tab | show the first to the ninth tab after Projects |
 | Alt+0, Alt+Home | any tab | show Projects, with the focus in its search |
-| Alt+Page Up, Alt+Page Down | any tab | show the tab before or after, up to the first or the last |
-| Shift+Alt+Page Up, Shift+Alt+Page Down | a folder | move the tab one place back or on; never before Projects |
+| Alt+Page Up, Alt+Page Down | any tab | show the tab before or after, up to the first or the last; Alt+Left and Alt+Right if the preferences say so |
+| Shift+Alt+Page Up, Shift+Alt+Page Down | a folder | move the tab one place back or on; never before Projects; Shift+Alt+Left and Shift+Alt+Right if the preferences say so |
 | Ctrl+Alt+W | a folder | closes the tab, as its `×` does |
 | Ctrl+= or Ctrl++, Ctrl+- | any tab | zoom every code-server page in or out, as a browser does; Projects stays as it is |
 | Ctrl+0 | any tab | zooms the pages back to 100 % |
@@ -191,7 +192,11 @@ Host web
 
 Horda takes these keys and no others. Every other key goes to the page in the tab, so Ctrl+Tab,
 Ctrl+Page Up, Ctrl+Page Down and Ctrl+W belong to code-server, and so do Alt with the arrows and
-Shift+Alt with them, which shrink and expand code-server's selection. Neither gets the ones above. Alt+0 to Alt+9 and Ctrl+0 go by the
+Shift+Alt with them, which shrink and expand code-server's selection. Neither gets the ones above.
+The preferences can give Alt with the arrows to changing the tabs, in place of Alt with the page
+keys, which then go to the page; and then Shift+Alt with the arrows to moving them, in place of
+Shift+Alt with the page keys, which keeps code-server's selection from them. Alt+0 to Alt+9 and
+Ctrl+0 go by the
 key's place on the keyboard, not by what it types: on a French or Czech keyboard they need no
 Shift. Ctrl+= and Ctrl+- go by what the key types, with Shift or without.
 
