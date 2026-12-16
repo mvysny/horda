@@ -27,6 +27,7 @@ def main() -> None:
     app.setDesktopFileName(APP_ID)
     check_loop()
     window = Window(state_path)
+    sys.excepthook = window.bug  # in a toast, rather than only where nobody looks
     unique.on_raise(lambda token: _raise(window, token))
     window.show()
     sys.exit(app.exec())

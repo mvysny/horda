@@ -6,6 +6,7 @@ import re
 import shutil
 import signal
 import socket
+import sys
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -14,7 +15,7 @@ from uuid import UUID
 import pytest
 import shiboken6
 from gi.repository import GLib
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QLabel, QToolButton
 
@@ -61,6 +62,7 @@ from tests.window import (
     tabs,
     tip,
     titles,
+    toasts,
     waiting,
     web_processes,
     wheeled,
@@ -1560,6 +1562,23 @@ def test_says_when_it_can_not_keep_the_gpu_switch(boxes, open_window, desktop, s
     preferences_switch(window, desktop, preferences.GPU)
     desktop.press(" ")
     wait_until(lambda: "Horda can't keep this, so it changes nothing: [Errno 21]" in labels(window))
+
+
+def test_a_bug_that_nothing_caught_shows_in_a_toast_one_at_a_time(boxes, open_window, monkeypatch):
+    """As horda.__main__ sets it up: a bug in a slot, which PySide would only print."""
+    window = open_window()
+    monkeypatch.setattr(sys, "excepthook", window.bug)
+
+    def broken() -> None:
+        raise ValueError("on purpose")
+
+    done: list[bool] = []
+    QTimer.singleShot(0, broken)
+    QTimer.singleShot(0, broken)
+    QTimer.singleShot(100, lambda: done.append(True))
+    wait_until(lambda: done)
+    said = "Horda hit a bug, which its log tells in full: ValueError: on purpose"
+    assert toasts(window) == [said]
 
 
 def preferences_switch(

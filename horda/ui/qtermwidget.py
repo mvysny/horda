@@ -36,7 +36,6 @@ _SIGNATURES: dict[str, tuple[str, Any, list[Any]]] = {
     "save_history": ("_ZN11QTermWidget11saveHistoryEP9QIODevice", None, [_P, _P]),
     "send_text": ("_ZN11QTermWidget8sendTextERK7QString", None, [_P, _P]),
     "copy": ("_ZN11QTermWidget13copyClipboardEv", None, [_P]),
-    "paste": ("_ZN11QTermWidget14pasteClipboardEv", None, [_P]),
     "select_from": ("_ZN11QTermWidget17setSelectionStartEii", None, [_P, _INT, _INT]),
     "select_to": ("_ZN11QTermWidget15setSelectionEndEii", None, [_P, _INT, _INT]),
     "columns": ("_ZN11QTermWidget18screenColumnsCountEv", _INT, [_P]),
@@ -57,14 +56,27 @@ _KNOWS_LINKS_OF_PROGRAMS = "_ZN7Konsole15HyperlinkFilter16staticMetaObjectE"
 class _QString(ctypes.Structure):
     """Qt 6's QString, as `QString::fromRawData` makes one: no data of Qt's own (`d` null), the
     UTF-16 text at `ptr`, `size` units long. A copy that Qt keeps points at the same text, so the
-    text is kept for as long as Horda runs, see `_MADE`."""
+    text is kept for as long as Qt may read it: for the call, or for as long as Horda runs, see
+    `_MADE`."""
 
     _fields_ = (("d", ctypes.c_void_p), ("ptr", ctypes.c_void_p), ("size", ctypes.c_ssize_t))
 
 
-_MADE: dict[str, tuple[ctypes.Array[ctypes.c_char], _QString]] = {}
-"""The QStrings handed to qtermwidget, with their text, by the text: a few, the paths of the
-colour schemes and what Horda sends for some keys, made once each."""
+_Made = tuple[ctypes.Array[ctypes.c_char], _QString]
+
+_MADE: dict[str, _Made] = {}
+"""The QStrings that qtermwidget keeps, with their text, by the text: the paths of the colour
+schemes, made once each."""
+
+
+def _made(text: str) -> _Made:
+    data = text.encode("utf-16-le")
+    buffer = ctypes.create_string_buffer(data + b"\0\0", len(data) + 2)
+    return buffer, _QString(None, ctypes.addressof(buffer), len(data) // 2)
+
+
+def _pointer(made: _Made) -> ctypes.c_void_p:
+    return ctypes.c_void_p(ctypes.addressof(made[1]))
 
 
 class _Library:
@@ -107,12 +119,10 @@ def problem() -> str | None:
 
 
 def qstring(text: str) -> ctypes.c_void_p:
-    """A QString for qtermwidget to read, kept for as long as Horda runs."""
+    """A QString for qtermwidget to keep, kept for as long as Horda runs."""
     if text not in _MADE:
-        data = text.encode("utf-16-le")
-        buffer = ctypes.create_string_buffer(data + b"\0\0", len(data) + 2)
-        _MADE[text] = (buffer, _QString(None, ctypes.addressof(buffer), len(data) // 2))
-    return ctypes.c_void_p(ctypes.addressof(_MADE[text][1]))
+        _MADE[text] = _made(text)
+    return _pointer(_MADE[text])
 
 
 def _whole(part: int) -> int:
@@ -128,68 +138,90 @@ class QTermWidget:
     """A QTermWidget, as `widget`, the QWidget that PySide knows it as, which a layout then
     takes, and Qt deletes with its parent; its signals are Qt's, connected by name. Its pty runs
     no program: its other side, `slave_fd`, is Horda's, where what the program prints goes in,
-    and the keys that it sends the program come out. Raises RuntimeError if qtermwidget can't
-    draw here, see `problem`."""
+    and the keys that it sends the program come out. Once Qt deleted it, `gone` says so, and its
+    methods do nothing. Raises RuntimeError if qtermwidget can't draw here, see `problem`."""
 
     def __init__(self) -> None:
         loaded = _library()
         if isinstance(loaded, str):
             raise RuntimeError(f"{LIBRARY} doesn't load: {loaded}")
-        self._call = loaded.calls
+        self._calls = loaded.calls
         self._links_off = loaded.links_off
         # `createWidget` is `new QTermWidget(startnow)`: it reads nothing of the widget it is
         # called on, and none is there yet. It gives the QTermWidgetInterface part of the new one.
-        this = _whole(self._call["create"](None, 0))
+        this = _whole(self._calls["create"](None, 0))
         self._this = this
         widget = shiboken6.wrapInstance(this, QWidget)
         assert isinstance(widget, QWidget)
         self.widget = widget
-        self.slave_fd: int = self._call["slave_fd"](this)
+        self.gone = False
+        """Whether Qt deleted it, and its pty, `slave_fd` too."""
+        widget.destroyed.connect(self._forget)
+        display = widget.focusProxy()  # as every qtermwidget since 2.3.0 sets it
+        if display is None:
+            shiboken6.delete(widget)
+            raise RuntimeError("qtermwidget has no widget that draws the terminal")
+        self.display: QWidget = display
+        """qtermwidget's own widget that paints, takes the keys and the mouse, and the drops."""
+        self.slave_fd: int = self._calls["slave_fd"](this)
 
     def set_font(self, font: QFont) -> None:
-        self._call["set_font"](self._this, shiboken6.getCppPointer(font)[0])
+        self._call("set_font", shiboken6.getCppPointer(font)[0])
 
     def set_colour_scheme(self, path: Path) -> None:
         """From a Konsole `.colorscheme` file; qtermwidget keeps it by the file's name, so a
         changed scheme needs a new name."""
-        self._call["set_colour_scheme"](self._this, qstring(str(path)))
+        self._call("set_colour_scheme", qstring(str(path)))
 
     def set_history_size(self, lines: int) -> None:
-        self._call["set_history_size"](self._this, lines)
+        self._call("set_history_size", lines)
 
     def turn_off_links_of_programs(self) -> None:
         """A link that a program sets, OSC 8, opens nothing: its text may say another address. A
         qtermwidget without the switch has no such links."""
-        if self._links_off is not None:
+        if self._links_off is not None and not self.gone:
             self._links_off(self._this, False)
 
     def set_size_hint(self, on: bool) -> None:
         """Whether the columns and lines show over the terminal while it is resized."""
-        self._call["set_size_hint"](self._this, on)
+        self._call("set_size_hint", on)
 
     def set_margin(self, pixels: int) -> None:
-        self._call["set_margin"](self._this, pixels)
+        self._call("set_margin", pixels)
 
     def text(self) -> str:
         """What the screen shows, and the history before it, a line each."""
         buffer = QBuffer()
         buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-        self._call["save_history"](self._this, shiboken6.getCppPointer(buffer)[0])
+        self._call("save_history", shiboken6.getCppPointer(buffer)[0])
         return bytes(buffer.data().data()).decode("utf-8", "replace")
 
+    def screen_size(self) -> tuple[int, int]:
+        """Its screen's columns and lines, as its emulation has them; none once Qt deleted it."""
+        return self._call("columns") or 0, self._call("lines") or 0
+
     def select_all(self) -> None:
-        columns, lines = self._call["columns"](self._this), self._call["lines"](self._this)
-        self._call["select_from"](self._this, 0, 0)
-        self._call["select_to"](self._this, lines - 1, columns)
+        columns, lines = self.screen_size()
+        if lines:
+            self._call("select_from", 0, 0)
+            self._call("select_to", lines - 1, columns)
 
     def send(self, text: str) -> None:
-        """Types `text` to the program as qtermwidget types a key, after the keys before it."""
-        self._call["send_text"](self._this, qstring(text))
+        """Types `text` to the program as qtermwidget types a key, after the keys before it. It
+        reads the text before it returns, and keeps none of it (R_qtermwidget)."""
+        made = _made(text)
+        self._call("send_text", _pointer(made))
+        del made  # only now
 
     def copy(self) -> None:
         """What is selected, to the clipboard."""
-        self._call["copy"](self._this)
+        self._call("copy")
 
-    def paste(self) -> None:
-        """The clipboard, typed, between bracketed paste's marks if the program asked for them."""
-        self._call["paste"](self._this)
+    def _call(self, name: str, *arguments: Any) -> Any:
+        """Calls a method of the widget, `this` first; nothing once Qt deleted it."""
+        if self.gone:
+            return None
+        return self._calls[name](self._this, *arguments)
+
+    def _forget(self) -> None:
+        self.gone = True

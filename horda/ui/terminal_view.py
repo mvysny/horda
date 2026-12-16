@@ -141,14 +141,15 @@ def _plain_key(event: QKeyEvent, ctrl: bool) -> str:
     return event.text()
 
 
-def paste_bytes(text: str, bracketed: bool) -> bytes:
+def paste_text(text: str, bracketed: bool) -> str:
     """What pasting `text` types: its lines ended as Enter ends them, and with bracketed paste,
     which the program asked for, between the marks that tell it a paste, which the text can't end
-    early."""
+    early: it loses every ESC, as the end mark taken out alone would leave one joined from what
+    was around it. The text may come from a page of another VM's."""
     text = text.replace("\r\n", "\r").replace("\n", "\r")
     if bracketed:
-        text = "\x1b[200~" + text.replace("\x1b[201~", "") + "\x1b[201~"
-    return text.encode()
+        text = "\x1b[200~" + text.replace("\x1b", "") + "\x1b[201~"
+    return text
 
 
 def qt_font(description: str) -> QFont:
@@ -211,6 +212,8 @@ class TerminalView(QWidget):
     rang = Signal()
     titled = Signal(str)
     followed = Signal(str)
+    dropped = Signal()
+    """The program reads nothing, and keys typed to it were dropped, see horda.terminal.Program."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -220,7 +223,9 @@ class TerminalView(QWidget):
         self.setCursor(Qt.CursorShape.IBeamCursor)
         # For the link under the pointer, also with no button down.
         self.setMouseTracking(True)
-        self._terminal = Terminal(80, 24, self._drawn, self._ended, self._bell, self._titled)
+        self._terminal = Terminal(
+            80, 24, self._drawn, self._ended, self._bell, self._titled, self._dropped
+        )
         self._theme = themes.read(themes.DEFAULT)
         self._colours: dict[str, QColor] = {}
         self._font = qt_font(FALLBACK_FONT)
@@ -336,7 +341,7 @@ class TerminalView(QWidget):
     def paste(self, mode: QClipboard.Mode = QClipboard.Mode.Clipboard) -> None:
         text = QGuiApplication.clipboard().text(mode)
         if text:
-            self._type(paste_bytes(text, self._terminal.private_mode(2004)))
+            self._type(paste_text(text, self._terminal.private_mode(2004)).encode())
 
     def sizeHint(self) -> QSize:
         width, height = self._cell
@@ -608,6 +613,10 @@ class TerminalView(QWidget):
     def _titled(self, title: str) -> None:
         if shiboken6.isValid(self):
             self.titled.emit(title)
+
+    def _dropped(self) -> None:
+        if shiboken6.isValid(self):
+            self.dropped.emit()
 
     def _cursor_cell(self) -> tuple[int, int]:
         screen = self._terminal.screen

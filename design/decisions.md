@@ -287,7 +287,13 @@ set or read it (OSC 52) does nothing; neither opens a link that a program sets (
 because Horda turns it off, nor shows pictures nor sends notifications, as an address that the
 screen shows opens on the user's Shift+click alone (`D_terminal_links`); and neither answers a
 request for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a command. The folder that a shell reports (OSC 7) isn't used: it would end up in a command, see
-`D_terminal_folder`.
+`D_terminal_folder`. Nor may a program make the screen any size it likes, which takes the host's
+memory: pyte ignores xterm's window operations, `CSI … t`, and Horda makes them nothing before
+qtermwidget reads them (`D_qtermwidget`).
+
+The clipboard is no VM's, but what a VM's page put there may be in it: a paste can't end bracketed
+paste early, and run what follows as typed, in either terminal
+(`horda.ui.terminal_view.paste_text`).
 
 A title is the VM's words, as the name of a session made by hand is (`D_terminal_tmux`): shown as
 text, without controls or the marks that turn text around, and cut short (`Terminal.title`). A VM
@@ -322,9 +328,25 @@ status that says what ended (`D_terminal_tmux`), the hang-up after a suspend; an
 byte, so it reads the title itself, never through a C++ method that returns a QString, and lets the
 program wait while qtermwidget can't take more, as tmux expects of a slow terminal. Why not
 qtermwidget's teletype mode, made for this: it hands the keys to a signal that PySide can't pass on
-(`R_qtermwidget`). What the VM prints reaches no more of the host than in pyte: qtermwidget acts on
-nothing outside its widget, the links that programs set are off, and a link that it finds opens on
-Shift+click alone, as it hands on every click (`D_terminal_escapes`, `D_terminal_links`).
+(`R_qtermwidget`).
+
+What the VM prints reaches no more of the host than in pyte, with what Horda does about qtermwidget:
+it acts on nothing outside its widget, the links that programs set are off, and a link that it finds
+opens on Shift+click alone, as it hands on every click (`D_terminal_escapes`, `D_terminal_links`).
+But it takes a size for its screen from what a program prints, any up to 40959 by 40959, which takes
+gigabytes before it shrinks back (`R_qtermwidget`): Horda makes xterm's window operations nothing in
+the bytes it passes on, keeping each byte, as taking one out would join what is around it into a
+sequence of its own (`horda.terminal.WindowOpsFilter`). Horda pastes, as before 2.5.0 qtermwidget's
+own paste lets the text end bracketed paste early, and takes no drops, which it would type without
+the marks. The wheel and a middle click reach it only as TerminalView would take them, where it
+would type arrows into the shell. The modes that these depend on Horda reads from the bytes too, as
+no symbol of qtermwidget's gives them (`horda.terminal.ModeReader`).
+
+What it costs all the same: the VM's bytes are parsed in C++, in Horda's own process, as VTE's were
+in GTK's Horda and are in GNOME's terminal, with no sandbox around it, as Chromium has around a
+page. A memory bug in qtermwidget's parser would let a VM run code on the host, so the promise
+leans on code that fewer people use and test than VTE. Horda's own drawing, pyte's, Python all
+through, is the switch in the preferences for whoever would rather not.
 
 Why Horda's own stays: for when qtermwidget isn't installed, doesn't load, or draws something
 wrong; the preferences say why it isn't there, and a toast once a run when it should have drawn a

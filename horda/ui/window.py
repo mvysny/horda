@@ -1,8 +1,11 @@
 """Horda's only window."""
 
+import logging
+import sys
 from dataclasses import replace
 from functools import cache
 from pathlib import Path
+from types import TracebackType
 
 import shiboken6
 from gi.repository import GLib
@@ -125,6 +128,8 @@ class Window(QWidget):
         # again, as the first web view comes into it, whose drawing needs another kind of surface.
         QRhiWidget(self).hide()
         self._toast: Toast | None = None
+        self._bug: Toast | None = None
+        """The toast that says Horda hit a bug, while it shows."""
         self._tabs = TabView()
         self._title_bar = TitleBar(self._tabs, self._show_menu)
         self._toasts = Toasts()
@@ -241,6 +246,22 @@ class Window(QWidget):
         while widget is not None and not isinstance(widget, QWebEngineView):
             widget = widget.parentWidget()
         return widget is not None
+
+    def bug(
+        self, kind: type[BaseException], error: BaseException, traceback: TracebackType | None
+    ) -> None:
+        """For sys.excepthook, which PySide and PyGObject call with what a slot, an event's method
+        or a callback raised and nothing caught, and then go on: logged whole, and said in a toast,
+        one at a time, as a bug in drawing would come again with every frame. What isn't an
+        Exception, such as Ctrl+C in the terminal that started Horda, goes on to Python's."""
+        if not issubclass(kind, Exception):
+            sys.__excepthook__(kind, error, traceback)
+            return
+        logging.getLogger(__name__).error("Horda's bug", exc_info=(kind, error, traceback))
+        if not shiboken6.isValid(self) or (self._bug is not None and shiboken6.isValid(self._bug)):
+            return
+        said = f"{kind.__name__}: {error}"[:300]
+        self._bug = self._toasts.say(f"Horda hit a bug, which its log tells in full: {said}", 0)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Ends every page, then the profiles they used, and stops watching the boxes. A terminal
