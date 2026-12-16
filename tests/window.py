@@ -274,7 +274,8 @@ def pick(window: Window, desktop: Desktop, opener_name: str, item: str) -> None:
     for _ in range(4):
         if active() == item:
             desktop.press("Enter")
-            wait_until(lambda: not shown.isVisible())
+            # The item may take the menu away with its button, as Forget does a box's.
+            wait_until(lambda: not shiboken6.isValid(shown) or not shown.isVisible())
             return
         before = active()
         desktop.press("Down")
