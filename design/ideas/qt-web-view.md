@@ -32,11 +32,21 @@ setting that switches engines: it would be two Hordas to read, test and keep ali
 answer, 2026-12-15, was at first to stay with GTK 4; later that day, after the glitches above, a
 port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
 
-- `Q_terminals`: VTE is GTK's alone, and qtermwidget has no Python bindings in Fedora or Ubuntu.
-  Write bindings? Draw the terminals in a page? What the terminals need beyond a widget stays on
-  the branch: the tmux sessions (`horda/shell.py`, `horda/tmux.conf`), `ssh.login`, the connection
-  that a VM's terminals share (`horda/master.py`), the themes and the font, and waking from a
-  suspend.
+- `Q_terminals`: VTE is GTK's alone, and qtermwidget has no Python bindings in Fedora or Ubuntu
+  (R_qt_webengine). What the terminals need beyond a widget stayed on the branch: the tmux
+  sessions (`horda/shell.py`, `horda/tmux.conf`), `ssh.login`, the connection that a VM's
+  terminals share (`horda/master.py`), the themes and the font, and waking from a suspend.
+  - The owner's choice, 2026-12-16, in the branch `qt-terminals`, off `qt-webengine`: a widget
+    of Horda's own that paints pyte's screen, `python3-pyte` in both distributions. tmux keeps
+    the scrollback, copy mode and the wheel, so the terminal shows one screen, all that pyte has.
+    The VMs need nothing new, and master's tab carries over but for the drawing.
+  - Fallback, the owner's word, if pyte proves slow: qtermwidget, Qt's terminal widget, C++ in
+    both distributions; it would take Python bindings of Horda's own making, built with sip or
+    shiboken, which neither packages.
+  - Also weighed: ttyd in each VM, the terminal a web tab like code-server's, xterm.js drawn by
+    Chromium; every VM would need ttyd and one more forward, and master's connecting again would
+    be rebuilt around a page. xterm.js in a page of Horda's own: not in Fedora, and a bundle
+    copied in can't be read before it runs.
 - `Q_updates`: Qt WebEngine's Chromium is said to trail Chromium's own by months, with security
   fixes brought back by Qt; how far, and how Fedora's updates follow. The page engine is where a VM
   could reach the host, so this weighs most.
@@ -53,3 +63,17 @@ port in the branch `qt-webengine`, and if Qt works, Horda moves to it.
    laptop: a long Claude Code chat, the GPU's pool over a run like WebKit's (R_gpu_memory), the
    side bar's "…" menus and the scroll bars of Why, and the touchpad.
 3. Before it merges: `Q_terminals` and `Q_updates`.
+4. `Q_terminals` in `qt-terminals`, which merges into `qt-webengine`:
+   1. Done, 2026-12-16, the spike: `horda/terminal.py`, a program in a pty and pyte's screen with
+      what tmux needs that pyte lacks (R_pyte, R_pty); `horda/ui/terminal_view.py`, which paints
+      it and makes keys and the mouse into xterm's bytes; `bin/try-terminal`, the two alone in a
+      window. Its screen is tmux's, cell for cell, in the tests and after vim, htop and less.
+      To see on the laptop: `bin/try-terminal --stats ssh -t web tmux new -A -s try` with a long
+      Claude Code chat; typing, dead keys and an input method; the touchpad in tmux.
+   2. The tab, as on master: `TerminalTab` with its banner, connecting again and ending the
+      session; Alt+T, Alt+A and G for lazygit, Alt+I, a tab for each session at start; zoom.
+   3. The preferences' Terminal tab back as on master: the preview, the font among the
+      monospace ones, and the list of colours with its search.
+   4. master's tests: `test_terminal_tab.py`, `test_lazygit.py`, the terminals in
+      `test_real_ssh.py`. Then `Q_terminals` becomes a `D_` entry, `bin/try-terminal` goes, and
+      the GTK terminal's facts in R_vte that no longer hold with it are rewritten.

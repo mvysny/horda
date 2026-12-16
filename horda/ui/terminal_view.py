@@ -1,0 +1,612 @@
+"""A terminal in the window: horda.terminal's screen, painted, and the keys and the mouse that reach
+it, made into the bytes that xterm sends its program."""
+
+import math
+import re
+from dataclasses import dataclass
+from itertools import product
+
+import shiboken6
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import (
+    QClipboard,
+    QColor,
+    QFocusEvent,
+    QFont,
+    QFontMetricsF,
+    QGuiApplication,
+    QInputMethodEvent,
+    QKeyEvent,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QResizeEvent,
+    QWheelEvent,
+)
+from PySide6.QtWidgets import QWidget
+from pyte import graphics
+from pyte.screens import Char
+
+from horda import themes
+from horda.terminal import Terminal
+from horda.terminal_style import FALLBACK_FONT
+from horda.themes import Theme
+
+SHIFT = Qt.KeyboardModifier.ShiftModifier
+ALT = Qt.KeyboardModifier.AltModifier
+CTRL = Qt.KeyboardModifier.ControlModifier
+
+_NAMES = ("black", "red", "green", "brown", "blue", "magenta", "cyan", "white")
+_PALETTE = {name: i for i, name in enumerate(_NAMES)}
+_PALETTE |= {f"bright{name}": i + 8 for i, name in enumerate(_NAMES)}
+_PALETTE |= {"bfightmagenta": 13}  # pyte's name for SGR 105, a typo
+_PALETTE |= {graphics.FG_BG_256[i]: i for i in range(16)}
+"""Which of the theme's 16 colours a colour of pyte's is: by name, as SGR 30 to 37 and 90 to 97 give
+them, or by the value that pyte gives `CSI 38 ; 5 ; n m` for the first 16."""
+
+_CURSOR_KEYS = {
+    Qt.Key.Key_Up: "A",
+    Qt.Key.Key_Down: "B",
+    Qt.Key.Key_Right: "C",
+    Qt.Key.Key_Left: "D",
+    Qt.Key.Key_Home: "H",
+    Qt.Key.Key_End: "F",
+}
+_FIRST_F_KEYS = {Qt.Key.Key_F1: "P", Qt.Key.Key_F2: "Q", Qt.Key.Key_F3: "R", Qt.Key.Key_F4: "S"}
+_TILDE_KEYS = {
+    Qt.Key.Key_Insert: 2,
+    Qt.Key.Key_Delete: 3,
+    Qt.Key.Key_PageUp: 5,
+    Qt.Key.Key_PageDown: 6,
+    Qt.Key.Key_F5: 15,
+    Qt.Key.Key_F6: 17,
+    Qt.Key.Key_F7: 18,
+    Qt.Key.Key_F8: 19,
+    Qt.Key.Key_F9: 20,
+    Qt.Key.Key_F10: 21,
+    Qt.Key.Key_F11: 23,
+    Qt.Key.Key_F12: 24,
+}
+_CONTROL_SIGNS = {
+    Qt.Key.Key_Space: "\x00",
+    Qt.Key.Key_At: "\x00",
+    Qt.Key.Key_2: "\x00",
+    Qt.Key.Key_BracketLeft: "\x1b",
+    Qt.Key.Key_3: "\x1b",
+    Qt.Key.Key_Backslash: "\x1c",
+    Qt.Key.Key_4: "\x1c",
+    Qt.Key.Key_BracketRight: "\x1d",
+    Qt.Key.Key_5: "\x1d",
+    Qt.Key.Key_AsciiCircum: "\x1e",
+    Qt.Key.Key_6: "\x1e",
+    Qt.Key.Key_Underscore: "\x1f",
+    Qt.Key.Key_Slash: "\x1f",
+    Qt.Key.Key_7: "\x1f",
+    Qt.Key.Key_Question: "\x7f",
+    Qt.Key.Key_8: "\x7f",
+}
+"""What Ctrl with a key other than a letter sends, as in xterm."""
+
+_MOUSE_MODES = (9, 1000, 1002, 1003)
+"""The private modes in which a program, such as tmux, takes the mouse."""
+_BUTTONS = {
+    Qt.MouseButton.LeftButton: 0,
+    Qt.MouseButton.MiddleButton: 1,
+    Qt.MouseButton.RightButton: 2,
+}
+
+
+def key_bytes(event: QKeyEvent, application_cursor: bool) -> bytes:
+    """What xterm sends its program for the key, as VTE does: the cursor keys in the mode that the
+    program asked for, `application_cursor` (DECCKM); Alt as ESC before the key; Ctrl with a letter
+    as its control character. Empty for a key that sends nothing, as Shift alone."""
+    key, held = event.key(), event.modifiers()
+    shift, alt, ctrl = bool(held & SHIFT), bool(held & ALT), bool(held & CTRL)
+    modifiers = 1 + shift + 2 * alt + 4 * ctrl  # xterm's parameter for them, 1 for none
+    sent: str
+    if key in _CURSOR_KEYS:
+        final = _CURSOR_KEYS[Qt.Key(key)]
+        if modifiers > 1:
+            sent = f"\x1b[1;{modifiers}{final}"
+        else:
+            sent = ("\x1bO" if application_cursor else "\x1b[") + final
+    elif key in _FIRST_F_KEYS:
+        final = _FIRST_F_KEYS[Qt.Key(key)]
+        sent = f"\x1b[1;{modifiers}{final}" if modifiers > 1 else f"\x1bO{final}"
+    elif key in _TILDE_KEYS:
+        number = _TILDE_KEYS[Qt.Key(key)]
+        sent = f"\x1b[{number};{modifiers}~" if modifiers > 1 else f"\x1b[{number}~"
+    elif key == Qt.Key.Key_Backtab:
+        sent = "\x1b[Z"
+    else:
+        sent = _plain_key(event, ctrl)
+        if alt and sent:
+            sent = "\x1b" + sent
+    return sent.encode()
+
+
+def _plain_key(event: QKeyEvent, ctrl: bool) -> str:
+    key = event.key()
+    if key == Qt.Key.Key_Tab:
+        return "\t"
+    if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+        return "\r"
+    if key == Qt.Key.Key_Backspace:
+        return "\x08" if ctrl else "\x7f"
+    if key == Qt.Key.Key_Escape:
+        return "\x1b"
+    if ctrl and Qt.Key.Key_A <= key <= Qt.Key.Key_Z:
+        return chr(key - Qt.Key.Key_A + 1)
+    if ctrl and key in _CONTROL_SIGNS:
+        return _CONTROL_SIGNS[Qt.Key(key)]
+    return event.text()
+
+
+def paste_bytes(text: str, bracketed: bool) -> bytes:
+    """What pasting `text` types: its lines ended as Enter ends them, and with bracketed paste,
+    which the program asked for, between the marks that tell it a paste, which the text can't end
+    early."""
+    text = text.replace("\r\n", "\r").replace("\n", "\r")
+    if bracketed:
+        text = "\x1b[200~" + text.replace("\x1b[201~", "") + "\x1b[201~"
+    return text.encode()
+
+
+def qt_font(description: str) -> QFont:
+    """A font as Pango describes it, and GNOME's settings and the state file keep it: the family,
+    styles, and the size last, such as `DejaVu Sans Mono Bold 11`."""
+    words = description.split()
+    size = 10.0
+    if words and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", words[-1]):
+        size = float(words.pop())
+    font = QFont()
+    while words and words[-1].lower() in ("bold", "italic", "oblique", "regular", "book"):
+        style = words.pop().lower()
+        font.setBold(font.bold() or style == "bold")
+        font.setItalic(font.italic() or style in ("italic", "oblique"))
+    font.setFamily(" ".join(words) or "Monospace")
+    font.setStyleHint(QFont.StyleHint.TypeWriter)
+    font.setFixedPitch(True)
+    font.setPointSizeF(size)
+    return font
+
+
+@dataclass(frozen=True)
+class _Selection:
+    """Cells from `anchor`, where the drag started, to `head`, where it is: (column, line)."""
+
+    anchor: tuple[int, int]
+    head: tuple[int, int]
+
+    def bounds(self) -> tuple[tuple[int, int], tuple[int, int]]:
+        """The first cell, and the one after the last, by line and then column."""
+        first, last = sorted((self.anchor, self.head), key=lambda cell: (cell[1], cell[0]))
+        return first, (last[0] + 1, last[1])
+
+    def columns(self, line: int, width: int) -> tuple[int, int]:
+        """Of `line`, the columns selected, from and to; empty if none."""
+        (start, top), (end, bottom) = self.bounds()
+        if not top <= line <= bottom:
+            return 0, 0
+        return (start if line == top else 0), (end if line == bottom else width)
+
+
+class TerminalView(QWidget):
+    """A program in a terminal, as VTE shows one: a screen of cells in the theme's colours and a
+    monospace font, the size of the widget, and the keys typed there as the program's input. The
+    program is started by `start`; `exited` tells of its end, with its status as waitpid() gives
+    it.
+
+    The mouse goes to the program when it asks for it, as tmux does; with Shift held, it selects
+    instead, which Ctrl+Shift+C copies, and Ctrl+Shift+V pastes. There is no scrollback of its own:
+    tmux keeps what scrolled off, see D_terminal_tmux.
+
+    What the program prints is the VM's, see horda.terminal.
+    """
+
+    exited = Signal(int)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        self.setCursor(Qt.CursorShape.IBeamCursor)
+        self._terminal = Terminal(80, 24, self._drawn, self._ended)
+        self._theme = themes.read(themes.DEFAULT)
+        self._colours: dict[str, QColor] = {}
+        self._font = qt_font(FALLBACK_FONT)
+        self._scale = 1.0
+        self._fonts: dict[tuple[bool, bool], QFont] = {}
+        self._cell = (8.0, 16)
+        self._ascent = 12.0
+        self._cursor = (0, 0)
+        self._selection: _Selection | None = None
+        self._selecting = False
+        self._pressed: int | None = None
+        """The button whose press went to the program, so that its release does too."""
+        self._scrolled = 0.0
+        """A touchpad's pixels, or a wheel's angle, not yet a whole click."""
+        self._measure()
+
+    @property
+    def running(self) -> bool:
+        return self._terminal.running
+
+    @property
+    def cursor_column(self) -> int:
+        return int(self._terminal.screen.cursor.x)
+
+    def text(self) -> str:
+        """What the screen shows, a line each, without the spaces at their ends."""
+        lines = [line.rstrip() for line in self._terminal.screen.display]
+        return "\n".join(lines).rstrip("\n")
+
+    def start(self, argv: list[str]) -> None:
+        """Runs `argv` in the terminal. Raises OSError if it can't."""
+        self._terminal.start(argv)
+
+    def hold_keys(self) -> None:
+        """See Terminal.hold_keys."""
+        self._terminal.hold_keys()
+
+    def drop_keys(self) -> None:
+        self._terminal.drop_keys()
+
+    def feed(self, data: bytes) -> None:
+        """Horda's own text, never a VM's."""
+        self._terminal.feed(data)
+
+    def reset(self) -> None:
+        """See Terminal.reset."""
+        self._terminal.reset()
+        self.update()
+
+    def hang_up(self) -> None:
+        self._terminal.hang_up()
+
+    def stop(self) -> None:
+        """Hangs up on the program, and tells of nothing any more: the tab is closing."""
+        self._terminal.close()
+
+    def set_theme(self, theme: Theme) -> None:
+        self._theme = theme
+        self._colours.clear()
+        self.update()
+
+    def set_font(self, description: str) -> None:
+        """As Pango describes it, such as `DejaVu Sans Mono 11`."""
+        self._font = qt_font(description)
+        self._measure()
+
+    def zoom(self, level: float) -> None:
+        """Scales the font, 1 for 100 %, as a code tab zooms its page."""
+        self._scale = level
+        self._measure()
+
+    def copy(self) -> None:
+        """What is selected, to the clipboard."""
+        selected = self._selected_text()
+        if selected:
+            QGuiApplication.clipboard().setText(selected, QClipboard.Mode.Clipboard)
+
+    def paste(self, mode: QClipboard.Mode = QClipboard.Mode.Clipboard) -> None:
+        text = QGuiApplication.clipboard().text(mode)
+        if text:
+            self._type(paste_bytes(text, self._terminal.private_mode(2004)))
+
+    def sizeHint(self) -> QSize:
+        width, height = self._cell
+        return QSize(math.ceil(80 * width), 24 * height)
+
+    def focusNextPrevChild(self, next: bool) -> bool:
+        """Tab and Shift+Tab are the program's, never a move of the focus."""
+        return False
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        held = event.modifiers() & (SHIFT | ALT | CTRL)
+        if held == CTRL | SHIFT and event.key() == Qt.Key.Key_C:
+            self.copy()
+        elif held == CTRL | SHIFT and event.key() == Qt.Key.Key_V:
+            self.paste()
+        else:
+            sent = key_bytes(event, self._terminal.private_mode(1))
+            if sent:
+                self._type(sent)
+
+    def inputMethodEvent(self, event: QInputMethodEvent) -> None:
+        """What an input method or a dead key composed, such as `é`."""
+        if event.commitString():
+            self._type(event.commitString().encode())
+        event.accept()
+
+    def inputMethodQuery(self, query: Qt.InputMethodQuery) -> object:
+        if query == Qt.InputMethodQuery.ImCursorRectangle:
+            return self._cell_rect(*self._cursor_cell()).toRect()
+        return super().inputMethodQuery(query)
+
+    def focusInEvent(self, event: QFocusEvent) -> None:
+        super().focusInEvent(event)
+        self._focus_changed("\x1b[I")
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:
+        super().focusOutEvent(event)
+        self._focus_changed("\x1b[O")
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        button = _BUTTONS.get(event.button())
+        if button is not None and self._mouse_to_program(event):
+            self._pressed = button
+            self._send_mouse(button, event, pressed=True)
+        elif event.button() == Qt.MouseButton.LeftButton:
+            cell = self._cell_at(event.position())
+            self._selection = _Selection(cell, cell)
+            self._selecting = True
+            self.update()
+        elif event.button() == Qt.MouseButton.MiddleButton:
+            self.paste(QClipboard.Mode.Selection)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        """A press like any other: tmux tells a double click by the time between them."""
+        self.mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._pressed is not None:
+            if self._terminal.private_mode(1002) or self._terminal.private_mode(1003):
+                self._send_mouse(self._pressed, event, pressed=True, moved=True)
+        elif self._selecting and self._selection is not None:
+            self._selection = _Selection(self._selection.anchor, self._cell_at(event.position()))
+            self.update()
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if self._pressed is not None and _BUTTONS.get(event.button()) == self._pressed:
+            self._send_mouse(self._pressed, event, pressed=False)
+            self._pressed = None
+        elif self._selecting:
+            self._selecting = False
+            selected = self._selected_text()
+            if selected:
+                QGuiApplication.clipboard().setText(selected, QClipboard.Mode.Selection)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        """To the program as clicks of the wheel, if it takes the mouse: a touchpad's as one click
+        for every line's height of the finger, as VTE does from 0.84.4 on (R_touchpad_scrolling),
+        which tmux scrolls back 5 lines. Without, nothing: there is nothing to scroll back."""
+        if not self._mouse_to_program(event):
+            event.ignore()
+            return
+        touchpad = event.phase() != Qt.ScrollPhase.NoScrollPhase
+        if touchpad and not event.pixelDelta().isNull():
+            self._scrolled += event.pixelDelta().y() / self._cell[1]
+        else:
+            self._scrolled += event.angleDelta().y() / 120
+        clicks = int(self._scrolled)
+        self._scrolled -= clicks
+        for _ in range(abs(clicks)):
+            self._send_mouse(64 if clicks > 0 else 65, event, pressed=True)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        screen = self._terminal.screen
+        height = self._cell[1]
+        painter.fillRect(event.rect(), self._colour("default", self._theme.background))
+        first = max(0, event.rect().top() // height)
+        last = min(screen.lines, event.rect().bottom() // height + 1)
+        for line in range(first, last):
+            self._paint_line(painter, line)
+        self._paint_cursor(painter)
+        painter.end()
+
+    def _type(self, data: bytes) -> None:
+        if self._selection is not None:
+            self._selection = None
+            self.update()
+        self._terminal.write(data)
+
+    def _focus_changed(self, report: str) -> None:
+        self.update(self._cell_rect(*self._cursor_cell()).toAlignedRect())
+        if self._terminal.private_mode(1004):
+            self._terminal.write(report.encode())
+
+    def _mouse_to_program(self, event: QMouseEvent | QWheelEvent) -> bool:
+        if event.modifiers() & SHIFT:
+            return False
+        return any(self._terminal.private_mode(mode) for mode in _MOUSE_MODES)
+
+    def _send_mouse(
+        self, button: int, event: QMouseEvent | QWheelEvent, pressed: bool, moved: bool = False
+    ) -> None:
+        """In xterm's SGR form, if the program asked for it (1006), as tmux does; else in X10's,
+        which reaches 223 columns at most."""
+        column, line = self._cell_at(event.position())
+        held = event.modifiers()
+        code = button + 4 * bool(held & SHIFT) + 8 * bool(held & ALT) + 16 * bool(held & CTRL)
+        code += 32 if moved else 0
+        if self._terminal.private_mode(1006):
+            end = "M" if pressed else "m"
+            self._terminal.write(f"\x1b[<{code};{column + 1};{line + 1}{end}".encode())
+        elif column < 223 and line < 223:
+            code = code if pressed else 3
+            self._terminal.write(bytes([0x1B, 0x5B, 0x4D, 32 + code, 33 + column, 33 + line]))
+
+    def _measure(self) -> None:
+        """The cell, from the font: as wide as its letters, every style alike, and as high as its
+        lines, in whole pixels so that the lines meet."""
+        base = QFont(self._font)
+        base.setPointSizeF(self._font.pointSizeF() * self._scale)
+        base.setKerning(False)
+        metrics = QFontMetricsF(base)
+        width = metrics.horizontalAdvance("M")
+        height = max(1, math.ceil(metrics.height()))
+        self._fonts = {}
+        for bold, italic in product((False, True), repeat=2):
+            font = QFont(base)
+            font.setBold(bold or base.bold())
+            font.setItalic(italic or base.italic())
+            off = width - QFontMetricsF(font).horizontalAdvance("M")
+            if off:
+                font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, off)
+            self._fonts[bold, italic] = font
+        self._cell = (width, height)
+        self._ascent = metrics.ascent() + (height - metrics.height()) / 2
+        self.updateGeometry()
+        self._fit()
+
+    def _fit(self) -> None:
+        """As many cells as the widget holds."""
+        width, height = self._cell
+        columns = max(2, int(self.width() / width))
+        lines = max(1, self.height() // height)
+        screen = self._terminal.screen
+        if (columns, lines) != (screen.columns, screen.lines):
+            self._selection = None
+            self._terminal.resize(columns, lines, self.width(), self.height())
+        self.update()
+
+    def _drawn(self) -> None:
+        """Repaints the lines that changed, and where the cursor was and is."""
+        if not shiboken6.isValid(self):
+            return
+        screen = self._terminal.screen
+        lines = set(screen.dirty)
+        screen.dirty.clear()
+        cursor = self._cursor_cell()
+        if cursor != self._cursor:
+            lines |= {self._cursor[1], cursor[1]}
+            self._cursor = cursor
+        height = self._cell[1]
+        for line in lines:
+            self.update(QRect(0, line * height, self.width(), height))
+
+    def _ended(self, status: int) -> None:
+        if shiboken6.isValid(self):
+            self._drawn()
+            self.exited.emit(status)
+
+    def _cursor_cell(self) -> tuple[int, int]:
+        screen = self._terminal.screen
+        return min(screen.cursor.x, screen.columns - 1), min(screen.cursor.y, screen.lines - 1)
+
+    def _cell_at(self, at: QPointF) -> tuple[int, int]:
+        screen = self._terminal.screen
+        column = min(max(int(at.x() / self._cell[0]), 0), screen.columns - 1)
+        line = min(max(int(at.y() // self._cell[1]), 0), screen.lines - 1)
+        return column, line
+
+    def _cell_rect(self, column: int, line: int, columns: int = 1) -> QRectF:
+        width, height = self._cell
+        return QRectF(column * width, line * height, columns * width, height)
+
+    def _colour(self, value: str, default: str) -> QColor:
+        """A colour of pyte's: `default`, one of the theme's 16, or one of its own, `rrggbb`."""
+        if value == "default":
+            value = default
+        elif value in _PALETTE:
+            value = self._theme.palette[_PALETTE[value]]
+        else:
+            value = f"#{value}"
+        colour = self._colours.get(value)
+        if colour is None:
+            colour = self._colours[value] = QColor(value)
+        return colour
+
+    def _colours_of(self, cell: Char, selected: bool) -> tuple[QColor, QColor]:
+        theme = self._theme
+        foreground = self._colour(cell.fg, theme.foreground)
+        background = self._colour(cell.bg, theme.background)
+        if cell.reverse:
+            foreground, background = background, foreground
+        if selected:
+            if theme.selection is None:
+                foreground, background = background, foreground
+            else:
+                background = self._colour("default", theme.selection)
+                if theme.selection_text is not None:
+                    foreground = self._colour("default", theme.selection_text)
+        return foreground, background
+
+    def _paint_line(self, painter: QPainter, line: int) -> None:
+        """In runs of cells that look alike: a rectangle for their background, unless it is the
+        terminal's, and their text. A character other than ASCII is drawn in its own cell, as a font
+        that stands in for the terminal's may draw it wider."""
+        screen = self._terminal.screen
+        cells = screen.buffer[line]
+        columns = screen.columns
+        default = self._colour("default", self._theme.background)
+        selected_from, selected_to = (
+            self._selection.columns(line, columns) if self._selection else (0, 0)
+        )
+        width, height = self._cell
+        top = line * height
+        baseline = top + self._ascent
+        column = 0
+        while column < columns:
+            cell = cells[column]
+            selected = selected_from <= column < selected_to
+            look = (*cell[1:], selected)
+            end = column + 1
+            while end < columns and (*cells[end][1:], selected_from <= end < selected_to) == look:
+                end += 1
+            foreground, background = self._colours_of(cell, selected)
+            if background != default:
+                painter.fillRect(self._cell_rect(column, line, end - column), background)
+            painter.setFont(self._fonts[cell.bold, cell.italics])
+            painter.setPen(foreground)
+            run: list[str] = []
+            run_from = column
+            for at in range(column, end + 1):
+                data = cells[at].data if at < end else ""
+                if len(data) == 1 and " " <= data < "\x7f":
+                    run.append(data)
+                    continue
+                text = "".join(run).rstrip()
+                if text.strip():
+                    painter.drawText(QPointF(run_from * width, baseline), text)
+                run, run_from = [], at + 1
+                if data.strip():
+                    painter.drawText(QPointF(at * width, baseline), data)
+            if cell.underscore:
+                under = baseline + max(1.0, height / 16)
+                painter.drawLine(QPointF(column * width, under), QPointF(end * width, under))
+            if cell.strikethrough:
+                middle = top + height / 2
+                painter.drawLine(QPointF(column * width, middle), QPointF(end * width, middle))
+            column = end
+
+    def _paint_cursor(self, painter: QPainter) -> None:
+        """A block in the cursor's colour, the character in it in the cursor's text colour; only
+        its outline without the focus."""
+        screen = self._terminal.screen
+        if screen.cursor.hidden:
+            return
+        column, line = self._cursor_cell()
+        cell = screen.buffer[line][column]
+        foreground, background = self._colours_of(cell, False)
+        cursor = self._colour("default", self._theme.cursor) if self._theme.cursor else foreground
+        rect = self._cell_rect(column, line)
+        if not self.hasFocus():
+            painter.setPen(cursor)
+            painter.drawRect(rect.adjusted(0.5, 0.5, -0.5, -0.5))
+            return
+        painter.fillRect(rect, cursor)
+        if cell.data.strip():
+            text = self._theme.cursor_text
+            painter.setPen(self._colour("default", text) if text else background)
+            painter.setFont(self._fonts[cell.bold, cell.italics])
+            painter.drawText(QPointF(rect.left(), line * self._cell[1] + self._ascent), cell.data)
+
+    def _selected_text(self) -> str:
+        if self._selection is None:
+            return ""
+        screen = self._terminal.screen
+        (_, top), (_, bottom) = self._selection.bounds()
+        lines = []
+        for line in range(top, bottom + 1):
+            start, end = self._selection.columns(line, screen.columns)
+            cells = screen.buffer[line]
+            lines.append("".join(cells[column].data for column in range(start, end)).rstrip())
+        return "\n".join(lines)

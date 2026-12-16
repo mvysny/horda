@@ -37,15 +37,15 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Module map
 
-- `bin/` — `horda` starts the app from its checkout, `check` is the gate, `testbed` runs the app without a screen, `vms` keeps the real VMs to try it against.
-- `horda/` — what needs no window: the boxes and their VMs, whether another VM could pose as one, the folders in a VM, the way to its code-server and to the apps whose pages it passes on, each an ssh tunnel of its own, the tmux session that a terminal shows, a shell's or lazygit's, and the only keys tmux takes there (`horda/tmux.conf`), the connection that a VM's terminals share, waking from a suspend, running programs here and over ssh, the saved state, whether Chromium draws the pages with the GPU, each VM's colour, the terminals' themes (alacritty-theme's files, copied into `horda/alacritty-themes/`) and font, the folders opened last, the desktop entry that gives GNOME Horda's icon, one Horda for each user.
-- `horda/ui/` — the window, its tabs, Alt+A's menu and the preferences, in PySide6; each code tab a `QWebEngineView`.
+- `bin/` — `horda` starts the app from its checkout, `check` is the gate, `testbed` runs the app without a screen, `vms` keeps the real VMs to try it against, `try-terminal` is the terminal alone in a window, a spike.
+- `horda/` — what needs no window: the boxes and their VMs, whether another VM could pose as one, the folders in a VM, the way to its code-server and to the apps whose pages it passes on, each an ssh tunnel of its own, a terminal of Horda's own, pyte's screen of a program in a pty (`horda/terminal.py`), the tmux session that a terminal shows, a shell's or lazygit's, and the only keys tmux takes there (`horda/tmux.conf`), the connection that a VM's terminals share, waking from a suspend, running programs here and over ssh, the saved state, whether Chromium draws the pages with the GPU, each VM's colour, the terminals' themes (alacritty-theme's files, copied into `horda/alacritty-themes/`) and font, the folders opened last, the desktop entry that gives GNOME Horda's icon, one Horda for each user.
+- `horda/ui/` — the window, its tabs, Alt+A's menu and the preferences, in PySide6; each code tab a `QWebEngineView`, each terminal a `TerminalView` that paints its screen.
 - `tests/` — pytest; `desktop.py` is the headless compositor, `boxes.py` and `bin/` turn folders into boxes and VMs, each with a tmux of its own, `sshd.py` puts the real ssh in between, `code_server.py` is what listens in a VM.
 
 ## Conventions
 
-- **This branch, `qt-webengine`, tries Qt WebEngine in place of WebKitGTK,** without terminals and lazygit; their code that needs no GTK stays in `horda/`, for Qt's terminal to come. See `design/ideas/qt-web-view.md`.
-- **Python 3.11+, Qt 6 through PySide6 with Qt WebEngine for the window, PyGObject's GLib and Gio for the rest, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
+- **This branch, `qt-terminals`, brings the terminals back to `qt-webengine`, Qt WebEngine in place of WebKitGTK,** drawn with pyte (`R_pyte`); the tabs, lazygit and the preferences' colours and font come as on master. See `design/ideas/qt-web-view.md`.
+- **Python 3.11+, Qt 6 through PySide6 with Qt WebEngine for the window, PyGObject's GLib and Gio for the rest, pyte for the terminals' screens, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
 - **Linux everywhere,** on the host, the boxes and the VMs: GNU tools and `/proc` are there, and nothing is done for macOS or Windows.
 - **Type hints everywhere in `horda/`, checked by `mypy --strict`.** PySide6 ships its own stubs; PyGObject's GLib and Gio have none.
 - **Tests drive the real window with real keys;** only the boxes and VMs are stand-ins. No mocks.

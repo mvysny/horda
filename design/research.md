@@ -185,6 +185,29 @@ as they change by the week.
 - `set_pty(None)` on a terminal that has a pty and runs nothing in it crashes the app, in `vte_terminal_set_pty`. **[verified 2026-12-15, same]**
 - A pty that is canonical, with `ECHO` off, keeps a line typed into it before any program reads; a program that switches it to raw mode then reads the line, Enter as `\n`, and also half a line. **[verified 2026-12-15, same, Linux 7.0]**
 
+## R_pyte — What does pyte make of what tmux sends a terminal, and how quickly?
+
+- Fedora 45 packages pyte as `python3-pyte` 0.8.2, with `python3-wcwidth`; Ubuntu 26.04 as `python3-pyte` 0.8.0. It is Python alone, about 2,400 lines, and ships `py.typed`. **[verified 2026-12-16, `dnf repoquery`, `apt-cache`]**
+- A whole screen of 200 by 50 in runs of colour, as tmux redraws one, takes it 11 ms: it reads 1.4 to 2 MB/s. **[verified 2026-12-16, pyte 0.8.2, Python 3.15, in a Fedora 45 container]**
+- tmux skips what a terminal can't keep up with: `seq 1 2000000` in a pane took 1.5 s, and the process that read it and drew it with pyte 0.31 s of CPU. **[verified 2026-12-16, tmux 3.8, `horda.terminal`]**
+- It has no SU and SD, `CSI n S` and `CSI n T`, and does nothing with them. tmux scrolls with them in a terminal that says it is `xterm-256color`: after a search in less, the screen was wrong. **[src: pyte 0.8.2, `Stream.csi`; verified 2026-12-16, tmux 3.8]**
+- The lines that IL, DL or a line feed on the bottom margin bring in, it fills in the default background. xterm fills them in the background set at the time (`bce`), and tmux counts on that. **[verified 2026-12-16, same]**
+- Inside a control sequence it reads `>` and the intermediate bytes, such as a space, as nothing: `CSI > 4 ; 2 m`, which tmux sends with `extended-keys` on, is SGR 4 and underlines all, and `CSI 2 SP q` is `CSI 2 q`. **[src: pyte 0.8.2, `Stream._parser_fsm`; verified 2026-12-16, tmux 3.8]**
+- Its handlers of DSR and SGR take no `private`: `CSI ? 996 n`, which tmux sends as it attaches, raises TypeError. Its parser is a generator, which the error ends for good. **[verified 2026-12-16, pyte 0.8.2, tmux 3.8]**
+- What is inside a DCS, SOS, PM or APC string, as a sixel picture or kitty's, it prints. **[src: pyte 0.8.2, `Stream._parser_fsm`]**
+- It keeps every private mode that a program sets, as `mode << 5` in `Screen.mode`, but has one screen alone: `CSI ? 1049 h` switches nothing. **[src: pyte 0.8.2, `Screen.set_mode`]**
+- It answers DA with `CSI ? 6 c`, a VT102, also to `CSI > c`, and DSR 5 and 6. OSC 10 and 11, which ask for the colours, it leaves unanswered; OSC 0 to 2 it keeps as the title. **[src: pyte 0.8.2]**
+- As it attaches to a terminal that says it is `xterm-256color`, tmux sends: its screen of its own (1049), DECCKM and DECKPAM, bracketed paste (2004), the dark-or-light reports (2031, `CSI ? 996 n`), DA, DA2, XTVERSION, DECRQM for synchronized output (2026), OSC 10 and 11, and with `mouse` on, 1000, 1002 and 1006. **[verified 2026-12-16, tmux 3.8]**
+- A sixel picture in a pane, tmux shows a terminal without sixel as `SIXEL IMAGE (1x1)`, written to that terminal alone, not into the pane. **[verified 2026-12-16, tmux 3.8]**
+- With what pyte misreads taken out, and SU, SD and `bce` added, as `horda.terminal` does, its screen was what `capture-pane -e` says tmux has, cell for cell, colours and cursor: after `ls --color`, 256 and true colours, wide characters, vim with a background, scrolled and split, htop, less searching and paging back, a flood and a resize. **[verified 2026-12-16, tmux 3.8, vim 9.2, htop 3.5, less 710]**
+
+## R_pty — How does a program get a pty of its own as its terminal?
+
+- A session leader that opens a tty without `O_NOCTTY`, and has no controlling terminal yet, gets it as its controlling terminal. **[docs: credentials(7), open(2)]**
+- `posix_spawn` carries out the attributes, `POSIX_SPAWN_SETSID` among them, before the file actions. **[docs: posix_spawn(3), which lists the session among neither]** A pty's other side that a file action opens by its name is then the program's terminal: it gets SIGWINCH when the pty's size changes, and `ps -o tty=` names it. **[verified 2026-12-16, glibc on Fedora 45, `tests/test_terminal.py`]**
+- Python ignores SIGPIPE and SIGXFSZ, and a program that it starts inherits that unless they are set back to their defaults, as subprocess's `restore_signals` does. **[docs: Python's `subprocess`]**
+- `GLibUnix.fd_add_full` is there in GLib 2.88 and 2.90; `GLib.unix_fd_add_full` warns that it is deprecated in PyGObject 3.58. **[verified 2026-12-16, Ubuntu 26.04, Fedora 45]**
+
 ## R_shell_folder — How can a program find out where a shell in another terminal is?
 
 - fish 4 reports its folder at every prompt (OSC 7, `file://<host><path>`), also without `VTE_VERSION`, so also over ssh. **[verified 2026-12-14, fish 4.2.1]**

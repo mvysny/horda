@@ -96,13 +96,13 @@ project. The less a VM holds, the less an accident in it can cost.
 On your computer, from your distribution's own packages. On Fedora:
 
 ```
-sudo dnf install python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml openssh-clients fzf
+sudo dnf install python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte openssh-clients fzf
 ```
 
 On Ubuntu 26.04:
 
 ```
-sudo apt install python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml openssh-client fzf libglib2.0-bin
+sudo apt install python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml python3-pyte openssh-client fzf libglib2.0-bin
 ```
 
 Get a checkout of this repository and start it:
