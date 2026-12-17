@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An OpenCode tab's icon: a square O, as a pixel font draws one; Horda's own drawing. Filled
+     shapes alone, which the window paints in the colour of its text, see
+     horda.ui.window.agent_icon. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <path fill-rule="evenodd" d="M2 2h12v12H2zM5 5v6h6V5z"/>
+</svg>

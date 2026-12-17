@@ -1,10 +1,1 @@
-#!/bin/bash
-# Stands in for Claude Code, in a VM's ~/.local/bin, where only its login shell looks. It adds where
-# it is, the mark in its environment and its process number to the VM's file `claude`, a line each
-# time it starts, and says the name of its folder. Ctrl+D ends it, as Claude Code's does.
-folder="$(pwd -P)"
-echo "$folder $HORDA_TAB $$" >> "$HOME/../claude"
-echo "claude in ${folder##*/}"
-while read -rsn1 key; do
-  [ "$key" != $'\x04' ] || exit 0
-done
+agent

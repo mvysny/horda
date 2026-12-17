@@ -57,7 +57,11 @@ from horda.ui.watch import follow_window
 
 ICON = Path(__file__).parent / "icon.svg"
 LAZYGIT = Path(__file__).parent / "lazygit-symbolic.svg"
-CLAUDE = Path(__file__).parent / "claude-symbolic.svg"
+AGENT_ICONS = {
+    Program.CLAUDE: Path(__file__).parent / "claude-symbolic.svg",
+    Program.OPENCODE: Path(__file__).parent / "opencode-symbolic.svg",
+}
+"""Horda's own drawings, see D_agent_tabs."""
 
 DIGIT_KEYS = range(10, 19)
 """The keys 1 to 9 by their place, whatever the layout: Linux's key codes plus 8, as XKB has
@@ -70,11 +74,15 @@ PAGE_KEYS = (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown)
 ARROWS = (Qt.Key.Key_Left, Qt.Key.Key_Right)
 """The keys that, with Alt, go to the tab before and after, as the preferences say: D_keys."""
 
-IDE_RANK, LAZYGIT_RANK, CLAUDE_RANK, TERMINAL_RANK = range(4)
-"""The ranks of a group's pages: code-server first, then lazygit, Claude Code, the terminals."""
+IDE_RANK, LAZYGIT_RANK, AGENT_RANK, TERMINAL_RANK = range(4)
+"""The ranks of a group's pages: code-server first, then lazygit, the agents' sessions, which
+Claude Code and OpenCode run, then the terminals."""
 
-CLAUDE_APP = "claude-code"
-"""What Claude Code calls itself when it says what it does, see D_claude."""
+AGENTS = {"claude-code": Program.CLAUDE, "opencode": Program.OPENCODE}
+"""Which agent a program is, by what it calls itself when it says what it does: its `app`, see
+D_agent_tabs."""
+
+TITLES = {Program.LAZYGIT: "lazygit", Program.CLAUDE: "Claude Code", Program.OPENCODE: "OpenCode"}
 
 ZOOM_IN = (Qt.Key.Key_Equal, Qt.Key.Key_Plus)
 ZOOM_OUT = (Qt.Key.Key_Minus,)
@@ -108,20 +116,20 @@ def lazygit_icon() -> QIcon:
 
 
 @cache
-def claude_icon() -> QIcon:
-    """Horda's own: an asterisk, as Claude Code's title has, in the colour of the window's text."""
-    return symbolic(QIcon(str(CLAUDE)).pixmap(32, 32))
+def agent_icon(agent: Program) -> QIcon:
+    """Horda's own, in the colour of the window's text: Claude Code's an asterisk, as its title
+    has, OpenCode's a square O."""
+    return symbolic(QIcon(str(AGENT_ICONS[agent])).pixmap(32, 32))
 
 
 def terminal_page_icon(terminal: TerminalTab) -> QIcon:
-    """lazygit's or Claude Code's for a session made for it; else Claude Code's while the program
-    in the session says it is Claude Code, and a terminal's. See D_claude."""
+    """lazygit's, Claude Code's or OpenCode's for a session made for it; else an agent's while the
+    program in the session says it is that agent, and a terminal's. See D_agent_tabs."""
     if terminal.program is Program.LAZYGIT:
         return lazygit_icon()
     status = terminal.status
-    if terminal.program is Program.CLAUDE or (status is not None and status.app == CLAUDE_APP):
-        return claude_icon()
-    return terminal_icon()
+    agent = terminal.program or (AGENTS.get(status.app) if status is not None else None)
+    return terminal_icon() if agent is None else agent_icon(agent)
 
 
 class Window(QWidget):
@@ -524,8 +532,12 @@ class Window(QWidget):
         self._open_terminal(Program.LAZYGIT)
 
     def _open_claude(self) -> None:
-        """Alt+A's C alone, another each time: no key of its own, see D_claude."""
+        """Alt+A's C alone, another each time: no key of its own, see D_agent_tabs."""
         self._open_terminal(Program.CLAUDE)
+
+    def _open_opencode(self) -> None:
+        """Alt+A's O alone, as Claude Code's C."""
+        self._open_terminal(Program.OPENCODE)
 
     def _open_code(self) -> None:
         """From a terminal, shows its group's code-server, as after its tab was closed, and opens
@@ -580,6 +592,7 @@ class Window(QWidget):
             Action("Open in code-server", self._open_code if in_terminal else None, "Alt+I"),
             Action("Open in lazygit", self._open_lazygit if in_vm else None, "G"),
             Action("Open in Claude Code", self._open_claude if in_vm else None, "C"),
+            Action("Open in OpenCode", self._open_opencode if in_vm else None, "O"),
             Action("Close Tab", self._close_shown if in_vm else None, "Ctrl+Alt+W"),
             Action("Close Project", self._close_group if in_vm else None, "P"),
             Action("Go to Projects", self._show_projects if in_vm else None, "Alt+0"),
@@ -662,22 +675,19 @@ class Window(QWidget):
         terminal.set_font(self._style.font)
         vm = terminal.vm
         lazygit = terminal.program is Program.LAZYGIT
-        program: dict[Program | None, str] = {
-            Program.LAZYGIT: " · lazygit",
-            Program.CLAUDE: " · Claude Code",
-        }
-        rank: dict[Program | None, int] = {
-            Program.LAZYGIT: LAZYGIT_RANK,
-            Program.CLAUDE: CLAUDE_RANK,
-        }
+        program = "" if terminal.program is None else f" · {TITLES[terminal.program]}"
+        if terminal.program is None:
+            rank = TERMINAL_RANK
+        else:
+            rank = LAZYGIT_RANK if lazygit else AGENT_RANK
         page = Page(
             terminal,
             "" if lazygit else terminal.name,
-            tooltip=f"{vm.label} · {terminal.where}{program.get(terminal.program, '')}",
+            tooltip=f"{vm.label} · {terminal.where}{program}",
             icon=terminal_page_icon(terminal),
             closing=terminal.end,
             group=group,
-            rank=rank.get(terminal.program, TERMINAL_RANK),
+            rank=rank,
             changing=not lazygit,
         )
         terminal.ended.connect(lambda: self._tabs.close_page(page))
@@ -697,8 +707,8 @@ class Window(QWidget):
         return page
 
     def _reported(self, page: Page, terminal: TerminalTab, status: Status | None) -> None:
-        """What the program in a terminal says it does: on its tab, and Claude Code's icon while it
-        says it is Claude Code (D_claude)."""
+        """What the program in a terminal says it does: on its tab, and an agent's icon while it
+        says it is that agent (D_agent_tabs)."""
         icon = terminal_page_icon(terminal)
         if icon is not page.icon:
             page.icon = icon

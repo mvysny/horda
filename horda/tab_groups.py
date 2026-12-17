@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Group:
-    """The tabs of a folder in a VM: its code-server, lazygit, Claude Code and terminals. Or the
+    """The tabs of a folder in a VM: its code-server, lazygit, agents and terminals. Or the
     VM's own, with `folder` empty: its terminals in the home folder and from the root. See
     D_tab_groups.
 

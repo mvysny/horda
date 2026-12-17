@@ -186,6 +186,7 @@ def test_reads_the_sessions_the_oldest_first():
             "$4 1700000000 g home:/home/me",
             "$7 1700000300 g!notbase64 horda-4e5f:/home/me/work/api",
             "$8 1700000400 gd29yay9zaG9w horda-claude-6a7b:/home/me/work/shop",
+            "$9 1700000500 gd29yay9zaG9w horda-opencode-8c9d:/home/me/work/shop",
             # The rest of a folder with a line break in its name, and what isn't tmux's.
             "and more:/x",
             "3 1700000000  no id:/x",
@@ -201,11 +202,14 @@ def test_reads_the_sessions_the_oldest_first():
         Session("$13", 1700000200, "horda-git-2c3d", "work/shop", group="work/shop"),
         Session("$7", 1700000300, "horda-4e5f", "work/api"),
         Session("$8", 1700000400, "horda-claude-6a7b", "work/shop", group="work/shop"),
+        Session("$9", 1700000500, "horda-opencode-8c9d", "work/shop", group="work/shop"),
     ]
     sessions = parse_sessions(listed)
-    assert [session.mark for session in sessions] == [None, None, "0a1b", "2c3d", "4e5f", "6a7b"]
-    lazygit, claude = Program.LAZYGIT, Program.CLAUDE
-    assert [session.program for session in sessions] == [None, None, None, lazygit, None, claude]
+    marks = [None, None, "0a1b", "2c3d", "4e5f", "6a7b", "8c9d"]
+    assert [session.mark for session in sessions] == marks
+    git, claude, opencode = Program.LAZYGIT, Program.CLAUDE, Program.OPENCODE
+    programs = [None, None, None, git, None, claude, opencode]
+    assert [session.program for session in sessions] == programs
     # No tmux, or no server.
     assert parse_sessions("") == []
 

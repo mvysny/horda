@@ -202,9 +202,9 @@ def label_of(window: Window, name: str) -> GroupLabel:
 def bands(window: Window) -> list[str]:
     """Each group in the title bar, in its order: its label, as `1: shop`, `🖥 web` for a VM's own
     group, or `shop/x` for a folder inside the project `shop`; then, after `|`, what each of its
-    tabs says, after `>_ ` for a terminal, `✳ ` for Claude Code and `⎇` alone for lazygit, the one
-    that is shown in brackets. In the order they are on the screen, which the bar lays out a moment
-    after the view changed: wait for it, as `tab_order` needn't."""
+    tabs says, after `>_ ` for a terminal, `✳ ` for Claude Code, `▢ ` for OpenCode and `⎇` alone for
+    lazygit, the one that is shown in brackets. In the order they are on the screen, which the bar
+    lays out a moment after the view changed: wait for it, as `tab_order` needn't."""
     shown = window.tabs.selected()
     found = []
     for label in sorted((w for w in widgets(window) if isinstance(w, GroupLabel)), key=_top):
@@ -224,12 +224,13 @@ def bands(window: Window) -> list[str]:
     return found
 
 
-_SIGNS = {None: ">_", Program.LAZYGIT: "⎇", Program.CLAUDE: "✳"}
+_SIGNS = {None: ">_", Program.LAZYGIT: "⎇", Program.CLAUDE: "✳", Program.OPENCODE: "▢"}
 
 
 def said(page: Page) -> str:
-    """Which page it is: its folder's own name, after `>_ ` for a terminal, `⎇ ` for lazygit or
-    `✳ ` for Claude Code. Its tab says less, as its group's label names the folder: see `bands`."""
+    """Which page it is: its folder's own name, after `>_ ` for a terminal, `⎇ ` for lazygit, `✳ `
+    for Claude Code or `▢ ` for OpenCode. Its tab says less, as its group's label names the folder:
+    see `bands`."""
     widget = page.widget
     if isinstance(widget, TerminalTab):
         assert page.icon is terminal_page_icon(widget)
