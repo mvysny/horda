@@ -70,8 +70,9 @@ PAGE_KEYS = (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown)
 ARROWS = (Qt.Key.Key_Left, Qt.Key.Key_Right)
 """The keys that, with Alt, go to the tab before and after, as the preferences say: D_keys."""
 
-IDE_RANK, LAZYGIT_RANK, CLAUDE_RANK, TERMINAL_RANK = range(4)
-"""The ranks of a group's pages: code-server first, then lazygit, Claude Code, the terminals."""
+IDE_RANK, TERMINAL_RANK = range(2)
+"""The ranks of a group's pages: code-server first, then the terminals, lazygit's and Claude
+Code's too, each where it was opened, see D_tab_groups."""
 
 CLAUDE_APP = "claude-code"
 """What Claude Code calls itself when it says what it does, see D_claude."""
@@ -464,10 +465,11 @@ class Window(QWidget):
             return given.get(vm.id) or local_port(vm, given.values()), problem
 
     def _open_terminal(self, program: Program | None = None) -> None:
-        """In the VM and the folder of the tab that is shown, in its group, whatever folder the
-        terminal starts in; from a terminal, where its shell is now. From Projects, at the row that
-        has the focus, see ProjectsTab.chosen, and a program never: it would be in the home folder
-        of a VM's row. With a `program`, lazygit or Claude Code runs there rather than a shell.
+        """In the VM and the folder of the tab that is shown, in its group right after that tab,
+        whatever folder the terminal starts in; from a terminal, where its shell is now. From
+        Projects, at the row that has the focus, see ProjectsTab.chosen, and a program never: it
+        would be in the home folder of a VM's row. With a `program`, lazygit or Claude Code runs
+        there rather than a shell.
         """
         shown = self._tabs.selected()
         tab = None if shown is None else shown.widget
@@ -503,11 +505,11 @@ class Window(QWidget):
             )
         else:
             return
-        self._tabs.select(self._add_terminal(terminal, group))
+        self._tabs.select(self._add_terminal(terminal, group, after=shown))
 
     def _open_terminal_in(self, vm: VM, folder: str) -> None:
-        """From Projects: in the folder's group, or the VM's own for its home folder. Not in a VM
-        that doesn't run: a terminal can't wait for one that boots yet, see
+        """From Projects: last in the folder's group, or the VM's own for its home folder. Not in
+        a VM that doesn't run: a terminal can't wait for one that boots yet, see
         design/ideas/booting-vm-retries.md."""
         if vm.state is not State.RUNNING:
             self._toasts.say(f"No terminal in {vm.label}: it is {vm.state.value}")
@@ -643,9 +645,10 @@ class Window(QWidget):
                 page.widget.set_theme(self._style.theme)
                 page.widget.set_font(self._style.font)
 
-    def _add_terminal(self, terminal: TerminalTab, group: Group) -> Page:
-        """In `group`. Its title names the folder it started in, which it keeps, and its icon says
-        it is a terminal, lazygit or Claude Code, as its tooltip does too for a session made for a
+    def _add_terminal(self, terminal: TerminalTab, group: Group, after: Page | None = None) -> Page:
+        """In `group`, right after `after` if it is of the group, or else last, see TabView.add.
+        Its title names the folder it started in, which it keeps, and its icon says it is a
+        terminal, lazygit or Claude Code, as its tooltip does too for a session made for a
         program; its subtitle, which its tab shows in place of the title, is the terminal's title,
         see D_terminal_escapes. lazygit's tab has its icon alone. A bell rung in it marks its tab
         until it is seen, see TabView.ring, and what the program in it says it does shows on its
@@ -666,10 +669,6 @@ class Window(QWidget):
             Program.LAZYGIT: " · lazygit",
             Program.CLAUDE: " · Claude Code",
         }
-        rank: dict[Program | None, int] = {
-            Program.LAZYGIT: LAZYGIT_RANK,
-            Program.CLAUDE: CLAUDE_RANK,
-        }
         page = Page(
             terminal,
             "" if lazygit else terminal.name,
@@ -677,7 +676,7 @@ class Window(QWidget):
             icon=terminal_page_icon(terminal),
             closing=terminal.end,
             group=group,
-            rank=rank.get(terminal.program, TERMINAL_RANK),
+            rank=TERMINAL_RANK,
             changing=not lazygit,
         )
         terminal.ended.connect(lambda: self._tabs.close_page(page))
@@ -692,7 +691,7 @@ class Window(QWidget):
 
         if not lazygit:
             terminal.titled.connect(titled)
-        self._tabs.add(page)
+        self._tabs.add(page, after)
         self._paint(vm)
         return page
 

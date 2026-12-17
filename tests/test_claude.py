@@ -43,7 +43,7 @@ def sessions(boxes: Boxes, vm: Path) -> list[str]:
     return boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
 
 
-def test_c_in_the_menu_opens_claude_code_in_the_folder_another_each_time_before_the_terminals(
+def test_c_in_the_menu_opens_claude_code_in_the_folder_another_each_time_after_the_tab(
     boxes, open_window, desktop, code_server
 ):
     vm = boxes.vm("local", "web", "work/shop", claude=True)
@@ -62,17 +62,20 @@ def test_c_in_the_menu_opens_claude_code_in_the_folder_another_each_time_before_
     # marked as Claude Code's.
     assert boxes.tmux_in(vm, "list-panes", "-a", "-F", "#{pane_pid}").split() == [pid]
     assert sessions(boxes, vm) == [f"horda-claude-{mark}"]
-    # A terminal from it comes after it, and another Claude Code from that terminal before it.
+    # A terminal from it comes right after it, and another Claude Code from the first one right
+    # after that one, before the terminal.
     desktop.press("Alt+t")
     wait_until(lambda: tab_order(window)[1:] == ["shop", "✳ shop", "[>_ shop]"])
     wait_until(lambda: prompted(window))
+    desktop.press("Alt+PageUp")
+    wait_until(lambda: tab_order(window)[1:] == ["shop", "[✳ shop]", ">_ shop"])
     open_claude(window, desktop)
     wait_until(lambda: tab_order(window)[1:] == ["shop", "✳ shop", "[✳ shop]", ">_ shop"])
     wait_until(lambda: len(started(vm)) == 2)
-    # Its end closes its tab, as Claude Code's own Ctrl+D does; the tab after it is shown.
+    # Its end closes its tab, as Claude Code's own Ctrl+D does; the tab before it is shown.
     wait_until(lambda: "claude in shop" in terminal(window))
     desktop.press("Ctrl+d")
-    wait_until(lambda: tab_order(window)[1:] == ["shop", "✳ shop", "[>_ shop]"])
+    wait_until(lambda: tab_order(window)[1:] == ["shop", "[✳ shop]", ">_ shop"])
     assert len(sessions(boxes, vm)) == 2
 
 

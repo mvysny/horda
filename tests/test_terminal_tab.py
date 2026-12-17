@@ -100,17 +100,17 @@ def test_opens_a_shell_in_the_folder_right_after_the_tab(boxes, open_window, des
     wait_until(lambda: prompted(window))
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{vm / 'home/work/shop'}\n" in terminal(window))
-    # Another one from there goes after it, and the shell's end closes it.
+    # Another one from code-server goes right after it too, before the one that came first.
+    first = window.tabs.selected()
+    desktop.press("Alt+1")
     desktop.press("Alt+t")
-    wait_until(lambda: tab_order(window)[3] == "[>_ shop]" and prompted(window))
+    wait_until(lambda: window.tabs.selected() not in (first, window.tabs.pages()[1]))
+    assert tab_order(window) == ["Projects", "shop", "[>_ shop]", ">_ shop", "api"]
+    assert window.tabs.pages()[3] is first
+    wait_until(lambda: prompted(window))
+    # The shell's end closes it, and the tab before it in its project is shown.
     enter(desktop, "exit")
-    wait_until(lambda: len(tab_order(window)) == 4)
-    assert [title.strip("[]") for title in tab_order(window)] == [
-        "Projects",
-        "shop",
-        ">_ shop",
-        "api",
-    ]
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop]", ">_ shop", "api"])
 
 
 def test_the_shells_end_closes_its_tab_whatever_tmux_is_told(

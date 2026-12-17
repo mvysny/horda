@@ -27,8 +27,8 @@ class Page:
     group: Hashable = None
     """The group it is in, which it never leaves; see TabView."""
     rank: int = 0
-    """Where it goes among its group's pages: before those of a higher rank, after those of its
-    own that came before it."""
+    """Where it goes among its group's pages: before those of a higher rank, and among those of
+    its own where `TabView.add` puts it."""
     changing: bool = False
     """Its subtitle changes, maybe many times a second, as a program sets it: its tab is as wide
     whatever it says."""
@@ -47,7 +47,7 @@ class TabView(QStackedWidget):
     """The pages in their order, the pinned ones first, and the one that is shown.
 
     The others come in groups, each page's for good: a group's pages together, by their rank, and
-    those of a rank in the order they came. The groups in the order `arrange` puts them in, which
+    those of a rank where `add` put them. The groups in the order `arrange` puts them in, which
     gets them in the order they came; again at `regroup`. Nothing else moves a page.
 
     Showing a page gives the focus back to where it was in it, as a browser does, or else to the
@@ -66,8 +66,8 @@ class TabView(QStackedWidget):
         super().__init__()
         self._arrange = arrange
         self._pages: list[Page] = []
-        self._came: dict[Page, int] = {}
-        """When each page came, counted up."""
+        self._came = 0
+        """How many pages came so far."""
         self._group_came: dict[Hashable, int] = {}
         """When each group's first page came, while it has any: closing that one moves no group."""
         self._focus: dict[QWidget, QWidget] = {}
@@ -98,13 +98,18 @@ class TabView(QStackedWidget):
         """The group's pages in their order; none if it has none."""
         return [page for page in self._pages if not page.pinned and page.group == group]
 
-    def add(self, page: Page) -> Page:
-        """In its place: after the pinned pages, in its group, and among its rank after those that
-        came before it."""
-        self._came[page] = max(self._came.values(), default=0) + 1
+    def add(self, page: Page, after: Page | None = None) -> Page:
+        """In its place: after the pinned pages, in its group, and among its rank right after
+        `after` if that is of its group and its rank allows, as a new tab comes after the one it
+        was opened from; or else after those that came before it. See D_tab_groups."""
+        self._came += 1
         if not page.pinned:
-            self._group_came.setdefault(page.group, self._came[page])
-        self._pages.append(page)
+            self._group_came.setdefault(page.group, self._came)
+        kin = [] if page.pinned else self.pages_of(page.group)
+        if after is not None and after in kin:
+            self._pages.insert(self._pages.index(after) + 1, page)
+        else:
+            self._pages.append(page)
         self._sort()
         self.addWidget(page.widget)
         self.changed.emit()
@@ -121,9 +126,8 @@ class TabView(QStackedWidget):
         came = self._group_came
         order = self._arrange(sorted(came, key=lambda group: came[group]))
         place = {group: i for i, group in enumerate(order)}
-        others.sort(
-            key=lambda page: (place.get(page.group, len(place)), page.rank, self._came[page])
-        )
+        # Stable, so that a rank's pages keep the order `add` gave them.
+        others.sort(key=lambda page: (place.get(page.group, len(place)), page.rank))
         self._pages = pinned + others
 
     def retab(self, page: Page) -> None:
@@ -178,7 +182,7 @@ class TabView(QStackedWidget):
 
     def close_page(self, page: Page) -> None:
         """Closes the page's widget, never a pinned one, once its `closing` says it may. If it was
-        shown, the one after it is shown now, or else the one before."""
+        shown, its heir is shown now, see `_heir`."""
         if page.pinned or page not in self._pages:
             return
         if page.closing is None:
@@ -190,10 +194,10 @@ class TabView(QStackedWidget):
         if page not in self._pages:
             return  # closed meanwhile, as with the window
         if page is self.selected():
-            place = self.position(page)
-            self.select(self._pages[place + 1 if place + 1 < len(self._pages) else place - 1])
+            heir = self._heir(page)
+            if heir is not None:
+                self.select(heir)
         self._pages.remove(page)
-        self._came.pop(page, None)
         if not self.pages_of(page.group):
             self._group_came.pop(page.group, None)
         self._focus.pop(page.widget, None)
@@ -201,6 +205,22 @@ class TabView(QStackedWidget):
         page.widget.close()
         page.widget.deleteLater()
         self.changed.emit()
+
+    def _heir(self, page: Page) -> Page | None:
+        """What is shown once the page that is shown closes: the page before it in its group, or
+        the one after it there if it was the first, as code-server is, so that the project stays
+        in sight; with the group's last, the page before the group, a pinned one at the least.
+        None if no other page is left. See D_tab_groups."""
+        kin = self.pages_of(page.group)
+        place = kin.index(page)
+        if place > 0:
+            return kin[place - 1]
+        if len(kin) > 1:
+            return kin[1]
+        place = self.position(page)
+        if place > 0:
+            return self._pages[place - 1]
+        return self._pages[1] if len(self._pages) > 1 else None
 
     def _page_of(self, widget: QWidget | None) -> Page | None:
         return next((page for page in self._pages if page.widget is widget), None)

@@ -73,12 +73,12 @@ def test_lazygit_from_a_terminal_starts_where_its_shell_is_and_a_terminal_from_i
     desktop.type("cd src")
     desktop.press("Enter")
     open_lazygit(window, desktop)
-    # Before the terminals of its group, after its code-server.
-    wait_until(lambda: tab_order(window)[1:] == ["shop", "[⎇ shop]", ">_ shop"])
+    # Right after the tab it came from, as a terminal.
+    wait_until(lambda: tab_order(window)[1:] == ["shop", ">_ shop", "[⎇ shop]"])
     wait_until(lambda: "lazygit in src" in terminal(window))
     assert started(vm)[0] == str(vm / "home/work/shop/src")
     desktop.press("Alt+t")
-    wait_until(lambda: tab_order(window)[1:] == ["shop", "⎇ shop", ">_ shop", "[>_ shop]"])
+    wait_until(lambda: tab_order(window)[1:] == ["shop", ">_ shop", "⎇ shop", "[>_ shop]"])
     wait_until(lambda: prompted(window))
     desktop.type("pwd")
     desktop.press("Enter")

@@ -55,6 +55,7 @@ from tests.window import (
     pills,
     preferences_closed,
     preferences_dialog,
+    prompted,
     row,
     rows,
     scroll,
@@ -975,6 +976,26 @@ def test_ctrl_alt_w_closes_the_tab_that_is_shown_but_never_projects(
     desktop.type("a")
     wait_until(lambda: searched(window) == "a")
     assert tab_order(window) == ["[Projects]", "api"]
+
+
+def test_closing_the_tab_shown_shows_another_of_its_project_and_with_its_last_the_tab_before(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api")
+    desktop.press("Alt+1")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
+    wait_until(lambda: prompted(window))
+    # code-server is its project's first tab: the one after it there is shown.
+    desktop.press("Alt+1")
+    wait_until(lambda: tab_order(window)[1] == "[shop]")
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: tab_order(window) == ["Projects", "[>_ shop]", "api"])
+    # The project's last tab: the tab before it, not another project's after it.
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: tab_order(window) == ["[Projects]", "api"])
 
 
 def test_the_tabs_follow_horda_in_the_title_bar_and_wrap_onto_more_rows_a_group_at_a_time(

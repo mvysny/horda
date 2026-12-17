@@ -194,9 +194,10 @@ Host web
 - **Add a box** at the bottom of Boxes. Forget, in the `⋮` menu next to a box, only makes
   Horda forget it.
 - **The tabs** are in the title bar, after Horda's name, in groups: a folder's, its label first,
-  such as `shop`; then its code-server, `IDE`, its lazygit, a branch, its Claude Codes, an
-  asterisk, and its terminals, each with the title its program set, such as `✳ Claude Code`. A
-  terminal stays in the group it was opened in, wherever its shell goes. The groups come in the
+  such as `shop`; then its code-server, `IDE`, and its terminals, each with the title its program
+  set, such as `✳ Claude Code`; lazygit's shows a branch, and Claude Code's an asterisk. A new tab
+  comes right after the one you opened it from. A terminal stays in the group it was opened in,
+  wherever its shell goes. The groups come in the
   order you opened them, and a worktree's right after its project's, labelled with both names. Each
   VM's own terminals, in its home folder, come last, in a group with the VM's name. The first nine
   tabs after Projects show the digit that Alt takes to them, as `1:`. The tooltip names the VM and
@@ -204,7 +205,8 @@ Host web
   the window's buttons stay beside the first row. A click on a group's label shows its first tab,
   and again its next.
 - **Close a tab** with its `×`, with Ctrl+Alt+W, or click it with the middle button; a whole
-  group with Close Project in the action menu.
+  group with Close Project in the action menu. The tab before it in its project is shown then, or
+  the one after it if it was the first; another project's only once its own has no tab left.
 - **A bell** on a terminal's tab, after its title, says that a program there rang the terminal's
   bell, as Claude Code does when it waits for you, once it is told to: put
   `"preferredNotifChannel": "terminal_bell"` into the VM's `~/.claude/settings.json`, or pick it in

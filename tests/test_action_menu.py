@@ -119,18 +119,18 @@ def test_a_key_in_the_menu_does_its_action_with_alt_or_without(
     code_server(boxes.vm("local", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
-    desktop.press("Alt+1")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.press("Alt+2")
+    wait_until(lambda: page(window) == "/home/work/api:")
     # Right after Alt+A, as a hand types it.
     open_menu(window, desktop)
     desktop.press("w")
-    wait_until(lambda: tab_order(window) == ["Projects", "[api]"])
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
     menu_closed(window)
     # The page got none of the keys.
-    assert page(window) == "/home/work/api:"
+    assert page(window) == "/home/work/shop:"
     open_menu(window, desktop)
     desktop.press("Alt+0")
-    wait_until(lambda: tab_order(window) == ["[Projects]", "api"])
+    wait_until(lambda: tab_order(window) == ["[Projects]", "shop"])
     menu_closed(window)
     desktop.type("shop")
     wait_until(lambda: searched(window) == "shop")
@@ -173,7 +173,8 @@ def test_p_in_the_menu_closes_every_tab_of_the_project(boxes, open_window, deskt
     wait_until(lambda: tab_order(window) == ["Projects", "[>_ shop]", "api"])
     wait_until(lambda: "Still running: sleep" in labels(window))
     button(window, "End the session").click()
-    wait_until(lambda: tab_order(window) == ["Projects", "[api]"])
+    # The tab before the project's, not another project's after it.
+    wait_until(lambda: tab_order(window) == ["[Projects]", "api"])
 
 
 def test_t_in_the_menu_on_projects_opens_a_terminal_at_the_row_that_has_the_focus(

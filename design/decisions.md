@@ -527,7 +527,7 @@ the shell went.
 
 code-server's own source control is too weak for reviewing what an agent changed, and Horda never
 looks inside its tabs, so it has no diff viewer of its own: it opens lazygit, a program in the VM.
-Alt+A and then G open it in the tab's group, after its code-server (`D_tab_groups`), in the folder
+Alt+A and then G open it in the tab's group, right after that tab (`D_tab_groups`), in the folder
 where Alt+T would open a terminal (`D_terminal_folder`); it has no key of its own (`D_keys`). Alt+T from its tab opens a terminal
 where lazygit is: the repository's top folder (`R_lazygit`). Why lazygit and Claude Code alone
 (`D_claude`), rather than a program that the user names: Horda has no config file, and a program by
@@ -572,8 +572,8 @@ banner and tries again; the pane stays when it fails at once; Claude Code's end,
 Claude Code's again when Horda starts again.
 
 Another with each C, as terminals: agents work side by side in one project, each on a conversation
-of its own, where lazygit shows one repository however often it is opened. The tabs come after
-lazygit and before the terminals (`D_tab_groups`), and show Claude Code's title as a terminal does.
+of its own, where lazygit shows one repository however often it is opened. Each tab comes right
+after the tab it was opened from (`D_tab_groups`), and shows Claude Code's title as a terminal does.
 Closing one asks only if Claude Code started something, a command or an MCP server; an idle one's
 conversation stays in the VM, and `claude --continue` takes it up again.
 
@@ -750,13 +750,26 @@ Claude Codes, and the terminals where its other agents run. While the tabs stood
 were opened, a project's ended up apart, so the user dragged them together by hand. The owner's
 call, 2026-12-17.
 
-So each tab is in a group, for good: a folder's, its code-server first, then lazygit, Claude Code
-(`D_claude`), then the terminals, each kind in the order they opened (`title_bar.TitleBar`,
-`tab_view.TabView`). Or a VM's own: its terminals in the home folder (`D_vm_upkeep`) and from the
-root. A tab stays in the group it was opened in: Alt+T from any tab of `shop` opens a terminal in
-`shop`'s group, also when the shell it follows has gone to another project, and a `cd` later moves
-nothing. From Projects, a folder's row opens in that folder's group and a VM's in the VM's own; a
-window that code-server opens is a tab of its own folder's group (`D_links`).
+So each tab is in a group, for good: a folder's, its code-server first, then its terminals,
+lazygit's and Claude Code's (`D_claude`) among them (`title_bar.TitleBar`, `tab_view.TabView`). Or
+a VM's own: its terminals in the home folder (`D_vm_upkeep`) and from the root. A tab stays in the
+group it was opened in: Alt+T from any tab of `shop` opens a terminal in `shop`'s group, also when
+the shell it follows has gone to another project, and a `cd` later moves nothing. From Projects, a
+folder's row opens in that folder's group and a VM's in the VM's own; a window that code-server
+opens is a tab of its own folder's group (`D_links`).
+
+In its group, a new tab comes right after the one it was opened from, as a browser's does: Alt+T,
+or Alt+A and C or G, from a tab of the group. From Projects it comes last in the group, and so does
+a tab that comes back after a restart, in the order their sessions were made: tmux keeps a tab's
+group, not where it stood. Why not by kind, lazygit, then the Claude Codes, then the terminals, as
+before: a Claude Code opened from the last terminal went far from it, right after code-server, and
+a terminal opened beside an agent went to the end. The owner's call, 2026-12-17.
+
+Closing the tab that is shown shows the one before it in its group, or the one after it there if it
+was the first, as code-server is: the project stays in sight. Only with the group's last tab does
+the tab before the group come, another project's or Projects. Why not the one after, as before:
+the tab after a group's last is the next project's. That also takes a tab that was just opened
+back to the one it was opened from.
 
 The folders' groups come in the order they came, and keep their place while they have a tab; the
 VMs' own come after them all, as they are looked at least and would take the first digits
@@ -792,7 +805,7 @@ for the home page. Why not Alt+P: it is Claude Code's model picker, fish's pager
 the history and code-server's Find: keep the case.
 
 The digit goes with the place, so a tab that opens or closes before another changes its digit, as
-it did before the groups, when a new tab came after the one shown: digits to be read, not learnt.
+a new tab comes after the one shown (`D_tab_groups`): digits to be read, not learnt.
 Nine are enough, as each tab is a task, and more than eight at once are hard to keep track of.
 
 Why not the digits on the groups, as on the morning of 2026-12-17: a folder got the lowest free
