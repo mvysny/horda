@@ -1,11 +1,13 @@
 """Terminal tabs, in the whole window: Alt+T, and the shell in the VM that it opens."""
 
+import base64
 import os
 import signal
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QClipboard, QGuiApplication
 from PySide6.QtWidgets import QFontComboBox, QListWidget, QWidget
@@ -18,7 +20,7 @@ from horda.terminal_style import desktop_font
 from horda.ui.terminal_view import TerminalView
 from horda.ui.title_bar import CHANGING_WIDTH
 from horda.ui.window import Window
-from tests.boxes import Boxes
+from tests.boxes import Boxes, tmux_passes_status
 from tests.desktop import Desktop, wait_until
 from tests.window import (
     bands,
@@ -45,6 +47,7 @@ from tests.window import (
     tabs,
     terminal,
     tip,
+    toasts,
     widgets,
 )
 
@@ -1077,6 +1080,91 @@ def ring(boxes: Boxes, vm: Path) -> None:
     (session,) = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
     boxes.tmux_in(vm, "send-keys", "-t", f"={session}:", "-l", "printf '\\a'; echo $((6 * 7))")
     boxes.tmux_in(vm, "send-keys", "-t", f"={session}:", "Enter")
+
+
+def report(boxes: Boxes, vm: Path, body: str, count: int) -> None:
+    """Says in the VM's only session what its program does, OSC 7501 with `body`, as Claude Code
+    does: wrapped for tmux to pass it on as it is, as tmux 3.9 passes it on by itself, and older
+    ones not at all (R_program_status). Then prints `reported:` and `count`, which come after it."""
+    boxes.tmux_in(vm, "set", "-g", "allow-passthrough", "on")
+    (session,) = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
+    wrapped = "printf '\\033Ptmux;\\033\\033]7501;%s\\033\\033\\\\\\033\\\\' "
+    command = f"{wrapped}'{body}'; echo reported:$(({count}))"
+    boxes.tmux_in(vm, "send-keys", "-t", f"={session}:", "-l", command)
+    boxes.tmux_in(vm, "send-keys", "-t", f"={session}:", "Enter")
+
+
+def test_the_tab_shows_whether_its_program_works_or_waits_and_that_it_is_done_until_seen(
+    boxes, open_window, desktop, code_server
+):
+    """What the program says it does, with OSC 7501, as Claude Code does. See D_program_status."""
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shown = tab(window, ">_ shop")
+    assert shown.status == ""
+    report(boxes, vm, "state=working:app=claude-code", 1)
+    wait_until(lambda: shown.status == "working")
+    assert tip(shown).splitlines() == ["web · ~/work/shop", "Working"]
+    # Why it waits, and the program's own words, as text.
+    asked = base64.b64encode(b"approve Bash: <b>ls</b>").decode()
+    report(boxes, vm, f"state=blocked:kind=permission:app=claude-code:msg={asked}", 2)
+    wait_until(lambda: shown.status == "blocked")
+    said = "Waiting for your permission: approve Bash: <b>ls</b>"
+    assert tip(shown).splitlines() == ["web · ~/work/shop", said]
+    # Done where the user looks: seen already.
+    report(boxes, vm, "state=done:app=claude-code", 3)
+    wait_until(lambda: shown.status == "")
+    assert tip(shown) == "web · ~/work/shop"
+    # Done in another tab: until that one is shown.
+    report(boxes, vm, "state=working:app=claude-code", 4)
+    wait_until(lambda: shown.status == "working")
+    desktop.press("Alt+1")
+    wait_until(lambda: tab_order(window)[1] == "[shop]")
+    report(boxes, vm, "state=done:app=claude-code", 5)
+    wait_until(lambda: shown.status == "done")
+    assert tip(shown).splitlines()[-1] == "Done"
+    desktop.press("Alt+1")
+    wait_until(lambda: tab_order(window)[2] == "[>_ shop]")
+    wait_until(lambda: shown.status == "")
+    # Idle is no news, and nothing is left once it clears.
+    report(boxes, vm, "state=working:app=claude-code", 6)
+    wait_until(lambda: shown.status == "working")
+    report(boxes, vm, "state=idle:app=claude-code", 7)
+    wait_until(lambda: shown.status == "")
+    report(boxes, vm, "state=blocked:app=claude-code", 8)
+    wait_until(lambda: shown.status == "blocked")
+    report(boxes, vm, "state=clear", 9)
+    wait_until(lambda: shown.status == "")
+    wait_until(lambda: "\nreported:9" in terminal(window))
+
+
+def test_an_old_tmux_says_once_a_run_that_the_tabs_cant_show_whether_an_agent_works(
+    boxes, open_window, desktop, code_server
+):
+    """In a toast, for the first terminal whose tmux is older than 3.9. See D_program_status."""
+    if tmux_passes_status():
+        pytest.skip("this tmux passes on what a program says it does")
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    said = (
+        "tmux in web is older than 3.9, so the tabs can't show whether an agent works or waits:"
+        " upgrade tmux to get live updates"
+    )
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    wait_until(lambda: said in toasts(window))
+    desktop.press("Alt+1")
+    wait_until(lambda: tab_order(window)[1] == "[shop]")
+    desktop.press("Alt+t")
+    # Attached, so tmux asked what the terminal is, as it does before it draws.
+    wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
+    assert toasts(window).count(said) == 1
 
 
 def test_a_bell_marks_the_tab_until_it_is_seen_whatever_tmux_is_told(

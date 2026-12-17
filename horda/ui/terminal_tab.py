@@ -13,6 +13,7 @@ from horda import links, process, shell, ssh, wake
 from horda.apps import Apps, browse
 from horda.boxes import VM
 from horda.master import Master
+from horda.terminal import Status
 from horda.themes import Theme
 from horda.ui.banner import Banner
 from horda.ui.qterm_view import QTermView
@@ -46,7 +47,9 @@ class TerminalTab(QWidget):
     the session ended, and the tab should close; closing it ends the session, see `end`. Closing
     Horda only detaches. `told` says what the window should show: that the session may go on as
     the tab closes, or why a link didn't open. `rang` says that a program in the session rang the
-    bell, as an agent that waits for the user does, see D_bell.
+    bell, as an agent that waits for the user does, see D_bell. `reported` says what the program
+    in the session says it does, as Claude Code says that it works, waits or is done, a Status, or
+    None; `outdated` that the VM's tmux passes on nothing of it. See D_program_status.
 
     What the VM prints drives the terminal, as in any terminal, and its title, the title of the
     session's pane as tmux passes it on, goes to `titled` and `title`; see D_terminal_escapes. A web
@@ -61,6 +64,8 @@ class TerminalTab(QWidget):
     told = Signal(str)
     rang = Signal()
     titled = Signal(str)
+    reported = Signal(object)
+    outdated = Signal()
 
     def __init__(
         self,
@@ -124,6 +129,8 @@ class TerminalTab(QWidget):
         self._terminal.exited.connect(self._ended)
         self._terminal.rang.connect(self.rang)
         self._terminal.titled.connect(self.titled)
+        self._terminal.reported.connect(self.reported)
+        self._terminal.outdated.connect(self.outdated)
         self._terminal.followed.connect(self._open_link)
         self._terminal.dropped.connect(self._dropped)
         whole = QVBoxLayout(self)
@@ -156,6 +163,11 @@ class TerminalTab(QWidget):
     def title(self) -> str:
         """The terminal's title, as the program in the session set it: plain text, the VM's."""
         return self._terminal.title
+
+    @property
+    def status(self) -> Status | None:
+        """What the program in the session said it does last, see `reported`."""
+        return self._terminal.status
 
     def shows(self, session: shell.Session) -> bool:
         """Whether this is the tab of a session that the VM listed."""

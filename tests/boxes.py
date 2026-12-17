@@ -1,6 +1,7 @@
 """Boxes and VMs made of folders, and the programs through which Horda takes them for real ones."""
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -93,6 +94,14 @@ class Boxes:
             tmux = own_tmux(self.tmux / str(vm))
             subprocess.run(["tmux", "kill-server"], env=tmux, capture_output=True)
         shutil.rmtree(self.tmux, ignore_errors=True)
+
+
+def tmux_passes_status() -> bool:
+    """Whether this computer's tmux passes on what a program says it does, OSC 7501, by itself,
+    as from 3.9 on (R_program_status); a build of tmux's master, `next-3.9`, does too."""
+    version = subprocess.run(["tmux", "-V"], capture_output=True, text=True).stdout
+    found = re.search(r"(\d+)\.(\d+)", version)
+    return found is None or (int(found[1]), int(found[2])) >= (3, 9)
 
 
 def own_tmux(folder: Path) -> dict[str, str]:

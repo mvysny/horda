@@ -29,7 +29,7 @@ from pyte.screens import Char
 
 from horda import links, themes
 from horda.links import Link
-from horda.terminal import COLOURS, Terminal
+from horda.terminal import COLOURS, Status, Terminal
 from horda.terminal_style import FALLBACK_FONT
 from horda.themes import Theme
 
@@ -204,7 +204,8 @@ class TerminalView(QWidget):
     """A program in a terminal, as VTE shows one: a screen of cells in the theme's colours and a
     monospace font, the size of the widget, and the keys typed there as the program's input. The
     program is started by `start`; `exited` tells of its end, with its status as waitpid() gives
-    it, `rang` that it rang the bell, and `titled` of the title that it set, see Terminal.title.
+    it, `rang` that it rang the bell, `titled` of the title that it set, see Terminal.title, and
+    `reported` and `outdated` of what the program in tmux's pane says it does, see StatusReader.
 
     The mouse goes to the program when it asks for it, as tmux does; with Shift held, it selects
     instead, which Ctrl+Shift+C copies, and Ctrl+Shift+V pastes. There is no scrollback of its own:
@@ -223,6 +224,9 @@ class TerminalView(QWidget):
     followed = Signal(str)
     dropped = Signal()
     """The program reads nothing, and keys typed to it were dropped, see horda.terminal.Program."""
+    reported = Signal(object)
+    """A Status, or None."""
+    outdated = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -233,7 +237,15 @@ class TerminalView(QWidget):
         # For the link under the pointer, also with no button down.
         self.setMouseTracking(True)
         self._terminal = Terminal(
-            80, 24, self._drawn, self._ended, self._bell, self._titled, self._dropped
+            80,
+            24,
+            self._drawn,
+            self._ended,
+            self._bell,
+            self._titled,
+            self._dropped,
+            on_status=self._reported,
+            on_outdated=self._outdated,
         )
         self._theme = themes.read(themes.DEFAULT)
         self._colours: dict[str, QColor] = {}
@@ -267,6 +279,11 @@ class TerminalView(QWidget):
     def title(self) -> str:
         """See Terminal.title."""
         return self._terminal.title
+
+    @property
+    def status(self) -> Status | None:
+        """See Terminal.status."""
+        return self._terminal.status
 
     @property
     def at_line_start(self) -> bool:
@@ -631,6 +648,14 @@ class TerminalView(QWidget):
     def _dropped(self) -> None:
         if shiboken6.isValid(self):
             self.dropped.emit()
+
+    def _reported(self, status: Status | None) -> None:
+        if shiboken6.isValid(self):
+            self.reported.emit(status)
+
+    def _outdated(self) -> None:
+        if shiboken6.isValid(self):
+            self.outdated.emit()
 
     def _cursor_cell(self) -> tuple[int, int]:
         screen = self._terminal.screen
