@@ -105,7 +105,27 @@ On Ubuntu 26.04:
 sudo apt install python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland qt6-svg-plugins python3-yaml python3-pyte libqtermwidget6-2 openssh-client fzf libglib2.0-bin
 ```
 
-Get a checkout of this repository and start it:
+Get a checkout of this repository. On Ubuntu, let Horda give its pages Chromium's whole sandbox:
+Ubuntu's AppArmor refuses a program the user namespaces that the sandbox is made of, unless a
+profile lets it, and without them a page that the VM wrote sees your files and your network as
+Horda does, should it get past the rest. From the checkout:
+
+```
+sudo tee /etc/apparmor.d/horda >/dev/null <<EOF
+abi <abi/4.0>,
+include <tunables/global>
+profile horda "$PWD/bin/horda" flags=(unconfined) {
+  userns,
+}
+EOF
+sudo apparmor_parser -r /etc/apparmor.d/horda
+```
+
+The profile confines nothing; it only lets the checkout's `bin/horda` make the namespaces, as
+Ubuntu's own profile does for Chrome. It holds only when Horda starts as `bin/horda`, as below and
+from GNOME, not as `python3 bin/horda`.
+
+Start it:
 
 ```
 bin/horda
@@ -113,7 +133,8 @@ bin/horda
 
 At every start, Horda writes `~/.local/share/applications/local.Horda.desktop`, the desktop entry
 through which GNOME shows Horda's icon. With it, Horda is also in GNOME's app grid, and can be pinned
-to the dash. If you move the checkout, start `bin/horda` from its new place once.
+to the dash. If you move the checkout, start `bin/horda` from its new place once, and on Ubuntu
+make the profile again from there.
 
 There is no config file. Horda remembers the boxes you add, the port on your computer and the
 colour it gave each VM, how far the pages are zoomed, the terminals' theme and font, and the
