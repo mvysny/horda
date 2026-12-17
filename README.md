@@ -198,8 +198,8 @@ Host web
 - **Add a box** at the bottom of Boxes. Forget, in the `⋮` menu next to a box, only makes
   Horda forget it.
 - **The tabs** are in the title bar, after Horda's name, in groups: a folder's, its label first,
-  such as `1: shop`, with its digit; then its code-server, `IDE`, its lazygit, a branch, its agents,
-  Claude Code's an asterisk and OpenCode's a square, and its terminals, each with the title its program set, such as
+  such as `1: shop`, with its digit; then its code-server, `IDE`, its lazygit, a branch, its Claude
+  Codes, an asterisk, and its terminals, each with the title its program set, such as
   `✳ Claude Code`. A terminal stays in the
   group it was opened in, wherever its shell goes. A worktree's group comes right after its
   project's, labelled with both names. Each VM's own terminals, in its home folder, come first, in
@@ -217,12 +217,10 @@ Host web
   does, as Claude Code, OpenCode and Codex do with the Program Status Protocol, OSC 7501; its
   tooltip says it too, and what for. Done stays until you look at the tab, as the bell does. This
   needs tmux 3.9 or later in the VM, which passes it on; with an older one, a toast says so once.
-- **lazygit, Claude Code and OpenCode** open from the action menu, with G, C and O, in the folder of
-  the tab you are in, each in a tab of its own, another with each C or O. The VM's login shell has
-  to find them, as it does `~/.local/bin` on Ubuntu; there OpenCode's installer puts its folder on
-  bash's PATH in `~/.bashrc` alone, so copy its `export PATH=$HOME/.opencode/bin:$PATH` line into
-  `~/.profile` too. An agent starts as it is, with the VM's own settings, and a terminal where you
-  start one by hand gets its icon too, with tmux 3.9.
+- **lazygit and Claude Code** open from the action menu, with G and C, in the folder of the tab you
+  are in, each in a tab of its own, another with each C; the VM's login shell has to find them, as
+  `~/.local/bin` is for Ubuntu's. Claude Code starts as it is, with the VM's own settings, and a
+  terminal where you start it by hand gets its icon too, with tmux 3.9.
 - **The action menu**, Alt+A, opens under the tab you are in; a right click on a tab shows that tab
   and opens the menu under it. It has closing the tab or its group, Projects and the preferences,
   each with its keys, so it reminds you of them. What the tab can't do is greyed out. In the menu, the last of

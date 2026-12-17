@@ -1,6 +1,6 @@
-"""The tmux session that a terminal shows: where its shell starts in the VM, or lazygit, Claude
-Code or OpenCode in its place, how the terminal attaches to it again, how the next terminal finds
-where its shell went, and how it ends. And the sessions that a VM has, each a terminal's."""
+"""The tmux session that a terminal shows: where its shell starts in the VM, or lazygit or Claude
+Code in its place, how the terminal attaches to it again, how the next terminal finds where its
+shell went, and how it ends. And the sessions that a VM has, each a terminal's."""
 
 import base64
 import binascii
@@ -59,21 +59,19 @@ TITLE = "#{?#{==:#{pane_title},#{host}},,#{pane_title}}"
 
 class Program(Enum):
     """What a session runs in place of its shell, which the VM's login shell finds: lazygit
-    (D_lazygit), Claude Code or OpenCode (D_agent_tabs). The value is the command, Horda's own
-    word."""
+    (D_lazygit) or Claude Code (D_claude). The value is the command, Horda's own word."""
 
     LAZYGIT = "lazygit"
     CLAUDE = "claude"
-    OPENCODE = "opencode"
 
     @property
     def tag(self) -> str:
         """What the session's name says of it, between `horda-` and the mark."""
-        return "git" if self is Program.LAZYGIT else self.value
+        return "git" if self is Program.LAZYGIT else "claude"
 
 
 _TAGS = {program.tag: program for program in Program}
-_NAME = re.compile(rf"horda-(?:({'|'.join(_TAGS)})-)?([0-9a-f]+)")
+_NAME = re.compile(r"horda-(?:(git|claude)-)?([0-9a-f]+)")
 
 
 @dataclass(frozen=True)
@@ -171,8 +169,7 @@ def create(
     tmux's server, and every later session, also one made by hand, would get the mark of the first.
 
     With a `program`, the login shell only finds it, as a terminal's shell would, and gives its
-    place to it; the session ends with the program, unless it failed. See D_lazygit and
-    D_agent_tabs.
+    place to it; the session ends with the program, unless it failed. See D_lazygit and D_claude.
     """
     assert all(re.fullmatch("[0-9a-f]+", each) for each in (follow or "0", mark))
     encoded = base64.b64encode(folder.encode()).decode()
@@ -258,5 +255,5 @@ def end(target: str, whatever_runs: bool) -> str:
 
 def _target(target: str) -> str:
     """Into `$t`: as base64, for the `$` of an id, though nothing else special gets in."""
-    assert re.fullmatch(rf"={_NAME.pattern}|\$[0-9]+", target)
+    assert re.fullmatch(r"=horda-(?:(?:git|claude)-)?[0-9a-f]+|\$[0-9]+", target)
     return f"t=$(echo {base64.b64encode(target.encode()).decode()} | base64 -d)"

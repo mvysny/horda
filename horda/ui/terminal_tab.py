@@ -35,8 +35,7 @@ class TerminalTab(QWidget):
     """A tmux session in the VM, as `ssh -t web tmux attach` in a terminal shows it: a new one,
     whose login shell starts in `folder`, or where the shell of the terminal marked `follow` is; or
     the session that the VM listed, `listed`, which started in `folder`. With a `program`, the new
-    session runs lazygit, Claude Code or OpenCode there instead of the shell, see D_lazygit and
-    D_agent_tabs. A
+    session runs lazygit or Claude Code there instead of the shell, see D_lazygit and D_claude. A
     new session keeps `group`, the folder of the group of tabs it opens in, see shell.create. It
     goes through `master`, the connection to the VM that its terminals share, which the tab holds
     while it is open, as it does the VM's `apps`.
