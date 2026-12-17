@@ -10,7 +10,7 @@ from pathlib import Path
 
 import shiboken6
 from PySide6.QtCore import QEvent, QObject, Qt, QUrl
-from PySide6.QtGui import QCloseEvent, QMouseEvent, QShowEvent, QWindow
+from PySide6.QtGui import QCloseEvent, QIcon, QMouseEvent, QShowEvent, QWindow
 from PySide6.QtWebEngineCore import (
     QWebEngineDownloadRequest,
     QWebEngineLoadingInfo,
@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
 
 from horda import boxes, process, sandbox, ssh
 from horda.apps import Apps, browse
-from horda.boxes import State
+from horda.boxes import VM, State
 from horda.code_server import CodeServer, Settings
 from horda.folders import Folder
 from horda.ui.banner import Banner
@@ -120,6 +120,26 @@ class CodeTab(QWidget):
         self._watched: QWindow | None = None
         """The window whose keys and clicks the tab watches, once it is in one."""
         self._listen()
+
+    @property
+    def vm(self) -> VM:
+        """The folder's VM, as it was when the tab opened."""
+        return self.folder.vm
+
+    @property
+    def tab_title(self) -> str:
+        """What the tab's tab says: the group's label names the folder."""
+        return "IDE"
+
+    @property
+    def tab_tooltip(self) -> str:
+        """The VM and the folder, as the tab's tooltip says them."""
+        return f"{self.folder.vm.label} · ~/{self.folder.path}"
+
+    @property
+    def tab_icon(self) -> QIcon | None:
+        """None: its tab says IDE."""
+        return None
 
     def shows(self, folder: Folder) -> bool:
         """Whether this is the folder's tab, also if its VM was off when the tab opened."""

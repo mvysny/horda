@@ -3,7 +3,8 @@ opens; and a terminal where Claude Code says it runs. See D_claude."""
 
 from pathlib import Path
 
-from horda.ui.window import Window, claude_icon, terminal_icon
+from horda.ui.terminal_tab import claude_icon, terminal_icon
+from horda.ui.window import Window
 from tests.boxes import Boxes
 from tests.desktop import Desktop, wait_until
 from tests.test_terminal_tab import report

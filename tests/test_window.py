@@ -28,9 +28,10 @@ from horda.desktop_entry import CHECKOUT, entry
 from horda.gpu import Gpu
 from horda.recent import Opened
 from horda.ui import preferences, projects_tab, vm_row
+from horda.ui.terminal_tab import terminal_icon
 from horda.ui.title_bar import close_icon
 from horda.ui.toasts import Toast
-from horda.ui.window import Window, terminal_icon
+from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 from tests.window import (
     bands,

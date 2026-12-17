@@ -38,7 +38,7 @@ from horda.ui.terminal_view import TerminalView
 from horda.ui.title_bar import GroupLabel, Tab
 from horda.ui.toasts import Toast
 from horda.ui.vm_row import STATUS, VMRow
-from horda.ui.window import Window, terminal_page_icon
+from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 
 
@@ -231,7 +231,7 @@ def said(page: Page) -> str:
     `✳ ` for Claude Code. Its tab says less, as its group's label names the folder: see `bands`."""
     widget = page.widget
     if isinstance(widget, TerminalTab):
-        assert page.icon is terminal_page_icon(widget)
+        assert page.icon is widget.tab_icon
         return f"{_SIGNS[widget.program]} {widget.name}"
     if isinstance(widget, CodeTab):
         return widget.folder.name

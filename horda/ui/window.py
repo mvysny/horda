@@ -5,9 +5,10 @@ import os
 import sys
 from collections.abc import Hashable
 from dataclasses import replace
-from functools import cache, partial
+from functools import partial
 from pathlib import Path
 from types import TracebackType
+from typing import Protocol
 
 import shiboken6
 from gi.repository import GLib
@@ -59,8 +60,6 @@ from horda.ui.watch import follow_window
 from horda.unique import TOKEN
 
 ICON = Path(__file__).parent / "icon.svg"
-LAZYGIT = Path(__file__).parent / "lazygit-symbolic.svg"
-CLAUDE = Path(__file__).parent / "claude-symbolic.svg"
 
 DIGIT_KEYS = range(10, 19)
 """The keys 1 to 9 by their place, whatever the layout: Linux's key codes plus 8, as XKB has
@@ -76,9 +75,6 @@ ARROWS = (Qt.Key.Key_Left, Qt.Key.Key_Right)
 IDE_RANK, TERMINAL_RANK = range(2)
 """The ranks of a group's pages: code-server first, then the terminals, lazygit's and Claude
 Code's too, each where it was opened, see D_tab_groups."""
-
-CLAUDE_APP = "claude-code"
-"""What Claude Code calls itself when it says what it does, see D_claude."""
 
 ZOOM_IN = (Qt.Key.Key_Equal, Qt.Key.Key_Plus)
 ZOOM_OUT = (Qt.Key.Key_Minus,)
@@ -98,34 +94,19 @@ SHIFT = Qt.KeyboardModifier.ShiftModifier
 HELD = ALT | CTRL | SHIFT | Qt.KeyboardModifier.MetaModifier
 
 
-@cache
-def terminal_icon() -> QIcon:
-    """Adwaita's only terminal icon, among its legacy ones, which version 51 still has; in the
-    colour of the window's text, see `close_icon`."""
-    return symbolic(QIcon.fromTheme("utilities-terminal-symbolic").pixmap(32, 32))
+class VmTab(Protocol):
+    """What the window needs of a tab of a VM, a CodeTab or a TerminalTab: its VM, what its tab
+    says, as plain text, and its zoom."""
 
-
-@cache
-def lazygit_icon() -> QIcon:
-    """Horda's own, as Adwaita has none for git: a branch, in the colour of the window's text."""
-    return symbolic(QIcon(str(LAZYGIT)).pixmap(32, 32))
-
-
-@cache
-def claude_icon() -> QIcon:
-    """Horda's own: an asterisk, as Claude Code's title has, in the colour of the window's text."""
-    return symbolic(QIcon(str(CLAUDE)).pixmap(32, 32))
-
-
-def terminal_page_icon(terminal: TerminalTab) -> QIcon:
-    """lazygit's or Claude Code's for a session made for it; else Claude Code's while the program
-    in the session says it is Claude Code, and a terminal's. See D_claude."""
-    if terminal.program is Program.LAZYGIT:
-        return lazygit_icon()
-    status = terminal.status
-    if terminal.program is Program.CLAUDE or (status is not None and status.app == CLAUDE_APP):
-        return claude_icon()
-    return terminal_icon()
+    @property
+    def vm(self) -> VM: ...
+    @property
+    def tab_title(self) -> str: ...
+    @property
+    def tab_tooltip(self) -> str: ...
+    @property
+    def tab_icon(self) -> QIcon | None: ...
+    def zoom(self, level: float) -> None: ...
 
 
 class Window(QWidget):
@@ -432,8 +413,8 @@ class Window(QWidget):
             tab.warn(problem)
         page = Page(
             tab,
-            "IDE",
-            tooltip=f"{vm.label} · ~/{folder.path}",
+            tab.tab_title,
+            tooltip=tab.tab_tooltip,
             group=Group.of(vm.id, folder.path),
             rank=IDE_RANK,
         )
@@ -466,8 +447,7 @@ class Window(QWidget):
         """Tints the VM's tabs with its colour, and its folders' pills in Projects."""
         self._projects.paint(vm)
         for page in self._tabs.pages():
-            shows = _vm_of(page.widget)
-            if shows is not None and shows.id == vm.id:
+            if isinstance(page.group, Group) and page.group.vm == vm.id:
                 page.colour = self._colours.of(vm)
                 self._tabs.retab(page)
 
@@ -597,7 +577,7 @@ class Window(QWidget):
         shown = self._tabs.selected()
         if shown is None:
             return
-        in_vm = _vm_of(shown.widget) is not None
+        in_vm = _vm_tab(shown.widget) is not None
         in_terminal = isinstance(shown.widget, TerminalTab)
         at_row = shown.widget is self._projects and self._projects.chosen() is not None
         actions = [
@@ -687,20 +667,15 @@ class Window(QWidget):
         terminal.set_theme(self._style.theme)
         terminal.set_font(self._style.font)
         vm = terminal.vm
-        lazygit = terminal.program is Program.LAZYGIT
-        program: dict[Program | None, str] = {
-            Program.LAZYGIT: " · lazygit",
-            Program.CLAUDE: " · Claude Code",
-        }
         page = Page(
             terminal,
-            "" if lazygit else terminal.name,
-            tooltip=f"{vm.label} · {terminal.where}{program.get(terminal.program, '')}",
-            icon=terminal_page_icon(terminal),
+            terminal.tab_title,
+            tooltip=terminal.tab_tooltip,
+            icon=terminal.tab_icon,
             closing=terminal.end,
             group=group,
             rank=TERMINAL_RANK,
-            changing=not lazygit,
+            changing=terminal.titles_change,
         )
         terminal.ended.connect(lambda: self._tabs.close_page(page))
         terminal.told.connect(lambda said: self._toasts.say(said, 0))
@@ -712,7 +687,7 @@ class Window(QWidget):
             page.subtitle = title
             self._tabs.retab(page)
 
-        if not lazygit:
+        if terminal.titles_change:
             terminal.titled.connect(titled)
         self._tabs.add(page, after)
         self._paint(vm)
@@ -754,7 +729,7 @@ class Window(QWidget):
     def _reported(self, page: Page, terminal: TerminalTab, status: Status | None) -> None:
         """What the program in a terminal says it does: on its tab, and Claude Code's icon while it
         says it is Claude Code (D_claude)."""
-        icon = terminal_page_icon(terminal)
+        icon = terminal.tab_icon
         if icon is not page.icon:
             page.icon = icon
             self._tabs.retab(page)
@@ -873,8 +848,8 @@ class Window(QWidget):
         assert isinstance(group, Group)
         if group.own:
             pages = self._tabs.pages_of(group)
-            vm = _vm_of(pages[0].widget) if pages else None
-            return Label(vm.label if vm is not None else "", vm=True)
+            tab = _vm_tab(pages[0].widget) if pages else None
+            return Label(tab.vm.label if tab is not None else "", vm=True)
         holder = self._projects.holder(group.vm, group.folder)
         if holder is not None:
             return Label(Group(group.vm, holder).name, under=group.name)
@@ -901,8 +876,9 @@ class Window(QWidget):
         could come later. Says how far, as browsers do, and if it can't be kept, why."""
         self._zoom = level
         for page in self._tabs.pages():
-            if isinstance(page.widget, CodeTab | TerminalTab):
-                page.widget.zoom(level)
+            tab = _vm_tab(page.widget)
+            if tab is not None:
+                tab.zoom(level)
         said, seconds = f"Zoom {round(level * 100)} %", 2
         try:
             state.update(self._state_path, lambda saved: replace(saved, zoom=level))
@@ -914,14 +890,9 @@ class Window(QWidget):
         self._toast = self._toasts.say(said, seconds)
 
 
-def _vm_of(tab: QWidget) -> VM | None:
-    """The VM whose folder or shell a tab shows; None for the projects."""
-    if isinstance(tab, CodeTab):
-        vm: VM = tab.folder.vm
-        return vm
-    if isinstance(tab, TerminalTab):
-        return tab.vm
-    return None
+def _vm_tab(widget: QWidget) -> VmTab | None:
+    """The page as a tab of a VM; None for the projects."""
+    return widget if isinstance(widget, CodeTab | TerminalTab) else None
 
 
 def _status_page(title: str, description: str) -> QWidget:

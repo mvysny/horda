@@ -4,10 +4,12 @@ import logging
 import os
 import time
 from collections.abc import Callable
+from functools import cache
+from pathlib import Path
 from typing import Protocol
 
 from PySide6.QtCore import Qt, QTimer, Signal, SignalInstance
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout, QWidget
 
 from horda import links, process, shell, ssh, wake
@@ -20,6 +22,7 @@ from horda.ui.banner import Banner
 from horda.ui.qterm_view import QTermView
 from horda.ui.rows import heading, label
 from horda.ui.terminal_view import TerminalView
+from horda.ui.tint import symbolic
 
 RETRY_SECONDS = (0, 1, 2, 5, 10, 30)
 """How long a terminal that lost its connection waits before each try to connect again; the last
@@ -30,6 +33,34 @@ STEADY_SECONDS = 30
 
 MOST_NAMES = 5
 """Of what still runs in a session, how many programs the question to end it names."""
+
+LAZYGIT = Path(__file__).parent / "lazygit-symbolic.svg"
+CLAUDE = Path(__file__).parent / "claude-symbolic.svg"
+
+CLAUDE_APP = "claude-code"
+"""What Claude Code calls itself when it says what it does, see D_claude."""
+
+PROGRAM_NAMES = {shell.Program.LAZYGIT: "lazygit", shell.Program.CLAUDE: "Claude Code"}
+"""What a tab's tooltip calls the program that its session was made for."""
+
+
+@cache
+def terminal_icon() -> QIcon:
+    """Adwaita's only terminal icon, among its legacy ones, which version 51 still has; in the
+    colour of the window's text, see `close_icon`."""
+    return symbolic(QIcon.fromTheme("utilities-terminal-symbolic").pixmap(32, 32))
+
+
+@cache
+def lazygit_icon() -> QIcon:
+    """Horda's own, as Adwaita has none for git: a branch, in the colour of the window's text."""
+    return symbolic(QIcon(str(LAZYGIT)).pixmap(32, 32))
+
+
+@cache
+def claude_icon() -> QIcon:
+    """Horda's own: an asterisk, as Claude Code's title has, in the colour of the window's text."""
+    return symbolic(QIcon(str(CLAUDE)).pixmap(32, 32))
 
 
 class TerminalWidget(Protocol):
@@ -200,6 +231,35 @@ class TerminalTab(QWidget):
     def name(self) -> str:
         """The folder's own name, as its tab shows it: `shop`, `srv`, `~` or `/`."""
         return self.where.rsplit("/", 1)[-1] or "/"
+
+    @property
+    def tab_title(self) -> str:
+        """What the tab's own tab says until the program sets a title, see `titles_change`: the
+        folder's own name; nothing for lazygit's, whose tab has its icon alone."""
+        return "" if self.program is shell.Program.LAZYGIT else self.name
+
+    @property
+    def tab_tooltip(self) -> str:
+        """The VM and the folder, as the tab's tooltip says them, and the program its session was
+        made for, if any."""
+        named = PROGRAM_NAMES.get(self.program) if self.program is not None else None
+        return f"{self.vm.label} · {self.where}" + (f" · {named}" if named else "")
+
+    @property
+    def tab_icon(self) -> QIcon:
+        """lazygit's or Claude Code's for a session made for it; else Claude Code's while the
+        program in the session says it is Claude Code, and a terminal's. See D_claude."""
+        if self.program is shell.Program.LAZYGIT:
+            return lazygit_icon()
+        status = self.status
+        claude = status is not None and status.app == CLAUDE_APP
+        return claude_icon() if self.program is shell.Program.CLAUDE or claude else terminal_icon()
+
+    @property
+    def titles_change(self) -> bool:
+        """Whether the tab's tab shows the title that the program sets, see `titled`: all but
+        lazygit's."""
+        return self.program is not shell.Program.LAZYGIT
 
     @property
     def title(self) -> str:
