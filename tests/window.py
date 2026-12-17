@@ -259,7 +259,7 @@ def tab_order(window: Window) -> list[str]:
 
 
 def menu(window: Window) -> list[str]:
-    """The lines of Alt+A's menu, if it is open: each action's title and its keys, and whether it
+    """The lines of Alt+T's menu, if it is open: each action's title and its keys, and whether it
     is greyed out."""
     shown = next((w for w in widgets(window) if isinstance(w, ActionMenu)), None)
     if shown is None:
@@ -268,7 +268,7 @@ def menu(window: Window) -> list[str]:
 
 
 def menu_closed(window: Window) -> None:
-    """Waits until Alt+A's menu is closed and the window has the keys again: until then, the next
+    """Waits until Alt+T's menu is closed and the window has the keys again: until then, the next
     key would go to the menu, or nowhere."""
     wait_until(lambda: not menu(window) and has_keys(window))
 
@@ -279,7 +279,7 @@ def preferences_closed(window: Window) -> None:
 
 
 def menu_points_at(window: Window, title: str) -> bool:
-    """Whether Alt+A's menu is right under the tab that says this."""
+    """Whether Alt+T's menu is right under the tab that says this."""
     shown = next(w for w in widgets(window) if isinstance(w, ActionMenu))
     under = tab(window, title)
     return shown.pos() == under.mapToGlobal(QPoint(0, under.height()))
@@ -403,16 +403,36 @@ def terminal(window: Window) -> str:
     return "" if shown is None else shown.text()
 
 
-def open_terminal(window: Window, desktop: Desktop) -> None:
-    """Alt+T, and waits until the new terminal is shown and its program printed something."""
+def open_menu(window: Window, desktop: Desktop) -> None:
+    """Alt+T, held until the menu is open, as a hand holds it; see Desktop.press."""
+    desktop.press("Alt+t", until=lambda: menu(window))
+
+
+def from_menu(window: Window, desktop: Desktop, key: str) -> None:
+    """Alt+T and then the key, as a hand types them; waits until the menu is closed."""
+    open_menu(window, desktop)
+    desktop.press(key)
+    menu_closed(window)
+
+
+def new_terminal(window: Window, desktop: Desktop) -> None:
+    """Alt+T and then T, as a hand types them; waits until a new tab is shown and the window has
+    the keys: until then, the next key would go to the menu, or to the tab before."""
     before = {id(page.widget) for page in window.tabs.pages()}
-    desktop.press("Alt+t")
+    open_menu(window, desktop)
+    desktop.press("t")
 
-    def printed() -> bool:
-        shown = window.tabs.selected()
-        return shown is not None and id(shown.widget) not in before and bool(terminal(window))
+    def shown() -> bool:
+        selected = window.tabs.selected()
+        return selected is not None and id(selected.widget) not in before
 
-    wait_until(printed, 10)
+    wait_until(lambda: shown() and not menu(window) and has_keys(window))
+
+
+def open_terminal(window: Window, desktop: Desktop) -> None:
+    """Alt+T and then T, and waits until the new terminal's program printed something."""
+    new_terminal(window, desktop)
+    wait_until(lambda: bool(terminal(window)), 10)
 
 
 def prompted(window: Window) -> bool:

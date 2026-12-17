@@ -1,4 +1,4 @@
-"""lazygit's tabs, in the whole window: G in Alt+A's menu, and lazygit in the VM that it opens."""
+"""lazygit's tabs, in the whole window: G in Alt+T's menu, and lazygit in the VM that it opens."""
 
 from pathlib import Path
 
@@ -8,8 +8,9 @@ from tests.window import (
     button,
     close,
     labels,
-    menu,
+    new_terminal,
     open_folder,
+    open_menu,
     page,
     prompted,
     tab_order,
@@ -23,8 +24,8 @@ def open_shop(window: Window, desktop: Desktop) -> None:
 
 
 def open_lazygit(window: Window, desktop: Desktop) -> None:
-    """Alt+A and then G, as a hand types them: held until the menu opens, see Desktop.press."""
-    desktop.press("Alt+a", until=lambda: menu(window))
+    """Alt+T and then G, as a hand types them: held until the menu opens, see Desktop.press."""
+    open_menu(window, desktop)
     desktop.press("g")
 
 
@@ -68,7 +69,7 @@ def test_lazygit_from_a_terminal_starts_where_its_shell_is_and_a_terminal_from_i
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     desktop.type("cd src")
     desktop.press("Enter")
@@ -77,7 +78,7 @@ def test_lazygit_from_a_terminal_starts_where_its_shell_is_and_a_terminal_from_i
     wait_until(lambda: tab_order(window)[1:] == ["shop", ">_ shop", "[⎇ shop]"])
     wait_until(lambda: "lazygit in src" in terminal(window))
     assert started(vm)[0] == str(vm / "home/work/shop/src")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window)[1:] == ["shop", ">_ shop", "⎇ shop", "[>_ shop]"])
     wait_until(lambda: prompted(window))
     desktop.type("pwd")

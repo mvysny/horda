@@ -16,8 +16,9 @@ from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 from tests.test_terminal_tab import report, ring
 from tests.window import (
-    menu,
+    new_terminal,
     open_folder,
+    open_menu,
     page,
     prompted,
     ringing,
@@ -33,7 +34,7 @@ def open_shell(window: Window, desktop: Desktop) -> QTermView:
     """Opens shop, and a terminal from it, which qtermwidget draws; waits for the prompt."""
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shown = shown_terminal(window)
     assert isinstance(shown, QTermView)
@@ -118,7 +119,7 @@ def test_lazygit_runs_in_it_and_q_closes_it(boxes, open_window, desktop, code_se
     window = open_window(qtermwidget=True)
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    desktop.press("Alt+a", until=lambda: menu(window))
+    open_menu(window, desktop)
     desktop.press("g")
     wait_until(lambda: tab_order(window) == ["Projects", "shop", "[⎇ shop]"])
     wait_until(lambda: "lazygit in shop" in terminal(window))

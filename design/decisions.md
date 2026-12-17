@@ -75,7 +75,7 @@ scroll bars are gone (`R_qt_webengine`). The owner's call, 2026-12-17: the page 
 of Horda, and Qt's is better on every count.
 
 What it costs. A Qt view can't sit in a GTK window (`R_qt_webengine`), so the whole window is Qt:
-the title bar, Alt+A's menu, Projects, the preferences and the terminals. VTE, GTK's alone, gave
+the title bar, Alt+T's menu, Projects, the preferences and the terminals. VTE, GTK's alone, gave
 way to qtermwidget and Horda's own drawing (`D_qtermwidget`). GLib and Gio stay for the rest, as
 Qt's event loop on Linux is GLib's, and Python stays, as both distributions package PySide6 with Qt
 WebEngine (`R_qt_webengine`, `D_python`). Qt has traps of its own, which AGENTS.md's invariants
@@ -306,7 +306,7 @@ Horda takes only the folder from the address, not VS Code's other wishes in it, 
 open. Only the tab's own code-server: the page of one VM may not open a tab of another, so another
 VM's address goes to the browser like any other address, as do code-server's other pages, but for
 an app's page that it passes on (`D_app_ports`). A folder outside the home gets no tab, and the tab
-says why, as Alt+I does from a terminal: Horda's folders are below the home.
+says why, as Alt+T and then I do from a terminal: Horda's folders are below the home.
 
 ## D_app_ports — Why does an app's page that code-server passes on open at a port forwarded to the app, and at a port of Horda's rather than the app's own?
 
@@ -527,9 +527,9 @@ the shell went.
 
 code-server's own source control is too weak for reviewing what an agent changed, and Horda never
 looks inside its tabs, so it has no diff viewer of its own: it opens lazygit, a program in the VM.
-Alt+A and then G open it in the tab's group, right after that tab (`D_tab_groups`), in the folder
-where Alt+T would open a terminal (`D_terminal_folder`); it has no key of its own (`D_keys`). Alt+T from its tab opens a terminal
-where lazygit is: the repository's top folder (`R_lazygit`). Why lazygit and Claude Code alone
+Alt+T and then G open it in the tab's group, right after that tab (`D_tab_groups`), in the folder
+where Alt+T and then T would open a terminal (`D_terminal_folder`, `D_keys`). A terminal from its
+tab opens where lazygit is: the repository's top folder (`R_lazygit`). Why lazygit and Claude Code alone
 (`D_claude`), rather than a program that the user names: Horda has no config file, and a program by
 its name keeps the command Horda's own words.
 
@@ -561,10 +561,10 @@ lazygit's copying to the clipboard and its opening of links in a browser don't r
 VTE ignores the one (`R_vte`) and the VM has no screen for a browser. They stay off, as every
 terminal's do (`D_terminal_escapes`).
 
-## D_claude — Why does Alt+A C open Claude Code in a tab as lazygit's is, another each time, with nothing of Claude Code's own but its name and an icon?
+## D_claude — Why does Alt+T C open Claude Code in a tab as lazygit's is, another each time, with nothing of Claude Code's own but its name and an icon?
 
-Claude Code is what the terminals of a project mostly run, so it gets lazygit's way in: Alt+A and
-then C, in the folder where Alt+T would open a terminal, without a key of its own (`D_keys`). Its
+Claude Code is what the terminals of a project mostly run, so it gets lazygit's way in: Alt+T and
+then C, in the folder where Alt+T and then T would open a terminal (`D_keys`). Its
 session is made as lazygit's is, for the same reasons (`D_lazygit`): the VM's login shell finds
 `claude`, often in `~/.local/bin`, and gives its place to it; a VM without one says so in the tab's
 banner and tries again; the pane stays when it fails at once; Claude Code's end, as after
@@ -592,8 +592,8 @@ can at most give a tab Claude Code's icon, as a session named by hand gets lazyg
 ## D_vm_upkeep — Why does a VM get a terminal in its home folder, rather than Horda updating the VMs itself?
 
 The VMs need looking after by hand: their updates, a login, the dotfiles. Horda gives that a
-terminal in the VM's home folder (`D_terminal_folder`), from Terminal in the VM's row or Alt+T on
-it in Projects, and knows nothing of what runs there. Why not updates of Horda's own, with when
+terminal in the VM's home folder (`D_terminal_folder`), from Terminal in the VM's row or Alt+T
+and then T on it in Projects, and knows nothing of what runs there. Why not updates of Horda's own, with when
 each VM was updated last: an update talks to its user, with sudo's password, the package manager's
 question before it goes on, what it upgrades and whether a reboot is due, so Horda would show a
 terminal for it anyway, and guess which package manager each VM has. When a VM was updated last is
@@ -603,7 +603,7 @@ too: its session (`D_terminal_tmux`) outlives a lost connection, a suspend and H
 closing its tab asks first while the update runs.
 
 Only while the VM runs: a terminal can't wait yet for a VM that boots, as a code tab does, so an
-off VM's row has Start alone, and Alt+T on it says that the VM is off. Why not a terminal in every
+off VM's row has Start alone, and Alt+T and then T on it say that the VM is off. Why not a terminal in every
 VM at once, from the box's `⋮`: the owner looks after one VM at a time. Why no terminal on the box
 itself: the owner reaches the box with plain ssh.
 
@@ -737,7 +737,7 @@ a group's label shows its first tab, and from one of its tabs the next. Every ta
 shown only under the pointer would either move the tabs after it or cover the end of the title. And
 many tabs take rows off the page, where scrolled they would take one.
 
-A right click on a tab shows it and opens Alt+A's menu under it (`D_keys`), what can be done
+A right click on a tab shows it and opens Alt+T's menu under it (`D_keys`), what can be done
 there. The window's menu, which a right click on a title bar opens, has nothing for a tab; and
 once it was closed by a click beside it, the tab took no more clicks (`R_gtk_drag`). The rest of
 the title bar opened it in GTK's Horda; on Qt nothing does: Qt's `QWindow` can start a move or a
@@ -753,13 +753,13 @@ call, 2026-12-17.
 So each tab is in a group, for good: a folder's, its code-server first, then its terminals,
 lazygit's and Claude Code's (`D_claude`) among them (`title_bar.TitleBar`, `tab_view.TabView`). Or
 a VM's own: its terminals in the home folder (`D_vm_upkeep`) and from the root. A tab stays in the
-group it was opened in: Alt+T from any tab of `shop` opens a terminal in `shop`'s group, also when
+group it was opened in: a terminal opened from any tab of `shop` is in `shop`'s group, also when
 the shell it follows has gone to another project, and a `cd` later moves nothing. From Projects, a
 folder's row opens in that folder's group and a VM's in the VM's own; a window that code-server
 opens is a tab of its own folder's group (`D_links`).
 
-In its group, a new tab comes right after the one it was opened from, as a browser's does: Alt+T,
-or Alt+A and C or G, from a tab of the group. From Projects it comes last in the group, and so does
+In its group, a new tab comes right after the one it was opened from, as a browser's does: Alt+T
+and then T, C or G, from a tab of the group. From Projects it comes last in the group, and so does
 a tab that comes back after a restart, in the order their sessions were made: tmux keeps a tab's
 group, not where it stood. Why not by kind, lazygit, then the Claude Codes, then the terminals, as
 before: a Claude Code opened from the last terminal went far from it, right after code-server, and
@@ -830,23 +830,28 @@ default, as they take less and match code-server's and Firefox's keys for the ta
 the arrows stays code-server's shrinking and expanding of the selection, which the owner keeps,
 also while the arrows change the tabs: the groups go with Shift+Alt and the page keys alone.
 
-Alt+T opens a terminal, though it takes Claude Code's extended thinking, bash's and fish's
-transpose words and code-server's Terminal menu: all are rare, and Horda's terminal stands in for
-code-server's. Alt+I, for IDE, shows the code-server of a terminal's group, opening it if the group
-has none, and takes nothing but nano's auto indent. Why not Alt+C: fzf changes into a folder with
-it.
-
 Ctrl+Alt+W closes the tab as its `×` does: a terminal asks first if something other than its shell
 still runs. Why not Alt+W: code-server finds whole words with it, nano the next match. "Close
-Project", P in Alt+A's menu, closes every tab of the group so, and has no key of its own.
+Project", P in Alt+T's menu, closes every tab of the group so, and has no key of its own.
 
-Alt+A, for actions, opens a menu under the tab: what can be done there, each with its keys, as keys
-used once a week are forgotten; in the menu, the last key alone does it as well. It takes nano's
-mark, and code-server's key in a few of its panels. The preferences, opened now and then, get no
-key of their own, only `,` in the menu, as GNOME's apps have Ctrl+,. Nor does lazygit, opened a
-few times a day: only G in the menu, as Alt+G is code-server's Go menu and bash's glob completion,
-and the free Alt keys are kept for what is used all day (`D_lazygit`). Claude Code, opened as
-seldom, has only C (`D_claude`): Alt+C is bash's, fish's and fzf's (`R_terminal_keys`).
+Alt+T opens a menu under the tab, the one way in to what opens a tab or acts on one: what can be
+done there, each with its key, as keys used once a week are forgotten. In it, T opens a terminal;
+I, for IDE, shows the code-server of a terminal's group, opening it if the group has none; G opens
+lazygit (`D_lazygit`), C Claude Code (`D_claude`), and `,` the preferences, as GNOME's apps have
+Ctrl+,. In the menu an action's last key alone does it, and with Alt held as well, so Alt+T twice
+opens a terminal; where none can open, as in Projects' search, Alt+T again only closes the menu.
+A held key's repeats pick nothing: Alt+T held a moment too long opens the menu alone. Alt+T takes
+Claude Code's extended thinking, bash's and fish's transpose words and code-server's Terminal
+menu: all are rare, and Horda's terminal stands in for code-server's.
 
-Left for keys to come, free in every tab but nano's: Alt with J, K, M or Q. In bash and nano, a
-key that Horda takes can still be typed as Esc and then the key; in fish and Claude Code it can't.
+Why one key and then a letter, rather than Alt+T for a terminal, Alt+I for code-server and Alt+A
+for the menu, as until 2026-12-17: with two ways in, which one an action needed was a choice made
+each time, Alt+A never became a habit, and each kind of tab to come, such as OpenCode's, would
+want an Alt key of its own from the few that are free. The owner's call, 2026-12-17, to be tried.
+Why not Alt+G for lazygit or Alt+C for Claude Code: Alt+G is code-server's Go menu and bash's glob
+completion, Alt+C bash's, fish's and fzf's, which changes into a folder with it
+(`R_terminal_keys`).
+
+Left for keys to come, free in every tab but nano's: Alt with A, I, J, K, M or Q; Alt+A also opens
+code-server's own in a few of its panels. In bash and nano, a key that Horda takes can still be
+typed as Esc and then the key; in fish and Claude Code it can't.

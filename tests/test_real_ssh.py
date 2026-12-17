@@ -15,6 +15,7 @@ from tests.desktop import wait_until
 from tests.window import (
     fetch,
     labels,
+    new_terminal,
     open_folder,
     open_terminal,
     page,
@@ -47,7 +48,7 @@ def test_a_terminal_logs_in_to_the_vm(boxes, real_ssh, open_window, desktop, cod
     window = open_window("tower")
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: terminal(window).strip(), 10)
     desktop.type("echo hor''da")
     desktop.press("Enter")
@@ -71,7 +72,7 @@ def test_a_terminal_outlives_its_connection(boxes, real_ssh, open_window, deskto
     window = open_window("tower")
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: terminal(window).strip(), 10)
     # As bash and fish both read it: the login shell is the developer's own, as sshd starts it.
     desktop.type("export x=be''fore; echo $x")
@@ -99,7 +100,7 @@ def test_a_terminal_starts_in_the_folder_also_if_the_home_ends_with_a_slash(
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) in ("/home//work/shop:", "/home/work/shop:"), 10)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: terminal(window).strip(), 10)
     desktop.type("pwd")
     desktop.press("Enter")
@@ -117,7 +118,7 @@ def test_a_tilde_is_no_command_to_ssh(boxes, real_ssh, open_window, desktop, cod
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: terminal(window).strip(), 10)
     here = tmp_path / "ran-here"
     # By its path: Horda's PATH here has only the stand-ins.
@@ -169,7 +170,7 @@ def test_what_is_typed_before_ssh_runs_reaches_the_shell(
     window = open_window("tower")
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     desktop.type("echo ahea''d")
     desktop.press("Enter")
     wait_until(lambda: re.search(r"^ahead$", terminal(window), re.MULTILINE), 10)
@@ -185,7 +186,7 @@ def test_a_vm_whose_connection_died_in_a_suspend_is_connected_to_anew(
     window = open_window("tower")
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: terminal(window).strip(), 10)
 
     def clients() -> str:

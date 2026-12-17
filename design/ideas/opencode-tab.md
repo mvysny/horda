@@ -1,4 +1,4 @@
-# Alt+A O opens OpenCode, as Alt+A C opens Claude Code
+# Alt+T O opens OpenCode, as Alt+T C opens Claude Code
 
 Put off on 2026-12-17, the owner's call: Claude Code's tab first, until it is stable.
 

@@ -1,4 +1,4 @@
-"""Claude Code's tabs, in the whole window: C in Alt+A's menu, and Claude Code in the VM that it
+"""Claude Code's tabs, in the whole window: C in Alt+T's menu, and Claude Code in the VM that it
 opens; and a terminal where Claude Code says it runs. See D_claude."""
 
 from pathlib import Path
@@ -11,8 +11,9 @@ from tests.window import (
     button,
     close,
     labels,
-    menu,
+    new_terminal,
     open_folder,
+    open_menu,
     page,
     prompted,
     tab,
@@ -27,8 +28,8 @@ def open_shop(window: Window, desktop: Desktop) -> None:
 
 
 def open_claude(window: Window, desktop: Desktop) -> None:
-    """Alt+A and then C, as a hand types them: held until the menu opens, see Desktop.press."""
-    desktop.press("Alt+a", until=lambda: menu(window))
+    """Alt+T and then C, as a hand types them: held until the menu opens, see Desktop.press."""
+    open_menu(window, desktop)
     desktop.press("c")
 
 
@@ -64,7 +65,7 @@ def test_c_in_the_menu_opens_claude_code_in_the_folder_another_each_time_after_t
     assert sessions(boxes, vm) == [f"horda-claude-{mark}"]
     # A terminal from it comes right after it, and another Claude Code from the first one right
     # after that one, before the terminal.
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window)[1:] == ["shop", "✳ shop", "[>_ shop]"])
     wait_until(lambda: prompted(window))
     desktop.press("Alt+PageUp")
@@ -118,7 +119,7 @@ def test_a_terminal_has_claude_codes_icon_while_claude_code_says_it_runs_there(
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shown = tab(window, ">_ shop")
     assert shown.page.icon is terminal_icon()

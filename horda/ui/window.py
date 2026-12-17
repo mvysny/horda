@@ -151,7 +151,7 @@ class Window(QWidget):
         self._apps: dict[str, Apps] = {}
         """The connection that each VM's terminals share, by the VM's id."""
         self._menu: ActionMenu | None = None
-        """Alt+A's, while it is open."""
+        """Alt+T's, while it is open."""
         self._watched: QWindow | None = None
         self._watching = False
         """Whether the window takes its keys: not if the state is unusable."""
@@ -225,7 +225,7 @@ class Window(QWidget):
         return self._tabs
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        """Takes the keys that are Horda's, and lets the others go on to the tab. While Alt+A's
+        """Takes the keys that are Horda's, and lets the others go on to the tab. While Alt+T's
         menu is open, every key is the menu's: it comes here until the menu has the keyboard,
         which may take a moment. A dialog's keys are its own: it is a window of its own.
 
@@ -522,11 +522,11 @@ class Window(QWidget):
         self._tabs.select(self._add_terminal(terminal, group))
 
     def _open_lazygit(self) -> None:
-        """Alt+A's G alone: no key of its own, see D_lazygit."""
+        """Alt+T's G alone: no key of its own, see D_lazygit."""
         self._open_terminal(Program.LAZYGIT)
 
     def _open_claude(self) -> None:
-        """Alt+A's C alone, another each time: no key of its own, see D_claude."""
+        """Alt+T's C alone, another each time: no key of its own, see D_claude."""
         self._open_terminal(Program.CLAUDE)
 
     def _open_code(self) -> None:
@@ -578,8 +578,8 @@ class Window(QWidget):
         in_terminal = isinstance(shown.widget, TerminalTab)
         at_row = shown.widget is self._projects and self._projects.chosen() is not None
         actions = [
-            Action("New Terminal", self._open_terminal if in_vm or at_row else None, "Alt+T"),
-            Action("Open in code-server", self._open_code if in_terminal else None, "Alt+I"),
+            Action("New Terminal", self._open_terminal if in_vm or at_row else None, "T"),
+            Action("Open in code-server", self._open_code if in_terminal else None, "I"),
             Action("Open in lazygit", self._open_lazygit if in_vm else None, "G"),
             Action("Open in Claude Code", self._open_claude if in_vm else None, "C"),
             Action("Close Tab", self._close_shown if in_vm else None, "Ctrl+Alt+W"),
@@ -716,8 +716,8 @@ class Window(QWidget):
             self._toasts.say(said, OUTDATED_SECONDS)
 
     def _from_menu(self, event: QKeyEvent) -> Run | None:
-        """What a key of Horda's does once the menu closed: what it does elsewhere, but Alt+A only
-        closes the menu."""
+        """What a key of Horda's does once the menu closed: what it does elsewhere, but Alt+T only
+        closes the menu, where T opens no terminal."""
         run = self._keys(event)
         return (lambda: None) if run == self._show_menu else run
 
@@ -739,8 +739,8 @@ class Window(QWidget):
     def _alt_keys(self, key: Qt.Key, code: int) -> Run | None:
         """Alt+1 to Alt+9 show the tab of that digit, the first to the ninth after Projects, Alt+0
         and Alt+Home show Projects, Alt+Page Up and Alt+Page Down the tab before or after, or
-        Alt+Left and Alt+Right if the preferences say so. Alt+T opens a terminal, Alt+I the
-        group's code-server, Alt+A the menu. Which keys and why: D_keys.
+        Alt+Left and Alt+Right if the preferences say so. Alt+T opens the menu, where T opens a
+        terminal and I the group's code-server. Which keys and why: D_keys.
 
         A digit by the key's place: on a French, Czech or Slovak keyboard, the key 1 types `&` or
         `+`, and the digit needs Shift.
@@ -755,10 +755,6 @@ class Window(QWidget):
         if code in DIGIT_KEYS:
             return lambda: self._show_tab(DIGIT_KEYS.index(code) + 1)
         if key == Qt.Key.Key_T:
-            return self._open_terminal
-        if key == Qt.Key.Key_I:
-            return self._open_code
-        if key == Qt.Key.Key_A:
             return self._show_menu
         return None
 

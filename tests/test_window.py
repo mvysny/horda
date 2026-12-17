@@ -46,6 +46,7 @@ from tests.window import (
     loaded,
     meters,
     new_box,
+    new_terminal,
     open_folder,
     open_tabs,
     page,
@@ -821,7 +822,7 @@ def test_shift_alt_page_keys_go_to_the_first_tab_of_the_group_before_or_after(
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
     desktop.press("Shift+Alt+PageDown")
     wait_until(lambda: page(window) == "/home/work/api:")
@@ -847,7 +848,7 @@ def test_alt_and_a_digit_show_the_tab_of_that_place_whose_digit_its_tab_shows(
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
     wait_until(lambda: tab_keys(window) == ["0:", "1:", "2:", "3:"])
     wait_until(lambda: bands(window) == ["shop | IDE [>_ shop]", "api | IDE"])
@@ -929,7 +930,7 @@ def test_a_click_on_a_groups_label_shows_its_first_tab_and_again_the_next(
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
     click(window, desktop, label_of(window, "api"))
     wait_until(lambda: page(window) == "/home/work/api:")
@@ -985,7 +986,7 @@ def test_closing_the_tab_shown_shows_another_of_its_project_and_with_its_last_th
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
     wait_until(lambda: prompted(window))
     # code-server is its project's first tab: the one after it there is shown.
@@ -1007,7 +1008,7 @@ def test_the_tabs_follow_horda_in_the_title_bar_and_wrap_onto_more_rows_a_group_
     for name in names:
         open_folder(window, desktop, name)
         wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
-        desktop.press("Alt+t")
+        new_terminal(window, desktop)
         wait_until(lambda name=name: f"[>_ {name}]" in tab_order(window))
         desktop.press("Alt+Home")
         wait_until(lambda: "web" in rows(window))
@@ -1442,7 +1443,7 @@ def test_a_worktree_inside_a_project_gets_a_group_right_after_the_projects(
     desktop.type("t")
     wait_until(lambda: page(window) == "/home/work/shop/.claude/worktrees/fix:")
     wait_until(lambda: bands(window) == ["shop | IDE", "shop/fix | [IDE]", "api | IDE"])
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: bands(window) == ["shop | IDE", "shop/fix | IDE [>_ fix]", "api | IDE"])
 
 

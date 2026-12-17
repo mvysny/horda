@@ -1,4 +1,4 @@
-"""The menu that Alt+A opens."""
+"""The menu that Alt+T opens."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -36,7 +36,9 @@ class ActionMenu(QMenu):
     In the menu, the last of an action's keys does it, whatever is held with it, as 0 and Alt+0 do
     for Alt+0; and so do Enter on its line, and a click. The first line that can be picked is
     chosen from the start. Any other key does what `elsewhere` says, if anything: the menu closes,
-    and then the key does that. Escape or a click elsewhere closes the menu.
+    and then the key does that. Escape or a click elsewhere closes the menu. A held key's repeats
+    pick nothing, so that the key that opened the menu, held a moment too long, does no action of
+    it.
 
     What was picked runs once the menu is closed and the focus is back where it was, so that it
     may move the focus, as a new tab does.
@@ -91,6 +93,8 @@ class ActionMenu(QMenu):
         self.deleteLater()
 
     def _pressed(self, event: QKeyEvent) -> bool:
+        if event.isAutoRepeat():
+            return False
         run = self._keys.get(Qt.Key(event.key())) or self._elsewhere(event)
         if run is None:
             return False

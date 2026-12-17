@@ -1,7 +1,9 @@
-"""Alt+A's menu, in the whole window: what can be done in the tab that is shown, with its keys."""
+"""Alt+T's menu, in the whole window: what can be done in the tab that is shown, with its keys."""
+
+import time
 
 from horda.ui.window import Window
-from tests.desktop import Desktop, wait_until
+from tests.desktop import wait_until
 from tests.window import (
     button,
     click,
@@ -10,7 +12,9 @@ from tests.window import (
     menu,
     menu_closed,
     menu_points_at,
+    new_terminal,
     open_folder,
+    open_menu,
     open_tabs,
     page,
     preferences_closed,
@@ -25,11 +29,6 @@ from tests.window import (
 )
 
 
-def open_menu(window: Window, desktop: Desktop) -> None:
-    """Alt+A, held until the menu is open, as a hand holds it; see Desktop.press."""
-    desktop.press("Alt+a", until=lambda: menu(window))
-
-
 def in_preferences(window: Window) -> bool:
     """Whether the focus is in the preferences, as it is a moment after they open: before, Escape
     would go elsewhere."""
@@ -38,15 +37,15 @@ def in_preferences(window: Window) -> bool:
     return shown is not None and focused is not None and shown.isAncestorOf(focused)
 
 
-def test_alt_a_shows_under_the_tab_what_can_be_done_there_with_its_keys(
+def test_alt_t_shows_under_the_tab_what_can_be_done_there_with_its_keys(
     boxes, open_window, desktop, code_server
 ):
     code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
     open_menu(window, desktop)
     assert menu(window) == [
-        "New Terminal Alt+T (greyed)",
-        "Open in code-server Alt+I (greyed)",
+        "New Terminal T (greyed)",
+        "Open in code-server I (greyed)",
         "Open in lazygit G (greyed)",
         "Open in Claude Code C (greyed)",
         "Close Tab Ctrl+Alt+W (greyed)",
@@ -62,8 +61,8 @@ def test_alt_a_shows_under_the_tab_what_can_be_done_there_with_its_keys(
     wait_until(lambda: page(window) == "/home/work/shop:")
     open_menu(window, desktop)
     assert menu(window) == [
-        "New Terminal Alt+T",
-        "Open in code-server Alt+I (greyed)",
+        "New Terminal T",
+        "Open in code-server I (greyed)",
         "Open in lazygit G",
         "Open in Claude Code C",
         "Close Tab Ctrl+Alt+W",
@@ -72,7 +71,7 @@ def test_alt_a_shows_under_the_tab_what_can_be_done_there_with_its_keys(
         "Preferences ,",
     ]
     assert menu_points_at(window, "shop")
-    # Neither Alt+A nor Escape reached the page, which has the keys again.
+    # Neither Alt+T nor Escape reached the page, which has the keys again.
     desktop.press("Escape")
     menu_closed(window)
     desktop.type("x")
@@ -121,7 +120,7 @@ def test_a_key_in_the_menu_does_its_action_with_alt_or_without(
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+2")
     wait_until(lambda: page(window) == "/home/work/api:")
-    # Right after Alt+A, as a hand types it.
+    # Right after Alt+T, as a hand types it.
     open_menu(window, desktop)
     desktop.press("w")
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
@@ -149,7 +148,7 @@ def test_t_in_the_menu_opens_a_terminal_and_alt_i_there_goes_back_to_the_page(
     menu_closed(window)
     wait_until(lambda: prompted(window))
     open_menu(window, desktop)
-    assert menu(window)[1] == "Open in code-server Alt+I"
+    assert menu(window)[1] == "Open in code-server I"
     desktop.press("Alt+i")
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]", ">_ shop"])
     menu_closed(window)
@@ -163,7 +162,7 @@ def test_p_in_the_menu_closes_every_tab_of_the_project(boxes, open_window, deskt
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
     wait_until(lambda: prompted(window))
     desktop.type("sleep 600")
@@ -187,8 +186,8 @@ def test_t_in_the_menu_on_projects_opens_a_terminal_at_the_row_that_has_the_focu
     wait_until(lambda: focus() is row(window, "web"))
     open_menu(window, desktop)
     assert menu(window)[:3] == [
-        "New Terminal Alt+T",
-        "Open in code-server Alt+I (greyed)",
+        "New Terminal T",
+        "Open in code-server I (greyed)",
         "Open in lazygit G (greyed)",
     ]
     desktop.press("t")
@@ -210,14 +209,40 @@ def test_horda_keys_in_the_menu_close_it_and_do_what_they_do_elsewhere(
     menu_closed(window)
     desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    # Another key does nothing, and the menu stays. Alt+A again only closes it.
+    # Another key does nothing, and the menu stays.
     open_menu(window, desktop)
     desktop.press("x")
     wait_until(lambda: menu(window))
-    desktop.press("Alt+a")
+    desktop.press("Escape")
     menu_closed(window)
     desktop.type("y")
     wait_until(lambda: page(window) == "/home/work/shop:y")
+
+
+def test_alt_t_twice_opens_a_terminal_as_alt_t_and_then_t_does(
+    boxes, open_window, desktop, code_server
+):
+    """Alt may stay held; where no terminal can open, as in the search, it only closes the menu.
+    T held as the menu opens, its repeats pick nothing."""
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_menu(window, desktop)
+    desktop.press("Alt+t")
+    menu_closed(window)
+    assert tab_order(window) == ["[Projects]"]
+    desktop.type("shop")
+    wait_until(lambda: searched(window) == "shop")
+    desktop.press("Enter")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    # Held past the keyboard's repeat delay, as a hand slow to let go: the menu stays open.
+    held = time.monotonic() + 1.5
+    desktop.press("Alt+t", until=lambda: time.monotonic() > held)
+    assert menu(window)
+    assert tab_order(window) == ["Projects", "[shop]"]
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]"])
+    menu_closed(window)
+    wait_until(lambda: prompted(window))
 
 
 def test_enter_picks_a_line_and_the_menu_opens_the_preferences(

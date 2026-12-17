@@ -163,7 +163,7 @@ Host web
   is off opens all the same: its tab starts the VM, says that it boots, and shows code-server once
   the VM answers. A folder that is gone, or whose VM or box is, is left out. Its `×`, or Delete,
   takes a folder off the list at once; it is back the next time you open it.
-- **Preferences**, the button at the bottom of Projects, or Alt+A and then `,`: whether Alt with
+- **Preferences**, the button at the bottom of Projects, or Alt+T and then `,`: whether Alt with
   the arrows changes the tabs in place of Alt with the page keys; whether Horda connects only to
   VMs that no other VM can pose as; and
   whether Chromium draws code-server's pages with the GPU, from Horda's next start, should a page
@@ -220,11 +220,14 @@ Host web
   are in, each in a tab of its own, another with each C; the VM's login shell has to find them, as
   `~/.local/bin` is for Ubuntu's. Claude Code starts as it is, with the VM's own settings, and a
   terminal where you start it by hand gets its icon too, with tmux 3.9.
-- **The action menu**, Alt+A, opens under the tab you are in; a right click on a tab shows that tab
-  and opens the menu under it. It has closing the tab or its group, Projects and the preferences,
-  each with its keys, so it reminds you of them. What the tab can't do is greyed out. In the menu, the last of
-  those keys alone does it too, such as W for Ctrl+Alt+W, and so do Enter on a line and a click; any other key of
-  Horda's closes the menu and does what it does elsewhere. Escape or Alt+A closes it.
+- **The action menu**, Alt+T, opens under the tab you are in; a right click on a tab shows that tab
+  and opens the menu under it. Its keys open each kind of tab: T a terminal, in the folder of the
+  tab you are in, I the code-server of a terminal's project, G lazygit and C Claude Code. It also
+  closes the tab or its project, goes to Projects and opens the preferences, each with its keys, so
+  it reminds you of them. What the tab can't do is greyed out. In the menu, the last of an action's
+  keys alone does it, with Alt held or without, so Alt+T twice opens a terminal; W does
+  Ctrl+Alt+W, and so do Enter on a line and a click. Any other key of Horda's closes the menu and
+  does what it does elsewhere. Escape closes it.
 
 ### Keys
 
@@ -241,9 +244,9 @@ Host web
 | Enter | the search | opens the first match, once all running VMs have answered |
 | Tab, then Up and Down | the search | go to the matches, or to the recent folders, and through them; Enter opens one |
 | Delete | a recent folder | takes it off Recent, as its `×` does |
-| Alt+T | a folder or a VM in Projects | opens a terminal in that folder, or in the VM's home folder, in its group |
+| Alt+T, then T | a folder or a VM in Projects | opens a terminal in that folder, or in the VM's home folder, in its group |
 | Escape | Projects | empties the search and goes back to the recent folders |
-| Alt+A | any tab | opens the action menu under the tab: what can be done there, each with its keys |
+| Alt+T | any tab | opens the action menu under the tab: what can be done there, each with its key, such as T for a terminal and I for code-server |
 
 Horda takes these keys and no others. Every other key goes to the page in the tab, so Ctrl+Tab,
 Ctrl+Page Up, Ctrl+Page Down and Ctrl+W belong to code-server, and so do Alt with the arrows and

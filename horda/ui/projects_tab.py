@@ -181,9 +181,9 @@ class ProjectsTab(QWidget):
         self._search.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def chosen(self) -> tuple[VM, str] | None:
-        """Where Alt+T opens a terminal from this tab: the VM and the folder of the row that has
-        the focus, or a button in it, as `on_terminal` takes them; a VM's row gives its home
-        folder. None if the focus is in no row, as in the search."""
+        """Where Alt+T and then T open a terminal from this tab: the VM and the folder of the row
+        that has the focus, or a button in it, as `on_terminal` takes them; a VM's row gives its
+        home folder. None if the focus is in no row, as in the search."""
         widget = QApplication.focusWidget()
         if widget is None or not self.isAncestorOf(widget):
             return None

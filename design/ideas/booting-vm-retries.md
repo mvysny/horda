@@ -15,9 +15,9 @@ reset by peer`.
 
 ## Decided (2026-12-16, with the Terminal button)
 
-- A VM's Terminal, and Alt+T on its row in Projects, start a VM that is off, and the terminal tab
+- A VM's Terminal, and Alt+T and then T on its row in Projects, start a VM that is off, and the terminal tab
   waits until sshd lets it in, as a code tab does for a folder of an off VM. Until then, an off
-  VM's row has Start alone, and Alt+T on it says that the VM is off (`Window._open_terminal_in`,
+  VM's row has Start alone, and Alt+T and then T on it say that the VM is off (`Window._open_terminal_in`,
   `D_vm_upkeep`).
 
 ## Open

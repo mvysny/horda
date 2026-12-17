@@ -1,4 +1,4 @@
-"""Terminal tabs, in the whole window: Alt+T, and the shell in the VM that it opens."""
+"""Terminal tabs, in the whole window: Alt+T and then T, and the shell in the VM that it opens."""
 
 import base64
 import os
@@ -28,9 +28,14 @@ from tests.window import (
     close,
     fetch,
     focus,
+    from_menu,
     has_keys,
     labels,
+    menu,
+    menu_closed,
+    new_terminal,
     open_folder,
+    open_menu,
     page,
     pick_colour,
     point_at_text,
@@ -94,7 +99,7 @@ def test_opens_a_shell_in_the_folder_right_after_the_tab(boxes, open_window, des
     open_folder(window, desktop, "api")
     wait_until(lambda: page(window) == "/home/work/api:")
     desktop.press("Alt+1")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
     # In the folder, and the terminal has the keyboard.
     wait_until(lambda: prompted(window))
@@ -103,7 +108,7 @@ def test_opens_a_shell_in_the_folder_right_after_the_tab(boxes, open_window, des
     # Another one from code-server goes right after it too, before the one that came first.
     first = window.tabs.selected()
     desktop.press("Alt+1")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: window.tabs.selected() not in (first, window.tabs.pages()[1]))
     assert tab_order(window) == ["Projects", "shop", "[>_ shop]", ">_ shop", "api"]
     assert window.tabs.pages()[3] is first
@@ -122,9 +127,9 @@ def test_the_shells_end_closes_its_tab_whatever_tmux_is_told(
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
     enter(desktop, "exit")
     wait_until(lambda: len(tab_order(window)) == 3)
@@ -141,10 +146,10 @@ def test_a_terminal_from_a_terminal_starts_where_its_shell_is(
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     enter(desktop, "cd src")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window)[1:] == ["shop", ">_ shop", "[>_ shop]"])
     wait_until(lambda: prompted(window))
     enter(desktop, "pwd")
@@ -154,14 +159,14 @@ def test_a_terminal_from_a_terminal_starts_where_its_shell_is(
 
 
 def test_what_is_typed_before_ssh_runs_reaches_the_shell(boxes, open_window, desktop, code_server):
-    """Right after Alt+T, while ssh connects, which it takes a second for here: a terminal without
-    a pty would drop the keys."""
+    """Right after Alt+T and then T, while ssh connects, which it takes a second for here: a
+    terminal without a pty would drop the keys."""
     vm = boxes.vm("local", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
     (vm / "slow").touch()
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     enter(desktop, "echo ahea''d")
     wait_until(lambda: "\nahead\n" in terminal(window), 10)
 
@@ -173,7 +178,7 @@ def test_what_is_typed_while_it_connects_again_never_runs(boxes, open_window, de
     window = open_window()
     open_shop(window, desktop)
     (vm / "refuses-login").touch()
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: "Connecting again" in labels(window))
     enter(desktop, "echo lea''ked")
     typed = time.monotonic()
@@ -193,10 +198,10 @@ def test_a_terminal_whose_shell_is_gone_passes_on_its_folder(
     window = open_window()
     open_shop(window, desktop)
     (vm / "refuses-login").touch()
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: "Permission denied" in labels(window))
     (vm / "refuses-login").unlink()
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window)[1:] == ["shop", ">_ shop", "[>_ shop]"])
     wait_until(lambda: prompted(window))
     enter(desktop, "pwd")
@@ -212,7 +217,7 @@ def test_a_terminal_starts_in_the_folder_that_the_page_went_to(
     open_shop(window, desktop)
     desktop.press("u")
     wait_until(lambda: page(window) == "/home/work:")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ work]"])
     wait_until(lambda: prompted(window))
     enter(desktop, "pwd")
@@ -226,7 +231,7 @@ def test_a_folder_name_is_never_a_command(boxes, open_window, desktop, code_serv
     window = open_window(wide=True)  # the whole folder fits in a line of the terminal
     open_folder(window, desktop, "pwned")
     wait_until(lambda: page(window) == f"/home/work/{name}:")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window) == ["Projects", name, f"[>_ {name}]"])
     wait_until(lambda: prompted(window))
     enter(desktop, "pwd")
@@ -238,7 +243,7 @@ def test_a_terminal_has_the_colour_of_its_vm(boxes, open_window, desktop, code_s
     code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tabs(window) == [("shop", PALETTE[0]), (">_ shop", PALETTE[0])])
     desktop.press("Alt+Home")
     wait_until(lambda: "web" in rows(window))
@@ -254,7 +259,7 @@ def test_the_title_that_a_program_sets_takes_the_place_of_the_folders_name(
     code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shown = tab(window, ">_ shop")
     # The VM's host name, a pane's title until a program sets one, isn't shown.
@@ -275,11 +280,16 @@ def test_the_title_that_a_program_sets_takes_the_place_of_the_folders_name(
     assert (tip(shown), shown.width()) == ("web · ~/work/shop", width)
 
 
-def test_alt_t_in_the_search_opens_no_terminal(boxes, open_window, desktop):
+def test_alt_t_t_in_the_search_opens_no_terminal(boxes, open_window, desktop):
+    """T is greyed out there, so it does nothing, and Alt+T again only closes the menu."""
     boxes.vm("local", "web", "work/shop")
     window = open_window()
     wait_until(lambda: "web" in rows(window))
+    open_menu(window, desktop)
+    desktop.press("t")
+    assert menu(window)
     desktop.press("Alt+t")
+    menu_closed(window)
     desktop.type("shop")
     wait_until(lambda: "shop" in rows(window))
     assert searched(window) == "shop"
@@ -304,7 +314,7 @@ def test_a_vms_terminal_button_opens_its_home_folder_in_the_vms_group_after_the_
     wait_until(lambda: f"\n{web / 'home'}\n" in terminal(window))
 
 
-def test_alt_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
+def test_alt_t_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
     boxes, open_window, desktop, code_server
 ):
     """On a VM's row in its home folder, in the VM's own group; on a folder's in that folder, in
@@ -320,12 +330,12 @@ def test_alt_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
     for title in ("shop", "phone"):
         desktop.press("Down")
         wait_until(lambda title=title: focus() is row(window, title))
-    desktop.press("Alt+t")
+    from_menu(window, desktop, "t")
     wait_until(lambda: "No terminal in phone: it is off" in labels(window))
     assert tab_order(window) == ["[Projects]", "shop"]
     desktop.press("Down")
     wait_until(lambda: focus() is row(window, "web"))
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ ~]"] and prompted(window))
     assert shown_tooltip(window) == "web · ~"
     enter(desktop, "pwd")
@@ -336,7 +346,7 @@ def test_alt_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
     wait_until(lambda: "api" in rows(window))
     desktop.press("Down")
     wait_until(lambda: focus() is row(window, "api"))
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     # In its group, after shop's and before the VM's own.
     wait_until(lambda: tab_order(window)[2] == "[>_ api]" and prompted(window))
     enter(desktop, "pwd")
@@ -349,7 +359,7 @@ def test_says_when_ssh_fails_and_connects_again(boxes, open_window, desktop, cod
     window = open_window()
     open_shop(window, desktop)
     (vm / "refuses-login").touch()
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: "Permission denied" in labels(window))
     # With how to repair the login, and it tries again by itself.
     assert "in a terminal without a password: ssh " in labels(window)
@@ -374,7 +384,7 @@ def test_a_lost_connection_comes_back_to_the_session_as_it_was(
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     enter(desktop, "echo before")
     wait_until(lambda: "\nbefore\n" in terminal(window))
@@ -393,7 +403,7 @@ def test_keeps_trying_until_it_connects(boxes, open_window, desktop, code_server
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     (vm / "refuses-login").touch()
     cut(boxes, vm)
@@ -410,7 +420,7 @@ def test_connects_again_on_waking_up(boxes, open_window, desktop, code_server):
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shell = (vm / "shell").read_text()
     desktop.wake()
@@ -426,7 +436,7 @@ def test_says_when_detached(boxes, open_window, desktop, code_server):
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     for client in boxes.tmux_in(vm, "list-clients", "-F", "#{client_name}").split():
         boxes.tmux_in(vm, "detach-client", "-t", client)
@@ -440,7 +450,7 @@ def test_says_when_the_session_is_gone(boxes, open_window, desktop, code_server)
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     enter(desktop, "echo last words")
     wait_until(lambda: "\nlast words\n" in terminal(window))
@@ -476,7 +486,7 @@ def test_closing_the_tab_ends_the_shell(boxes, open_window, desktop, code_server
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shell = (vm / "shell").read_text().strip()
     assert runs(shell)
@@ -491,7 +501,7 @@ def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, deskto
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shell = (vm / "shell").read_text().strip()
     enter(desktop, "sleep 600")
@@ -511,14 +521,14 @@ def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, deskto
     wait_until(lambda: not runs(shell))
 
 
-def test_alt_i_shows_the_code_server_of_the_terminals_group(
+def test_alt_t_i_shows_the_code_server_of_the_terminals_group(
     boxes, open_window, desktop, code_server
 ):
     """Its folder's, wherever the terminal's shell went."""
     code_server(boxes.vm("local", "web", "work/shop", "work/api"))
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     enter(desktop, "cd ../api")
     # Its tab was closed: it comes back first in the group.
@@ -526,18 +536,18 @@ def test_alt_i_shows_the_code_server_of_the_terminals_group(
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.press("Ctrl+Alt+w")
     wait_until(lambda: tab_order(window) == ["Projects", "[>_ shop]"])
-    desktop.press("Alt+i")
+    from_menu(window, desktop, "i")
     wait_until(lambda: page(window) == "/home/work/shop:")
     assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
     # It has a tab: that one is shown.
     desktop.press("Alt+2")
     wait_until(lambda: prompted(window) and tab_order(window)[2] == "[>_ shop]")
-    desktop.press("Alt+i")
+    from_menu(window, desktop, "i")
     wait_until(lambda: page(window) == "/home/work/shop:")
     assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
 
 
-def test_alt_i_knows_that_the_vm_runs_also_after_the_tab_that_started_it(
+def test_alt_t_i_knows_that_the_vm_runs_also_after_the_tab_that_started_it(
     boxes, open_window, desktop, code_server, state_path
 ):
     web = boxes.vm("local", "web", "work/shop", state="off")
@@ -548,7 +558,7 @@ def test_alt_i_knows_that_the_vm_runs_also_after_the_tab_that_started_it(
     desktop.press("Tab")
     desktop.press("Enter")
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -557,14 +567,14 @@ def test_alt_i_knows_that_the_vm_runs_also_after_the_tab_that_started_it(
     # Without an address for a moment, the new tab says so, rather than that the VM boots.
     address = (web / "address").read_text()
     (web / "address").write_text("")
-    desktop.press("Alt+i")
+    from_menu(window, desktop, "i")
     wait_until(lambda: "web: it has no network address yet\nTrying again…" in labels(window))
     assert "booting" not in labels(window)
     (web / "address").write_text(address)
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
 
 
-def test_alt_i_says_why_not_from_a_terminal_outside_the_home(
+def test_alt_t_i_says_why_not_from_a_terminal_outside_the_home(
     boxes, open_window, desktop, code_server
 ):
     vm = boxes.vm("local", "web", "work/shop")
@@ -574,7 +584,7 @@ def test_alt_i_says_why_not_from_a_terminal_outside_the_home(
     wait_until(lambda: len(tab_order(window)) == 2, 10)
     desktop.press("Alt+PageDown")
     wait_until(lambda: prompted(window))
-    desktop.press("Alt+i")
+    from_menu(window, desktop, "i")
     wait_until(lambda: f"in the home of web only, not {vm}" in labels(window))
     assert len(tab_order(window)) == 2
 
@@ -584,7 +594,7 @@ def test_closing_horda_leaves_the_session(boxes, open_window, desktop, code_serv
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shell = (vm / "shell").read_text().strip()
     # The tab bar lists the sessions, and the wheel scrolls back.
@@ -606,7 +616,7 @@ def test_a_touchpad_scrolls_back_about_as_far_as_the_fingers_moved(
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     enter(desktop, "for i in {1..300}; do echo $i; done")
     wait_until(lambda: "\n300\n" in terminal(window))
@@ -630,7 +640,7 @@ def test_tmuxs_own_keys_are_off_the_users_too(boxes, open_window, desktop, code_
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     session = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
     boxes.tmux_in(vm, "new-session", "-d", "-s", "mine")
@@ -666,7 +676,7 @@ def test_shift_page_up_scrolls_back_unless_the_program_has_a_screen_of_its_own(
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     enter(desktop, "for i in {1..300}; do echo $i; done")
     wait_until(lambda: "\n300\n" in terminal(window))
@@ -699,7 +709,7 @@ def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, des
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     enter(desktop, "x=be''fore; echo $x")
     wait_until(lambda: "\nbefore\n" in terminal(window))
@@ -718,7 +728,7 @@ def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, des
     wait_until(lambda: "\nbefore-again\n" in terminal(window))
     # A terminal from it starts where its shell is, and doesn't come twice.
     enter(desktop, "cd ../api")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: tab_order(window)[2] == "[>_ shop]" and prompted(window))
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{vm / 'home/work/api'}\n" in terminal(window))
@@ -756,7 +766,7 @@ def test_copies_and_pastes_with_ctrl_shift(boxes, open_window, desktop, code_ser
     code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     enter(desktop, "echo copied")
     wait_until(lambda: "\ncopied\n" in terminal(window))
@@ -793,7 +803,7 @@ def test_shift_click_opens_a_link_in_the_normal_browser(boxes, open_window, desk
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     enter(desktop, "cat links.txt")
     wait_until(lambda: "\nDocs at" in terminal(window))
@@ -834,7 +844,7 @@ def test_a_link_to_an_app_in_the_vm_opens_at_a_port_of_horda_s_own(
     (vm / "home/work/shop/links.txt").write_text(shown)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     # The terminal alone: the page's tab holds the VM's apps no longer.
     desktop.press("Alt+1")
@@ -871,7 +881,7 @@ def test_says_why_a_link_to_an_app_in_the_vm_does_not_open(
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     enter(desktop, "cat links.txt")
     wait_until(lambda: "\nat http" in terminal(window))
@@ -889,7 +899,7 @@ def test_keys_that_move_the_focus_elsewhere_stay_in_the_terminal(
     code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shell = focus()
     assert isinstance(shell, TerminalView)
@@ -907,7 +917,7 @@ def test_a_terminal_zooms_with_the_pages(boxes, open_window, desktop, code_serve
     open_shop(window, desktop)
     desktop.press("Ctrl+=")
     # A new terminal starts at the zoom.
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shell = shown_terminal(window)
     assert shell is not None
@@ -928,7 +938,7 @@ def test_every_terminal_has_the_colours_that_the_user_picks(
     code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shell = shown_terminal(window)
     assert shell is not None
@@ -950,7 +960,7 @@ def test_every_terminal_has_the_colours_that_the_user_picks(
     # A new terminal has the colours, and so has every terminal once Horda starts again.
     desktop.press("Alt+2")
     wait_until(lambda: focus() is shell)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
     assert background(shown(window)) == "#3a3a3a"
     close(window)
@@ -983,7 +993,7 @@ def test_every_terminal_has_the_font_that_the_user_picks(
     code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shell = shown(window)
     assert shell.font_description == desktop_font()  # GNOME's, until the user picks another
@@ -1012,7 +1022,7 @@ def test_every_terminal_has_the_font_that_the_user_picks(
     preferences_closed(window)
     # A new terminal has the font, and so has every terminal once Horda starts again.
     desktop.press("Alt+1")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
     assert shown(window).font_description == "DejaVu Sans Mono 12"
     close(window)
@@ -1094,7 +1104,7 @@ def test_the_tab_shows_whether_its_program_works_or_waits_and_that_it_is_done_un
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shown = tab(window, ">_ shop")
     assert shown.status == ""
@@ -1148,12 +1158,12 @@ def test_an_old_tmux_says_once_a_run_that_the_tabs_cant_show_whether_an_agent_wo
         "tmux in web is older than 3.9, so the tabs can't show whether an agent works or waits:"
         " upgrade tmux to get live updates"
     )
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     wait_until(lambda: said in toasts(window))
     desktop.press("Alt+1")
     wait_until(lambda: tab_order(window)[1] == "[shop]")
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     # Attached, so tmux asked what the terminal is, as it does before it draws.
     wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
     assert toasts(window).count(said) == 1
@@ -1170,7 +1180,7 @@ def test_a_bell_marks_the_tab_until_it_is_seen_whatever_tmux_is_told(
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("Alt+t")
+    new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     # Where the user types, it is seen already.
     ring(boxes, vm)
