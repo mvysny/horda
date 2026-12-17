@@ -233,12 +233,20 @@ def _end_with_parent() -> None:
     ctypes.CDLL(None, use_errno=True).prctl(_PR_SET_PDEATHSIG, signal.SIGTERM)
 
 
-def wait_until(condition: Callable[[], object], seconds: float = 5) -> None:
-    """Runs the main loop until the condition holds; fails if it never does. Qt's loop, which is
-    GLib's too, a few milliseconds at a time: so Qt also deletes what was deleted later."""
+def wait_until(
+    condition: Callable[[], object],
+    seconds: float = 5,
+    instead: Callable[[], object] | None = None,
+) -> None:
+    """Runs the main loop until the condition holds; fails if it never does, saying what there
+    was `instead`, if given. Qt's loop, which is GLib's too, a few milliseconds at a time: so Qt
+    also deletes what was deleted later."""
     deadline = time.monotonic() + seconds
     while not condition():
-        assert time.monotonic() < deadline, "waited in vain"
+        if time.monotonic() >= deadline:
+            raise AssertionError(
+                "waited in vain" if instead is None else f"waited in vain, there was {instead()!r}"
+            )
         loop = QEventLoop()
         QTimer.singleShot(5, loop.quit)
         loop.exec()

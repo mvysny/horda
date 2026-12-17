@@ -87,14 +87,26 @@ test imports kept: it must fail, and for the reason it is about. The test of the
 
 ## Flakes
 
-Each seen natively on Ubuntu, never alone and never in CI. If one comes back, catch what the window
-showed as the test waited, in a copy of the checkout, before changing anything.
+Each seen once, and not again when tried. If one comes back, catch what the window showed as the
+test waited, in a copy of the checkout, before changing anything.
 
-- `test_the_recent_matches_come_first_and_not_again_after_them`: once in 6 full runs on
-  2026-12-17, beside a gate in a container.
+- `test_the_recent_matches_come_first_and_not_again_after_them`: natively on Ubuntu, once in 6
+  full runs on 2026-12-17, beside a gate in a container.
 - `test_a_page_asks_nobody_while_ssh_is_down`: once in those 6, something connected to the test's
   listener on the page's port while ssh was down, which would have got the page's cookie. Who is
   still unseen.
+- `test_enter_picks_a_line_and_the_menu_opens_the_preferences`: in CI's Fedora job on 2026-12-17,
+  the `x` typed once the preferences were closed never reached the page. Alt+T's menu had opened
+  them over the page. It didn't happen again in 37 runs in CI's image on two CPUs, nor in 50
+  natively. The preferences then opened before the window had the keyboard back, which a picked
+  action now waits for (`horda/ui/action_menu.py`); the test now says which title the page had.
+- `test_alt_t_shows_under_the_tab_what_can_be_done_there_with_its_keys`: natively on Ubuntu, once
+  in 10 runs of its file on two CPUs on 2026-12-17: Escape on Alt+T's menu over a page, and the
+  menu wasn't gone, or the window hadn't the keyboard back, 5 s later.
+- `test_copies_and_pastes_with_ctrl_shift` and `test_a_link_to_an_app_in_the_vm_opens_at_a_port_of_horda_s_own`:
+  both in one gate in CI's image on 2026-12-17, beside other projects' work on the box, the
+  change above just made: Alt+T and T over a code tab, and the new terminal wasn't shown with the
+  keyboard 5 s later. Not again in 8 runs of the two, 2 of their file and a whole gate.
 
 ## What the tests' desktop lacks
 
