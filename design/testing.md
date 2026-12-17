@@ -107,6 +107,12 @@ test waited, in a copy of the checkout, before changing anything.
   both in one gate in CI's image on 2026-12-17, beside other projects' work on the box, the
   change above just made: Alt+T and T over a code tab, and the new terminal wasn't shown with the
   keyboard 5 s later. Not again in 8 runs of the two, 2 of their file and a whole gate.
+- `test_a_link_that_a_program_set_spells_its_address_out_before_it_opens`: in CI on 2026-12-17,
+  in two runs in a row, Fedora's job and then Ubuntu's, a double click on the link showed the
+  popup all the same. Qt tells a double click by the times that the compositor stamps on the two
+  presses, as it gets each call: natively they came 3 ms apart, and with 0.5 s slept between the
+  clicks the test failed as in CI, Qt taking them as two clicks, of which the second asks again.
+  So its `double_click` has Qt wait 2 s for the second, also in qtermwidget's test.
 
 ## What the tests' desktop lacks
 

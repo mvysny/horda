@@ -939,9 +939,20 @@ def pause(seconds: float) -> None:
 
 
 def double_click(desktop: Desktop) -> None:
-    for _ in range(2):
-        desktop.button(True)
-        desktop.button(False)
+    """A double click where the pointer is, and a moment for the window to take it in. Qt tells
+    one by when the compositor got each click, and on a busy computer the second may come more
+    than the 400 ms of a double click later: so Qt waits 2 s for it here (design/testing.md,
+    Flakes)."""
+    hints = QGuiApplication.styleHints()
+    interval = hints.mouseDoubleClickInterval()
+    hints.setMouseDoubleClickInterval(2000)
+    try:
+        for _ in range(2):
+            desktop.button(True)
+            desktop.button(False)
+        pause(0.5)
+    finally:
+        hints.setMouseDoubleClickInterval(interval)
 
 
 def asks_before_a_link_opens(
@@ -983,7 +994,6 @@ def asks_before_a_link_opens(
     # A double click selects a word, and asks nothing.
     point_at_text(window, desktop, "PR #11")
     double_click(desktop)
-    pause(0.5)
     assert not asking.isVisible()
     # Shift, on a link whose text is its very address: at once, as an address.
     point_at_text(window, desktop, "example.com/plain")
