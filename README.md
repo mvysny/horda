@@ -102,7 +102,7 @@ sudo dnf install python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml py
 On Ubuntu 26.04:
 
 ```
-sudo apt install python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml python3-pyte libqtermwidget6-2 openssh-client fzf libglib2.0-bin
+sudo apt install python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland qt6-svg-plugins python3-yaml python3-pyte libqtermwidget6-2 openssh-client fzf libglib2.0-bin
 ```
 
 Get a checkout of this repository and start it:
