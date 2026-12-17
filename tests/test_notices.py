@@ -71,7 +71,7 @@ def test_a_click_calls_back_with_the_token_that_came_before_it(state_path, notif
 def test_a_critical_one_is_kept_and_counts_from_the_next(state_path, notification_server):
     notices = Notices(state_path, APP_ID, lambda problem: None)
     notices.set_critical(True)
-    assert state.bell_notices_critical(state_path)
+    assert state.read(state_path).bell_notices_critical
     notices.send("shop", "Shop", "web", lambda token: None)
     wait_until(lambda: notification_server.shown)
     assert notification_server.only().hints["urgency"] == 2
@@ -154,7 +154,7 @@ def test_the_switches_count_from_the_next_bell_and_are_kept(
     switch = preferences_switch(window, desktop, preferences.CRITICAL)
     assert switch.isEnabled() and not switch.isChecked()
     desktop.press(" ")
-    wait_until(lambda: state.bell_notices_critical(state_path))
+    wait_until(lambda: state.read(state_path).bell_notices_critical)
     desktop.press("Escape")
     preferences_closed(window)
     open_shop(window, desktop)
@@ -174,7 +174,7 @@ def test_the_switches_count_from_the_next_bell_and_are_kept(
     switch = preferences_switch(window, desktop, preferences.NOTICES)
     assert switch.isChecked()
     desktop.press(" ")
-    wait_until(lambda: not state.notify_of_bells(state_path))
+    wait_until(lambda: not state.read(state_path).notify_of_bells)
     critical = shown_switch(window, preferences.CRITICAL)
     assert critical is not None and not critical.parentWidget().isEnabled()
     desktop.press("Escape")

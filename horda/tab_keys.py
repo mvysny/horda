@@ -1,5 +1,6 @@
 """Which keys, with Alt, go to the tab before or after."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from horda import state
@@ -17,7 +18,7 @@ class TabKeys:
 
     def __init__(self, state_path: Path) -> None:
         self._path = state_path
-        self.arrows = state.arrows_change_tabs(state_path)
+        self.arrows = state.read(state_path).arrows_change_tabs
         """Whether Alt with the arrows shows the tab before or after, in place of the page keys."""
 
     def set_arrows(self, on: bool) -> None:
@@ -25,4 +26,4 @@ class TabKeys:
         if on == self.arrows:
             return
         self.arrows = on
-        state.save_arrows_change_tabs(self._path, on)
+        state.update(self._path, lambda saved: replace(saved, arrows_change_tabs=on))

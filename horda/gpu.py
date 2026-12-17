@@ -1,5 +1,6 @@
 """Whether Qt WebEngine, Chromium inside, draws code-server's pages with the GPU."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from horda import state
@@ -16,7 +17,7 @@ class Gpu:
 
     def __init__(self, state_path: Path) -> None:
         self._path = state_path
-        self.used = state.pages_use_gpu(state_path)
+        self.used = state.read(state_path).pages_use_gpu
         """Whether the pages of this run use it."""
         self.wanted = self.used
         """Whether the pages of the next run will, as the user said last."""
@@ -31,4 +32,4 @@ class Gpu:
         if on == self.wanted:
             return
         self.wanted = on
-        state.save_pages_use_gpu(self._path, on)
+        state.update(self._path, lambda saved: replace(saved, pages_use_gpu=on))

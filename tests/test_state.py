@@ -1,41 +1,21 @@
+from dataclasses import replace
+
 import pytest
 
 from horda.boxes import at
 from horda.recent import Opened
-from horda.state import (
-    StateError,
-    arrows_change_tabs,
-    bell_notices_critical,
-    colours,
-    font,
-    load,
-    notify_of_bells,
-    only_clean,
-    pages_use_gpu,
-    ports,
-    recent,
-    save,
-    save_arrows_change_tabs,
-    save_bell_notices_critical,
-    save_colours,
-    save_font,
-    save_notify_of_bells,
-    save_only_clean,
-    save_pages_use_gpu,
-    save_ports,
-    save_recent,
-    save_theme,
-    save_zoom,
-    theme,
-    zoom,
-)
+from horda.state import Saved, StateError, read, update
+
+
+def change(path, **changes):
+    update(path, lambda saved: replace(saved, **changes))
 
 
 def test_remembers_the_boxes_in_order(tmp_path):
     path = tmp_path / "horda" / "state.json"
-    assert load(path) == []
-    save(path, [at("tower"), at("dev@attic")])
-    assert load(path) == [at("tower"), at("dev@attic")]
+    assert read(path).boxes == []
+    change(path, boxes=[at("tower"), at("dev@attic")])
+    assert read(path).boxes == [at("tower"), at("dev@attic")]
     assert [file.name for file in path.parent.iterdir()] == ["state.json"]
 
 
@@ -43,82 +23,87 @@ def test_remembers_the_ports_the_colours_the_zoom_the_theme_the_font_the_recent_
     tmp_path,
 ):
     path = tmp_path / "state.json"
-    assert (ports(path), colours(path), zoom(path), theme(path), font(path), recent(path)) == (
-        {},
-        {},
-        1,
-        None,
-        None,
-        [],
+    assert read(path) == Saved()
+    assert (read(path).zoom, read(path).theme, read(path).font) == (1, None, None)
+    change(path, ports={"0-web": 20001})
+    change(path, colours={"0-web": "#3584e4"})
+    change(path, zoom=1.33)
+    change(path, theme="catppuccin_mocha")
+    change(path, font="DejaVu Sans Mono 13")
+    change(path, recent=[Opened("0-web", "work/shop")])
+    change(path, boxes=[at("tower")])
+    change(path, ports={"0-web": 20001, "0-phone@tower": 20002})
+    change(path, colours={"0-web": "#3584e4", "0-phone@tower": None})
+    change(path, recent=[Opened("0-phone@tower", "work/app"), Opened("0-web", "work/shop")])
+    assert read(path) == Saved(
+        boxes=[at("tower")],
+        ports={"0-web": 20001, "0-phone@tower": 20002},
+        colours={"0-web": "#3584e4", "0-phone@tower": None},
+        zoom=1.33,
+        theme="catppuccin_mocha",
+        font="DejaVu Sans Mono 13",
+        recent=[Opened("0-phone@tower", "work/app"), Opened("0-web", "work/shop")],
     )
-    save_ports(path, {"0-web": 20001})
-    save_colours(path, {"0-web": "#3584e4"})
-    save_zoom(path, 1.33)
-    save_theme(path, "catppuccin_mocha")
-    save_font(path, "DejaVu Sans Mono 13")
-    save_recent(path, [Opened("0-web", "work/shop")])
-    save(path, [at("tower")])
-    save_ports(path, {"0-web": 20001, "0-phone@tower": 20002})
-    save_colours(path, {"0-web": "#3584e4", "0-phone@tower": None})
-    save_recent(path, [Opened("0-phone@tower", "work/app"), Opened("0-web", "work/shop")])
-    assert load(path) == [at("tower")]
-    assert ports(path) == {"0-web": 20001, "0-phone@tower": 20002}
-    assert colours(path) == {"0-web": "#3584e4", "0-phone@tower": None}
-    assert zoom(path) == 1.33
-    assert theme(path) == "catppuccin_mocha"
-    assert font(path) == "DejaVu Sans Mono 13"
-    assert recent(path) == [Opened("0-phone@tower", "work/app"), Opened("0-web", "work/shop")]
+
+
+def test_each_read_without_a_file_gives_lists_of_its_own(tmp_path):
+    """Window adds a port to the ports it read, and Colours a colour to the colours."""
+    path = tmp_path / "state.json"
+    read(path).ports["0-web"] = 20001
+    read(path).colours["0-web"] = "#3584e4"
+    assert read(path) == Saved()
 
 
 def test_a_recent_folders_digit_from_an_older_horda_is_left_out(tmp_path):
     """Alt and a digit went to a folder that Recent gave it, which the file kept beside it."""
     path = tmp_path / "state.json"
     path.write_text('{"boxes": [], "recent": [{"vm": "0-web", "path": "work/shop", "digit": 1}]}')
-    assert recent(path) == [Opened("0-web", "work/shop")]
-    save_zoom(path, 1.1)
+    assert read(path).recent == [Opened("0-web", "work/shop")]
+    change(path, zoom=1.1)
     assert '"digit"' not in path.read_text()
 
 
 def test_remembers_whether_horda_connects_only_to_vms_whose_network_is_clean(tmp_path):
     path = tmp_path / "state.json"
-    assert only_clean(path) is False
-    save_only_clean(path, True)
-    save(path, [at("tower")])
-    assert only_clean(path) is True
-    save_only_clean(path, False)
-    assert (only_clean(path), load(path)) == (False, [at("tower")])
+    assert read(path).only_clean_networks is False
+    change(path, only_clean_networks=True)
+    change(path, boxes=[at("tower")])
+    assert read(path).only_clean_networks is True
+    change(path, only_clean_networks=False)
+    assert (read(path).only_clean_networks, read(path).boxes) == (False, [at("tower")])
 
 
 def test_remembers_whether_the_pages_are_drawn_with_the_gpu(tmp_path):
     path = tmp_path / "state.json"
-    assert pages_use_gpu(path) is True
-    save_pages_use_gpu(path, False)
-    save(path, [at("tower")])
-    assert pages_use_gpu(path) is False
-    save_pages_use_gpu(path, True)
-    assert (pages_use_gpu(path), load(path)) == (True, [at("tower")])
+    assert read(path).pages_use_gpu is True
+    change(path, pages_use_gpu=False)
+    change(path, boxes=[at("tower")])
+    assert read(path).pages_use_gpu is False
+    change(path, pages_use_gpu=True)
+    assert (read(path).pages_use_gpu, read(path).boxes) == (True, [at("tower")])
 
 
 def test_remembers_whether_alt_and_the_arrows_change_the_tabs(tmp_path):
     path = tmp_path / "state.json"
-    assert arrows_change_tabs(path) is False
-    save_arrows_change_tabs(path, True)
-    save(path, [at("tower")])
-    assert arrows_change_tabs(path) is True
-    save_arrows_change_tabs(path, False)
-    assert (arrows_change_tabs(path), load(path)) == (False, [at("tower")])
+    assert read(path).arrows_change_tabs is False
+    change(path, arrows_change_tabs=True)
+    change(path, boxes=[at("tower")])
+    assert read(path).arrows_change_tabs is True
+    change(path, arrows_change_tabs=False)
+    assert (read(path).arrows_change_tabs, read(path).boxes) == (False, [at("tower")])
 
 
 def test_remembers_whether_a_bell_shows_a_notification_and_a_critical_one(tmp_path):
     path = tmp_path / "state.json"
-    assert (notify_of_bells(path), bell_notices_critical(path)) == (True, False)
-    save_notify_of_bells(path, False)
-    save_bell_notices_critical(path, True)
-    save(path, [at("tower")])
-    assert (notify_of_bells(path), bell_notices_critical(path)) == (False, True)
-    save_notify_of_bells(path, True)
-    save_bell_notices_critical(path, False)
-    assert (notify_of_bells(path), bell_notices_critical(path), load(path)) == (
+    assert (read(path).notify_of_bells, read(path).bell_notices_critical) == (True, False)
+    change(path, notify_of_bells=False)
+    change(path, bell_notices_critical=True)
+    change(path, boxes=[at("tower")])
+    assert (read(path).notify_of_bells, read(path).bell_notices_critical) == (False, True)
+    change(path, notify_of_bells=True)
+    change(path, bell_notices_critical=False)
+    saved = read(path)
+    assert (saved.notify_of_bells, saved.bell_notices_critical, saved.boxes) == (
         True,
         False,
         [at("tower")],
@@ -129,32 +114,22 @@ def test_forgets_the_switch_that_moved_the_tabs(tmp_path):
     """Moving the tabs is gone: the switch for it, which an older Horda saved, is left behind."""
     path = tmp_path / "state.json"
     path.write_text('{"boxes": [], "arrows_move_tabs": true}')
-    save_arrows_change_tabs(path, True)
+    change(path, arrows_change_tabs=True)
     assert "arrows_move_tabs" not in path.read_text()
 
 
 def test_reads_the_first_version_which_had_no_ports_colours_zoom_theme_font_nor_recent(tmp_path):
     path = tmp_path / "state.json"
     path.write_text('{"boxes": ["tower"]}')
-    assert (load(path), ports(path), colours(path), zoom(path), theme(path), font(path)) == (
-        [at("tower")],
-        {},
-        {},
-        1,
-        None,
-        None,
-    )
-    assert recent(path) == []
-    assert only_clean(path) is False
-    assert pages_use_gpu(path) is True
-    assert arrows_change_tabs(path) is False
-    assert (notify_of_bells(path), bell_notices_critical(path)) == (True, False)
+    assert read(path) == Saved(boxes=[at("tower")])
+    assert (read(path).only_clean_networks, read(path).pages_use_gpu) == (False, True)
+    assert (read(path).notify_of_bells, read(path).bell_notices_critical) == (True, False)
 
 
 def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
     path = tmp_path / "state.json"
     path.write_text('{"boxes": [], "zoom": 2}')
-    assert zoom(path) == 2
+    assert read(path).zoom == 2
 
 
 @pytest.mark.parametrize(
@@ -201,4 +176,4 @@ def test_says_which_file_is_broken(tmp_path, text):
     path = tmp_path / "state.json"
     path.write_text(text)
     with pytest.raises(StateError, match=r"Can't read .*state\.json"):
-        load(path)
+        read(path)

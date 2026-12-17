@@ -189,7 +189,7 @@ class Window(QWidget):
         self._frame.addLayout(content, 1)
         self._fit_frame()
         try:
-            self._zoom = state.zoom(state_path)
+            self._zoom = state.read(state_path).zoom
             self._style = TerminalStyle(state_path, self._restyle)
             self._colours = Colours(state_path, self._paint)
             self._guard = Guard(state_path)
@@ -476,10 +476,10 @@ class Window(QWidget):
         why."""
         given: dict[str, int] = {}
         try:
-            given = state.ports(self._state_path)
+            given = state.read(self._state_path).ports
             if vm.id not in given:
                 given[vm.id] = local_port(vm, given.values())
-                state.save_ports(self._state_path, given)
+                state.update(self._state_path, lambda saved: replace(saved, ports=given))
             return given[vm.id], None
         except (StateError, OSError) as e:
             problem = (
@@ -905,7 +905,7 @@ class Window(QWidget):
                 page.widget.zoom(level)
         said, seconds = f"Zoom {round(level * 100)} %", 2
         try:
-            state.save_zoom(self._state_path, level)
+            state.update(self._state_path, lambda saved: replace(saved, zoom=level))
         except (StateError, OSError) as e:
             said, seconds = f"{said}, gone once Horda ends: {e}", 0
         # At once, instead of the toast before, which would otherwise stay.

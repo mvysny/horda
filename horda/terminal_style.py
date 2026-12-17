@@ -1,6 +1,7 @@
 """How the terminals look: their colours and their font."""
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from gi.repository import Gio
@@ -23,10 +24,10 @@ class TerminalStyle:
     def __init__(self, state_path: Path, on_change: Callable[[], None]) -> None:
         self._path = state_path
         self._on_change = on_change
-        saved = state.theme(state_path)
-        self.theme = themes.read(saved if saved in themes.ids() else themes.DEFAULT)
+        saved = state.read(state_path)
+        self.theme = themes.read(saved.theme if saved.theme in themes.ids() else themes.DEFAULT)
         """The terminals' theme now."""
-        self.font = state.font(state_path) or desktop_font()
+        self.font = saved.font or desktop_font()
         """The terminals' font now, as Pango describes it, such as `DejaVu Sans Mono 11`."""
 
     def set_theme(self, theme: Theme) -> None:
@@ -36,7 +37,7 @@ class TerminalStyle:
             return
         self.theme = theme
         self._on_change()
-        state.save_theme(self._path, theme.id)
+        state.update(self._path, lambda saved: replace(saved, theme=theme.id))
 
     def set_font(self, font: str) -> None:
         """As `set_theme`."""
@@ -44,7 +45,7 @@ class TerminalStyle:
             return
         self.font = font
         self._on_change()
-        state.save_font(self._path, font)
+        state.update(self._path, lambda saved: replace(saved, font=font))
 
 
 def desktop_font() -> str:

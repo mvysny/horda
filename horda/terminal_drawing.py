@@ -1,6 +1,7 @@
 """Whether qtermwidget draws the terminals, in C++, or Horda's own, pyte's screen painted in
 Python; see D_qtermwidget."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from horda import state
@@ -16,7 +17,7 @@ class TerminalDrawing:
 
     def __init__(self, state_path: Path) -> None:
         self._path = state_path
-        self.qtermwidget = state.terminals_use_qtermwidget(state_path)
+        self.qtermwidget = state.read(state_path).terminals_use_qtermwidget
         """Whether the next terminal is drawn by qtermwidget, as the user said last."""
 
     def use_qtermwidget(self, on: bool) -> None:
@@ -25,4 +26,4 @@ class TerminalDrawing:
         if on == self.qtermwidget:
             return
         self.qtermwidget = on
-        state.save_terminals_use_qtermwidget(self._path, on)
+        state.update(self._path, lambda saved: replace(saved, terminals_use_qtermwidget=on))

@@ -1,6 +1,7 @@
 """The first tab."""
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, Qt, Signal
@@ -77,7 +78,7 @@ class ProjectsTab(QWidget):
         self._state_path = state_path
         self._colours = colours
         self._guard = guard
-        self._added = state.load(state_path)
+        self._added = state.read(state_path).boxes
         self._groups: list[BoxGroup] = []
         self._on_open = on_open
         self._on_sessions = on_sessions
@@ -316,7 +317,8 @@ class ProjectsTab(QWidget):
             box = boxes.at(self._new_box.text())
             if box in self._added:
                 raise ValueError(f"{box.name} is in the list already")
-            state.save(self._state_path, [*self._added, box])
+            added = [*self._added, box]
+            state.update(self._state_path, lambda saved: replace(saved, boxes=added))
         except (ValueError, OSError) as e:
             problem = str(e)
         else:
@@ -329,7 +331,7 @@ class ProjectsTab(QWidget):
 
     def _remove_box(self, group: BoxGroup) -> None:
         left = [box for box in self._added if box != group.box]
-        state.save(self._state_path, left)
+        state.update(self._state_path, lambda saved: replace(saved, boxes=left))
         self._added = left
         self._groups.remove(group)
         group.stop()

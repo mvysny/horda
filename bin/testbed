@@ -22,6 +22,7 @@ import os
 import signal
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -82,7 +83,7 @@ def run(steps: list[tuple[str, str]], desktop: Desktop, folder: Path) -> None:
     app = QApplication(["horda-testbed"])
     app.setDesktopFileName("local.HordaTestbed")
     state_path = folder / "state" / "state.json"
-    state.save(state_path, [at("tower")])
+    state.update(state_path, lambda saved: replace(saved, boxes=[at("tower")]))
     window = Window(state_path)
     window.show()
     wait_until(window.isActiveWindow)

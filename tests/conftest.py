@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -103,10 +104,14 @@ def open_window(state_path: Path, boxes: Boxes) -> Iterator[Callable[..., Window
         unless `wide`. Its terminals are Horda's own, TerminalViews, unless `qtermwidget`: the
         tests of their cells and pixels are written for those."""
         if hosts:
-            state.save(state_path, [at(host) for host in hosts])
+            state.update(
+                state_path, lambda saved: replace(saved, boxes=[at(host) for host in hosts])
+            )
         try:
-            if state.terminals_use_qtermwidget(state_path) != qtermwidget:
-                state.save_terminals_use_qtermwidget(state_path, qtermwidget)
+            if state.read(state_path).terminals_use_qtermwidget != qtermwidget:
+                state.update(
+                    state_path, lambda saved: replace(saved, terminals_use_qtermwidget=qtermwidget)
+                )
         except (StateError, OSError) as e:
             # A test of a state file that Horda can't read or keep: it opens no terminal.
             logging.getLogger(__name__).info("terminals as the state file says: %s", e)

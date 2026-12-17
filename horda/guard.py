@@ -1,5 +1,6 @@
 """Whether Horda connects to a VM whose network lets another VM pose as it."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from horda import state
@@ -16,11 +17,11 @@ class Guard:
 
     def __init__(self, state_path: Path) -> None:
         self._path = state_path
-        self.only_clean = state.only_clean(state_path)
+        self.only_clean = state.read(state_path).only_clean_networks
 
     def set_only_clean(self, on: bool) -> None:
         """If it can't be kept, raises StateError or OSError, and it lasts until Horda ends."""
         if on == self.only_clean:
             return
         self.only_clean = on
-        state.save_only_clean(self._path, on)
+        state.update(self._path, lambda saved: replace(saved, only_clean_networks=on))

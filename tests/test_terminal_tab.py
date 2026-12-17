@@ -5,6 +5,7 @@ import os
 import signal
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -557,7 +558,12 @@ def test_alt_t_i_knows_that_the_vm_runs_also_after_the_tab_that_started_it(
 ):
     web = boxes.vm("local", "web", "work/shop", state="off")
     code_server(web)
-    state.save_recent(state_path, [Opened((web / "uuid").read_text().strip(), "work/shop")])
+    state.update(
+        state_path,
+        lambda saved: replace(
+            saved, recent=[Opened((web / "uuid").read_text().strip(), "work/shop")]
+        ),
+    )
     window = open_window()
     wait_until(lambda: rows(window).get("shop") == "~/work/shop · off [web]")
     desktop.press("Tab")
@@ -1075,7 +1081,7 @@ def test_every_terminal_has_the_colours_that_the_user_picks(
     wait_until(lambda: background(shell) == background(preview(window)) == "#3a3a3a")
     desktop.press("Enter")
     preferences_closed(window)
-    assert state.theme(state_path) == "zenburn"
+    assert state.read(state_path).theme == "zenburn"
     # A new terminal has the colours, and so has every terminal once Horda starts again.
     desktop.press("Alt+2")
     wait_until(lambda: focus() is shell)
@@ -1093,7 +1099,7 @@ def test_every_terminal_has_the_colours_that_the_user_picks(
 def test_a_theme_that_is_gone_is_the_default_and_one_that_can_not_be_kept_says_so(
     open_window, desktop, state_path
 ):
-    state.save_theme(state_path, "gone")
+    state.update(state_path, lambda saved: replace(saved, theme="gone"))
     # Where the file is written before it replaces the old one.
     state_path.with_suffix(".new").mkdir(parents=True)
     window = open_window()
@@ -1130,13 +1136,13 @@ def test_every_terminal_has_the_font_that_the_user_picks(
     desktop.type("dejavu")
     wait_until(lambda: shell.font_description == "DejaVu Sans Mono 11")
     assert preview(window).font_description == "DejaVu Sans Mono 11"
-    assert state.font(state_path) == "DejaVu Sans Mono 11"
+    assert state.read(state_path).font == "DejaVu Sans Mono 11"
     # The size is next to it, in points.
     desktop.press("Tab")
     desktop.press("Up")
     wait_until(lambda: shell.font_description == "DejaVu Sans Mono 12")
     assert preview(window).font_description == "DejaVu Sans Mono 12"
-    assert state.font(state_path) == "DejaVu Sans Mono 12"
+    assert state.read(state_path).font == "DejaVu Sans Mono 12"
     desktop.press("Escape")
     preferences_closed(window)
     # A new terminal has the font, and so has every terminal once Horda starts again.

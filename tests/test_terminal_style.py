@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from horda import state
 from horda.terminal_style import TerminalStyle, desktop_font
 from horda.themes import DEFAULT, read
@@ -21,5 +23,5 @@ def test_keeps_the_theme_and_the_font_that_the_user_picks(tmp_path):
 
 def test_a_theme_that_an_update_took_away_is_the_default_again(tmp_path):
     path = tmp_path / "state.json"
-    state.save_theme(path, "gone")
+    state.update(path, lambda saved: replace(saved, theme="gone"))
     assert TerminalStyle(path, lambda: None).theme.id == DEFAULT

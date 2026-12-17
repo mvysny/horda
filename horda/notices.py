@@ -3,7 +3,7 @@ desktop's notification server: D_bell_notices, R_gnome_notifications."""
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from gi.repository import Gio, GLib
@@ -53,9 +53,10 @@ class Notices:
         self._path = state_path
         self._app_id = app_id
         self._on_problem = on_problem
-        self.on = state.notify_of_bells(state_path)
+        saved = state.read(state_path)
+        self.on = saved.notify_of_bells
         """Whether a bell shows a notification."""
-        self.critical = state.bell_notices_critical(state_path)
+        self.critical = saved.bell_notices_critical
         """Whether it is a critical one."""
         self._out: list[_Notice] = []
         """Those sent and not closed yet, withdrawn or not."""
@@ -67,14 +68,14 @@ class Notices:
         if on == self.on:
             return
         self.on = on
-        state.save_notify_of_bells(self._path, on)
+        state.update(self._path, lambda saved: replace(saved, notify_of_bells=on))
 
     def set_critical(self, on: bool) -> None:
         """If it can't be kept, raises StateError or OSError, and it lasts until Horda ends."""
         if on == self.critical:
             return
         self.critical = on
-        state.save_bell_notices_critical(self._path, on)
+        state.update(self._path, lambda saved: replace(saved, bell_notices_critical=on))
 
     def send(self, key: object, title: str, body: str, on_click: Callable[[str], None]) -> None:
         """A notification, unless one for `key` is out already, or the user turned them off.

@@ -1,6 +1,7 @@
 """The folders opened last."""
 
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
@@ -35,7 +36,7 @@ class RecentGroup(Group):
         self.setVisible(False)
         self._state_path = state_path
         self._colours = colours
-        self._recent = state.recent(state_path)
+        self._recent = state.read(state_path).recent
         self._on_open = on_open
         self._on_forget = on_forget
         self._vms: list[VM] = []
@@ -74,7 +75,7 @@ class RecentGroup(Group):
         self._recent = changed
         problem = ""
         try:
-            state.save_recent(self._state_path, self._recent)
+            state.update(self._state_path, lambda saved: replace(saved, recent=changed))
         except (StateError, OSError) as e:
             problem = f"The folders opened last are gone once Horda ends: {e}"
         self._problem.setText(problem)

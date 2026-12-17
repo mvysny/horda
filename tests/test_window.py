@@ -8,6 +8,7 @@ import signal
 import socket
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -318,7 +319,9 @@ def test_down_goes_from_the_search_to_the_first_row_and_up_back(
 ):
     web = boxes.vm("local", "web", "work/shop", "work/shelf")
     code_server(web)
-    state.save_recent(state_path, [Opened(vm_id(web), "work/shelf")])
+    state.update(
+        state_path, lambda saved: replace(saved, recent=[Opened(vm_id(web), "work/shelf")])
+    )
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
     assert focus() is search(window)
@@ -337,7 +340,9 @@ def test_down_goes_from_the_search_to_the_first_row_and_up_back(
 
 def test_the_boxes_go_beside_the_projects_in_a_wide_window(boxes, open_window, desktop, state_path):
     web = boxes.vm("local", "web", "work/shop", "work/shelf")
-    state.save_recent(state_path, [Opened(vm_id(web), "work/shelf")])
+    state.update(
+        state_path, lambda saved: replace(saved, recent=[Opened(vm_id(web), "work/shelf")])
+    )
     window = open_window(wide=True)
     wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
 
@@ -366,8 +371,11 @@ def test_the_keys_go_through_the_projects_before_the_boxes_beside_them(
     """The first VM's row is higher up than the first recent folder's, which has the search above
     it: the keys still go down the projects first, as they read."""
     web = boxes.vm("local", "web", "work/shop", "work/shelf")
-    state.save_recent(
-        state_path, [Opened(vm_id(web), "work/shop"), Opened(vm_id(web), "work/shelf")]
+    state.update(
+        state_path,
+        lambda saved: replace(
+            saved, recent=[Opened(vm_id(web), "work/shop"), Opened(vm_id(web), "work/shelf")]
+        ),
     )
     window = open_window(wide=True)
     wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
@@ -389,7 +397,7 @@ def test_leaves_out_a_recent_folder_that_is_gone(boxes, open_window, state_path)
         Opened(vm_id(web), "work/api"),
         Opened("0-gone", "work/old"),
     ]
-    state.save_recent(state_path, recent)
+    state.update(state_path, lambda saved: replace(saved, recent=recent))
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
     assert list(rows(window)) == ["shop", "web"]
@@ -397,8 +405,11 @@ def test_leaves_out_a_recent_folder_that_is_gone(boxes, open_window, state_path)
 
 def test_keeps_a_recent_folder_inside_a_project(boxes, open_window, state_path):
     web = boxes.vm("local", "web", "work/shop/.git", "work/shop/api")
-    state.save_recent(
-        state_path, [Opened(vm_id(web), "work/shop/api"), Opened(vm_id(web), "work/old/api")]
+    state.update(
+        state_path,
+        lambda saved: replace(
+            saved, recent=[Opened(vm_id(web), "work/shop/api"), Opened(vm_id(web), "work/old/api")]
+        ),
     )
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
@@ -412,7 +423,7 @@ def test_a_recent_folder_starts_its_vm_and_its_tab_waits_until_it_booted(
     code_server(web)
     address = (web / "address").read_text()
     (web / "address").write_text("")  # it boots, and has none yet
-    state.save_recent(state_path, [Opened(vm_id(web), "work/shop")])
+    state.update(state_path, lambda saved: replace(saved, recent=[Opened(vm_id(web), "work/shop")]))
     window = open_window("tower")
     wait_until(lambda: rows(window).get("shop") == "~/work/shop · off [web on tower]")
     desktop.press("Tab")
@@ -439,7 +450,7 @@ def test_says_why_the_vm_of_a_recent_folder_does_not_start(
     web = boxes.vm("local", "web", "work/shop", state="off")
     code_server(web)
     (web / "cannot-start").touch()
-    state.save_recent(state_path, [Opened(vm_id(web), "work/shop")])
+    state.update(state_path, lambda saved: replace(saved, recent=[Opened(vm_id(web), "work/shop")]))
     window = open_window()
     wait_until(lambda: "shop" in rows(window))
     desktop.press("Tab")
@@ -465,7 +476,7 @@ def test_says_when_it_can_not_keep_a_recent_folder(boxes, open_window, desktop, 
 def test_delete_or_the_x_forgets_a_recent_folder_at_once(boxes, open_window, desktop, state_path):
     web = boxes.vm("local", "web", "work/shop", "work/api", "work/docs")
     shop, api, docs = (Opened(vm_id(web), f"work/{name}") for name in ("shop", "api", "docs"))
-    state.save_recent(state_path, [shop, api, docs])
+    state.update(state_path, lambda saved: replace(saved, recent=[shop, api, docs]))
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 4 folders")
     assert list(rows(window)) == ["shop", "api", "docs", "web"]
@@ -476,7 +487,7 @@ def test_delete_or_the_x_forgets_a_recent_folder_at_once(boxes, open_window, des
     desktop.press("Delete")
     wait_until(lambda: list(rows(window)) == ["api", "docs", "web"])
     assert focus() is row(window, "api")
-    assert state.recent(state_path) == [api, docs]
+    assert state.read(state_path).recent == [api, docs]
 
     # With the pointer: the focus stays where it was. Once the new rows are laid out, as the
     # pointer goes by where they are, and a hand is slower than the window.
@@ -489,14 +500,14 @@ def test_delete_or_the_x_forgets_a_recent_folder_at_once(boxes, open_window, des
     click(window, desktop, button(window, "Forget docs"))
     wait_until(lambda: list(rows(window)) == ["api", "web"])
     assert focus() is row(window, "api")
-    assert state.recent(state_path) == [api]
+    assert state.read(state_path).recent == [api]
 
     # The last one: the group is gone, the focus is back in the search, and letters find folders,
     # none of them a recent one.
     desktop.press("Delete")
     wait_until(lambda: list(rows(window)) == ["web"])
     assert focus() is search(window)
-    assert state.recent(state_path) == []
+    assert state.read(state_path).recent == []
     desktop.type("api")
     wait_until(lambda: groups(window) == [("", ["api"])])
 
@@ -513,8 +524,11 @@ def test_the_recent_matches_come_first_and_not_again_after_them(
     web = boxes.vm("local", "web", "work/shop", "work/shelf")
     code_server(web)
     attic = boxes.vm("local", "attic", "work/shell", state="off")
-    state.save_recent(
-        state_path, [Opened(vm_id(web), "work/shelf"), Opened(vm_id(attic), "work/shell")]
+    state.update(
+        state_path,
+        lambda saved: replace(
+            saved, recent=[Opened(vm_id(web), "work/shelf"), Opened(vm_id(attic), "work/shell")]
+        ),
     )
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
@@ -642,7 +656,7 @@ def test_adds_a_box_and_remembers_it(boxes, open_window, desktop, state_path):
     desktop.type("tower")
     desktop.press("Enter")
     wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
-    assert state.load(state_path) == [at("tower")]
+    assert state.read(state_path).boxes == [at("tower")]
     # The focus went back, so typing searches again.
     desktop.type("shop")
     wait_until(lambda: "shop" in rows(window))
@@ -658,7 +672,7 @@ def test_refuses_a_box_it_can_not_add(boxes, open_window, desktop, state_path):
     desktop.type(";")
     desktop.press("Enter")
     wait_until(lambda: "“tower;” is not a hostname" in labels(window))
-    assert state.load(state_path) == [at("tower")]
+    assert state.read(state_path).boxes == [at("tower")]
 
 
 def test_forgets_a_box(boxes, open_window, desktop, state_path):
@@ -667,7 +681,7 @@ def test_forgets_a_box(boxes, open_window, desktop, state_path):
     wait_until(lambda: "web" in rows(window))
     pick(window, desktop, "More for tower", "Forget tower")
     wait_until(lambda: "web" not in rows(window))
-    assert state.load(state_path) == []
+    assert state.read(state_path).boxes == []
 
 
 def test_two_fingers_scroll_projects_too(boxes, open_window, desktop):
@@ -886,7 +900,7 @@ def test_with_the_switch_alt_and_the_arrows_change_the_tabs_in_place_of_the_page
     switch = preferences_switch(window, desktop, preferences.ARROWS)
     assert not switch.isChecked()
     desktop.press(" ")
-    wait_until(lambda: state.arrows_change_tabs(state_path))
+    wait_until(lambda: state.read(state_path).arrows_change_tabs)
     desktop.press("Escape")
     preferences_closed(window)
     desktop.press("Alt+1")
@@ -1176,7 +1190,7 @@ def test_each_vm_has_a_colour_of_its_own_on_its_tabs(
         ("web-app", PALETTE[1]),
         ("phone-app", PALETTE[0]),
     ]
-    assert sorted(state.colours(state_path).values()) == sorted(PALETTE[:2])
+    assert sorted(state.read(state_path).colours.values()) == sorted(PALETTE[:2])
     # The VM's name on its folders, on a pill tinted as its tabs: the recent ones, and the matches.
     desktop.press("Alt+Home")
     wait_until(lambda: pills(window) == {"phone-app": PALETTE[0], "web-app": PALETTE[1]})
@@ -1279,7 +1293,7 @@ def test_ctrl_plus_and_minus_zoom_every_page_and_the_zoom_is_kept(
     wait_until(lambda: zoom(window) == 1)
     desktop.press("Ctrl+=")
     wait_until(lambda: zoom(window) == 1.1)
-    assert state.zoom(state_path) == 1.1
+    assert state.read(state_path).zoom == 1.1
     close(window)
     window = open_window()
     open_folder(window, desktop, "shop")
@@ -1344,7 +1358,7 @@ def test_two_vms_whose_ports_would_be_the_same_get_ports_of_their_own(
         desktop.press("Alt+Home")
         open_folder(window, desktop, f"{name}-app")
         wait_until(lambda name=name: page(window) == f"/home/work/{name}-app:", 10)
-    assert len(set(state.ports(state_path).values())) == 2
+    assert len(set(state.read(state_path).ports.values())) == 2
 
 
 def test_says_when_there_is_no_code_server(boxes, open_window, desktop):
@@ -1576,7 +1590,7 @@ def test_a_vm_is_reached_at_the_address_of_its_filter_not_of_its_lease(
     if filtered:
         boxes.filter(web)
         boxes.filter(phone)
-    state.save_only_clean(state_path, only_clean)
+    state.update(state_path, lambda saved: replace(saved, only_clean_networks=only_clean))
     window = open_window()
     if filtered:
         reached = {"web": "Running · 2 folders", "phone": "Running · 3 folders"}
@@ -1597,7 +1611,7 @@ def test_with_the_switch_on_a_vm_that_another_could_pose_as_is_refused_until_it_
     phone = boxes.vm("tower", "phone", "work/app")
     boxes.filter(phone, [])
     boxes.bridge_port("tower", "enp3s0")
-    state.save_only_clean(state_path, True)
+    state.update(state_path, lambda saved: replace(saved, only_clean_networks=True))
     window = open_window("tower")
     wait_until(lambda: "Horda doesn't connect" in rows(window).get("web", ""))
     assert rows(window)["web"] == (
@@ -1621,7 +1635,7 @@ def test_the_switch_in_the_preferences_counts_from_the_next_connection_and_is_ke
     switch = preferences_switch(window, desktop)
     assert not switch.isChecked()
     desktop.press(" ")
-    wait_until(lambda: state.only_clean(state_path))
+    wait_until(lambda: state.read(state_path).only_clean_networks)
     desktop.press("Escape")
     preferences_closed(window)
     # The connection that the row made stays; Horda's next one is refused.
@@ -1651,7 +1665,7 @@ def test_the_gpu_switch_counts_from_the_next_start_and_is_kept(
     switch = preferences_switch(window, desktop, preferences.GPU)
     assert switch.isChecked()
     desktop.press(" ")
-    wait_until(lambda: not state.pages_use_gpu(state_path))
+    wait_until(lambda: not state.read(state_path).pages_use_gpu)
     desktop.press("Escape")
     preferences_closed(window)
     assert Gpu(state_path).flags() == ["--disable-gpu"]

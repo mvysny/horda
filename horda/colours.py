@@ -2,6 +2,7 @@
 
 from collections import Counter
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from pathlib import Path
 
 from horda import state
@@ -28,7 +29,7 @@ class Colours:
     def __init__(self, state_path: Path, on_change: Callable[[VM], None]) -> None:
         self._path = state_path
         self._on_change = on_change
-        self._colours = state.colours(state_path)
+        self._colours = state.read(state_path).colours
 
     def of(self, vm: VM) -> str | None:
         return self._colours.get(vm.id)
@@ -49,4 +50,4 @@ class Colours:
         assert colour is None or state.COLOUR.fullmatch(colour), colour
         self._colours[vm.id] = colour
         self._on_change(vm)
-        state.save_colours(self._path, self._colours)
+        state.update(self._path, lambda saved: replace(saved, colours=self._colours))
