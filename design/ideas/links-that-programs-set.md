@@ -55,10 +55,37 @@ the links on to qtermwidget; without it, none (R_tmux).
 
 ## A bug the trial found
 
-In qtermwidget's terminal a Shift+click on an address opens nothing, at least on the tests' mutter:
-`QTermView._link` asks `queryKeyboardModifiers()`, which says no Shift there (R_headless_keys). The
-press that qtermwidget activates the link on reaches `QTermView.eventFilter` first, with its keys:
-take them from there. No test Shift+clicks in qtermwidget's terminal; one should.
+Shift+click on an address opens nothing in qtermwidget's terminal: its own idea,
+`shift-click-in-qtermwidget.md`, fixed first.
+
+## The plan
+
+1. **`horda.links.judge(address)`**: what is funny about it, as the popup says it, or the address
+   with its host set apart. Pure, tested in `tests/test_links.py`.
+2. **`horda.ui.link_popup.LinkPopup`**, a child of the terminal's widget rather than a window of its
+   own, so that Wayland places it and the tests reach it as any widget: the address in plain-text
+   labels and an Open button that takes no focus and no click within the double-click time; or
+   what is funny, and no button. `opened(str)`. Both terminals own one, and close it at any key,
+   Escape taken, at any press in the terminal, and when they hide. Shown below the pointer.
+3. **tmux**: `shell.attach` adds `-T hyperlinks` once `tmux -T hyperlinks -V` ended with 0.
+4. **pyte**: `horda.terminal._Filter` takes OSC 8 out and hands it on in its place among the text,
+   as a change of the link; `_Screen` keeps the link in each cell, a `Char` with a `link` field
+   more, `Cell`, so that scrolling, inserting and deleting carry it, as they carry the colours. SGR
+   leaves it as it is; erasing and the lines that scrolling brings in have none. A link too long,
+   past `MOST_LINK`, is dropped, its text drawn plain.
+5. **TerminalView**: a link under the pointer is underlined, all of its cells, and the pointer a
+   hand, with no key held, as in qtermwidget. Its click: as the design says, on the release; the
+   press still goes to tmux. With Shift, a link whose cells show its very address opens at once.
+6. **QTermView**: links on, where the switch is. At the press, the hot spot under the pointer and
+   its kind, through `getHotSpotAt` and its type info (R_qtermwidget), and the address from
+   `urlActivated`; at the release on the same hot spot: an address opens with Shift, a link asks,
+   or opens at once with Shift when the screen's text at the hot spot is its very address.
+7. **Tests** in the real window, in both terminals: a link asks, and the second click opens it; a
+   funny one says why and opens nothing; Shift on a link that shows its address opens it at once;
+   tmux passes the links on. Through the stand-in VMs' own tmux, which runs the real attach.
+8. **Docs**: D_terminal_links rewritten, D_qtermwidget's and D_terminal_escapes' "the links that
+   programs set are off" with it; R_qtermwidget's "Links that programs set (OSC 8) are on until
+   turned off" says what Horda does; the module map names `link_popup`.
 
 ## On graduation
 
