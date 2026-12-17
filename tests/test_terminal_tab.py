@@ -258,9 +258,10 @@ def test_the_title_that_a_program_sets_takes_the_place_of_the_folders_name(
     assert shown.text == "shop"
     assert shown.text_width == CHANGING_WIDTH
     width = shown.width()
-    enter(desktop, "printf '\\033]2;Fix the <b>cart</b>\\007'")
-    wait_until(lambda: shown.text == "Fix the <b>cart</b>")
-    assert tip(shown).splitlines() == ["web · ~/work/shop", "Fix the <b>cart</b>"]
+    # Short enough to fit whole in any font the tests' window may have, see design/testing.md.
+    enter(desktop, "printf '\\033]2;Fix <b>cart</b>\\007'")
+    wait_until(lambda: shown.text == "Fix <b>cart</b>")
+    assert tip(shown).splitlines() == ["web · ~/work/shop", "Fix <b>cart</b>"]
     assert shown.width() == width
     enter(desktop, "printf '\\033]2;%s\\007' 'and a title far too long to fit in the tab'")
     wait_until(lambda: shown.text.startswith("and a title") and shown.text.endswith("…"))
@@ -998,6 +999,8 @@ def test_every_terminal_has_the_font_that_the_user_picks(
     families = next(w for w in widgets(window) if isinstance(w, QFontComboBox))
     listed = [families.itemText(i) for i in range(families.count())]
     assert "DejaVu Sans Mono" in listed and "Noto Sans" not in listed
+    # GNOME's font is another, as on a desktop: else typing picks nothing new. See ci.yml.
+    assert families.currentText() != "DejaVu Sans Mono", "the desktop lacks GNOME's own font"
     families.setFocus()
     wait_until(lambda: focus() is families)
     desktop.type("dejavu")

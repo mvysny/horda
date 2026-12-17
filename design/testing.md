@@ -85,6 +85,11 @@ test imports kept: it must fail, and for the reason it is about. The test of the
   Projects' to none. On GNOME, Qt takes Adwaita. A test about an icon sets Adwaita itself, as the
   `adwaita` fixture in `tests/test_window.py` does, and clears the icons that `@cache` keeps,
   before and after, or they leak into the next test.
+- **No font of GNOME's for the window.** Qt there draws it in `Sans Serif` 9, which fontconfig
+  makes whatever sans font is there: Noto Sans on Ubuntu's desktop, DejaVu Sans in CI's Ubuntu.
+  `Fix the <b>cart</b>` took 109 pixels in Noto Sans and 127 in DejaVu Sans, which a terminal's
+  tab, 120 wide (`CHANGING_WIDTH`), cut short: a text that a test reads whole off the window is
+  short.
 - **Root, in CI and in the container,** which Chromium's sandbox refuses: `tests/desktop.py`
   turns it off.
 - **The pointer, after it rested on a code page:** in the headless mutter, Qt then stops following

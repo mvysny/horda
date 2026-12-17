@@ -77,8 +77,9 @@ def test_the_title_goes_in_the_tab_as_text_and_a_bell_marks_it(
     open_shell(window, desktop)
     shown = tab(window, ">_ shop")
     assert shown.text == "shop"
-    enter(desktop, "printf '\\033]2;Fix the <b>cart</b>\\007'")
-    wait_until(lambda: shown.text == "Fix the <b>cart</b>")
+    # Short enough to fit whole in any font the tests' window may have, see design/testing.md.
+    enter(desktop, "printf '\\033]2;Fix <b>cart</b>\\007'")
+    wait_until(lambda: shown.text == "Fix <b>cart</b>")
     desktop.press("Alt+1")
     wait_until(lambda: tab_order(window)[1] == "[shop]")
     ring(boxes, vm)

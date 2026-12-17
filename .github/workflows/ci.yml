@@ -39,8 +39,6 @@ jobs:
 
   check-ubuntu:
     runs-on: ubuntu-latest
-    # Reports, but doesn't fail the checks, until design/ideas/ubuntu-ci.md is done.
-    continue-on-error: true
     # Ubuntu too, from its own packages, whose versions differ from Fedora's: a developer may work
     # on either (design/testing.md). As root, as in Fedora's container.
     container: ubuntu:26.04
@@ -52,14 +50,16 @@ jobs:
     steps:
     # Before the checkout, as in Fedora's job. Ubuntu packages no ruff: bin/check skips the lint,
     # which Fedora's job runs. Qt draws Adwaita's icons, SVG files, with its SVG plugins, which apt
-    # brings only as a recommendation.
+    # brings only as a recommendation. GNOME's terminal font is Ubuntu Sans Mono, as on Ubuntu's
+    # desktop: ubuntu-settings names it and fonts-ubuntu has it. Without them GNOME says
+    # `Monospace`, which is DejaVu Sans Mono already, the font that a test picks in its place.
     - name: Install Ubuntu's packages
       run: >
         apt-get update && apt-get install -y --no-install-recommends
         python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml python3-pyte libqtermwidget6-2
         openssh-client fzf libglib2.0-bin openssh-server python3-pytest mypy mutter dbus-daemon
         ca-certificates git findutils diffutils fish procps tmux fonts-dejavu-mono adwaita-icon-theme
-        qt6-svg-plugins
+        qt6-svg-plugins ubuntu-settings fonts-ubuntu
 
     # sshd refuses a locked account, and Ubuntu's wants a folder that only a booted system makes.
     - name: Let the tests log in to this container with a key
