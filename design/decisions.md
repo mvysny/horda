@@ -564,8 +564,9 @@ the shell prints, as it reads the title: fish 4 reports it, but bash only with V
 VM, a desktop package, and with `VTE_VERSION`, which ssh doesn't pass on, so Horda would depend on
 how each VM is set up. That folder would also be the VM's word, so it would have to go into the
 command as base64 as well. Why not the folder of the program the shell runs, as tmux does: an agent
-stays where it was started, and a build tool's folder would be a surprise. Why not ask the VM over a connection of its own: one more ssh for each terminal, and
-the answer would again be the VM's word.
+stays where it was started, and a build tool's folder would be a surprise. Why not ask the VM over
+a connection of its own: one more ssh for each terminal, and the answer would again be the VM's
+word.
 
 A code tab's folder, from the page's address or from the list of folders, comes from the VM and
 has to go into the command: the one exception to the invariant that the VM's words never become part
