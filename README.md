@@ -15,8 +15,8 @@ first, also those in a VM that is off.
 
 The window is Qt 6, and code-server's pages are drawn by Qt WebEngine, which is Chromium, the engine
 VS Code is made for. The terminals are drawn by qtermwidget, LXQt's terminal widget, or, if you
-turn it off in the preferences or it isn't there, by Horda's own, with pyte. Their colours and font
-in the preferences are still to come.
+turn it off in the preferences or it isn't there, by Horda's own, with pyte. The preferences pick
+their font, and their colours among alacritty-theme's themes.
 
 ## Why yet another agentic IDE?
 

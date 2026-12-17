@@ -20,13 +20,9 @@ from horda import boxes, shell, state
 from horda.boxes import VM, Box
 from horda.colours import Colours
 from horda.folders import Folder
-from horda.gpu import Gpu
 from horda.guard import Guard
-from horda.tab_keys import TabKeys
-from horda.terminal_drawing import TerminalDrawing
 from horda.ui.box_group import BoxGroup
 from horda.ui.folder_list import FolderList, FolderRow
-from horda.ui.preferences import Preferences
 from horda.ui.recent_group import RecentGroup
 from horda.ui.rows import Button, Clamp, Group, Row, heading, label, rows_in, show
 from horda.ui.vm_row import VMRow
@@ -57,8 +53,9 @@ class ProjectsTab(QWidget):
     through the tab in the order it reads: Projects, then Boxes, then the preferences' button.
     `on_open` gets the folder the user picked, `on_sessions` a VM's tmux sessions, see VMRow, and
     `on_terminal` a VM and a folder in it for a terminal, from a VM's Terminal button: its home
-    folder, `""`. Keeps the boxes the user adds, and the folders opened last, in the file at
-    `state_path`; raises StateError if that file is unusable.
+    folder, `""`; `on_preferences` is called by the preferences' button. Keeps the boxes the user
+    adds, and the folders opened last, in the file at `state_path`; raises StateError if that file
+    is unusable.
     """
 
     def __init__(
@@ -66,12 +63,10 @@ class ProjectsTab(QWidget):
         state_path: Path,
         colours: Colours,
         guard: Guard,
-        gpu: Gpu,
-        tab_keys: TabKeys,
-        drawing: TerminalDrawing,
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM, str], None],
+        on_preferences: Callable[[], None],
     ) -> None:
         super().__init__()
         self._state_path = state_path
@@ -157,9 +152,7 @@ class ProjectsTab(QWidget):
         columns.addWidget(self._boxes_page, 1)
 
         self._preferences = Button("Preferences")
-        self._preferences.clicked.connect(
-            lambda: Preferences(guard, gpu, tab_keys, drawing, self.window()).open()
-        )
+        self._preferences.clicked.connect(on_preferences)
         whole = QVBoxLayout(self)
         whole.setContentsMargins(24, 24, 24, 24)
         whole.setSpacing(12)

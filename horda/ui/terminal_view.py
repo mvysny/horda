@@ -171,6 +171,15 @@ def qt_font(description: str) -> QFont:
     return font
 
 
+def describe_font(font: QFont) -> str:
+    """The font as Pango describes it, which `qt_font` reads back: the family, Bold and Italic if
+    it is, and the size in points, such as `DejaVu Sans Mono Bold 11`."""
+    words = [font.family()]
+    words += ["Bold"] if font.bold() else []
+    words += ["Italic"] if font.italic() else []
+    return " ".join([*words, f"{font.pointSizeF():g}"])
+
+
 @dataclass(frozen=True)
 class _Selection:
     """Cells from `anchor`, where the drag started, to `head`, where it is: (column, line)."""
@@ -278,6 +287,11 @@ class TerminalView(QWidget):
     def cell_width(self) -> float:
         """A column's width in pixels."""
         return self._cell[0]
+
+    @property
+    def font_description(self) -> str:
+        """The font, unzoomed, as Pango describes it."""
+        return describe_font(self._font)
 
     def select_all(self) -> None:
         """Selects all that the screen shows, for Ctrl+Shift+C to copy."""

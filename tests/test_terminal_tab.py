@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QClipboard, QGuiApplication
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QFontComboBox, QListWidget, QWidget
 
 from horda import state
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen
@@ -30,6 +30,8 @@ from tests.window import (
     page,
     pick_colour,
     point_at_text,
+    preferences_closed,
+    preferences_dialog,
     prompted,
     ringing,
     row,
@@ -41,6 +43,7 @@ from tests.window import (
     tabs,
     terminal,
     tip,
+    widgets,
 )
 
 
@@ -905,6 +908,148 @@ def test_a_terminal_zooms_with_the_pages(boxes, open_window, desktop, code_serve
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.press("Ctrl+0")
     wait_until(lambda: shell.scale == 1)
+
+
+def test_every_terminal_has_the_colours_that_the_user_picks(
+    boxes, open_window, desktop, code_server, state_path
+):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = shown_terminal(window)
+    assert shell is not None
+    assert background(shell) == "#eff1f5"  # Catppuccin Latte, until the user picks another theme
+    desktop.press("Alt+Home")
+    open_preferences(window, desktop)
+    # The list opens at the theme of the terminals, and the arrows pick the next one at once.
+    wait_until(lambda: focused_theme() == "Catppuccin Latte" and in_sight())
+    desktop.press("Down")
+    wait_until(lambda: focused_theme() == "Catppuccin Macchiato")
+    wait_until(lambda: background(shell) == background(preview(window)) == "#24273a")
+    # Typing picks the first match, the last theme there is.
+    desktop.type("zen")
+    wait_until(lambda: focused_theme() == "Zenburn" and in_sight())
+    wait_until(lambda: background(shell) == background(preview(window)) == "#3a3a3a")
+    desktop.press("Enter")
+    preferences_closed(window)
+    assert state.theme(state_path) == "zenburn"
+    # A new terminal has the colours, and so has every terminal once Horda starts again.
+    desktop.press("Alt+2")
+    wait_until(lambda: focus() is shell)
+    desktop.press("Alt+t")
+    wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
+    assert background(shown(window)) == "#3a3a3a"
+    close(window)
+    window = open_window()
+    wait_until(lambda: len(tab_order(window)) == 3, 10)
+    desktop.press("Alt+1")
+    wait_until(lambda: prompted(window))
+    assert background(shown(window)) == "#3a3a3a"
+
+
+def test_a_theme_that_is_gone_is_the_default_and_one_that_can_not_be_kept_says_so(
+    open_window, desktop, state_path
+):
+    state.save_theme(state_path, "gone")
+    # Where the file is written before it replaces the old one.
+    state_path.with_suffix(".new").mkdir(parents=True)
+    window = open_window()
+    open_preferences(window, desktop)
+    wait_until(lambda: focused_theme() == "Catppuccin Latte")
+    desktop.press("Down")
+    wait_until(lambda: "These colours are gone once Horda ends: [Errno 21]" in labels(window))
+    # Escape, as the focus is in the list, closes the preferences.
+    desktop.press("Escape")
+    preferences_closed(window)
+
+
+def test_every_terminal_has_the_font_that_the_user_picks(
+    boxes, open_window, desktop, code_server, state_path
+):
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+t")
+    wait_until(lambda: prompted(window))
+    shell = shown(window)
+    assert shell.font_description == "Adwaita Mono 11"  # GNOME's, until the user picks another
+    desktop.press("Alt+Home")
+    open_preferences(window, desktop)
+    assert preview(window).font_description == "Adwaita Mono 11"
+    # Only monospace fonts, and typing picks the first that starts so, at once.
+    families = next(w for w in widgets(window) if isinstance(w, QFontComboBox))
+    listed = [families.itemText(i) for i in range(families.count())]
+    assert "DejaVu Sans Mono" in listed and "Noto Sans" not in listed
+    families.setFocus()
+    wait_until(lambda: focus() is families)
+    desktop.type("dejavu")
+    wait_until(lambda: shell.font_description == "DejaVu Sans Mono 11")
+    assert preview(window).font_description == "DejaVu Sans Mono 11"
+    assert state.font(state_path) == "DejaVu Sans Mono 11"
+    # The size is next to it, in points.
+    desktop.press("Tab")
+    desktop.press("Up")
+    wait_until(lambda: shell.font_description == "DejaVu Sans Mono 12")
+    assert preview(window).font_description == "DejaVu Sans Mono 12"
+    assert state.font(state_path) == "DejaVu Sans Mono 12"
+    desktop.press("Escape")
+    preferences_closed(window)
+    # A new terminal has the font, and so has every terminal once Horda starts again.
+    desktop.press("Alt+2")
+    desktop.press("Alt+t")
+    wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
+    assert shown(window).font_description == "DejaVu Sans Mono 12"
+    close(window)
+    window = open_window()
+    wait_until(lambda: len(tab_order(window)) == 3, 10)
+    desktop.press("Alt+1")
+    wait_until(lambda: prompted(window))
+    assert shown(window).font_description == "DejaVu Sans Mono 12"
+
+
+def open_preferences(window: Window, desktop: Desktop) -> None:
+    """From Projects, with the keys: the button is at the bottom of the window, which may be below
+    the compositor's screen, out of the pointer's reach. See R_headless_keys."""
+    wait_until(lambda: tab_order(window)[0] == "[Projects]")
+    button(window, "Preferences").setFocus()
+    desktop.press(" ")
+    wait_until(lambda: focused_theme() != "")
+
+
+def focused_theme() -> str:
+    """The theme chosen in the preferences' list of colours, while the list has the focus."""
+    listed = focus()
+    if not isinstance(listed, QListWidget) or listed.currentItem() is None:
+        return ""
+    return listed.currentItem().text()
+
+
+def in_sight() -> bool:
+    """Whether the theme chosen in the list that has the focus shows whole."""
+    listed = focus()
+    assert isinstance(listed, QListWidget)
+    return listed.viewport().rect().contains(listed.visualItemRect(listed.currentItem()))
+
+
+def preview(window: Window) -> TerminalView:
+    """The terminal in the preferences, which shows how the others look."""
+    dialog = preferences_dialog(window)
+    assert dialog is not None
+    return next(w for w in widgets(dialog) if isinstance(w, TerminalView))
+
+
+def shown(window: Window) -> TerminalView:
+    shell = shown_terminal(window)
+    assert isinstance(shell, TerminalView)
+    return shell
+
+
+def background(view: QWidget) -> str:
+    """`#rrggbb` in the bottom right corner of a terminal, where a shell's screen is empty."""
+    image = view.grab().toImage()
+    return image.pixelColor(image.width() - 1, image.height() - 1).name()
 
 
 def ring(boxes: Boxes, vm: Path) -> None:

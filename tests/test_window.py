@@ -1584,14 +1584,16 @@ def test_a_bug_that_nothing_caught_shows_in_a_toast_one_at_a_time(boxes, open_wi
 def preferences_switch(
     window: Window, desktop: Desktop, title: str = preferences.ONLY_CLEAN
 ) -> QCheckBox:
-    """Opens the preferences from Projects, with the keys, and puts the focus on the switch with
-    that title there."""
+    """Opens the preferences from Projects, with the keys, goes to their General tab, after the
+    Terminal one, and puts the focus on the switch with that title there."""
     button(window, "Preferences").setFocus()
     desktop.press(" ")
     wait_until(lambda: preferences_dialog(window) is not None)
     dialog = preferences_dialog(window)
     assert dialog is not None
-    wait_until(dialog.isActiveWindow)
+    wait_until(lambda: dialog.isActiveWindow() and dialog.isAncestorOf(focus() or window))
+    desktop.press("Ctrl+Tab")
+    wait_until(lambda: shown_switch(window, preferences.ONLY_CLEAN) is not None)
     switch = shown_switch(window, title)
     assert switch is not None
     switch.setFocus()

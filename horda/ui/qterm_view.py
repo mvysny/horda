@@ -30,7 +30,15 @@ from horda.terminal import ModeReader, Program, TitleReader, WindowOpsFilter, pl
 from horda.terminal_style import FALLBACK_FONT
 from horda.themes import Theme
 from horda.ui.qtermwidget import QTermWidget
-from horda.ui.terminal_view import ALT, CTRL, SHIFT, key_bytes, paste_text, qt_font
+from horda.ui.terminal_view import (
+    ALT,
+    CTRL,
+    SHIFT,
+    describe_font,
+    key_bytes,
+    paste_text,
+    qt_font,
+)
 
 _SHIFTED = {
     Qt.Key.Key_Up,
@@ -194,6 +202,11 @@ class QTermView(QWidget):
     def scale(self) -> float:
         """How far the font is zoomed, 1 for 100 %."""
         return self._scale
+
+    @property
+    def font_description(self) -> str:
+        """The font, unzoomed, as Pango describes it."""
+        return describe_font(self._font)
 
     @property
     def screen_size(self) -> tuple[int, int]:

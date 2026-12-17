@@ -155,12 +155,10 @@ class Window(QWidget):
                 state_path,
                 self._colours,
                 self._guard,
-                self._gpu,
-                self._tab_keys,
-                self._drawing,
                 self._open,
                 self._found,
                 self._open_terminal_in,
+                self._show_preferences,
             )
         except StateError as e:
             # Never start without the boxes: adding one would then overwrite the file.
@@ -506,7 +504,10 @@ class Window(QWidget):
         self._menu = None
 
     def _show_preferences(self) -> None:
-        Preferences(self._guard, self._gpu, self._tab_keys, self._drawing, self).open()
+        shown = Preferences(
+            self._style, self._guard, self._gpu, self._tab_keys, self._drawing, self
+        )
+        shown.open()
 
     def _found(self, vm: VM, sessions: list[Session], problem: str | None) -> None:
         """A tab for each session that has none yet, at the end, in the background, the oldest
