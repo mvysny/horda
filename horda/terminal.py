@@ -207,7 +207,7 @@ class ModeReader:
 
     A program that wants them read wrong can have them so, as it could take the mouse anyway: the
     keys that a wheel or a paste then types go to it alone, and a paste never ends early, see
-    horda.ui.terminal_view.paste_text.
+    horda.ui.terminal_input.paste_text.
     """
 
     def __init__(self) -> None:

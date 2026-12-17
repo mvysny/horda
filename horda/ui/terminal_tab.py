@@ -4,8 +4,9 @@ import logging
 import os
 import time
 from collections.abc import Callable
+from typing import Protocol
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, Signal, SignalInstance
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout, QWidget
 
@@ -29,6 +30,46 @@ STEADY_SECONDS = 30
 
 MOST_NAMES = 5
 """Of what still runs in a session, how many programs the question to end it names."""
+
+
+class TerminalWidget(Protocol):
+    """What a TerminalTab needs of the widget that draws its terminal, a QTermView or a
+    TerminalView, see D_qtermwidget: mypy checks that each has all of it, as each does it its own
+    way. Each signal and method is as TerminalView's."""
+
+    @property
+    def exited(self) -> SignalInstance: ...
+    @property
+    def rang(self) -> SignalInstance: ...
+    @property
+    def titled(self) -> SignalInstance: ...
+    @property
+    def followed(self) -> SignalInstance: ...
+    @property
+    def dropped(self) -> SignalInstance: ...
+    @property
+    def reported(self) -> SignalInstance: ...
+    @property
+    def outdated(self) -> SignalInstance: ...
+    @property
+    def running(self) -> bool: ...
+    @property
+    def title(self) -> str: ...
+    @property
+    def status(self) -> Status | None: ...
+    @property
+    def at_line_start(self) -> bool: ...
+    def text(self) -> str: ...
+    def start(self, argv: list[str]) -> None: ...
+    def hold_keys(self) -> None: ...
+    def drop_keys(self) -> None: ...
+    def feed(self, data: bytes) -> None: ...
+    def reset(self) -> None: ...
+    def hang_up(self) -> None: ...
+    def stop(self) -> None: ...
+    def set_theme(self, theme: Theme) -> None: ...
+    def set_font(self, description: str) -> None: ...
+    def zoom(self, level: float) -> None: ...
 
 
 class TerminalTab(QWidget):
@@ -119,13 +160,14 @@ class TerminalTab(QWidget):
         self.fallback: str | None = None
         """Why qtermwidget doesn't draw the terminal, though it should; None if it does, or
         shouldn't."""
-        self._terminal: QTermView | TerminalView
+        view: QTermView | TerminalView
         try:
-            self._terminal = QTermView() if qtermwidget else TerminalView()
+            view = QTermView() if qtermwidget else TerminalView()
         except RuntimeError as e:
             logging.getLogger(__name__).warning("qtermwidget can't draw the terminal: %s", e)
             self.fallback = str(e)
-            self._terminal = TerminalView()
+            view = TerminalView()
+        self._terminal: TerminalWidget = view
         self._terminal.exited.connect(self._ended)
         self._terminal.rang.connect(self.rang)
         self._terminal.titled.connect(self.titled)
@@ -137,9 +179,9 @@ class TerminalTab(QWidget):
         whole.setContentsMargins(0, 0, 0, 0)
         whole.setSpacing(0)
         whole.addWidget(self._banner)
-        whole.addWidget(self._terminal, 1)
+        whole.addWidget(view, 1)
         # Also when coming back from another tab.
-        self.setFocusProxy(self._terminal)
+        self.setFocusProxy(view)
 
         self._let_go = master.hold()
         self._let_apps_go = apps.hold()

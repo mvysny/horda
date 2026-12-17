@@ -10,10 +10,21 @@ import struct
 import tempfile
 import termios
 import tty
+from collections.abc import Callable
 from pathlib import Path
 
 import shiboken6
-from PySide6.QtCore import SIGNAL, QEvent, QObject, QPoint, QSocketNotifier, Qt, QUrl, Signal
+from PySide6.QtCore import (
+    SIGNAL,
+    QEvent,
+    QObject,
+    QPoint,
+    QSocketNotifier,
+    Qt,
+    QUrl,
+    Signal,
+    SignalInstance,
+)
 from PySide6.QtGui import (
     QClipboard,
     QFont,
@@ -41,15 +52,8 @@ from horda.terminal_style import FALLBACK_FONT
 from horda.themes import Theme
 from horda.ui.link_popup import LinkPopup
 from horda.ui.qtermwidget import HotSpot, QTermWidget
-from horda.ui.terminal_view import (
-    ALT,
-    CTRL,
-    SHIFT,
-    describe_font,
-    key_bytes,
-    paste_text,
-    qt_font,
-)
+from horda.ui.terminal_font import describe_font, qt_font
+from horda.ui.terminal_input import ALT, CTRL, SHIFT, WheelClicks, key_bytes, paste_text
 
 _SHIFTED = {
     Qt.Key.Key_Up,
@@ -184,8 +188,7 @@ class QTermView(QWidget):
         self._theme = themes.read(themes.DEFAULT)
         self._font = qt_font(FALLBACK_FONT)
         self._scale = 1.0
-        self._scrolled = 0.0
-        """A touchpad's pixels, or a wheel's angle, not yet a whole click."""
+        self._wheel_clicks = WheelClicks()
         self._passing = False
         """A wheel's click on its way to qtermwidget, which it takes as it is."""
         self._middle_pasted = False
@@ -198,8 +201,13 @@ class QTermView(QWidget):
         """Where the pointer is on qtermwidget's display, while it is over it."""
         self._display.installEventFilter(self)
         self._point(Qt.KeyboardModifier.NoModifier)
-        self._program = Program(columns, lines, self._printed, self._exited, self._dropped)
-        self._statuses = StatusReader(self._program.write, self._reported, self._outdated)
+        dropped = self._unless_stopped(self.dropped)
+        self._program = Program(columns, lines, self._printed, self._exited, dropped)
+        reported, outdated = (
+            self._unless_stopped(self.reported),
+            self._unless_stopped(self.outdated),
+        )
+        self._statuses = StatusReader(self._program.write, reported, outdated)
         # Also without `stop`: nothing writes into the pty that Qt closed with the widget.
         native.widget.destroyed.connect(self._program.close)
         self._typed = QSocketNotifier(self._fd, QSocketNotifier.Type.Read, self)
@@ -207,7 +215,8 @@ class QTermView(QWidget):
         self._writable = QSocketNotifier(self._fd, QSocketNotifier.Type.Write, self)
         self._writable.setEnabled(False)
         self._writable.activated.connect(self._flush)
-        QObject.connect(native.widget, SIGNAL("bell(QString)"), self._bell)
+        rang = self._unless_stopped(self.rang)
+        QObject.connect(native.widget, SIGNAL("bell(QString)"), lambda _message: rang())
         QObject.connect(native.widget, SIGNAL("urlActivated(QUrl,bool)"), self._link)
         QObject.connect(self._display, SIGNAL("changedContentSizeSignal(int,int)"), self._fit)
         self.set_theme(self._theme)
@@ -445,15 +454,8 @@ class QTermView(QWidget):
             self._display.setCursor(shape)
 
     def _wheel(self, event: QWheelEvent) -> None:
-        """As TerminalView's wheelEvent: a touchpad's as one click for every line's height of the
-        finger (R_touchpad_scrolling)."""
-        touchpad = event.phase() != Qt.ScrollPhase.NoScrollPhase
-        if touchpad and not event.pixelDelta().isNull():
-            self._scrolled += event.pixelDelta().y() / QFontMetricsF(self._scaled()).height()
-        else:
-            self._scrolled += event.angleDelta().y() / 120
-        clicks = int(self._scrolled)
-        self._scrolled -= clicks
+        """As TerminalView's wheelEvent, see WheelClicks."""
+        clicks = self._wheel_clicks(event, QFontMetricsF(self._scaled()).height())
         for _ in range(abs(clicks)):
             click = QWheelEvent(
                 event.position(),
@@ -559,21 +561,15 @@ class QTermView(QWidget):
             self._statuses.ended()
             self.exited.emit(status)
 
-    def _reported(self, status: Status | None) -> None:
-        if not self._stopped and shiboken6.isValid(self):
-            self.reported.emit(status)
+    def _unless_stopped(self, signal: SignalInstance) -> Callable[..., None]:
+        """Emits `signal` with what it is called with, unless the tab is closing, see `stop`, or
+        Qt deleted the widget meanwhile."""
 
-    def _outdated(self) -> None:
-        if not self._stopped and shiboken6.isValid(self):
-            self.outdated.emit()
+        def emit(*args: object) -> None:
+            if not self._stopped and shiboken6.isValid(self):
+                signal.emit(*args)
 
-    def _bell(self, message: str) -> None:
-        if not self._stopped and shiboken6.isValid(self):
-            self.rang.emit()
-
-    def _dropped(self) -> None:
-        if not self._stopped and shiboken6.isValid(self):
-            self.dropped.emit()
+        return emit
 
     def _link(self, url: QUrl, from_menu: bool) -> None:
         """qtermwidget hands on every link and address clicked, as it handles the press, and the

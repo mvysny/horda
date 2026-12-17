@@ -28,7 +28,8 @@ from horda.terminal_style import TerminalStyle
 from horda.themes import Theme
 from horda.ui import qtermwidget
 from horda.ui.rows import dim, heading, label
-from horda.ui.terminal_view import TerminalView, describe_font, qt_font
+from horda.ui.terminal_font import describe_font, qt_font
+from horda.ui.terminal_view import TerminalView
 from horda.ui.theme_list import ThemeList
 
 SAMPLE = (
