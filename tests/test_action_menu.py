@@ -267,4 +267,5 @@ def test_enter_picks_a_line_and_the_menu_opens_the_preferences(
     desktop.press("Escape")
     preferences_closed(window)
     desktop.type("x")
-    wait_until(lambda: page(window) == "/home/work/shop:x")
+    # Once lost in CI, or taken as another key: the title says which. See design/testing.md.
+    wait_until(lambda: page(window) == "/home/work/shop:x", instead=lambda: page(window))

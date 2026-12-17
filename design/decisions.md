@@ -426,8 +426,12 @@ normal browser as Alacritty does (`R_alacritty`): while Shift is held, the addre
 pointer is underlined and the pointer is a hand, and a click let go where it was pressed opens it.
 Why Shift: tmux takes the mouse in every terminal of Horda's (`D_terminal_tmux`), and Shift takes
 it back, for a selection, as in Alacritty; a drag with Shift still selects, also from an address.
-Why on the release, and only if the same address is still there: a press may become a drag, and
-what opens is what the user saw where they let go. A double click opens it once.
+Off an address the pointer says what a click does, as Alacritty's: an arrow while it goes to tmux,
+an I-beam while Shift is held, where a drag selects. Why not the I-beam all the time: at a shell's
+prompt tmux selects on a drag too, but Horda can't tell from outside tmux whether a drag selects
+or goes to a program that took the mouse, as lazygit does; the arrow says that the program
+decides. Why on the release, and only if the same address is still there: a press may become a
+drag, and what opens is what the user saw where they let go. A double click opens it once.
 
 The address is found by how it looks, in the text that the screen shows, so what opens is what the
 user read. Only `http` and `https`, as from a page (`D_links`): another scheme goes to whatever
@@ -445,17 +449,17 @@ word of the next line, unless that starts with a space or a box's line.
 
 A program may also put a link behind any text of its own, OSC 8: Claude Code shows a markdown link
 as its words alone, `PR #11` (`R_claude_code_links`). Such a link is underlined under the pointer
-with no key held, as qtermwidget underlines it, and a click on it, with Shift or without, opens
-nothing yet: a popup spells the address out, its host apart on a line of its own, and a second
-click, on the popup's Open button, opens it (`horda.ui.link_popup`). Why not open it at once, as
-other terminals do: the text could show one address and the click open another; what opens is what
-the user read, in the popup. Why the second click on the popup rather than on the link: a double
-click on a word would open what nobody read. So the popup sits below the pointer, not under it, its
-button takes no click within the double-click time of its showing, and a double click on a link
-asks nothing, but selects a word, as tmux does. The address is plain text there, never markup. A
-press on the link still goes to tmux, so a drag from it selects, and the click acts on the release,
-on the same link, as a Shift+click on an address does. Escape, a click elsewhere or another tab
-closes the popup. A Shift+click on a link whose text is its very address opens at once, as on an
+with no key held, as qtermwidget underlines it, the pointer a hand, and a click on it, with Shift or
+without, opens nothing yet: a popup spells the address out, its host apart on a line of its own, and
+a second click, on the popup's Open button, opens it (`horda.ui.link_popup`). Why not open it at
+once, as other terminals do: the text could show one address and the click open another; what opens
+is what the user read, in the popup. Why the second click on the popup rather than on the link: a
+double click on a word would open what nobody read. So the popup sits below the pointer, not under
+it, its button takes no click within the double-click time of its showing, and a double click on a
+link asks nothing, but selects a word, as tmux does. The address is plain text there, never markup.
+A press on the link still goes to tmux, so a drag from it selects, and the click acts on the
+release, on the same link, as a Shift+click on an address does. Escape, a click elsewhere or another
+tab closes the popup. A Shift+click on a link whose text is its very address opens at once, as on an
 address: the user read what opens.
 
 Anything funny in the address, and nothing opens: the popup says what is funny and spells nothing
@@ -659,12 +663,45 @@ program says it does, the tab shows more, and the bell stays beside it (`D_progr
 The bell stays until the tab is seen: shown while Horda's window, or a dialog or menu of it, has
 the focus. So a bell in the tab that is seen marks nothing, such as bash's when a completion finds
 nothing; and one in the tab that is shown while another app has the focus stays until Horda's
-window has it again. However often it rang, it is one bell.
+window has it again. However often it rang, it is one bell. While Horda's window doesn't have the
+focus, a desktop notification tells of it too (`D_bell_notices`).
 
 tmux passes the bell on only as three of its options allow, which a user's config may set
 otherwise (`R_tmux`); Horda sets them for its sessions as it attaches, as it turns the status bar
 off. A bell rung while no Horda is attached, as during a suspend, is lost: tmux rings no client
 that attaches later.
+
+## D_bell_notices — Why does a bell show a desktop notification only while Horda's window doesn't have the focus, through `org.freedesktop.Notifications` rather than `Gio.Notification`?
+
+The bell on a tab tells only a user who looks at Horda's window, and an agent waits while the user
+is in another app (`D_bell`). So a bell rung while Horda's window, or a dialog or menu of it,
+doesn't have the focus shows a desktop notification too: titled as the tab is, with the tab's
+tooltip under it, which names the VM and the folder. While the window has the focus, the tab's
+bell is enough. On until the user turns it off in the preferences: a user whose agent rings wants
+to hear of it.
+
+One for each tab, however often it rang, as the tab has one bell. All go once Horda's window has
+the focus again, whichever tab it shows: the user is back, and the tabs show the bells. Taking one
+back only once its tab is seen would leave notifications of what the window shows already. A click
+on one shows its tab and asks for the focus with the token that came with the click, as for a
+second start (`R_qt_webengine`).
+
+Normal until the user picks critical in the preferences: GNOME holds a normal one back while the
+primary monitor shows a full-screen window, such as a video, and shows it once the window leaves
+full screen; a critical one comes at once, over the video and through Do Not Disturb, and stays
+until it is closed or taken back (`R_gnome_notifications`). Which of the two interrupts the user
+is the user's to say.
+
+The freedesktop interface tells Horda of a click itself: a signal to Horda alone, with the token
+for the focus before it, and its server forgets Horda's notifications once Horda leaves the bus.
+GIO's `Gio.Notification` goes to GNOME Shell by another interface, which turns a click into an
+action of the app's `GApplication` through GNOME Shell's own launching: one more way into Horda,
+to an object it keeps only to be one Horda for each user (`horda/unique.py`).
+
+The title, as the program in the terminal set it, is the VM's, and the server shows it as plain
+text; the body is markup to GNOME, so it goes escaped (`R_gnome_notifications`). GNOME underlines
+a web address in the body, as a folder's name might hold one, and a click on it opens the normal
+browser, as a Shift+click on one in a terminal does (`D_terminal_links`).
 
 ## D_program_status — Why does a tab show what the program in it says it does, OSC 7501, rather than what Horda reads from its screen, its title or the agent's hooks?
 

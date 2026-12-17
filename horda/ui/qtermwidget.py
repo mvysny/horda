@@ -43,6 +43,7 @@ _SIGNATURES: dict[str, tuple[str, Any, list[Any]]] = {
     "select_to": ("_ZN11QTermWidget15setSelectionEndEii", None, [_P, _INT, _INT]),
     "columns": ("_ZN11QTermWidget18screenColumnsCountEv", _INT, [_P]),
     "lines": ("_ZN11QTermWidget16screenLinesCountEv", _INT, [_P]),
+    "hot_spot_at": ("_ZNK11QTermWidget12getHotSpotAtERK6QPoint", _P, [_P, _P]),
 }
 """What Horda calls: its name here, its symbol, what it returns and takes, `this` first. Each
 is a member, never static, as qtermwidget.h declares it: a symbol doesn't say which a method is,
@@ -56,13 +57,12 @@ _KNOWS_LINKS_OF_PROGRAMS = "_ZN7Konsole15HyperlinkFilter16staticMetaObjectE"
 """What a qtermwidget that draws the links that programs set has."""
 
 _HOT_SPOTS: dict[str, tuple[str, Any, list[Any]]] = {
-    "at": ("_ZNK11QTermWidget12getHotSpotAtERK6QPoint", _P, [_P, _P]),
     "line": ("_ZNK7Konsole6Filter7HotSpot9startLineEv", _INT, [_P]),
     "column": ("_ZNK7Konsole6Filter7HotSpot11startColumnEv", _INT, [_P]),
     "end_line": ("_ZNK7Konsole6Filter7HotSpot7endLineEv", _INT, [_P]),
     "end_column": ("_ZNK7Konsole6Filter7HotSpot9endColumnEv", _INT, [_P]),
 }
-"""What says which hot spot is under a point of the display, and where it is (R_qtermwidget)."""
+"""What says where the hot spot that `getHotSpotAt` gave is (R_qtermwidget)."""
 
 _KINDS = {
     "_ZTIN7Konsole15HyperlinkFilter7HotSpotE": "link",
@@ -138,10 +138,6 @@ def _glibc_width() -> Width | None:
     return lambda character: int(wcwidth(character))
 
 
-class _QPoint(ctypes.Structure):
-    _fields_ = (("x", _INT), ("y", _INT))
-
-
 class _QString(ctypes.Structure):
     """Qt 6's QString, as `QString::fromRawData` makes one: no data of Qt's own (`d` null), the
     UTF-16 text at `ptr`, `size` units long. A copy that Qt keeps points at the same text, so the
@@ -149,6 +145,12 @@ class _QString(ctypes.Structure):
     `_MADE`."""
 
     _fields_ = (("d", ctypes.c_void_p), ("ptr", ctypes.c_void_p), ("size", ctypes.c_ssize_t))
+
+
+class _QPoint(ctypes.Structure):
+    """Qt 6's QPoint: x, then y."""
+
+    _fields_ = (("x", ctypes.c_int), ("y", ctypes.c_int))
 
 
 _Made = tuple[ctypes.Array[ctypes.c_char], _QString]
@@ -290,6 +292,13 @@ class QTermWidget:
         """Whether `hot_spot_at` can tell: qtermwidget 2.5.0 exports what it takes."""
         return bool(self._hot_spots)
 
+    def hot_spot_there(self, x: int, y: int) -> bool:
+        """Whether a press of the left button at this point of `display` would hand on what it
+        found there to `urlActivated`: an address that the text shows, or a link that a program
+        set, which `hot_spot_at` tells apart where it can (R_qtermwidget)."""
+        point = _QPoint(x, y)
+        return bool(self._call("hot_spot_at", ctypes.byref(point)))
+
     def hot_spot_at(self, x: int, y: int) -> HotSpot | None:
         """The hot spot at this point of `display`, if any, and if it is a link or an address.
 
@@ -300,7 +309,7 @@ class QTermWidget:
         if not self._hot_spots or self.gone:
             return None
         point = _QPoint(x, y)
-        spot = self._hot_spots["at"](self._this, ctypes.byref(point))
+        spot = self._call("hot_spot_at", ctypes.byref(point))
         if not spot:
             return None
         vtable = ctypes.c_void_p.from_address(spot).value
@@ -309,7 +318,7 @@ class QTermWidget:
         kind = self._kinds.get(ctypes.c_void_p.from_address(vtable - ctypes.sizeof(_P)).value or 0)
         if kind is None:
             return None
-        at = {name: self._hot_spots[name](spot) for name in _HOT_SPOTS if name != "at"}
+        at = {name: self._hot_spots[name](spot) for name in _HOT_SPOTS}
         return HotSpot(kind, at["line"], at["column"], at["end_line"], at["end_column"])
 
     def set_size_hint(self, on: bool) -> None:

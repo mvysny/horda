@@ -19,6 +19,7 @@ from horda.colours import PALETTE
 from horda.recent import Opened
 from horda.terminal_style import desktop_font
 from horda.ui.link_popup import LinkPopup
+from horda.ui.qterm_view import QTermView
 from horda.ui.terminal_view import TerminalView
 from horda.ui.title_bar import CHANGING_WIDTH
 from horda.ui.window import Window
@@ -42,6 +43,7 @@ from tests.window import (
     page,
     pick_colour,
     point_at_text,
+    pointer,
     preferences_closed,
     preferences_dialog,
     prompted,
@@ -788,14 +790,19 @@ def test_copies_and_pastes_with_ctrl_shift(boxes, open_window, desktop, code_ser
 
 HAND = Qt.CursorShape.PointingHandCursor
 TEXT = Qt.CursorShape.IBeamCursor
+ARROW = Qt.CursorShape.ArrowCursor
 
 
-def shift_click(desktop: Desktop, shell: TerminalView) -> None:
-    """Holds Shift until the pointer is a hand over the link, and clicks."""
+def shift_click(desktop: Desktop, shell: TerminalView | QTermView) -> None:
+    """Holds Shift until the pointer is a hand over the link, and clicks; lets go of Shift once
+    the window has taken in the click, as a hand does: the compositor may send the click after a
+    key that came later (R_headless_keys)."""
     with desktop.holding("Shift"):
-        wait_until(lambda: shell.cursor().shape() == HAND)
+        wait_until(lambda: pointer(shell) == HAND)
         desktop.button(True)
         desktop.button(False)
+        later = time.monotonic() + 0.3
+        wait_until(lambda: time.monotonic() > later)
 
 
 def test_shift_click_opens_a_link_in_the_normal_browser(boxes, open_window, desktop, code_server):
@@ -811,24 +818,29 @@ def test_shift_click_opens_a_link_in_the_normal_browser(boxes, open_window, desk
     enter(desktop, "cat links.txt")
     wait_until(lambda: "\nDocs at" in terminal(window))
     shell = point_at_text(window, desktop, "example.com")
-    # Without Shift, the click is tmux's, and the pointer stays as it is over text. Taken in before
-    # Shift comes, as from a hand: the compositor may send a click after a key that came later.
+    assert isinstance(shell, TerminalView)
+    # Without Shift, the click is tmux's, and the pointer is an arrow. Taken in before Shift comes,
+    # as from a hand: the compositor may send a click after a key that came later.
     desktop.button(True)
     desktop.button(False)
     later = time.monotonic() + 0.3
     wait_until(lambda: time.monotonic() > later)
-    assert shell.cursor().shape() == TEXT
+    assert pointer(shell) == ARROW
     shift_click(desktop, shell)
     opened = boxes.root / "opened"
     wait_until(opened.exists)
     assert opened.read_text() == "open https://example.com/docs?a=1&b=2\n"
-    wait_until(lambda: shell.cursor().shape() == TEXT)
-    # A drag from it selects, and opens nothing: from the l of example.com, 3 letters back.
+    wait_until(lambda: pointer(shell) == ARROW)
+    # A drag from it selects, and opens nothing: from the l of example.com, 3 letters back. With
+    # Shift held, the pointer is an I-beam off the link.
     with desktop.holding("Shift"):
-        wait_until(lambda: shell.cursor().shape() == HAND)
+        wait_until(lambda: pointer(shell) == HAND)
         desktop.button(True)
         desktop.move(-3 * shell.cell_width, 0, 3)
         desktop.button(False)
+        desktop.move(-12 * shell.cell_width, 0, 1)
+        wait_until(lambda: pointer(shell) == TEXT)
+    wait_until(lambda: pointer(shell) == ARROW)
     selection = QGuiApplication.clipboard()
     wait_until(lambda: selection.text(QClipboard.Mode.Selection) == "ampl")
     later = time.monotonic() + 0.5
@@ -997,7 +1009,7 @@ def test_a_link_that_a_program_set_spells_its_address_out_before_it_opens(
     asks_before_a_link_opens(window, desktop, boxes.root / "opened", click_link)
     # tmux passed the links on, underlined under the pointer with no key held.
     shell = point_at_text(window, desktop, "PR #11")
-    wait_until(lambda: shell.cursor().shape() == HAND)
+    wait_until(lambda: pointer(shell) == HAND)
 
 
 def test_keys_that_move_the_focus_elsewhere_stay_in_the_terminal(

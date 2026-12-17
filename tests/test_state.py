@@ -5,17 +5,21 @@ from horda.recent import Opened
 from horda.state import (
     StateError,
     arrows_change_tabs,
+    bell_notices_critical,
     colours,
     font,
     load,
+    notify_of_bells,
     only_clean,
     pages_use_gpu,
     ports,
     recent,
     save,
     save_arrows_change_tabs,
+    save_bell_notices_critical,
     save_colours,
     save_font,
+    save_notify_of_bells,
     save_only_clean,
     save_pages_use_gpu,
     save_ports,
@@ -105,6 +109,22 @@ def test_remembers_whether_alt_and_the_arrows_change_the_tabs(tmp_path):
     assert (arrows_change_tabs(path), load(path)) == (False, [at("tower")])
 
 
+def test_remembers_whether_a_bell_shows_a_notification_and_a_critical_one(tmp_path):
+    path = tmp_path / "state.json"
+    assert (notify_of_bells(path), bell_notices_critical(path)) == (True, False)
+    save_notify_of_bells(path, False)
+    save_bell_notices_critical(path, True)
+    save(path, [at("tower")])
+    assert (notify_of_bells(path), bell_notices_critical(path)) == (False, True)
+    save_notify_of_bells(path, True)
+    save_bell_notices_critical(path, False)
+    assert (notify_of_bells(path), bell_notices_critical(path), load(path)) == (
+        True,
+        False,
+        [at("tower")],
+    )
+
+
 def test_forgets_the_switch_that_moved_the_tabs(tmp_path):
     """Moving the tabs is gone: the switch for it, which an older Horda saved, is left behind."""
     path = tmp_path / "state.json"
@@ -128,6 +148,7 @@ def test_reads_the_first_version_which_had_no_ports_colours_zoom_theme_font_nor_
     assert only_clean(path) is False
     assert pages_use_gpu(path) is True
     assert arrows_change_tabs(path) is False
+    assert (notify_of_bells(path), bell_notices_critical(path)) == (True, False)
 
 
 def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
@@ -172,6 +193,8 @@ def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
         '{"boxes": [], "pages_use_gpu": 0}',
         '{"boxes": [], "arrows_change_tabs": "yes"}',
         '{"boxes": [], "arrows_change_tabs": 1}',
+        '{"boxes": [], "notify_of_bells": "yes"}',
+        '{"boxes": [], "bell_notices_critical": 1}',
     ],
 )
 def test_says_which_file_is_broken(tmp_path, text):

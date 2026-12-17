@@ -162,7 +162,6 @@ class QTermView(QWidget):
         whole.addWidget(native.widget)
         self.setFocusProxy(native.widget)
         self._display = native.display
-        self._display.installEventFilter(self)
         self._display.setAcceptDrops(False)  # qtermwidget would type the text unbracketed
         self._popup = LinkPopup(self._display)
         self._popup.opened.connect(self.followed.emit)
@@ -195,6 +194,10 @@ class QTermView(QWidget):
         """The keys held at the left button's press, where, and the hot spot there, see `_link`."""
         self._activated: str | None = None
         """The address that qtermwidget handed on at that press, followed at the release."""
+        self._pointer: QPoint | None = None
+        """Where the pointer is on qtermwidget's display, while it is over it."""
+        self._display.installEventFilter(self)
+        self._point(Qt.KeyboardModifier.NoModifier)
         self._program = Program(columns, lines, self._printed, self._exited, self._dropped)
         self._statuses = StatusReader(self._program.write, self._reported, self._outdated)
         # Also without `stop`: nothing writes into the pty that Qt closed with the widget.
@@ -343,8 +346,10 @@ class QTermView(QWidget):
         click that doesn't go to the program pastes what is selected, Horda's way. The left
         button's press keeps its keys and the hot spot under it, before qtermwidget activates
         that, and its release follows the address, see `_link`. A key, a press, the focus gone or
-        a resize closes the popup; the key Escape does nothing else."""
+        a resize closes the popup; the key Escape does nothing else. The pointer is TerminalView's,
+        see `_point`."""
         kind = event.type()
+        self._watch_pointer(event)
         closing = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
         if kind in (*closing, QEvent.Type.KeyPress, QEvent.Type.FocusOut, QEvent.Type.Resize):
             shown = self._popup.isVisible()
@@ -395,6 +400,49 @@ class QTermView(QWidget):
     def _mouse_to_program(self, event: QMouseEvent | QWheelEvent) -> bool:
         """Whether the program takes the mouse, and Shift isn't held, as in TerminalView."""
         return self._modes.mouse and not event.modifiers() & SHIFT
+
+    def _watch_pointer(self, event: QEvent) -> None:
+        """Shows the pointer as `_point` says, again whenever what it depends on may have
+        changed: Shift, where the pointer is, what the screen shows under it, and the pointer
+        that qtermwidget sets itself."""
+        kind = event.type()
+        if kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease) and isinstance(event, QKeyEvent):
+            if event.key() == Qt.Key.Key_Shift:
+                held = event.modifiers()
+                self._point(held | SHIFT if kind == QEvent.Type.KeyPress else held & ~SHIFT)
+        elif kind in (QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease) and isinstance(
+            event, QMouseEvent
+        ):
+            self._pointer = event.position().toPoint()
+            self._point(event.modifiers())
+        elif kind == QEvent.Type.Leave:
+            self._pointer = None
+            self._point(Qt.KeyboardModifier.NoModifier)
+        elif kind in (QEvent.Type.Paint, QEvent.Type.CursorChange):
+            self._point(QGuiApplication.queryKeyboardModifiers())
+
+    def _point(self, held: Qt.KeyboardModifier) -> None:
+        """The pointer, as TerminalView shows it: a hand while no button is down over a link that
+        a program set, or over an address while Shift is held, where a click acts on it; an arrow
+        where a click goes to the program, as it takes the mouse and Shift isn't held; else an
+        I-beam, where a drag selects. qtermwidget shows no hand, and an arrow or an I-beam as the
+        program takes the mouse or lets it go, which this sets again (R_qtermwidget)."""
+        at = self._pointer
+        kind = None
+        if at is not None and QGuiApplication.mouseButtons() == Qt.MouseButton.NoButton:
+            if self._native.knows_hot_spots:
+                spot = self._native.hot_spot_at(at.x(), at.y())
+                kind = spot.kind if spot is not None else None
+            elif self._native.hot_spot_there(at.x(), at.y()):
+                kind = "address"  # a qtermwidget without the links that programs set
+        if kind == "link" or (kind == "address" and held & SHIFT):
+            shape = Qt.CursorShape.PointingHandCursor
+        elif self._modes.mouse and not held & SHIFT:
+            shape = Qt.CursorShape.ArrowCursor
+        else:
+            shape = Qt.CursorShape.IBeamCursor
+        if self._display.cursor().shape() != shape:
+            self._display.setCursor(shape)
 
     def _wheel(self, event: QWheelEvent) -> None:
         """As TerminalView's wheelEvent: a touchpad's as one click for every line's height of the

@@ -228,6 +228,8 @@ class TerminalView(QWidget):
     with no key held, as in qtermwidget, and a click on it, whose press still goes to the program,
     spells its address out in a LinkPopup, whose Open button gives it to `followed`; with Shift, a
     link whose text is its very address goes there at once. See horda.links and D_terminal_links.
+    Elsewhere the pointer is an arrow while a click goes to the program, and an I-beam where a drag
+    selects.
 
     What the program prints is the VM's, see horda.terminal.
     """
@@ -569,8 +571,10 @@ class TerminalView(QWidget):
             self._terminal.write(report.encode())
 
     def _mouse_to_program(self, event: QMouseEvent | QWheelEvent) -> bool:
-        if event.modifiers() & SHIFT:
-            return False
+        return not event.modifiers() & SHIFT and self._takes_mouse()
+
+    def _takes_mouse(self) -> bool:
+        """Whether the program asked for the mouse, as tmux does."""
         return any(self._terminal.private_mode(mode) for mode in _MOUSE_MODES)
 
     def _send_mouse(
@@ -622,6 +626,7 @@ class TerminalView(QWidget):
             self._selection = None
             self._show_link(None)
             self._popup.dismiss()
+            self._point()
             self._terminal.resize(columns, lines, self.width(), self.height())
         self.update()
 
@@ -652,6 +657,7 @@ class TerminalView(QWidget):
         if self._pointer is not None and not busy:
             link = self._link_at(self._pointer, bool(self._held & SHIFT))
         self._show_link(link)
+        self._point()
 
     def _show_link(self, link: Link | None) -> None:
         if link == self._link:
@@ -661,8 +667,21 @@ class TerminalView(QWidget):
             for line, _, _ in shown.spans if shown is not None else ():
                 self.update(QRect(0, line * height, self.width(), height))
         self._link = link
-        hand = Qt.CursorShape.PointingHandCursor
-        self.setCursor(hand if link is not None else Qt.CursorShape.IBeamCursor)
+
+    def _point(self) -> None:
+        """The pointer, as Alacritty shows it (R_alacritty): a hand over the link underlined; an
+        arrow where a click goes to the program, as it takes the mouse and Shift isn't held, or
+        a button already went to it; else an I-beam, where a drag selects."""
+        if self._link is not None:
+            shape = Qt.CursorShape.PointingHandCursor
+        elif self._pressed is not None or (
+            not self._selecting and not self._held & SHIFT and self._takes_mouse()
+        ):
+            shape = Qt.CursorShape.ArrowCursor
+        else:
+            shape = Qt.CursorShape.IBeamCursor
+        if self.cursor().shape() != shape:
+            self.setCursor(shape)
 
     def _link_at(self, at: QPointF, shift: bool) -> Link | None:
         """The link that a program set at this point, if any, or with `shift`, the address that the

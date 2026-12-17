@@ -164,8 +164,9 @@ Host web
   the VM answers. A folder that is gone, or whose VM or box is, is left out. Its `×`, or Delete,
   takes a folder off the list at once; it is back the next time you open it.
 - **Preferences**, the button at the bottom of Projects, or Alt+T and then `,`: whether Alt with
-  the arrows changes the tabs in place of Alt with the page keys; whether Horda connects only to
-  VMs that no other VM can pose as; and
+  the arrows changes the tabs in place of Alt with the page keys; whether a bell shows a desktop
+  notification, and a critical one; whether Horda connects only to VMs that no other VM can pose
+  as; and
   whether Chromium draws code-server's pages with the GPU, from Horda's next start, should a page
   glitch or the GPU's memory fill up. Escape closes them.
 - **A link** in code-server opens in your normal browser, also one in an extension's panel, such as
@@ -216,7 +217,11 @@ Host web
   bell, as Claude Code does when it waits for you, once it is told to: put
   `"preferredNotifChannel": "terminal_bell"` into the VM's `~/.claude/settings.json`, or pick it in
   Claude Code's `/config`. The bell stays until you look at the tab: until it is shown while
-  Horda's window has the focus.
+  Horda's window has the focus. While another app has the focus, a desktop notification tells of
+  it too, one for each tab, titled as the tab is; they go once Horda has the focus again, and a
+  click on one shows its tab. GNOME holds a notification back while a full-screen app, such as a
+  video, is in front, until it leaves full screen; the preferences can make it a critical one,
+  which GNOME shows over the video, and through Do Not Disturb.
 - **Working, waiting or done:** an icon after a terminal's title says what its program says it
   does, as Claude Code, OpenCode and Codex do with the Program Status Protocol, OSC 7501; its
   tooltip says it too, and what for. Done stays until you look at the tab, as the bell does. This

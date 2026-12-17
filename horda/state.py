@@ -1,7 +1,8 @@
 """What Horda remembers between two runs: the boxes the user added, each VM's port and colour, how
 far the pages are zoomed, the terminals' theme and font, the folders opened last, whether Horda
-connects only to VMs whose network is clean, whether the pages are drawn with the GPU, and whether
-Alt with the arrows changes the tabs."""
+connects only to VMs whose network is clean, whether the pages are drawn with the GPU, whether
+Alt with the arrows changes the tabs, and whether a bell shows a desktop notification, and a
+critical one."""
 
 import json
 import math
@@ -34,6 +35,8 @@ class _Saved:
     gpu: bool
     arrows: bool
     qtermwidget: bool
+    notices: bool
+    critical: bool
 
 
 def load(path: Path) -> list[Box]:
@@ -95,6 +98,18 @@ def arrows_change_tabs(path: Path) -> bool:
     return _read(path).arrows
 
 
+def notify_of_bells(path: Path) -> bool:
+    """Whether a bell rung while Horda's window doesn't have the focus shows a desktop
+    notification, see horda.notices; until the user says otherwise."""
+    return _read(path).notices
+
+
+def bell_notices_critical(path: Path) -> bool:
+    """Whether that notification is a critical one, which GNOME shows over a full-screen window,
+    see horda.notices; not until the user says so."""
+    return _read(path).critical
+
+
 def save(path: Path, added: list[Box]) -> None:
     """Replaces the boxes; the rest stays."""
     _write(path, replace(_read(path), boxes=added))
@@ -150,6 +165,16 @@ def save_arrows_change_tabs(path: Path, on: bool) -> None:
     _write(path, replace(_read(path), arrows=on))
 
 
+def save_notify_of_bells(path: Path, on: bool) -> None:
+    """Replaces whether a bell shows a desktop notification; the rest stays."""
+    _write(path, replace(_read(path), notices=on))
+
+
+def save_bell_notices_critical(path: Path, on: bool) -> None:
+    """Replaces whether that notification is a critical one; the rest stays."""
+    _write(path, replace(_read(path), critical=on))
+
+
 def _read(path: Path) -> _Saved:
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
@@ -163,6 +188,8 @@ def _read(path: Path) -> _Saved:
         gpu = saved.get("pages_use_gpu", True)
         arrows = saved.get("arrows_change_tabs", False)
         qtermwidget = saved.get("terminals_use_qtermwidget", True)
+        notices = saved.get("notify_of_bells", True)
+        critical = saved.get("bell_notices_critical", False)
         if not all(isinstance(vm, str) and type(port) is int for vm, port in given.items()):
             raise ValueError("a port is no number")
         for vm, colour in painted.items():
@@ -184,8 +211,12 @@ def _read(path: Path) -> _Saved:
             raise ValueError("arrows_change_tabs is neither true nor false")
         if type(qtermwidget) is not bool:
             raise ValueError("terminals_use_qtermwidget is neither true nor false")
+        if type(notices) is not bool:
+            raise ValueError("notify_of_bells is neither true nor false")
+        if type(critical) is not bool:
+            raise ValueError("bell_notices_critical is neither true nor false")
     except FileNotFoundError:
-        return _Saved([], {}, {}, 1.0, None, None, [], False, True, False, True)
+        return _Saved([], {}, {}, 1.0, None, None, [], False, True, False, True, True, False)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise StateError(f"Can't read {path}: {e!r}") from e
     return _Saved(
@@ -200,6 +231,8 @@ def _read(path: Path) -> _Saved:
         gpu,
         arrows,
         qtermwidget,
+        notices,
+        critical,
     )
 
 
@@ -221,6 +254,8 @@ def _write(path: Path, saved: _Saved) -> None:
         "pages_use_gpu": saved.gpu,
         "arrows_change_tabs": saved.arrows,
         "terminals_use_qtermwidget": saved.qtermwidget,
+        "notify_of_bells": saved.notices,
+        "bell_notices_critical": saved.critical,
     }
     new.write_text(json.dumps(text, indent=2), encoding="utf-8")
     os.replace(new, path)
