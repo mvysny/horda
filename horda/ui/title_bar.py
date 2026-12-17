@@ -1,7 +1,8 @@
 """The window's title bar, which holds the tabs."""
 
-from collections.abc import Callable
-from functools import cache
+from collections.abc import Callable, Hashable
+from dataclasses import dataclass
+from functools import cache, partial
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QFont, QFontMetrics, QIcon, QMouseEvent
@@ -29,37 +30,40 @@ TAB_HEIGHT = 34
 TITLE_WIDTH = 320
 """The most a tab's title takes; a longer one loses its start, and keeps the folder's own name."""
 
-SUBTITLE_WIDTH = 170
-"""How wide a tab's subtitle is, whatever it says, so that a new one moves no tab: the most it
-takes, and the least. Unless the line above it, the digit, the icon and the title, is wider: then
-as wide as that."""
+CHANGING_WIDTH = 120
+"""How wide the title of a tab whose title changes is, whatever it says, so that a new one moves
+no tab: a terminal's, as its program sets it. `✳ Claude Code` takes about 107 pixels."""
 
-SUBTITLE_SCALE = 0.8
-"""The size of the subtitle's font, to the title's."""
+UNDER_WIDTH = 120
+"""The most that the second line of a group's label takes, the name of a folder inside a project."""
+
+UNDER_SCALE = 0.8
+"""The size of the second line's font, to the first's."""
 
 UNDERLINE = 3
 """How thick the line under the tab that is shown is."""
 
+BAND_SPACING = 6
+"""Between two groups; their tabs are closer, see `_Band`."""
 
-def subtitle_font(font: QFont) -> QFont:
-    """The title's font, smaller."""
+
+def under_font(font: QFont) -> QFont:
+    """The first line's font, smaller."""
     smaller = QFont(font)
     if font.pointSizeF() > 0:
-        smaller.setPointSizeF(font.pointSizeF() * SUBTITLE_SCALE)
+        smaller.setPointSizeF(font.pointSizeF() * UNDER_SCALE)
     else:
-        smaller.setPixelSize(max(1, round(font.pixelSize() * SUBTITLE_SCALE)))
+        smaller.setPixelSize(max(1, round(font.pixelSize() * UNDER_SCALE)))
     return smaller
 
 
 def tab_height(font: QFont) -> int:
-    """TAB_HEIGHT, or more if a title and a subtitle under it need more in this font, as GNOME's
-    11 points do; the same for every tab, with a subtitle or not, so that the tabs never grow."""
-    lines = QFontMetrics(font).height() + QFontMetrics(subtitle_font(font)).height()
+    """TAB_HEIGHT, or more if a group's label of two lines needs more in this font, as GNOME's 11
+    points do; the same for every tab and label, so that the bar doesn't grow when a worktree's
+    group comes."""
+    lines = QFontMetrics(font).height() + QFontMetrics(under_font(font)).height()
     return max(TAB_HEIGHT, lines + UNDERLINE)
 
-
-KEYED = 10
-"""How many tabs, from the first, Alt and a digit show, Alt+0 Projects: see Window._alt_keys."""
 
 BELL = "🔔"
 """The bell, should the icon theme have none."""
@@ -80,23 +84,55 @@ def close_icon() -> QIcon:
     return symbolic(QIcon.fromTheme("window-close-symbolic", fallback).pixmap(32, 32))
 
 
-class TitleBar(QWidget):
-    """Horda's name, a tab for each page of the view, and the window's buttons. The tabs take what
-    width their titles need, and wrap onto more rows when they don't fit; the window's buttons stay
-    beside the first row. See D_title_bar.
+@cache
+def computer_icon() -> QIcon:
+    """Adwaita's computer, before a VM's name on its own group, in the colour of the window's
+    text; empty should the icon theme have none."""
+    return symbolic(QIcon.fromTheme("computer-symbolic").pixmap(32, 32))
 
-    A click shows a tab's page, its close button or the middle button closes it, and dragging it
-    onto another tab moves it to that one's place. A right click shows the page too, and then
-    calls `menu`, for the page's menu rather than the window's, see D_title_bar. The rest of the
-    bar moves the window, and a double click there maximizes it, as a title bar does.
+
+@dataclass(frozen=True)
+class Label:
+    """What a group's label says, as plain text: the VM's.
+
+    `name` on the first line, after `digit`, as `1:`, if it has one; `under`, on a second line,
+    smaller and paler, if it has one: the name of a folder inside the project `name` names. With
+    `vm`, it is a VM's own group, and a computer's icon comes before its name."""
+
+    name: str
+    under: str = ""
+    digit: int | None = None
+    vm: bool = False
+
+
+class TitleBar(QWidget):
+    """Horda's name, the tabs of the pinned pages, then each group of the view on a band of its
+    own, its label first; and the window's buttons. The bands take what width their tabs need, and
+    wrap onto more rows, a band at a time, when they don't fit; the window's buttons stay beside
+    the first row. See D_title_bar.
+
+    `describe` says what a group's label says, and `go` is what a click on it does. A click shows
+    a tab's page, its close button or the middle button closes it. A right click shows the page
+    too, and then calls `menu`, for the page's menu rather than the window's, see D_title_bar. The
+    rest of the bar moves the window, and a double click there maximizes it, as a title bar does.
     """
 
-    def __init__(self, view: TabView, menu: Callable[[], None]) -> None:
+    def __init__(
+        self,
+        view: TabView,
+        menu: Callable[[], None],
+        describe: Callable[[Hashable], Label],
+        go: Callable[[Hashable], None],
+    ) -> None:
         super().__init__()
         self._view = view
         self._menu = menu
+        self._describe = describe
+        self._go = go
         self._tabs: dict[Page, Tab] = {}
-        """A tab keeps its widget when it moves."""
+        """A tab keeps its widget, as long as its page is there."""
+        self._bands: dict[Hashable, _Band] = {}
+        """And a group its band."""
         self._strip = QWidget()
         self._flow = _Flow(self._strip)
         height = tab_height(self.font())
@@ -134,39 +170,46 @@ class TitleBar(QWidget):
             self._maximize()
 
     def _list(self) -> None:
-        """A tab for each page, in the view's order."""
+        """A tab for each pinned page, then a band for each group, in the view's order, each with
+        its label as `describe` has it now."""
         pages = self._view.pages()
+        groups = self._view.groups()
         for page in self._tabs.keys() - set(pages):
             gone = self._tabs.pop(page)
-            self._flow.take(gone)
+            if page.pinned:
+                self._flow.take(gone)
+            gone.hide()
             gone.deleteLater()
-        for place, page in enumerate(pages):
-            tab = self._tabs.get(page)
-            if tab is None:
-                tab = self._tabs[page] = Tab(self._view, page, self._drop, self._menu)
-            self._flow.put(tab, place)
-            tab.refresh(place)
+        for page in pages:
+            if page not in self._tabs:
+                self._tabs[page] = Tab(self._view, page, self._menu)
+        for group in self._bands.keys() - {group for group, _ in groups}:
+            band = self._bands.pop(group)
+            self._flow.take(band)
+            band.deleteLater()
+        items: list[QWidget] = [self._tabs[page] for page in pages if page.pinned]
+        for group, members in groups:
+            if group not in self._bands:
+                self._bands[group] = _Band(partial(self._go, group))
+            band = self._bands[group]
+            band.fill(self._describe(group), [self._tabs[page] for page in members])
+            items.append(band)
+        for place, item in enumerate(items):
+            self._flow.put(item, place)
+        for tab in self._tabs.values():
+            tab.refresh()
         self._show()
 
     def _retab(self, page: Page) -> None:
         """What one tab says now; the others stay as they are."""
         tab = self._tabs.get(page)
         if tab is not None:
-            tab.refresh(self._view.position(page))
+            tab.refresh()
 
     def _show(self) -> None:
         shown = self._view.selected()
         for tab in self._tabs.values():
             tab.mark_shown(tab.page is shown)
-
-    def _drop(self, page: Page, at: QPoint) -> None:
-        """Puts the page in the place of the tab it was dropped on, but never before a pinned
-        one; dropped elsewhere, it stays where it was."""
-        found = self._strip.childAt(self._strip.mapFromGlobal(at))
-        while found is not None and not isinstance(found, Tab):
-            found = found.parentWidget()
-        if found is not None and found.page is not page:
-            self._view.reorder(page, self._view.position(found.page))
 
     def _controls(self, height: int) -> QHBoxLayout:
         """The window's buttons, in the middle of the first row of tabs, which are `height` tall."""
@@ -197,65 +240,34 @@ class TitleBar(QWidget):
 
 
 class Tab(QFrame):
-    """The digit that Alt takes to it, if any, paler, as `1:`; a page's icon and title, a bell if
-    the page rang one since it was seen, and a button to close it. A pinned page has only its icon,
-    or its title if there is no icon, and it can be neither closed nor dragged.
+    """One line: `0:`, paler, before a pinned page's icon, as Alt+0 shows it; a page's icon, and
+    its title, or its subtitle while it has one, a bell if the page rang one since it was seen, and
+    a button to close it. A pinned page has only its icon, or its title if there is no icon, and
+    it can't be closed. A page without a title, as lazygit's, has only its icon.
 
-    A page's subtitle, a terminal's title, goes under the digit, the icon and the title, smaller
-    and paler, and ends its tooltip. While there is one, the tab is as wide as SUBTITLE_WIDTH
-    needs, whatever it says, so that the subtitle a program changes many times a second moves no
-    tab.
+    The subtitle ends its tooltip too. A page whose subtitle changes, a terminal's, has a title as
+    wide as CHANGING_WIDTH whatever it says, so that a program changing it many times a second
+    moves no tab.
 
     A tab looks like a flat button in a header bar, and the one that is shown like a pressed one,
     on a line of the text's colour; a tinted tab is in its VM's colour, deeper under the pointer
     and deeper still when it is shown, on a line of the full colour.
     """
 
-    def __init__(
-        self,
-        view: TabView,
-        page: Page,
-        drop: Callable[[Page, QPoint], None],
-        menu: Callable[[], None],
-    ) -> None:
+    def __init__(self, view: TabView, page: Page, menu: Callable[[], None]) -> None:
         super().__init__()
         self.setObjectName("tab")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setFixedHeight(tab_height(self.font()))
         self.page = page
         self._view = view
-        self._drop = drop
         self._menu = menu
         self._shown = False
-        self._pressed_at: QPoint | None = None
-        self._dragging = False
         self._key = QLabel()
         dim(self._key)
         self._icon = QLabel()
         self._title = QLabel()
         self._title.setTextFormat(Qt.TextFormat.PlainText)
-        self._subtitle = QLabel()
-        self._subtitle.setTextFormat(Qt.TextFormat.PlainText)
-        self._subtitle.setFont(subtitle_font(self._subtitle.font()))
-        dim(self._subtitle)
-        self._subtitle.hide()
-        # The digit and the title on one line, as tall as each other, so that they share a
-        # baseline; the icon in the middle of it; the subtitle under all three.
-        first = QHBoxLayout()
-        first.setContentsMargins(0, 0, 0, 0)
-        # The gaps are the icon's margins, as each depends on what is beside it: see refresh.
-        first.setSpacing(0)
-        first.addWidget(self._key)
-        first.addWidget(self._icon)
-        first.addWidget(self._title)
-        first.addStretch(1)
-        titles = QVBoxLayout()
-        titles.setContentsMargins(0, 0, 0, 0)
-        titles.setSpacing(0)
-        titles.addStretch(1)
-        titles.addLayout(first)
-        titles.addWidget(self._subtitle)
-        titles.addStretch(1)
         self._bell = QLabel()
         bell = bell_icon()
         if bell.isNull():
@@ -266,8 +278,11 @@ class Tab(QFrame):
         self._bell.hide()
         line = QHBoxLayout(self)
         line.setContentsMargins(9 if page.pinned else 8, 0, 9 if page.pinned else 2, 0)
+        # The gaps are the icon's margins, as each depends on what is beside it: see refresh.
         line.setSpacing(0)
-        line.addLayout(titles)
+        line.addWidget(self._key)
+        line.addWidget(self._icon)
+        line.addWidget(self._title)
         line.addWidget(self._bell)
         if not page.pinned:
             close = tool_button("Close Tab", icon=close_icon())
@@ -275,24 +290,25 @@ class Tab(QFrame):
             close.clicked.connect(lambda: view.close_page(page))
             line.addSpacing(6)
             line.addWidget(close)
+        self.refresh()
 
     @property
     def title(self) -> str:
         return self.page.title
 
     @property
+    def text(self) -> str:
+        """What it says, shortened with `…` if need be; empty if only its icon shows."""
+        return self._title.text() if not self._title.isHidden() else ""
+
+    @property
+    def text_width(self) -> int:
+        return self._title.width()
+
+    @property
     def key(self) -> str:
-        """The digit before its icon and title, as `1:`; empty past the tenth tab."""
+        """The digit before its icon, as `0:`; empty but on Projects."""
         return self._key.text()
-
-    @property
-    def subtitle(self) -> str:
-        """What it shows under its title, shortened with `…` if need be; empty if nothing."""
-        return self._subtitle.text() if not self._subtitle.isHidden() else ""
-
-    @property
-    def subtitle_width(self) -> int:
-        return self._subtitle.width()
 
     @property
     def tint(self) -> str | None:
@@ -304,34 +320,32 @@ class Tab(QFrame):
         """Whether it shows the bell."""
         return self._bell.isVisibleTo(self)
 
-    def refresh(self, place: int) -> None:
-        """Shows what the page's tab says now, at this place among the tabs, the first 0."""
+    def refresh(self) -> None:
+        """Shows what the page's tab says now."""
         page = self.page
-        self._key.setText(f"{place}:" if place < KEYED else "")
-        self._key.setVisible(place < KEYED)
+        self._key.setText("0:" if page.pinned else "")
+        self._key.setVisible(page.pinned)
         icon = page.icon is not None and not page.icon.isNull()
         if icon:
             assert page.icon is not None
             self._icon.setPixmap(page.icon.pixmap(16, 16))
         self._icon.setVisible(icon)
+        said = page.subtitle or page.title
         metrics = self._title.fontMetrics()
-        self._title.setText(metrics.elidedText(page.title, Qt.TextElideMode.ElideLeft, TITLE_WIDTH))
-        titled = not (page.pinned and icon)
+        if page.changing:
+            self._title.setText(
+                metrics.elidedText(said, Qt.TextElideMode.ElideRight, CHANGING_WIDTH)
+            )
+            self._title.setFixedWidth(CHANGING_WIDTH)
+        else:
+            self._title.setText(metrics.elidedText(said, Qt.TextElideMode.ElideLeft, TITLE_WIDTH))
+        titled = bool(said) and not (page.pinned and icon)
         self._title.setVisible(titled)
-        # `1:api` reads as one, but an icon needs room on both sides.
-        self._icon.setContentsMargins(4 if place < KEYED else 0, 0, 6 if titled else 0, 0)
-        subtitle = page.subtitle if titled else ""
-        if subtitle:
-            above = (self._key, self._icon, self._title)
-            line = sum(shown.sizeHint().width() for shown in above if not shown.isHidden())
-            width = max(SUBTITLE_WIDTH, line)
-            small = self._subtitle.fontMetrics()
-            self._subtitle.setText(small.elidedText(subtitle, Qt.TextElideMode.ElideRight, width))
-            self._subtitle.setFixedWidth(width)
-        self._subtitle.setVisible(bool(subtitle))
+        # `0:` and the icon read as one, but an icon needs room before a title.
+        self._icon.setContentsMargins(4 if page.pinned else 0, 0, 6 if titled else 0, 0)
         self._bell.setVisible(page.rang)
-        said = page.tooltip or page.title
-        self.setToolTip(tooltip(f"{said}\n{subtitle}" if subtitle else said))
+        about = page.tooltip or page.title
+        self.setToolTip(tooltip(f"{about}\n{page.subtitle}" if page.subtitle else about))
         self._style()
 
     def mark_shown(self, shown: bool) -> None:
@@ -344,7 +358,6 @@ class Tab(QFrame):
         button = event.button()
         if button == Qt.MouseButton.LeftButton:
             self._view.select(self.page)
-            self._pressed_at = event.globalPosition().toPoint()
         elif button == Qt.MouseButton.RightButton:
             self._view.select(self.page)
             self._menu()
@@ -352,21 +365,6 @@ class Tab(QFrame):
             self._view.close_page(self.page)
         else:
             super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        if self._pressed_at is None or self.page.pinned:
-            return
-        moved = (event.globalPosition().toPoint() - self._pressed_at).manhattanLength()
-        if not self._dragging and moved >= QApplication.startDragDistance():
-            self._dragging = True
-            self.setCursor(Qt.CursorShape.ClosedHandCursor)
-
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton and self._dragging:
-            self.unsetCursor()
-            self._drop(self.page, event.globalPosition().toPoint())
-        self._pressed_at = None
-        self._dragging = False
 
     def _style(self) -> None:
         colour = self.page.colour
@@ -386,15 +384,108 @@ class Tab(QFrame):
             " border-bottom-left-radius: 4px; border-bottom-right-radius: 4px; }"
             f" #tab:hover {{ background: {shown if self._shown else hover}; }}"
         )
-        # Not again when only the subtitle changed: a style sheet costs.
+        # Not again when only the title changed: a style sheet costs.
         if sheet != self.styleSheet():
             self.setStyleSheet(sheet)
+
+
+class GroupLabel(QWidget):
+    """A group's label, as a Label says it: the digit, paler, as `1:`; a computer's icon for a VM's
+    own group; the name in semibold, and under it, smaller and paler, cut at UNDER_WIDTH, the name
+    of a folder inside that project. A click calls `go`.
+
+    No tab: it has no page, and the tabs after it on its band are the group's."""
+
+    def __init__(self, go: Callable[[], None]) -> None:
+        super().__init__()
+        self.setFixedHeight(tab_height(self.font()))
+        self.said = Label("")
+        self._go = go
+        self._digit = QLabel()
+        dim(self._digit)
+        self._icon = QLabel()
+        self._icon.setContentsMargins(0, 0, 6, 0)
+        self._name = QLabel()
+        self._name.setTextFormat(Qt.TextFormat.PlainText)
+        bold = self._name.font()
+        bold.setWeight(QFont.Weight.DemiBold)
+        self._name.setFont(bold)
+        self._under = QLabel()
+        self._under.setTextFormat(Qt.TextFormat.PlainText)
+        self._under.setFont(under_font(self._under.font()))
+        dim(self._under)
+        lines = QVBoxLayout()
+        lines.setContentsMargins(0, 0, 0, 0)
+        lines.setSpacing(0)
+        lines.addStretch(1)
+        lines.addWidget(self._name)
+        lines.addWidget(self._under)
+        lines.addStretch(1)
+        line = QHBoxLayout(self)
+        line.setContentsMargins(8, 0, 6, 0)
+        line.setSpacing(0)
+        line.addWidget(self._digit)
+        line.addWidget(self._icon)
+        line.addLayout(lines)
+
+    def show_label(self, said: Label) -> None:
+        if said == self.said:
+            return
+        self.said = said
+        self._digit.setText("" if said.digit is None else f"{said.digit}: ")
+        self._digit.setVisible(said.digit is not None)
+        icon = computer_icon()
+        if said.vm and not icon.isNull():
+            self._icon.setPixmap(icon.pixmap(16, 16))
+        self._icon.setVisible(said.vm and not icon.isNull())
+        self._name.setText(said.name)
+        metrics = self._under.fontMetrics()
+        self._under.setText(
+            metrics.elidedText(said.under, Qt.TextElideMode.ElideRight, UNDER_WIDTH)
+        )
+        self._under.setVisible(bool(said.under))
+        self.setToolTip(tooltip(f"{said.name}\n{said.under}" if said.under else said.name))
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._go()
+        else:
+            super().mousePressEvent(event)
+
+
+class _Band(QFrame):
+    """A group's label and its tabs, on a band of the text's colour, faint, with rounded ends; one
+    item of the flow, so that the bar wraps between groups."""
+
+    def __init__(self, go: Callable[[], None]) -> None:
+        super().__init__()
+        self.setObjectName("band")
+        self.label = GroupLabel(go)
+        self._line = QHBoxLayout(self)
+        self._line.setContentsMargins(0, 0, 0, 0)
+        self._line.setSpacing(3)
+        self._line.addWidget(self.label)
+        self._tabs: list[Tab] = []
+        text = text_colour(self)
+        self.setStyleSheet(f"#band {{ background: {rgba(text, 0.06)}; border-radius: 10px; }}")
+
+    def fill(self, said: Label, tabs: list["Tab"]) -> None:
+        """The label as it says, and these tabs after it, in this order."""
+        self.label.show_label(said)
+        if tabs == self._tabs:
+            return
+        for tab in self._tabs:
+            self._line.removeWidget(tab)
+        for tab in tabs:
+            self._line.addWidget(tab)
+            tab.show()
+        self._tabs = tabs
 
 
 class _Flow(QLayout):
     """Widgets in a row, each as wide as it wants, onto the next row when one is full."""
 
-    SPACING = 3
+    SPACING = BAND_SPACING
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)

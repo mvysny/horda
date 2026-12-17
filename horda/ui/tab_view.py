@@ -1,6 +1,6 @@
 """The pages behind the tabs, one shown at a time."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 
 import shiboken6
@@ -18,9 +18,18 @@ class Page:
     title: str
     tooltip: str = ""
     subtitle: str = ""
-    """Under the title, smaller: a terminal's title, as the program in it set it; empty if none."""
+    """In place of the title while there is one: a terminal's title, as the program in it set it;
+    empty if none."""
     pinned: bool = False
-    """Always first, and never closed."""
+    """Always first, and never closed; in no group."""
+    group: Hashable = None
+    """The group it is in, which it never leaves; see TabView."""
+    rank: int = 0
+    """Where it goes among its group's pages: before those of a higher rank, after those of its
+    own that came before it."""
+    changing: bool = False
+    """Its subtitle changes, maybe many times a second, as a program sets it: its tab is as wide
+    whatever it says."""
     icon: QIcon | None = None
     colour: str | None = None
     closing: Callable[[Callable[[bool], None]], None] | None = None
@@ -33,19 +42,30 @@ class Page:
 class TabView(QStackedWidget):
     """The pages in their order, the pinned ones first, and the one that is shown.
 
+    The others come in groups, each page's for good: a group's pages together, by their rank, and
+    those of a rank in the order they came. The groups in the order `arrange` puts them in, which
+    gets them in the order they came; again at `regroup`. Nothing else moves a page.
+
     Showing a page gives the focus back to where it was in it, as a browser does, or else to the
-    page itself. `changed` says that a page came, went or moved; `retabbed` that a page's tab
-    changed, which a terminal's title may do many times a second; `shown` that another page is
-    shown.
+    page itself. `changed` says that a page came, went or moved, or that the groups changed;
+    `retabbed` that a page's tab changed, which a terminal's title may do many times a second;
+    `shown` that another page is shown.
     """
 
     changed = Signal()
     retabbed = Signal(Page)
     shown = Signal()
 
-    def __init__(self) -> None:
+    def __init__(
+        self, arrange: Callable[[list[Hashable]], list[Hashable]] = lambda groups: groups
+    ) -> None:
         super().__init__()
+        self._arrange = arrange
         self._pages: list[Page] = []
+        self._came: dict[Page, int] = {}
+        """When each page came, counted up."""
+        self._group_came: dict[Hashable, int] = {}
+        """When each group's first page came, while it has any: closing that one moves no group."""
         self._focus: dict[QWidget, QWidget] = {}
         """Where the focus was last in each page."""
         app = QApplication.instance()
@@ -62,17 +82,45 @@ class TabView(QStackedWidget):
     def position(self, page: Page) -> int:
         return self._pages.index(page)
 
-    def n_pinned(self) -> int:
-        return sum(page.pinned for page in self._pages)
+    def groups(self) -> list[tuple[Hashable, list[Page]]]:
+        """Each group in its order, with its pages in theirs; the pinned pages in none."""
+        found: dict[Hashable, list[Page]] = {}
+        for page in self._pages:
+            if not page.pinned:
+                found.setdefault(page.group, []).append(page)
+        return list(found.items())
 
-    def add(self, page: Page, position: int | None = None) -> Page:
-        """At the end, or at `position`; never before a pinned page, unless it is one."""
-        last = self.n_pinned() if page.pinned else len(self._pages)
-        place = last if position is None else min(position, len(self._pages))
-        self._pages.insert(place if page.pinned else max(place, self.n_pinned()), page)
+    def pages_of(self, group: Hashable) -> list[Page]:
+        """The group's pages in their order; none if it has none."""
+        return [page for page in self._pages if not page.pinned and page.group == group]
+
+    def add(self, page: Page) -> Page:
+        """In its place: after the pinned pages, in its group, and among its rank after those that
+        came before it."""
+        self._came[page] = max(self._came.values(), default=0) + 1
+        if not page.pinned:
+            self._group_came.setdefault(page.group, self._came[page])
+        self._pages.append(page)
+        self._sort()
         self.addWidget(page.widget)
         self.changed.emit()
         return page
+
+    def regroup(self) -> None:
+        """The groups in the order `arrange` puts them now, or what is told of them changed."""
+        self._sort()
+        self.changed.emit()
+
+    def _sort(self) -> None:
+        pinned = [page for page in self._pages if page.pinned]
+        others = [page for page in self._pages if not page.pinned]
+        came = self._group_came
+        order = self._arrange(sorted(came, key=lambda group: came[group]))
+        place = {group: i for i, group in enumerate(order)}
+        others.sort(
+            key=lambda page: (place.get(page.group, len(place)), page.rank, self._came[page])
+        )
+        self._pages = pinned + others
 
     def retab(self, page: Page) -> None:
         """Its title, tooltip, subtitle, icon or colour changed."""
@@ -99,10 +147,6 @@ class TabView(QStackedWidget):
         self.shown.emit()
         self._unring()
 
-    def select_nth(self, nth: int) -> None:
-        if 0 <= nth < len(self._pages):
-            self.select(self._pages[nth])
-
     def select_previous(self) -> None:
         shown = self.selected()
         if shown is not None and self.position(shown) > 0:
@@ -110,18 +154,8 @@ class TabView(QStackedWidget):
 
     def select_next(self) -> None:
         shown = self.selected()
-        if shown is not None:
-            self.select_nth(self.position(shown) + 1)
-
-    def reorder(self, page: Page, position: int) -> None:
-        """To `position`, but never before a pinned page; a pinned page stays."""
-        if page.pinned or page not in self._pages:
-            return
-        place = max(self.n_pinned(), min(position, len(self._pages) - 1))
-        if place != self.position(page):
-            self._pages.remove(page)
-            self._pages.insert(place, page)
-            self.changed.emit()
+        if shown is not None and self.position(shown) + 1 < len(self._pages):
+            self.select(self._pages[self.position(shown) + 1])
 
     def close_page(self, page: Page) -> None:
         """Closes the page's widget, never a pinned one, once its `closing` says it may. If it was
@@ -140,6 +174,9 @@ class TabView(QStackedWidget):
             place = self.position(page)
             self.select(self._pages[place + 1 if place + 1 < len(self._pages) else place - 1])
         self._pages.remove(page)
+        self._came.pop(page, None)
+        if not self.pages_of(page.group):
+            self._group_came.pop(page.group, None)
         self._focus.pop(page.widget, None)
         self.removeWidget(page.widget)
         page.widget.close()

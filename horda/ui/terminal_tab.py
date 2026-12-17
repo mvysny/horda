@@ -34,7 +34,8 @@ class TerminalTab(QWidget):
     """A tmux session in the VM, as `ssh -t web tmux attach` in a terminal shows it: a new one,
     whose login shell starts in `folder`, or where the shell of the terminal marked `follow` is; or
     the session that the VM listed, `listed`, which started in `folder`. With `lazygit`, the new
-    session runs lazygit there instead of the shell, see D_lazygit. It goes through `master`, the
+    session runs lazygit there instead of the shell, see D_lazygit. A new session keeps `group`,
+    the folder of the group of tabs it opens in, see shell.create. It goes through `master`, the
     connection to the VM that its terminals share, which the tab holds while it is open, as it does
     the VM's `apps`.
 
@@ -71,10 +72,12 @@ class TerminalTab(QWidget):
         listed: shell.Session | None = None,
         lazygit: bool = False,
         *,
+        group: str = "",
         qtermwidget: bool,
     ) -> None:
         super().__init__()
         self.vm = vm
+        self._group = group
         self._master = master
         self._apps = apps
         self.folder = folder
@@ -334,7 +337,7 @@ class TerminalTab(QWidget):
     def _create(self, route: ssh.Route, socket: str | None) -> None:
         attempt = self._attempt
         assert self.mark is not None
-        command = shell.create(self.folder, self._follow, self.mark, self.lazygit)
+        command = shell.create(self.folder, self._follow, self.mark, self.lazygit, self._group)
 
         def answered(answer: process.Answer) -> None:
             if attempt != self._attempt:

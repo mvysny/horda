@@ -3,8 +3,10 @@
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 from tests.window import (
+    button,
     click,
     focus,
+    labels,
     menu,
     menu_closed,
     menu_points_at,
@@ -47,6 +49,7 @@ def test_alt_a_shows_under_the_tab_what_can_be_done_there_with_its_keys(
         "Open in code-server Alt+I (greyed)",
         "Open in lazygit G (greyed)",
         "Close Tab Ctrl+Alt+W (greyed)",
+        "Close Project P (greyed)",
         "Go to Projects Alt+0 (greyed)",
         "Preferences ,",
     ]
@@ -62,6 +65,7 @@ def test_alt_a_shows_under_the_tab_what_can_be_done_there_with_its_keys(
         "Open in code-server Alt+I (greyed)",
         "Open in lazygit G",
         "Close Tab Ctrl+Alt+W",
+        "Close Project P",
         "Go to Projects Alt+0",
         "Preferences ,",
     ]
@@ -149,6 +153,25 @@ def test_t_in_the_menu_opens_a_terminal_and_alt_i_there_goes_back_to_the_page(
     menu_closed(window)
     # The page got none of the keys.
     assert page(window) == "/home/work/shop:"
+
+
+def test_p_in_the_menu_closes_every_tab_of_the_project(boxes, open_window, desktop, code_server):
+    """Each as its x does: a terminal asks first if something other than its shell runs."""
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api")
+    desktop.press("Alt+1")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
+    wait_until(lambda: prompted(window))
+    desktop.type("sleep 600")
+    desktop.press("Enter")
+    open_menu(window, desktop)
+    desktop.press("p")
+    wait_until(lambda: tab_order(window) == ["Projects", "[>_ shop]", "api"])
+    wait_until(lambda: "Still running: sleep" in labels(window))
+    button(window, "End the session").click()
+    wait_until(lambda: tab_order(window) == ["Projects", "[api]"])
 
 
 def test_t_in_the_menu_on_projects_opens_a_terminal_at_the_row_that_has_the_focus(

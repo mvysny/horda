@@ -1,7 +1,7 @@
 """What Horda remembers between two runs: the boxes the user added, each VM's port and colour, how
-far the pages are zoomed, the terminals' theme and font, the folders opened last, whether Horda
-connects only to VMs whose network is clean, whether the pages are drawn with the GPU, and whether
-Alt with the arrows changes and moves the tabs."""
+far the pages are zoomed, the terminals' theme and font, the folders opened last and their digits,
+whether Horda connects only to VMs whose network is clean, whether the pages are drawn with the GPU,
+and whether Alt with the arrows changes the tabs."""
 
 import json
 import math
@@ -12,6 +12,7 @@ from pathlib import Path
 
 from horda import boxes
 from horda.boxes import Box
+from horda.recent import DIGITS, Opened
 
 COLOUR = re.compile(r"#[0-9a-f]{6}")
 
@@ -28,11 +29,10 @@ class _Saved:
     zoom: float
     theme: str | None
     font: str | None
-    recent: list[tuple[str, str]]
+    recent: list[Opened]
     only_clean: bool
     gpu: bool
     arrows: bool
-    arrows_move: bool
     qtermwidget: bool
 
 
@@ -67,8 +67,8 @@ def font(path: Path) -> str | None:
     return _read(path).font
 
 
-def recent(path: Path) -> list[tuple[str, str]]:
-    """The folders opened last, see horda.recent."""
+def recent(path: Path) -> list[Opened]:
+    """The folders opened last and their digits, see horda.recent."""
     return _read(path).recent
 
 
@@ -93,12 +93,6 @@ def arrows_change_tabs(path: Path) -> bool:
     """Whether Alt with the arrows changes the tabs in place of Alt with the page keys, see
     horda.tab_keys; not until the user says so."""
     return _read(path).arrows
-
-
-def arrows_move_tabs(path: Path) -> bool:
-    """Whether Shift+Alt with the arrows moves the tabs in place of Shift+Alt with the page keys,
-    while the arrows change them, see horda.tab_keys; not until the user says so."""
-    return _read(path).arrows_move
 
 
 def save(path: Path, added: list[Box]) -> None:
@@ -131,7 +125,7 @@ def save_font(path: Path, description: str) -> None:
     _write(path, replace(_read(path), font=description))
 
 
-def save_recent(path: Path, given: list[tuple[str, str]]) -> None:
+def save_recent(path: Path, given: list[Opened]) -> None:
     """Replaces the folders opened last; the rest stays."""
     _write(path, replace(_read(path), recent=given))
 
@@ -156,11 +150,6 @@ def save_arrows_change_tabs(path: Path, on: bool) -> None:
     _write(path, replace(_read(path), arrows=on))
 
 
-def save_arrows_move_tabs(path: Path, on: bool) -> None:
-    """Replaces whether Shift+Alt with the arrows moves the tabs; the rest stays."""
-    _write(path, replace(_read(path), arrows_move=on))
-
-
 def _read(path: Path) -> _Saved:
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
@@ -168,11 +157,13 @@ def _read(path: Path) -> _Saved:
         # The first versions had none of these.
         given, painted = saved.get("ports", {}), saved.get("colours", {})
         level, theme, font = saved.get("zoom", 1), saved.get("theme"), saved.get("font")
-        opened = [(folder["vm"], folder["path"]) for folder in saved.get("recent", [])]
+        opened = [
+            Opened(folder["vm"], folder["path"], folder.get("digit"))
+            for folder in saved.get("recent", [])
+        ]
         clean = saved.get("only_clean_networks", False)
         gpu = saved.get("pages_use_gpu", True)
         arrows = saved.get("arrows_change_tabs", False)
-        arrows_move = saved.get("arrows_move_tabs", False)
         qtermwidget = saved.get("terminals_use_qtermwidget", True)
         if not all(isinstance(vm, str) and type(port) is int for vm, port in given.items()):
             raise ValueError("a port is no number")
@@ -185,20 +176,20 @@ def _read(path: Path) -> _Saved:
             raise ValueError("the theme is no name")
         if not (font is None or isinstance(font, str)):
             raise ValueError("the font is no name")
-        if not all(isinstance(vm, str) and isinstance(path, str) for vm, path in opened):
+        if not all(isinstance(each.vm, str) and isinstance(each.path, str) for each in opened):
             raise ValueError("a recent folder is no VM and path")
+        if not all(each.digit is None or _is_digit(each.digit) for each in opened):
+            raise ValueError("a recent folder's digit is not 1 to 9")
         if type(clean) is not bool:
             raise ValueError("only_clean_networks is neither true nor false")
         if type(gpu) is not bool:
             raise ValueError("pages_use_gpu is neither true nor false")
         if type(arrows) is not bool:
             raise ValueError("arrows_change_tabs is neither true nor false")
-        if type(arrows_move) is not bool:
-            raise ValueError("arrows_move_tabs is neither true nor false")
         if type(qtermwidget) is not bool:
             raise ValueError("terminals_use_qtermwidget is neither true nor false")
     except FileNotFoundError:
-        return _Saved([], {}, {}, 1.0, None, None, [], False, True, False, False, True)
+        return _Saved([], {}, {}, 1.0, None, None, [], False, True, False, True)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise StateError(f"Can't read {path}: {e!r}") from e
     return _Saved(
@@ -212,9 +203,13 @@ def _read(path: Path) -> _Saved:
         clean,
         gpu,
         arrows,
-        arrows_move,
         qtermwidget,
     )
+
+
+def _is_digit(given: object) -> bool:
+    """A number 1 to 9, and not `true`, which Python takes for 1."""
+    return type(given) is int and given in DIGITS
 
 
 def _write(path: Path, saved: _Saved) -> None:
@@ -222,7 +217,10 @@ def _write(path: Path, saved: _Saved) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     new = path.with_suffix(".new")
     hosts = [box.host for box in saved.boxes]
-    recent = [{"vm": vm, "path": folder} for vm, folder in saved.recent]
+    recent = [
+        {"vm": each.vm, "path": each.path} | ({} if each.digit is None else {"digit": each.digit})
+        for each in saved.recent
+    ]
     text = {
         "boxes": hosts,
         "ports": saved.ports,
@@ -234,7 +232,6 @@ def _write(path: Path, saved: _Saved) -> None:
         "only_clean_networks": saved.only_clean,
         "pages_use_gpu": saved.gpu,
         "arrows_change_tabs": saved.arrows,
-        "arrows_move_tabs": saved.arrows_move,
         "terminals_use_qtermwidget": saved.qtermwidget,
     }
     new.write_text(json.dumps(text, indent=2), encoding="utf-8")

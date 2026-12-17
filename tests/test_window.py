@@ -25,20 +25,22 @@ from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen, local_port
 from horda.colours import PALETTE
 from horda.desktop_entry import CHECKOUT, entry
 from horda.gpu import Gpu
+from horda.recent import Opened
 from horda.ui import preferences, projects_tab, vm_row
 from horda.ui.title_bar import close_icon
 from horda.ui.window import Window, terminal_icon
 from tests.desktop import Desktop, wait_until
 from tests.window import (
+    bands,
     button,
     click,
     close,
     colour_dialog,
     dots,
-    drag_tab,
     fetch,
     focus,
     groups,
+    label_of,
     labels,
     meters,
     new_box,
@@ -311,7 +313,7 @@ def test_down_goes_from_the_search_to_the_first_row_and_up_back(
 ):
     web = boxes.vm("local", "web", "work/shop", "work/shelf")
     code_server(web)
-    state.save_recent(state_path, [(vm_id(web), "work/shelf")])
+    state.save_recent(state_path, [Opened(vm_id(web), "work/shelf")])
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
     assert focus() is search(window)
@@ -330,7 +332,7 @@ def test_down_goes_from_the_search_to_the_first_row_and_up_back(
 
 def test_the_boxes_go_beside_the_projects_in_a_wide_window(boxes, open_window, desktop, state_path):
     web = boxes.vm("local", "web", "work/shop", "work/shelf")
-    state.save_recent(state_path, [(vm_id(web), "work/shelf")])
+    state.save_recent(state_path, [Opened(vm_id(web), "work/shelf")])
     window = open_window(wide=True)
     wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
 
@@ -359,7 +361,9 @@ def test_the_keys_go_through_the_projects_before_the_boxes_beside_them(
     """The first VM's row is higher up than the first recent folder's, which has the search above
     it: the keys still go down the projects first, as they read."""
     web = boxes.vm("local", "web", "work/shop", "work/shelf")
-    state.save_recent(state_path, [(vm_id(web), "work/shop"), (vm_id(web), "work/shelf")])
+    state.save_recent(
+        state_path, [Opened(vm_id(web), "work/shop"), Opened(vm_id(web), "work/shelf")]
+    )
     window = open_window(wide=True)
     wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
     for title in ("shop", "shelf", "web"):
@@ -375,7 +379,11 @@ def test_the_keys_go_through_the_projects_before_the_boxes_beside_them(
 
 def test_leaves_out_a_recent_folder_that_is_gone(boxes, open_window, state_path):
     web = boxes.vm("local", "web", "work/shop")
-    recent = [(vm_id(web), "work/shop"), (vm_id(web), "work/api"), ("0-gone", "work/old")]
+    recent = [
+        Opened(vm_id(web), "work/shop"),
+        Opened(vm_id(web), "work/api"),
+        Opened("0-gone", "work/old"),
+    ]
     state.save_recent(state_path, recent)
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
@@ -384,7 +392,9 @@ def test_leaves_out_a_recent_folder_that_is_gone(boxes, open_window, state_path)
 
 def test_keeps_a_recent_folder_inside_a_project(boxes, open_window, state_path):
     web = boxes.vm("local", "web", "work/shop/.git", "work/shop/api")
-    state.save_recent(state_path, [(vm_id(web), "work/shop/api"), (vm_id(web), "work/old/api")])
+    state.save_recent(
+        state_path, [Opened(vm_id(web), "work/shop/api"), Opened(vm_id(web), "work/old/api")]
+    )
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
     assert list(rows(window)) == ["api", "web"]
@@ -397,7 +407,7 @@ def test_a_recent_folder_starts_its_vm_and_its_tab_waits_until_it_booted(
     code_server(web)
     address = (web / "address").read_text()
     (web / "address").write_text("")  # it boots, and has none yet
-    state.save_recent(state_path, [(vm_id(web), "work/shop")])
+    state.save_recent(state_path, [Opened(vm_id(web), "work/shop")])
     window = open_window("tower")
     wait_until(lambda: rows(window).get("shop") == "~/work/shop · off [web on tower]")
     desktop.press("Tab")
@@ -424,7 +434,7 @@ def test_says_why_the_vm_of_a_recent_folder_does_not_start(
     web = boxes.vm("local", "web", "work/shop", state="off")
     code_server(web)
     (web / "cannot-start").touch()
-    state.save_recent(state_path, [(vm_id(web), "work/shop")])
+    state.save_recent(state_path, [Opened(vm_id(web), "work/shop")])
     window = open_window()
     wait_until(lambda: "shop" in rows(window))
     desktop.press("Tab")
@@ -449,7 +459,7 @@ def test_says_when_it_can_not_keep_a_recent_folder(boxes, open_window, desktop, 
 
 def test_delete_or_the_x_forgets_a_recent_folder_at_once(boxes, open_window, desktop, state_path):
     web = boxes.vm("local", "web", "work/shop", "work/api", "work/docs")
-    shop, api, docs = ((vm_id(web), f"work/{name}") for name in ("shop", "api", "docs"))
+    shop, api, docs = (Opened(vm_id(web), f"work/{name}") for name in ("shop", "api", "docs"))
     state.save_recent(state_path, [shop, api, docs])
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 4 folders")
@@ -498,7 +508,9 @@ def test_the_recent_matches_come_first_and_not_again_after_them(
     web = boxes.vm("local", "web", "work/shop", "work/shelf")
     code_server(web)
     attic = boxes.vm("local", "attic", "work/shell", state="off")
-    state.save_recent(state_path, [(vm_id(web), "work/shelf"), (vm_id(attic), "work/shell")])
+    state.save_recent(
+        state_path, [Opened(vm_id(web), "work/shelf"), Opened(vm_id(attic), "work/shell")]
+    )
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
     desktop.type("sh")
@@ -718,7 +730,7 @@ def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_
         wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
         desktop.press("Alt+Home")
         wait_until(lambda: "web" in rows(window))
-    # The digits count the tabs after Projects.
+    # Alt and a digit go to the folder that has it, as Recent gives them out.
     desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.press("Alt+PageDown")
@@ -727,7 +739,7 @@ def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
-    # A digit without a tab changes nothing; Alt+0 is Projects, as Alt+Home is.
+    # A digit that no folder has changes nothing; Alt+0 is Projects, as Alt+Home is.
     desktop.press("Alt+3")
     desktop.press("Alt+0")
     wait_until(lambda: tab_order(window)[0] == "[Projects]")
@@ -753,28 +765,79 @@ def test_alt_0_puts_the_focus_in_the_search_wherever_it_was_in_projects(
     wait_until(lambda: page(window) == "/home/work/api:")
 
 
-def test_shift_alt_page_keys_move_the_tab_but_never_before_projects(
+def test_shift_alt_page_keys_go_to_the_first_tab_of_the_group_before_or_after(
     boxes, open_window, desktop, code_server
 ):
+    """Before the first group, Projects. No tab moves: Shift+Alt and the arrows are the page's."""
     code_server(boxes.vm("local", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
+    desktop.press("Alt+1")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
+    desktop.press("Shift+Alt+PageDown")
+    wait_until(lambda: page(window) == "/home/work/api:")
+    desktop.press("Shift+Alt+PageDown")
+    desktop.press("Shift+Alt+PageUp")
+    wait_until(lambda: tab_order(window)[1] == "[shop]")
+    desktop.press("Shift+Alt+PageUp")
+    wait_until(lambda: tab_order(window)[0] == "[Projects]")
+    desktop.press("Shift+Alt+PageDown")
+    wait_until(lambda: tab_order(window)[1] == "[shop]")
+    desktop.press("Shift+Alt+Right")
+    desktop.type("x")
+    wait_until(lambda: page(window) == "/home/work/shop:M-ArrowRightx")
+    assert tab_order(window) == ["Projects", "[shop]", ">_ shop", "api"]
+
+
+def test_alt_and_a_digit_go_to_the_folder_that_has_it_and_open_it_if_it_has_no_tabs(
+    boxes, open_window, desktop, code_server, state_path
+):
+    """The first tab of its group, and again the next; Recent shows the digit. It stays with the
+    folder: after its tabs are closed, and after a restart."""
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api")
+    wait_until(lambda: bands(window) == ["1: shop | IDE", "2: api | IDE"])
+    assert "Alt+1" in labels(window) and "Alt+2" in labels(window)
+    desktop.press("Alt+1")
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
+    desktop.press("Alt+1")
+    wait_until(lambda: tab_order(window)[1] == "[shop]")
+    desktop.press("Alt+1")
+    wait_until(lambda: tab_order(window)[2] == "[>_ shop]")
     desktop.press("Alt+2")
     wait_until(lambda: page(window) == "/home/work/api:")
-    desktop.press("Shift+Alt+PageUp")
-    wait_until(lambda: titles(window) == ["api", "shop"])
-    desktop.press("Shift+Alt+PageUp")
-    desktop.press("Alt+Home")
-    wait_until(lambda: "web" in rows(window))
-    desktop.press("Shift+Alt+PageDown")
-    desktop.press("Alt+1")
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: titles(window) == ["shop", ">_ shop"])
+    desktop.press("Alt+2")
     wait_until(lambda: page(window) == "/home/work/api:")
-    assert titles(window) == ["api", "shop"]
-    desktop.press("Shift+Alt+PageDown")
-    wait_until(lambda: titles(window) == ["shop", "api"])
-    # The tab that moved is still shown, and its page has the keys.
-    desktop.type("x")
-    wait_until(lambda: page(window) == "/home/work/api:x")
+    assert titles(window) == ["shop", ">_ shop", "api"]
+    close(window)
+    assert [each.digit for each in state.recent(state_path)] == [2, 1]
+    window = open_window()
+    wait_until(lambda: tab_order(window) == ["[Projects]", ">_ shop"], 10)
+    desktop.press("Alt+2")
+    wait_until(lambda: page(window) == "/home/work/api:")
+    wait_until(lambda: bands(window) == ["1: shop | >_ shop", "2: api | [IDE]"])
+
+
+def test_a_folder_gets_no_digit_once_all_nine_are_taken_and_its_group_comes_last(
+    boxes, open_window, desktop, code_server
+):
+    names = ("ant", "bee", "cat", "dog", "eel", "fox", "gnu", "hen", "jay", "kea")
+    code_server(boxes.vm("local", "web", *(f"work/{name}" for name in names)))
+    window = open_window()
+    open_tabs(window, desktop, *names)
+    expected = [f"{digit}: {name} | IDE" for digit, name in enumerate(names[:-1], 1)]
+    wait_until(lambda: bands(window) == [*expected, "kea | IDE"])
+    # Forgotten, a folder gives its digit back, for the next one opened without one.
+    row(window, "ant").setFocus()
+    desktop.press("Delete")
+    wait_until(lambda: bands(window)[-2:] == ["ant | IDE", "kea | IDE"])
+    open_folder(window, desktop, "kea")
+    wait_until(lambda: bands(window)[0] == "1: kea | [IDE]")
 
 
 def test_with_the_switch_alt_and_the_arrows_change_the_tabs_in_place_of_the_page_keys(
@@ -785,64 +848,26 @@ def test_with_the_switch_alt_and_the_arrows_change_the_tabs_in_place_of_the_page
     open_tabs(window, desktop, "shop", "api")
     switch = preferences_switch(window, desktop, preferences.ARROWS)
     assert not switch.isChecked()
-    assert shown_switch(window, preferences.MOVE_ARROWS) is None
     desktop.press(" ")
     wait_until(lambda: state.arrows_change_tabs(state_path))
-    # Moving the tabs with them too shows now, and is off until the user says so.
-    wait_until(lambda: shown_switch(window, preferences.MOVE_ARROWS) is not None)
-    assert not shown_switch(window, preferences.MOVE_ARROWS).isChecked()
     desktop.press("Escape")
     preferences_closed(window)
     desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.press("Alt+Right")
     wait_until(lambda: page(window) == "/home/work/api:")
-    # Shift+Alt with the arrows stays code-server's selection; the page keys still move the tab.
+    # Shift+Alt with the arrows stays code-server's selection; with the page keys it still goes to
+    # the group before.
     desktop.press("Shift+Alt+Left")
     desktop.press("Alt+PageDown")
     wait_until(lambda: page(window) == "/home/work/api:M-ArrowLeftM-PageDown")
     desktop.press("Shift+Alt+PageUp")
-    wait_until(lambda: titles(window) == ["api", "shop"])
+    wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.press("Alt+Left")
-    wait_until(lambda: tab_order(window) == ["[Projects]", "api", "shop"])
+    wait_until(lambda: tab_order(window) == ["[Projects]", "shop", "api"])
     close(window)
     window = open_window()
     assert preferences_switch(window, desktop, preferences.ARROWS).isChecked()
-
-
-def test_with_both_switches_shift_alt_and_the_arrows_move_the_tabs_until_the_first_is_off(
-    boxes, open_window, desktop, code_server, state_path
-):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
-    state.save_arrows_change_tabs(state_path, True)
-    window = open_window()
-    open_tabs(window, desktop, "shop", "api")
-    preferences_switch(window, desktop, preferences.MOVE_ARROWS)
-    desktop.press(" ")
-    wait_until(lambda: state.arrows_move_tabs(state_path))
-    desktop.press("Escape")
-    preferences_closed(window)
-    desktop.press("Alt+2")
-    wait_until(lambda: page(window) == "/home/work/api:")
-    desktop.press("Shift+Alt+Left")
-    wait_until(lambda: titles(window) == ["api", "shop"])
-    desktop.press("Shift+Alt+PageDown")
-    wait_until(lambda: page(window) == "/home/work/api:M-PageDown")
-    assert titles(window) == ["api", "shop"]
-    # With the arrows off, moving with them is hidden and counts no more.
-    desktop.press("Alt+Home")
-    wait_until(lambda: "web" in rows(window))
-    preferences_switch(window, desktop, preferences.ARROWS)
-    desktop.press(" ")
-    wait_until(lambda: shown_switch(window, preferences.MOVE_ARROWS) is None)
-    desktop.press("Escape")
-    preferences_closed(window)
-    desktop.press("Alt+1")
-    wait_until(lambda: page(window) == "/home/work/api:M-PageDown")
-    desktop.press("Shift+Alt+Right")
-    wait_until(lambda: page(window) == "/home/work/api:M-PageDownM-ArrowRight")
-    desktop.press("Shift+Alt+PageDown")
-    wait_until(lambda: titles(window) == ["shop", "api"])
 
 
 def test_alt_and_the_arrows_change_the_tabs_also_when_the_switch_can_not_be_kept(
@@ -861,36 +886,21 @@ def test_alt_and_the_arrows_change_the_tabs_also_when_the_switch_can_not_be_kept
     wait_until(lambda: page(window) == "/home/work/shop:")
 
 
-def test_the_pointer_drags_a_tab_to_another_place(boxes, open_window, desktop, code_server):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api", "work/docs"))
-    window = open_window()
-    open_tabs(window, desktop, "shop", "api", "docs")
-    drag_tab(window, desktop, "shop", "docs")
-    wait_until(lambda: titles(window) == ["api", "docs", "shop"])
-    drag_tab(window, desktop, "docs", "api")
-    wait_until(lambda: titles(window) == ["docs", "api", "shop"])
-    # The tab that was dragged is shown, and its page has the keys.
-    desktop.type("x")
-    wait_until(lambda: page(window) == "/home/work/docs:x")
-    # Onto Projects, it goes right after it: Projects stays first.
-    drag_tab(window, desktop, "shop", "Projects")
-    wait_until(lambda: titles(window) == ["shop", "docs", "api"])
-
-
-def test_a_tab_dropped_off_the_tabs_stays_where_it_was_with_its_page(
+def test_a_click_on_a_groups_label_does_what_alt_and_its_digit_do(
     boxes, open_window, desktop, code_server
 ):
     code_server(boxes.vm("local", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
-    desktop.type("x")
-    wait_until(lambda: page(window) == "/home/work/shop:x")
-    drag_tab(window, desktop, "shop", down=300)
-    # A page loaded anew would have lost the x.
-    desktop.type("y")
-    wait_until(lambda: page(window) == "/home/work/shop:xy")
-    assert titles(window) == ["shop", "api"]
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
+    click(window, desktop, label_of(window, "api"))
+    wait_until(lambda: page(window) == "/home/work/api:")
+    click(window, desktop, label_of(window, "shop"))
+    wait_until(lambda: tab_order(window)[1] == "[shop]")
+    click(window, desktop, label_of(window, "shop"))
+    wait_until(lambda: tab_order(window)[2] == "[>_ shop]")
 
 
 def test_a_click_shows_a_tab_and_its_x_or_the_middle_button_closes_one(
@@ -932,44 +942,49 @@ def test_ctrl_alt_w_closes_the_tab_that_is_shown_but_never_projects(
     assert tab_order(window) == ["[Projects]", "api"]
 
 
-def test_the_tabs_follow_horda_in_the_title_bar_and_wrap_onto_more_rows(
+def test_the_tabs_follow_horda_in_the_title_bar_and_wrap_onto_more_rows_a_group_at_a_time(
     boxes, open_window, desktop, code_server
 ):
     names = ("shop-storefront", "billing-payments", "user-documentation")
     code_server(boxes.vm("local", "web", *(f"work/{name}" for name in names)))
     window = open_window()
-    open_tabs(window, desktop, *names)
-    window.resize(600, 500)
+    for name in names:
+        open_folder(window, desktop, name)
+        wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
+        desktop.press("Alt+t")
+        wait_until(lambda name=name: f"[>_ {name}]" in tab_order(window))
+        desktop.press("Alt+Home")
+        wait_until(lambda: "web" in rows(window))
+    window.resize(700, 500)
     shown = [tab(window, title) for title in ["Projects", *titles(window)]]
 
     def places() -> list[QPoint]:
         return [shown_tab.mapTo(window, QPoint()) for shown_tab in shown]
 
-    wait_until(lambda: window.width() == 600 and len({place.y() for place in places()}) > 1)
+    wait_until(lambda: window.width() == 700 and len({place.y() for place in places()}) > 1)
     name = next(w for w in widgets(window) if isinstance(w, QLabel) and w.text() == "Horda")
     assert name.mapTo(window, QPoint()).x() < places()[0].x()
-    assert all(place.x() + t.width() <= 600 for t, place in zip(shown, places(), strict=True))
+    assert all(place.x() + t.width() <= 700 for t, place in zip(shown, places(), strict=True))
+    # A group's label and its tabs on one row.
+    for title in names:
+        tops = {label_of(window, title).mapTo(window, QPoint()).y()}
+        tops |= {tab(window, t).mapTo(window, QPoint()).y() for t in (title, f">_ {title}")}
+        assert len(tops) == 1, title
     # Each as wide as its title needs, and no wider.
     for shown_tab in shown:
         assert shown_tab.width() == shown_tab.sizeHint().width()
 
 
-def test_the_first_ten_tabs_show_the_digit_that_alt_takes_to_them(
-    boxes, open_window, desktop, code_server
-):
-    names = ("ant", "bee", "cat", "dog", "eel", "fox", "gnu", "hen", "jay", "kea")
-    code_server(boxes.vm("local", "web", *(f"work/{name}" for name in names)))
+def test_only_projects_shows_a_digit_on_its_tab(boxes, open_window, desktop, code_server):
+    """The others' digits are on their groups' labels."""
+    code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
-    open_tabs(window, desktop, *names)
-    wait_until(lambda: tab_keys(window) == [f"{n}:" for n in range(10)] + [""])
-    # A digit belongs to the place, not to the tab: one moved there takes it.
-    desktop.press("Alt+9")
-    wait_until(lambda: page(window) == "/home/work/jay:")
-    desktop.press("Shift+Alt+PageDown")
-    wait_until(lambda: titles(window)[-2:] == ["kea", "jay"])
-    assert tab_keys(window)[-2:] == ["9:", ""]
-    desktop.press("Ctrl+Alt+w")
-    wait_until(lambda: tab_keys(window) == [f"{n}:" for n in range(10)])
+    open_tabs(window, desktop, "shop")
+    desktop.press("Alt+1")
+    desktop.press("Alt+t")
+    wait_until(lambda: len(titles(window)) == 2)
+    assert tab_keys(window) == ["0:", "", ""]
+    wait_until(lambda: bands(window) == ["1: shop | IDE [>_ shop]"])
 
 
 def test_other_keys_that_change_tabs_elsewhere_go_to_the_page(
@@ -1364,8 +1379,29 @@ def test_a_folder_that_the_page_opens_gets_a_tab_after_the_page(
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.type("w")
     wait_until(lambda: page(window) == "/home/work/shop-wt:")
-    assert titles(window) == ["shop", "shop-wt", "api"]
+    # In a group of its own, without a digit, as Recent didn't open it.
+    assert titles(window) == ["shop", "api", "shop-wt"]
+    wait_until(lambda: bands(window) == ["1: shop | IDE", "2: api | IDE", "shop-wt | [IDE]"])
     assert not (boxes.root / "opened").exists()
+
+
+def test_a_worktree_inside_a_project_gets_a_group_after_the_projects_without_a_digit(
+    boxes, open_window, desktop, code_server
+):
+    """Its label names the project, and the worktree under it, as code-server opens it."""
+    vm = boxes.vm("local", "web", "work/shop/.git", "work/api/.git", "work/shop/.claude/worktrees")
+    code_server(vm)
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api")
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.type("t")
+    wait_until(lambda: page(window) == "/home/work/shop/.claude/worktrees/fix:")
+    wait_until(lambda: bands(window) == ["1: shop | IDE", "shop/fix | [IDE]", "2: api | IDE"])
+    desktop.press("Alt+t")
+    wait_until(
+        lambda: bands(window) == ["1: shop | IDE", "shop/fix | IDE [>_ fix]", "2: api | IDE"]
+    )
 
 
 def test_an_app_opens_in_the_normal_browser_at_a_port_of_horda_s_own(

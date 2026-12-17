@@ -108,6 +108,14 @@ def test_a_listing_has_its_folders_and_those_inside_its_projects():
     assert not any(map(listing.has, ["wor", "work/shopping", "work/shopping/x", "music"]))
 
 
+def test_a_listing_knows_the_project_that_holds_a_folder():
+    listing = Listing(projects=b"work/shop\0work/api\0", others=b"work\0")
+    assert listing.holder("work/shop/.claude/worktrees/x") == "work/shop"
+    assert listing.holder("work/api/src") == "work/api"
+    # Never the folder itself, nor one that only starts as a project does.
+    assert [listing.holder(path) for path in ["work/shop", "work", "work/shopping/x"]] == [None] * 3
+
+
 def test_finds_letters_in_order_in_every_vm():
     listings = {
         WEB: Listing(projects=b"work/shop-api\0", others=b"work\0"),

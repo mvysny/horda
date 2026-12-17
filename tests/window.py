@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from horda.ui.action_menu import ActionMenu
+from horda.ui.code_tab import CodeTab
 from horda.ui.folder_list import FolderRow
 from horda.ui.preferences import Preferences
 from horda.ui.projects_tab import NEW_BOX
@@ -33,7 +34,7 @@ from horda.ui.rows import Group, Row, Spinner
 from horda.ui.tab_view import Page
 from horda.ui.terminal_tab import TerminalTab
 from horda.ui.terminal_view import TerminalView
-from horda.ui.title_bar import Tab
+from horda.ui.title_bar import GroupLabel, Tab
 from horda.ui.toasts import Toast
 from horda.ui.vm_row import STATUS, VMRow
 from horda.ui.window import Window, lazygit_icon, terminal_icon
@@ -184,17 +185,52 @@ def titles(window: Window) -> list[str]:
 
 
 def tab_keys(window: Window) -> list[str]:
-    """The digit that each tab shows before its title, as `1:`, Projects' first; empty if none."""
+    """The digit that each tab shows before its title, as `0:` on Projects; empty if none."""
     return [tab.key for tab in _tabs(window)]
 
 
+def label_of(window: Window, name: str) -> GroupLabel:
+    """The label of the group that names this folder or VM first."""
+    shown = (w for w in widgets(window) if isinstance(w, GroupLabel))
+    found = next((label for label in shown if label.said.name == name), None)
+    if found is None:
+        raise AssertionError(f"no group {name!r}")
+    return found
+
+
+def bands(window: Window) -> list[str]:
+    """Each group in the title bar, in its order: its label, as `1: shop`, `🖥 web` for a VM's own
+    group, or `shop/x` for a folder inside the project `shop`; then, after `|`, what each of its
+    tabs says, after `>_ ` for a terminal and `⎇` alone for lazygit, the one that is shown in
+    brackets. In the order they are on the screen, which the bar lays out a moment after the view
+    changed: wait for it, as `tab_order` needn't."""
+    shown = window.tabs.selected()
+    found = []
+    for label in sorted((w for w in widgets(window) if isinstance(w, GroupLabel)), key=_top):
+        said = label.said
+        name = f"{said.name}/{said.under}" if said.under else said.name
+        name = f"🖥 {name}" if said.vm else name
+        name = name if said.digit is None else f"{said.digit}: {name}"
+        band = label.parentWidget()
+        texts = []
+        for each in sorted((w for w in widgets(band) if isinstance(w, Tab)), key=_top):
+            text, widget = each.text, each.page.widget
+            if isinstance(widget, TerminalTab):
+                text = "⎇" if widget.lazygit else f">_ {text}"
+            texts.append(f"[{text}]" if each.page is shown else text)
+        found.append(f"{name} | {' '.join(texts)}")
+    return found
+
+
 def said(page: Page) -> str:
-    """What a page's tab says: its title, after `>_ ` if its icon is a terminal's, or after `⎇ `
-    if it is lazygit's."""
-    if page.icon is terminal_icon():
-        return f">_ {page.title}"
-    if page.icon is lazygit_icon():
-        return f"⎇ {page.title}"
+    """Which page it is: its folder's own name, after `>_ ` for a terminal, or after `⎇ ` for
+    lazygit. Its tab says less, as its group's label names the folder: see `bands`."""
+    widget = page.widget
+    if isinstance(widget, TerminalTab):
+        assert page.icon is (lazygit_icon() if widget.lazygit else terminal_icon())
+        return f"{'⎇' if widget.lazygit else '>_'} {widget.name}"
+    if isinstance(widget, CodeTab):
+        return widget.folder.name
     return page.title
 
 
@@ -417,24 +453,6 @@ def scrolled(window: Window) -> int:
     """How far down the list shown in Projects is scrolled, in pixels."""
     area = next(w for w in widgets(window) if isinstance(w, QScrollArea))
     return area.verticalScrollBar().value()
-
-
-def drag_tab(
-    window: Window, desktop: Desktop, title: str, onto: str | None = None, down: float = 0
-) -> None:
-    """Drags the tab of this title with the pointer onto the place of another one, or this far
-    down, and drops it."""
-    start = _point_at(window, desktop, tab(window, title))
-    desktop.button(True)
-    end = start if onto is None else _centre(window, tab(window, onto))
-    x, y = end.x() - start.x(), down
-    # A first step past Qt's threshold starts the drag, also to a narrow tab next door; the rest go
-    # to the tab it is dropped on.
-    past = QApplication.startDragDistance() + 2
-    first = max(0.1, past / max(abs(x), abs(y)))
-    desktop.move(x * first, y * first, 1)
-    desktop.move(x * (1 - first), y * (1 - first), 9)
-    desktop.button(False)
 
 
 def point_at_text(window: Window, desktop: Desktop, text: str) -> TerminalView:

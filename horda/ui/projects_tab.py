@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QCloseEvent, QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 from horda import boxes, shell, state
 from horda.boxes import VM, Box
 from horda.colours import Colours
-from horda.folders import Folder
+from horda.folders import Folder, Listing
 from horda.guard import Guard
 from horda.ui.box_group import BoxGroup
 from horda.ui.folder_list import FolderList, FolderRow
@@ -56,7 +56,12 @@ class ProjectsTab(QWidget):
     folder, `""`; `on_preferences` is called by the preferences' button. Keeps the boxes the user
     adds, and the folders opened last, in the file at `state_path`; raises StateError if that file
     is unusable.
+
+    `regrouped` says that the digits of the folders, or the projects that hold them, may have
+    changed, so the groups of tabs, see D_tab_groups.
     """
+
+    regrouped = Signal()
 
     def __init__(
         self,
@@ -77,6 +82,8 @@ class ProjectsTab(QWidget):
         self._on_open = on_open
         self._on_sessions = on_sessions
         self._on_terminal = on_terminal
+        self._listings: dict[str, Listing] = {}
+        """Each VM's folders, by the VM's id, once it listed them."""
 
         self._search = QLineEdit(placeholderText="Type to find a folder in a running VM")
         self._search.setClearButtonEnabled(True)
@@ -192,6 +199,24 @@ class ProjectsTab(QWidget):
         """Gives the VM's folders its colour, which the user changed."""
         self._recent.paint(vm)
         self._folders.paint(vm)
+
+    def digit_of(self, vm: str, path: str) -> int | None:
+        """The digit that Alt takes to the tabs of the folder at `path` in the VM of this id, if
+        it has one, see recent.opened."""
+        return self._recent.digit_of((vm, path))
+
+    def holder(self, vm: str, path: str) -> str | None:
+        """The project that the VM of this id listed and that the folder is inside, see
+        Listing.holder; None if none does, or the VM hasn't listed its folders."""
+        listing = self._listings.get(vm)
+        return None if listing is None else listing.holder(path)
+
+    def open_digit(self, digit: int) -> bool:
+        """Opens the folder in Recent that has this digit, as its row does; False if none does."""
+        folder = self._recent.with_digit(digit)
+        if folder is not None:
+            self._open_recent(folder)
+        return folder is not None
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
@@ -353,9 +378,14 @@ class ProjectsTab(QWidget):
         # Back in the search, also if the folder was a recent one: in a row, Enter would open it
         # again, not search.
         self._search.setFocus()
-        self._on_open(folder)
-        self._recent.opened(folder)
+        self._open_recent(folder)
+
+    def _open_recent(self, folder: Folder) -> None:
+        """Into Recent first, so that its tab comes with its digit."""
+        self._recent.opened(folder, self.holder(folder.vm.id, folder.path) is not None)
         self._folders.set_recent(self._recent.shown)
+        self._on_open(folder)
+        self.regrouped.emit()
 
     def _forget(self, folder: Folder) -> None:
         self._recent.forget(folder)
@@ -363,13 +393,16 @@ class ProjectsTab(QWidget):
         if not self._recent.shown:
             # The focus may have been in the last row.
             self._search.setFocus()
+        self.regrouped.emit()
 
     def _folders_changed(self) -> None:
         listings = {vm: found for group in self._groups for vm, found in group.listings.items()}
+        self._listings = {vm.id: listing for vm, listing in listings.items()}
         self._recent.set_vms((vm for group in self._groups for vm in group.vms), listings)
         self._folders.set_recent(self._recent.shown)
         self._folders.set_listings(listings, any(group.looking for group in self._groups))
         self._show_problems()
+        self.regrouped.emit()
 
     def _show_problems(self) -> None:
         """Next to the matches, what may be missing from them; the boxes say it themselves."""

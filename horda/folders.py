@@ -90,6 +90,15 @@ class Listing:
             _lists(self.projects, name[:end]) for end in [*ends, len(name)]
         )
 
+    def holder(self, path: str) -> str | None:
+        """The listed project that the folder is inside, as a worktree is inside its project's
+        folder; never the folder itself. None if no project holds it."""
+        name = path.encode()
+        for end, byte in enumerate(name):
+            if byte == ord("/") and _lists(self.projects, name[:end]):
+                return name[:end].decode(errors="replace")
+        return None
+
 
 def parse_listing(output: bytes) -> Listing:
     """Reads what LIST_COMMAND printed, in whatever order. The folders inside a project are left

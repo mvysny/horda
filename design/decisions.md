@@ -322,7 +322,7 @@ breaks, and Horda's tabs have no developer tools.
 A terminal tab is what `ssh web` in GNOME's terminal is: the VM's programs need colours, a cursor
 that moves and whole screens of their own, such as an editor's, so what they print goes to the
 terminal as it is, qtermwidget or pyte (`D_qtermwidget`), which draws it (`R_qtermwidget`, `R_pyte`). What a terminal has a standard way to tell its surroundings may
-reach the window: the title that a program sets goes under its tab's title and ends its tooltip
+reach the window: the title that a program sets takes the place of its tab's title and ends its tooltip
 (`R_tmux`, `R_terminal_titles`), and a bell that it rings marks the tab (`D_bell`). Such things only
 tell; what would act on the host stays off. Neither terminal has a clipboard request, so one to
 set or read it (OSC 52) does nothing; neither opens a link that a program sets (OSC 8), qtermwidget
@@ -510,8 +510,8 @@ the shell went.
 
 code-server's own source control is too weak for reviewing what an agent changed, and Horda never
 looks inside its tabs, so it has no diff viewer of its own: it opens lazygit, a program in the VM.
-Alt+A and then G open it right after the tab, in the folder where Alt+T would open a terminal
-(`D_terminal_folder`); it has no key of its own (`D_keys`). Alt+T from its tab opens a terminal
+Alt+A and then G open it in the tab's group, after its code-server (`D_tab_groups`), in the folder
+where Alt+T would open a terminal (`D_terminal_folder`); it has no key of its own (`D_keys`). Alt+T from its tab opens a terminal
 where lazygit is: the repository's top folder (`R_lazygit`). Why lazygit alone, rather than a
 program that the user names: Horda has no config file, and a program by its name keeps the command
 Horda's own words.
@@ -621,37 +621,43 @@ window's buttons, a row of tabs takes a header bar's height off every page for n
 title bar is Horda's name, the tabs, and the window's buttons (`title_bar.TitleBar`).
 
 Every tab stays in sight: each is as wide as its title, and they wrap onto more rows when they
-don't fit. The window's buttons stay beside the first row, so they don't move when the tabs wrap.
+don't fit, a group at a time (`D_tab_groups`): each group is a band of the text's colour, faint,
+its label first, and the bar breaks between bands, inside one only if it is wider than a row. The
+window's buttons stay beside the first row, so they don't move when the tabs wrap.
 
-A title is the folder's own name, `api`, and the VM's colour tints the tab, a line of it under the
-one that is shown. The whole folder and the VM's name, `~/work/acme/api · web`, made every tab
-long, and the colour already says the VM; a dot of it in front said so less at a glance than the
-tint does. Two folders of the same name then look alike, which is rare among the projects one
-works on: the tooltip tells them apart. A terminal's tab is titled as its folder's is, so it has a
-terminal's icon; a folder's tab has none, so that the terminals stand out.
+The folder's own name, `api`, is on its group's label, once, rather than on each tab, and the VM's
+colour tints each tab, a line of it under the one that is shown. The whole folder and the VM's
+name, `~/work/acme/api · web`, made every tab long, and the colour already says the VM; a dot of it
+in front said so less at a glance than the tint does. Two folders of the same name then look
+alike, which is rare among the projects one works on: the tooltip tells them apart. A label is the
+digit, paler, as `1:`, and the name in semibold; a VM's own group has a computer's icon before the
+VM's name, so that `web` doesn't read as a project of that name. A folder inside a project, as a
+worktree is, has its label on two lines: the project's name, and under it the folder's own,
+smaller and paler, cut at `title_bar.UNDER_WIDTH`. In one line, `shop › faster-terminal`, the
+labels made the groups take more width than the tabs had before them: in the mockups of
+2026-12-17, nine tabs in one row took 1682 pixels in groups and 1548 before; with the worktree's
+label on two lines, and the terminals' titles at 120 pixels, 1541.
 
-Under a terminal's title goes the title that its program set, smaller and paler, such as an agent's
-`✳ Claude Code` (`D_terminal_escapes`). The digit and the icon are on the title's line, not in the
-middle beside the two lines: the digit's text then sits on the title's baseline, where centred in
-a box of its own it came out a pixel off, and the program's title takes the width under them too.
-While there is one, the tab is as wide as it needs, `title_bar.SUBTITLE_WIDTH`, whatever it says,
-and a longer one is cut short: a width that followed the text would move every tab after it at each
-change, and a program may change it many times a second, as a spinner in it would. Every tab is as
-tall as two lines need, so that the bar doesn't grow when a title comes: with Qt's 9 points that is
-a header bar button's 34 pixels, with GNOME's 11 points about 40. Why not in the folder's place: the
-folder says which tab it is, and stays. Why not after it, on the same line: the tabs would be wider
-still, and would wrap sooner.
+Each tab is one line. code-server's says `IDE`; lazygit's is its icon alone; a terminal's is a
+terminal's icon and the title its program set, such as an agent's `✳ Claude Code`, or fish's
+folder, which fish sets as its title (`D_terminal_escapes`); its folder's name while nothing set
+one. Its title is as wide as `title_bar.CHANGING_WIDTH` whatever it says, and a longer one is cut
+short: a width that followed the text would move every tab after it at each change, and a program
+may change it many times a second, as a spinner in it would. Why not under the folder's name, on a
+second line, as the tabs had it before the groups: the label says the folder now, and a line of
+its own made every terminal's tab wider. Every tab and label is as tall as two lines need, so that
+the bar doesn't grow when a worktree's group comes: with Qt's 9 points that is a header bar
+button's 34 pixels, with GNOME's 11 points about 40.
 
 Why not `Adw.TabBar`: it keeps its tabs on one row and scrolls them (`R_adw_tab_bar`), so a tab
 that doesn't fit is out of sight, which wrapping is there to prevent. It takes action widgets at
 its ends, and so could hold the window's buttons, but it doesn't wrap.
 
-The price is a tab bar of Horda's own: the click, the drag onto another tab, the `×` and the middle
-button, and the look of a tab, which follows a flat button in a header bar; and none of
-`Adw.TabBar`'s animations. A tab dropped off the tabs stays where it was. `Adw.TabBar` took a tab
-dragged out of the bar out of its view until it was dropped, so that its page loaded anew and its
-terminal connected again (`R_adw_tab_bar`); that is gone too. And many tabs take rows off the page,
-where scrolled they would take one.
+The price is a tab bar of Horda's own: the click, the `×` and the middle button, and the look of a
+tab, which follows a flat button in a header bar; and none of `Adw.TabBar`'s animations. A click on
+a group's label does what Alt and its digit do. Every tab keeps its `×`: one shown only under the
+pointer would either move the tabs after it or cover the end of the title. And many tabs take rows
+off the page, where scrolled they would take one.
 
 A right click on a tab shows it and opens Alt+A's menu under it (`D_keys`), what can be done
 there. The window's menu, which a right click on a title bar opens, has nothing for a tab; and
@@ -659,48 +665,91 @@ once it was closed by a click beside it, the tab took no more clicks (`R_gtk_dra
 the title bar opened it in GTK's Horda; on Qt nothing does: Qt's `QWindow` can start a move or a
 resize of the window, but has no call that opens its menu.
 
+## D_tab_groups — Why do the tabs come in groups, a folder's each, in an order Horda keeps, with the digits on the groups?
+
+The tabs one goes between all day belong to projects: a project's code-server, its lazygit, and
+the terminals where its agents run. While the tabs stood in the order they were opened, a
+project's ended up apart, so the user dragged them together by hand, and every tab opened or
+closed before one changed its digit. The owner's call, 2026-12-17.
+
+So each tab is in a group, for good: a folder's, its code-server first, then lazygit, then the
+terminals in the order they opened (`title_bar.TitleBar`, `tab_view.TabView`). Or a VM's own: its
+terminals in the home folder (`D_vm_upkeep`) and from the root, first of all, without a digit. A
+tab stays in the group it was opened in: Alt+T from any tab of `shop` opens a terminal in `shop`'s
+group, also when the shell it follows has gone to another project, and a `cd` later moves nothing.
+From Projects, a folder's row opens in that folder's group and a VM's in the VM's own; a window
+that code-server opens is a tab of its own folder's group (`D_links`).
+
+The groups come by their digits, then those without one, as they came (`tab_groups.arranged`).
+Nothing moves a tab by hand. Why not dragging, or Shift+Alt with the page keys, as before:
+grouping by project is what moving was for, and a tab moved out of its group would fight the order
+Horda keeps; moving comes back only if it is missed.
+
+A folder gets its digit when it goes into Recent, as it is opened from Projects: the lowest that no
+folder in Recent has (`recent.opened`). It keeps it beside the folder in the state file, after its
+tabs close and after a restart, and Alt and the digit open the folder again; it gives it back when
+the folder leaves Recent, forgotten or pushed out past the 20 that Recent keeps. None if all nine
+are taken; the next opening tries again. Why not the digit of a tab's place: it changed as tabs
+came and went. Why not a digit held only while the group is open: a project's key would change
+from one day to the next. Why not digits the user picks: nothing has asked for it yet.
+
+A folder inside a project, as Claude Code's worktrees are inside theirs (`.claude/worktrees/x`),
+has a group of its own, so that its code-server still comes first; it comes right after the
+project's, or where the project's would stand by its digit, and gets no digit: worktrees come and
+go, and a few of them would take the nine digits from the projects. Inside a project is by its
+path, among the projects that the VM lists (`D_projects`).
+
+A terminal that comes back after a restart, from its tmux session, comes back to the group it was
+opened in, which the session keeps in an option of its own (`shell.create`, `R_tmux`). Read back
+from the VM, it is untrusted: it only finds a group, and the label shows it as plain text. Why not
+the folder where the session started: no code-server comes back to match it against, and the VM's
+projects may be listed after its sessions, so a terminal started in `shop/src` would get a group of
+its own, or move once the list came. A session without the option, from an older Horda or made by
+hand, goes to the group of the folder it started in.
+
 ## D_keys — Why does Horda take Alt with the digits, Home and the page keys, rather than Alt with the arrows, or Alt+P for Projects?
 
 Horda takes its keys before any tab sees them, so each one is taken from code-server, from the
 shell, from an agent in a terminal and from whatever else runs there (`R_code_server_keys`,
 `R_terminal_keys`); and GNOME keeps some for itself (`R_gnome_keys`).
 
-Alt+1 to Alt+9 count the tabs after Projects, the tabs one goes between all day. They take
-code-server's editors by their place, and bash's count for the next command. Alt+0 and Alt+Home
-show Projects: the tab before the first, and the browsers' key for the home page. Why not Alt+P:
-it is Claude Code's model picker, fish's pager, bash's search of the history and code-server's
-Find: keep the case.
+Alt+1 to Alt+9 go to the projects one goes between all day: to the first tab of the group whose
+folder has that digit (`D_tab_groups`), and pressed again while there, to its next tab, and from
+its last to its first, as Windows' Win and a digit go through one app's windows; with no tab, they
+open the folder. The first tab rather than the one last seen, so that a key always does the same;
+to be looked at again once it has been used. They take code-server's editors by their place, and
+bash's count for the next command. Alt+0 and Alt+Home show Projects: the tab before the first, and
+the browsers' key for the home page. Why not Alt+P: it is Claude Code's model picker, fish's
+pager, bash's search of the history and code-server's Find: keep the case.
 
-Each of those tabs shows its digit before its title, paler, as `1:api`, and Projects `0:` before
-its icon, so that no tab is counted to; the eleventh and later show none, as no digit takes them.
-The digit goes with the place, so a moved tab takes the one of its new place. The owner's call,
-2026-12-16.
+Each group's label shows its digit, paler, as `1: api`, and Projects' tab `0:` before its icon. The
+owner's calls, 2026-12-16 and 2026-12-17.
 
-Alt+Page Up and Alt+Page Down show the tab before or after, and Shift with them moves it: a level
-above code-server's Ctrl+Page Up and Ctrl+Page Down, which do the same with its editors, as
-Firefox's do with its tabs. They take only code-server's scrolling by a page without moving the
-cursor. Why not Alt with the arrows: in a shell they move by a word, code-server goes between a
-split terminal's panes with them, and it shrinks and expands the selection with Shift+Alt and the
-arrows (`R_code_server_keys`).
+Alt+Page Up and Alt+Page Down show the tab before or after, across the groups, and Shift with them
+the first tab of the group before or after, and Projects before the first: a level above
+code-server's Ctrl+Page Up and Ctrl+Page Down, which do the same with its editors, as Firefox's do
+with its tabs. They take only code-server's scrolling by a page without moving the cursor, and
+Shift with them nothing of code-server's, bash's, fish's or Claude Code's (`R_code_server_keys`,
+`R_terminal_keys`). Why not Alt with the arrows: in a shell they move by a word, code-server goes
+between a split terminal's panes with them, and it shrinks and expands the selection with
+Shift+Alt and the arrows (`R_code_server_keys`).
 
 Whoever would rather give up a shell's words and a split terminal's panes can have Alt with the
 arrows all the same: the preferences give them to the tabs (`horda.tab_keys`). In place of the page
 keys, not beside them: Horda takes one pair, and the other goes to the page. The page keys stay the
-default, as they take less and match code-server's and Firefox's keys for the tabs.
-
-Moving a tab with Shift+Alt and the arrows is a switch of its own, which shows only while the
-arrows change the tabs, and is off until it is turned on: it takes code-server's shrinking and
-expanding of the selection, which the owner keeps. Off, Shift+Alt with the page keys still moves
-the tab, as neither code-server nor bash, fish or Claude Code takes them (`R_code_server_keys`,
-`R_terminal_keys`). The owner's call, 2026-12-16.
+default, as they take less and match code-server's and Firefox's keys for the tabs. Shift+Alt with
+the arrows stays code-server's shrinking and expanding of the selection, which the owner keeps,
+also while the arrows change the tabs: the groups go with Shift+Alt and the page keys alone.
 
 Alt+T opens a terminal, though it takes Claude Code's extended thinking, bash's and fish's
 transpose words and code-server's Terminal menu: all are rare, and Horda's terminal stands in for
-code-server's. Alt+I, for IDE, shows a terminal's code-server again, and takes nothing but nano's
-auto indent. Why not Alt+C: fzf changes into a folder with it.
+code-server's. Alt+I, for IDE, shows the code-server of a terminal's group, opening it if the group
+has none, and takes nothing but nano's auto indent. Why not Alt+C: fzf changes into a folder with
+it.
 
 Ctrl+Alt+W closes the tab as its `×` does: a terminal asks first if something other than its shell
-still runs. Why not Alt+W: code-server finds whole words with it, nano the next match.
+still runs. Why not Alt+W: code-server finds whole words with it, nano the next match. "Close
+Project", P in Alt+A's menu, closes every tab of the group so, and has no key of its own.
 
 Alt+A, for actions, opens a menu under the tab: what can be done there, each with its keys, as keys
 used once a week are forgotten; in the menu, the last key alone does it as well. It takes nano's

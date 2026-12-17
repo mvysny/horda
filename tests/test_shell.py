@@ -9,7 +9,15 @@ from pathlib import Path
 import pytest
 
 from horda.boxes import LOCAL, VM, State
-from horda.shell import MARK, NO_LAZYGIT, NO_TMUX, Session, create, parse_sessions
+from horda.shell import (
+    LIST_COMMAND,
+    MARK,
+    NO_LAZYGIT,
+    NO_TMUX,
+    Session,
+    create,
+    parse_sessions,
+)
 from horda.ssh import Route, in_sh, in_vm
 from tests.desktop import wait_until
 
@@ -160,26 +168,44 @@ def test_reads_the_sessions_the_oldest_first():
     listed = "\n".join(
         [
             "/home/me/",
-            "$12 1700000100 horda-0a1b:/home/me/work/shop",
-            "$13 1700000200 horda-git-2c3d:/home/me/work/shop",
-            "$3 1700000000 my notes:/srv/notes",
-            "$4 1700000000 home:/home/me",
+            "$12 1700000100 gd29yay9zaG9w horda-0a1b:/home/me/work/shop",
+            "$13 1700000200 gd29yay9zaG9w horda-git-2c3d:/home/me/work/shop",
+            "$3 1700000000  my notes:/srv/notes",
+            "$4 1700000000 g home:/home/me",
+            "$7 1700000300 g!notbase64 horda-4e5f:/home/me/work/api",
             # The rest of a folder with a line break in its name, and what isn't tmux's.
             "and more:/x",
-            "3 1700000000 no id:/x",
-            "$5 never time:/x",
-            "$6 1700000000 no colon",
+            "3 1700000000  no id:/x",
+            "$5 never  time:/x",
+            "$6 1700000000  no colon",
             "",
         ]
     )
     assert parse_sessions(listed) == [
         Session("$3", 1700000000, "my notes", "/srv/notes"),
-        Session("$4", 1700000000, "home", ""),
-        Session("$12", 1700000100, "horda-0a1b", "work/shop"),
-        Session("$13", 1700000200, "horda-git-2c3d", "work/shop"),
+        Session("$4", 1700000000, "home", "", group=""),
+        Session("$12", 1700000100, "horda-0a1b", "work/shop", group="work/shop"),
+        Session("$13", 1700000200, "horda-git-2c3d", "work/shop", group="work/shop"),
+        Session("$7", 1700000300, "horda-4e5f", "work/api"),
     ]
     sessions = parse_sessions(listed)
-    assert [session.mark for session in sessions] == [None, None, "0a1b", "2c3d"]
-    assert [session.lazygit for session in sessions] == [False, False, False, True]
+    assert [session.mark for session in sessions] == [None, None, "0a1b", "2c3d", "4e5f"]
+    assert [session.lazygit for session in sessions] == [False, False, False, True, False]
     # No tmux, or no server.
     assert parse_sessions("") == []
+
+
+@pytest.mark.parametrize("group", ["work/shop", "", 'work/it\'s a "shop" ; touch pwned'])
+def test_a_session_keeps_the_group_it_was_opened_in(tmp_path, tmux, group):
+    home = tmp_path.resolve() / "home"
+    (home / "elsewhere").mkdir(parents=True)
+    created("bash", create("elsewhere", None, "8a", group=group), home, tmux)
+    listed = subprocess.run(
+        ["sh", "-c", LIST_COMMAND],
+        env={**_tmux_env(tmux), "HOME": str(home)},
+        capture_output=True,
+        text=True,
+    )
+    [session] = parse_sessions(listed.stdout)
+    assert (session.folder, session.group) == ("elsewhere", group)
+    assert not list(tmp_path.rglob("pwned"))

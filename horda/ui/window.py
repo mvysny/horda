@@ -2,6 +2,7 @@
 
 import logging
 import sys
+from collections.abc import Hashable
 from dataclasses import replace
 from functools import cache
 from pathlib import Path
@@ -37,6 +38,7 @@ from horda.guard import Guard
 from horda.master import Master
 from horda.shell import MOST_SESSIONS, Session
 from horda.state import StateError
+from horda.tab_groups import Group, arranged
 from horda.tab_keys import TabKeys
 from horda.terminal_drawing import TerminalDrawing
 from horda.terminal_style import TerminalStyle
@@ -48,7 +50,7 @@ from horda.ui.rows import STYLE, heading, label
 from horda.ui.tab_view import Page, TabView
 from horda.ui.terminal_tab import TerminalTab
 from horda.ui.tint import symbolic
-from horda.ui.title_bar import TitleBar
+from horda.ui.title_bar import Label, TitleBar
 from horda.ui.toasts import Toast, Toasts
 from horda.ui.watch import follow_window
 
@@ -65,6 +67,9 @@ ZERO_KEY = 19
 PAGE_KEYS = (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown)
 ARROWS = (Qt.Key.Key_Left, Qt.Key.Key_Right)
 """The keys that, with Alt, go to the tab before and after, as the preferences say: D_keys."""
+
+IDE_RANK, LAZYGIT_RANK, TERMINAL_RANK = range(3)
+"""The ranks of a group's pages: code-server first, then lazygit, then the terminals."""
 
 ZOOM_IN = (Qt.Key.Key_Equal, Qt.Key.Key_Plus)
 ZOOM_OUT = (Qt.Key.Key_Minus,)
@@ -97,11 +102,13 @@ def lazygit_icon() -> QIcon:
 class Window(QWidget):
     """Tabs in the title bar, the projects first; or what is wrong if the saved state is unusable.
 
-    A tab is titled with its folder's own name, and tinted with the colour of its VM; a terminal's
-    has a terminal's icon, and lazygit's a branch. Every page and every terminal is zoomed as far as
-    the others, and every terminal has the theme and the font of the preferences. The window draws
-    its own frame, with the title bar, so that the tabs take no row of their own: dragging the bar
-    moves the window, and its edge resizes it.
+    The other tabs come in groups, each a folder's, or a VM's own, its label first: code-server's
+    tab says `IDE`, lazygit's has a branch alone, and a terminal's has a terminal's icon and the
+    title its program set, or else its folder's name. Each tab is tinted with the colour of its VM.
+    See D_tab_groups. Every page and every terminal is zoomed as far as the others, and every
+    terminal has the theme and the font of the preferences. The window draws its own frame, with
+    the title bar, so that the tabs take no row of their own: dragging the bar moves the window,
+    and its edge resizes it.
     """
 
     def __init__(self, state_path: Path) -> None:
@@ -131,8 +138,8 @@ class Window(QWidget):
         self._toast: Toast | None = None
         self._bug: Toast | None = None
         """The toast that says Horda hit a bug, while it shows."""
-        self._tabs = TabView()
-        self._title_bar = TitleBar(self._tabs, self._show_menu)
+        self._tabs = TabView(self._arrange)
+        self._title_bar = TitleBar(self._tabs, self._show_menu, self._describe, self._go_to)
         self._toasts = Toasts()
         content = QGridLayout()
         content.addWidget(self._tabs, 0, 0)
@@ -161,6 +168,7 @@ class Window(QWidget):
                 self._open_terminal_in,
                 self._show_preferences,
             )
+            self._projects.regrouped.connect(self._tabs.regroup)
         except StateError as e:
             # Never start without the boxes: adding one would then overwrite the file.
             self._tabs.addWidget(
@@ -342,9 +350,9 @@ class Window(QWidget):
             edges |= Qt.Edge.BottomEdge
         return edges
 
-    def _open(self, folder: Folder, position: int | None = None) -> None:
-        """Shows the folder's tab, and makes it first if there is none: at the end, or at
-        `position`."""
+    def _open(self, folder: Folder) -> None:
+        """Shows the folder's code-server, and opens it first, in the folder's group, if it has
+        no tab."""
         for page in self._tabs.pages():
             if isinstance(page.widget, CodeTab) and page.widget.shows(folder):
                 self._tabs.select(page)
@@ -367,16 +375,22 @@ class Window(QWidget):
         )
         if problem is not None:
             tab.warn(problem)
-        page = Page(tab, folder.name, tooltip=f"{vm.label} · ~/{folder.path}")
-        self._tabs.add(page, position)
+        page = Page(
+            tab,
+            "IDE",
+            tooltip=f"{vm.label} · ~/{folder.path}",
+            group=Group.of(vm.id, folder.path),
+            rank=IDE_RANK,
+        )
+        self._tabs.add(page)
         self._paint(vm)
         self._tabs.select(page)
 
     def _open_after(self, tab: CodeTab, folder: Folder) -> None:
         """A folder that the page in `tab` opened, as code-server's new window, such as a
-        worktree's: right after `tab`, as a browser puts a link's."""
-        page = next(page for page in self._tabs.pages() if page.widget is tab)
-        self._open(folder, self._tabs.position(page) + 1)
+        worktree's: in its own group, which comes right after the project's if the folder is
+        inside it, see D_tab_groups."""
+        self._open(folder)
 
     def _paint(self, vm: VM) -> None:
         """Tints the VM's tabs with its colour, and its folders' pills in Projects."""
@@ -404,10 +418,10 @@ class Window(QWidget):
             return given.get(vm.id) or local_port(vm, given.values()), problem
 
     def _open_terminal(self, lazygit: bool = False) -> None:
-        """In the VM and the folder of the tab that is shown, right after it; from a terminal,
-        where its shell is now. From Projects, at the row that has the focus, see
-        ProjectsTab.chosen, and lazygit never: it would be in the home folder of a VM's row. With
-        `lazygit`, lazygit runs there rather than a shell.
+        """In the VM and the folder of the tab that is shown, in its group, whatever folder the
+        terminal starts in; from a terminal, where its shell is now. From Projects, at the row that
+        has the focus, see ProjectsTab.chosen, and lazygit never: it would be in the home folder of
+        a VM's row. With `lazygit`, lazygit runs there rather than a shell.
         """
         shown = self._tabs.selected()
         tab = None if shown is None else shown.widget
@@ -416,6 +430,9 @@ class Window(QWidget):
             if chosen is not None and not lazygit:
                 self._open_terminal_in(*chosen)
             return
+        if shown is None or not isinstance(shown.group, Group):
+            return
+        group = shown.group
         if isinstance(tab, CodeTab):
             vm = tab.folder.vm
             terminal = TerminalTab(
@@ -424,6 +441,7 @@ class Window(QWidget):
                 self._master(vm),
                 self._apps_of(vm),
                 lazygit=lazygit,
+                group=group.folder,
                 qtermwidget=self._drawing.qtermwidget,
             )
         elif isinstance(tab, TerminalTab):
@@ -434,44 +452,54 @@ class Window(QWidget):
                 self._apps_of(tab.vm),
                 follow=tab.mark,
                 lazygit=lazygit,
+                group=group.folder,
                 qtermwidget=self._drawing.qtermwidget,
             )
         else:
             return
-        assert shown is not None
-        page = self._add_terminal(terminal, self._tabs.position(shown) + 1)
-        self._tabs.select(page)
+        self._tabs.select(self._add_terminal(terminal, group))
 
     def _open_terminal_in(self, vm: VM, folder: str) -> None:
-        """From Projects: at the end of the tabs, as a folder's code-server opens from there. Not in
-        a VM that doesn't run: a terminal can't wait for one that boots yet, see
+        """From Projects: in the folder's group, or the VM's own for its home folder. Not in a VM
+        that doesn't run: a terminal can't wait for one that boots yet, see
         design/ideas/booting-vm-retries.md."""
         if vm.state is not State.RUNNING:
             self._toasts.say(f"No terminal in {vm.label}: it is {vm.state.value}")
             return
         master, apps = self._master(vm), self._apps_of(vm)
-        terminal = TerminalTab(vm, folder, master, apps, qtermwidget=self._drawing.qtermwidget)
-        self._tabs.select(self._add_terminal(terminal))
+        group = Group.of(vm.id, folder)
+        terminal = TerminalTab(
+            vm, folder, master, apps, group=group.folder, qtermwidget=self._drawing.qtermwidget
+        )
+        self._tabs.select(self._add_terminal(terminal, group))
 
     def _open_lazygit(self) -> None:
         """Alt+A's G alone: no key of its own, see D_lazygit."""
         self._open_terminal(lazygit=True)
 
     def _open_code(self) -> None:
-        """From a terminal, shows the code-server of the folder it started in, as after its tab was
-        closed; opens it right after the terminal if it has no tab."""
+        """From a terminal, shows its group's code-server, as after its tab was closed, and opens
+        it if the group has none. In a VM's own group, the code-server of the folder the terminal
+        started in."""
         shown = self._tabs.selected()
         if shown is None or not isinstance(shown.widget, TerminalTab):
             return
+        group = shown.group
+        assert isinstance(group, Group)
+        ide = next((page for page in self._tabs.pages_of(group) if page.rank == IDE_RANK), None)
+        if ide is not None:
+            self._tabs.select(ide)
+            return
         tab = shown.widget
-        if tab.folder.startswith("/"):
+        folder = tab.folder if group.own else group.folder
+        if folder.startswith("/"):
             said = f"code-server opens folders in the home of {tab.vm.label} only, not {tab.where}"
             self._toasts.say(said)
             return
         # It runs, as the session is there. The terminal may have its VM from a folder's tab that
         # started it, and so as it was then, off: a new tab would start it again.
         running = replace(tab.vm, state=State.RUNNING)
-        self._open(Folder(running, tab.folder), self._tabs.position(shown) + 1)
+        self._open(Folder(running, folder))
 
     def _close_shown(self) -> None:
         """As its close button does: a terminal asks first if something other than its shell runs.
@@ -479,6 +507,13 @@ class Window(QWidget):
         shown = self._tabs.selected()
         if shown is not None:
             self._tabs.close_page(shown)
+
+    def _close_group(self) -> None:
+        """Every tab of the group that is shown, as each one's close button does."""
+        shown = self._tabs.selected()
+        if shown is not None and not shown.pinned:
+            for page in self._tabs.pages_of(shown.group):
+                self._tabs.close_page(page)
 
     def _show_menu(self) -> None:
         """Under the tab that is shown, what can be done there, each with its keys, so that the
@@ -495,6 +530,7 @@ class Window(QWidget):
             Action("Open in code-server", self._open_code if in_terminal else None, "Alt+I"),
             Action("Open in lazygit", self._open_lazygit if in_vm else None, "G"),
             Action("Close Tab", self._close_shown if in_vm else None, "Ctrl+Alt+W"),
+            Action("Close Project", self._close_group if in_vm else None, "P"),
             Action("Go to Projects", self._show_projects if in_vm else None, "Alt+0"),
             Action("Preferences", self._show_preferences, ","),
         ]
@@ -512,8 +548,9 @@ class Window(QWidget):
         shown.open()
 
     def _found(self, vm: VM, sessions: list[Session], problem: str | None) -> None:
-        """A tab for each session that has none yet, at the end, in the background, the oldest
-        first; and if the VM didn't say which sessions it has, why."""
+        """A tab for each session that has none yet, in the background, the oldest first: in the
+        group it was opened in, or else in the group of the folder it started in; and if the VM
+        didn't say which sessions it has, why."""
         terminals = [page.widget for page in self._tabs.pages()]
         shown = [tab for tab in terminals if isinstance(tab, TerminalTab) and tab.vm.id == vm.id]
         for session in sessions[:MOST_SESSIONS]:
@@ -527,7 +564,11 @@ class Window(QWidget):
                     listed=session,
                     qtermwidget=self._drawing.qtermwidget,
                 )
-                self._add_terminal(terminal)
+                if session.group is None:
+                    group = Group.of(vm.id, session.folder)
+                else:
+                    group = Group.of(vm.id, session.group)
+                self._add_terminal(terminal, group)
         if len(sessions) > MOST_SESSIONS:
             problem = f"{len(sessions)} sessions, and only the first {MOST_SESSIONS} get a tab"
         if problem is not None:
@@ -551,11 +592,12 @@ class Window(QWidget):
                 page.widget.set_theme(self._style.theme)
                 page.widget.set_font(self._style.font)
 
-    def _add_terminal(self, terminal: TerminalTab, position: int | None = None) -> Page:
-        """Its title names the folder it started in, which it keeps, and its icon says it is a
-        terminal, or lazygit, as its tooltip does too; its subtitle is the terminal's title, see
-        D_terminal_escapes. A bell rung in it marks its tab until it is seen, see TabView.ring. It
-        closes once its session ended, and before that, ends the session, see TerminalTab.end."""
+    def _add_terminal(self, terminal: TerminalTab, group: Group) -> Page:
+        """In `group`. Its title names the folder it started in, which it keeps, and its icon says
+        it is a terminal, or lazygit, as its tooltip does too; its subtitle, which its tab shows in
+        place of the title, is the terminal's title, see D_terminal_escapes. lazygit's tab has its
+        icon alone. A bell rung in it marks its tab until it is seen, see TabView.ring. It closes
+        once its session ended, and before that, ends the session, see TerminalTab.end."""
         if terminal.fallback is not None and not self._said_fallback:
             self._said_fallback = True
             said = f"Horda's own draws the terminals, as qtermwidget can't: {terminal.fallback}"
@@ -567,10 +609,13 @@ class Window(QWidget):
         program = " · lazygit" if terminal.lazygit else ""
         page = Page(
             terminal,
-            terminal.name,
+            "" if terminal.lazygit else terminal.name,
             tooltip=f"{vm.label} · {terminal.where}{program}",
             icon=lazygit_icon() if terminal.lazygit else terminal_icon(),
             closing=terminal.end,
+            group=group,
+            rank=LAZYGIT_RANK if terminal.lazygit else TERMINAL_RANK,
+            changing=not terminal.lazygit,
         )
         terminal.ended.connect(lambda: self._tabs.close_page(page))
         terminal.told.connect(lambda said: self._toasts.say(said, 0))
@@ -580,8 +625,9 @@ class Window(QWidget):
             page.subtitle = title
             self._tabs.retab(page)
 
-        terminal.titled.connect(titled)
-        self._tabs.add(page, position)
+        if not terminal.lazygit:
+            terminal.titled.connect(titled)
+        self._tabs.add(page)
         self._paint(vm)
         return page
 
@@ -599,7 +645,7 @@ class Window(QWidget):
         if held == ALT:
             return self._alt_keys(key, code)
         if held == ALT | SHIFT:
-            return self._move_tab(key)
+            return self._group_keys(key)
         if held == CTRL | ALT:
             return self._close_shown if key == Qt.Key.Key_W else None
         if held & ~SHIFT == CTRL:
@@ -607,9 +653,9 @@ class Window(QWidget):
         return None
 
     def _alt_keys(self, key: Qt.Key, code: int) -> Run | None:
-        """Alt+1 to Alt+9 show the first to the ninth tab after Projects, Alt+0 and Alt+Home show
+        """Alt+1 to Alt+9 go to the group of that digit, see `_go_to_digit`, Alt+0 and Alt+Home show
         Projects, Alt+Page Up and Alt+Page Down the tab before or after, or Alt+Left and Alt+Right
-        if the preferences say so. Alt+T opens a terminal, Alt+I a terminal's code-server, Alt+A the
+        if the preferences say so. Alt+T opens a terminal, Alt+I the group's code-server, Alt+A the
         menu. Which keys and why: D_keys.
 
         A digit by the key's place: on a French, Czech or Slovak keyboard, the key 1 types `&` or
@@ -623,7 +669,7 @@ class Window(QWidget):
         if key == Qt.Key.Key_Home or code == ZERO_KEY:
             return self._show_projects
         if code in DIGIT_KEYS:
-            return lambda: self._tabs.select_nth(DIGIT_KEYS.index(code) + 1)
+            return lambda: self._go_to_digit(DIGIT_KEYS.index(code) + 1)
         if key == Qt.Key.Key_T:
             return self._open_terminal
         if key == Qt.Key.Key_I:
@@ -637,20 +683,77 @@ class Window(QWidget):
         self._tabs.select(self._tabs.pages()[0])
         self._projects.focus_search()
 
-    def _move_tab(self, key: Qt.Key) -> Run | None:
-        """Shift+Alt+Page Up and Shift+Alt+Page Down move the tab that is shown one place over, as
-        dragging it does, or Shift+Alt+Left and Shift+Alt+Right if the preferences say so, for
-        changing the tabs and for moving them. Projects stays first, as it is pinned."""
-        shown = self._tabs.selected()
-        if shown is None:
-            return None
-        arrows = self._tab_keys.arrows and self._tab_keys.arrows_move
-        before, after = ARROWS if arrows else PAGE_KEYS
+    def _group_keys(self, key: Qt.Key) -> Run | None:
+        """Shift+Alt+Page Up and Shift+Alt+Page Down show the first tab of the group before or
+        after; before the first, Projects. Whichever keys change the tabs: Shift+Alt with the
+        arrows stays code-server's, see D_keys."""
+        before, after = PAGE_KEYS
         if key == before:
-            return lambda: self._tabs.reorder(shown, self._tabs.position(shown) - 1)
+            return lambda: self._step_group(-1)
         if key == after:
-            return lambda: self._tabs.reorder(shown, self._tabs.position(shown) + 1)
+            return lambda: self._step_group(1)
         return None
+
+    def _step_group(self, step: int) -> None:
+        shown = self._tabs.selected()
+        groups = [group for group, _ in self._tabs.groups()]
+        if shown is None or not groups:
+            return
+        place = -1 if shown.pinned else groups.index(shown.group)
+        if place + step < 0:
+            self._tabs.select(self._tabs.pages()[0])
+        elif place + step < len(groups):
+            self._tabs.select(self._tabs.pages_of(groups[place + step])[0])
+
+    def _go_to_digit(self, digit: int) -> None:
+        """Goes to the group of the folder that has this digit, see `_go_to`; opens the folder if
+        it has no group, as its row in Recent does."""
+        for group, _ in self._tabs.groups():
+            if self._digit(group) == digit:
+                self._go_to(group)
+                return
+        self._projects.open_digit(digit)
+
+    def _go_to(self, group: Hashable) -> None:
+        """Shows the group's first tab; from one of its tabs, the next, and from its last the
+        first again. What Alt and its digit do, and a click on its label."""
+        pages = self._tabs.pages_of(group)
+        if not pages:
+            return
+        shown = self._tabs.selected()
+        place = pages.index(shown) + 1 if shown in pages else 0
+        self._tabs.select(pages[place % len(pages)])
+
+    def _digit(self, group: Hashable) -> int | None:
+        """The digit of the group's folder, see recent.opened; none for a VM's own group, nor for
+        one inside a project, whose group goes after the project's."""
+        assert isinstance(group, Group)
+        if group.own or self._projects.holder(group.vm, group.folder) is not None:
+            return None
+        return self._projects.digit_of(group.vm, group.folder)
+
+    def _arrange(self, groups: list[Hashable]) -> list[Hashable]:
+        """The groups' order, see tab_groups.arranged."""
+        found = [group for group in groups if isinstance(group, Group)]
+        holders = {}
+        for group in found:
+            holder = None if group.own else self._projects.holder(group.vm, group.folder)
+            if holder is not None:
+                holders[group] = Group(group.vm, holder)
+        return list(arranged(found, self._digit, holders))
+
+    def _describe(self, group: Hashable) -> Label:
+        """What the group's label says: the folder's name and its digit; for a folder inside a
+        project, the project's name and the folder's under it; for a VM's own group, the VM's."""
+        assert isinstance(group, Group)
+        if group.own:
+            pages = self._tabs.pages_of(group)
+            vm = _vm_of(pages[0].widget) if pages else None
+            return Label(vm.label if vm is not None else "", vm=True)
+        holder = self._projects.holder(group.vm, group.folder)
+        if holder is not None:
+            return Label(Group(group.vm, holder).name, under=group.name)
+        return Label(group.name, digit=self._digit(group))
 
     def _zoom_keys(self, key: Qt.Key, code: int, keypad: bool) -> Run | None:
         """Ctrl+= or Ctrl++ zooms every page and terminal in, Ctrl+- out, and Ctrl+0 back to 100 %.
