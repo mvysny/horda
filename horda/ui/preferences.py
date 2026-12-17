@@ -55,13 +55,6 @@ ARROWS_DETAIL = (
     " split terminal's panes."
 )
 
-MOVE_ARROWS = "Move tabs with Shift+Alt and the arrows"
-
-MOVE_ARROWS_DETAIL = (
-    "Shift+Alt+Left and Shift+Alt+Right move the tab one place over, in place of Shift+Alt+Page Up"
-    " and Shift+Alt+Page Down. Then code-server can't shrink and expand the selection with them."
-)
-
 ONLY_CLEAN = "Connect only to VMs that no other VM can pose as"
 
 ONLY_CLEAN_DETAIL = (
@@ -249,10 +242,9 @@ class GeneralPage(QWidget):
     see horda.terminal_drawing; and whether Qt WebEngine draws the pages with the GPU, see
     horda.gpu.
 
-    Moving the tabs with the arrows shows only while the arrows change them. The keys count from
-    the next key on, the VMs from the next connection on, the terminals from the next one on, the
-    GPU from Horda's next start. If the state file can't keep one, the page says so under it; if
-    qtermwidget isn't there, why.
+    The keys count from the next key on, the VMs from the next connection on, the terminals from
+    the next one on, the GPU from Horda's next start. If the state file can't keep one, the page
+    says so under it; if qtermwidget isn't there, why.
     """
 
     def __init__(self, guard: Guard, gpu: Gpu, tab_keys: TabKeys, drawing: TerminalDrawing) -> None:
@@ -262,14 +254,7 @@ class GeneralPage(QWidget):
         page.setSpacing(18)
         lost = "This is gone once Horda ends"
         page.addWidget(heading("Keys"))
-        arrows = _Switch(ARROWS, ARROWS_DETAIL, tab_keys.arrows, tab_keys.set_arrows, lost)
-        move = tab_keys.arrows_move
-        moves = _Switch(MOVE_ARROWS, MOVE_ARROWS_DETAIL, move, tab_keys.set_arrows_move, lost)
-        moves.setContentsMargins(26, 0, 0, 0)
-        moves.setVisible(tab_keys.arrows)
-        arrows.switch.toggled.connect(moves.setVisible)
-        page.addWidget(arrows)
-        page.addWidget(moves)
+        page.addWidget(_Switch(ARROWS, ARROWS_DETAIL, tab_keys.arrows, tab_keys.set_arrows, lost))
         page.addWidget(heading("Advanced"))
         page.addWidget(
             _Switch(ONLY_CLEAN, ONLY_CLEAN_DETAIL, guard.only_clean, guard.set_only_clean, lost)

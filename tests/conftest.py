@@ -1,4 +1,8 @@
 import logging
+import os
+import shutil
+import subprocess
+import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -11,6 +15,17 @@ from tests.boxes import Boxes, make
 from tests.code_server import CodeServer
 from tests.desktop import Desktop, wait_until
 from tests.sshd import RealSsh
+
+# The user may have a tmux of their own running, which no test may touch: where it is, before the
+# tests give tmux a folder of theirs. A test's tmux has its own, see tests.boxes.own_tmux, and one
+# started without lands in the run's. See design/testing.md.
+_USERS_TMUX = {
+    Path(folder) / f"tmux-{os.getuid()}" / "default"
+    for folder in (os.environ.get("TMUX_TMPDIR") or "/tmp", "/tmp")
+}
+_RUNS_TMUX = tempfile.mkdtemp(prefix="horda-tmux-")
+os.environ["TMUX_TMPDIR"] = _RUNS_TMUX
+os.environ.pop("TMUX", None)
 
 # Before the QApplication, which connects to the display as it is made.
 _desktop = Desktop()
@@ -29,6 +44,23 @@ _app.setDesktopFileName("local.HordaTest")
 
 def pytest_unconfigure() -> None:
     _desktop.stop()
+    subprocess.run(["tmux", "kill-server"], capture_output=True)  # the run's, in _RUNS_TMUX
+    shutil.rmtree(_RUNS_TMUX, ignore_errors=True)
+
+
+def _users_tmux() -> dict[Path, int | None]:
+    """Each place of the user's own tmux socket, with its inode; None where there is none."""
+    return {path: path.stat().st_ino if path.exists() else None for path in _USERS_TMUX}
+
+
+@pytest.fixture(autouse=True)
+def users_tmux_untouched() -> Iterator[None]:
+    """Fails the test after which the user's own tmux is gone, new, or another: a test that got
+    there would have ended or changed the user's sessions. Should the user have started or ended
+    their tmux during the test, it fails too: run it again."""
+    before = _users_tmux()
+    yield
+    assert _users_tmux() == before, "the user's own tmux changed: did a test's tmux get there?"
 
 
 @pytest.fixture

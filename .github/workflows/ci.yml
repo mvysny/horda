@@ -17,16 +17,53 @@ jobs:
     steps:
     # Before the checkout, which makes a real git repository only if it finds git. The monospace
     # fonts are the terminals': without one, Qt's fallback is a wider, proportional font, and a
-    # long line that a test looks for whole wraps.
+    # long line that a test looks for whole wraps. Adwaita's icons are the tabs', which a test
+    # draws; the other packages' dependencies bring them too, but nothing says they always will.
     - name: Install Fedora's packages
       run: >
         dnf -y install --setopt=install_weak_deps=False
         python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte qtermwidget openssh-clients fzf
         openssh-server python3-pytest python3-mypy ruff mutter dbus-daemon
         git-core findutils diffutils fish procps-ng tmux adwaita-mono-fonts dejavu-sans-mono-fonts
+        adwaita-icon-theme
 
     - name: Let the tests log in to this container with a key, as sshd refuses a locked account
       run: usermod -p '*' root
+
+    - uses: actions/checkout@v7
+
+    - name: Trust the checkout, which belongs to another user than the container's
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+    - run: bin/check
+
+  check-ubuntu:
+    runs-on: ubuntu-latest
+    # Reports, but doesn't fail the checks, until design/ideas/ubuntu-ci.md is done.
+    continue-on-error: true
+    # Ubuntu too, from its own packages, whose versions differ from Fedora's: a developer may work
+    # on either (design/testing.md). As root, as in Fedora's container.
+    container: ubuntu:26.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      # The image sets none, and tmux in a locale that isn't UTF-8 writes a character such as ✳ as
+      # `_`.
+      LANG: C.UTF-8
+    steps:
+    # Before the checkout, as in Fedora's job. Ubuntu packages no ruff: bin/check skips the lint,
+    # which Fedora's job runs. Qt draws Adwaita's icons, SVG files, with its SVG plugins, which apt
+    # brings only as a recommendation.
+    - name: Install Ubuntu's packages
+      run: >
+        apt-get update && apt-get install -y --no-install-recommends
+        python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml python3-pyte libqtermwidget6-2
+        openssh-client fzf libglib2.0-bin openssh-server python3-pytest mypy mutter dbus-daemon
+        ca-certificates git findutils diffutils fish procps tmux fonts-dejavu-mono adwaita-icon-theme
+        qt6-svg-plugins
+
+    # sshd refuses a locked account, and Ubuntu's wants a folder that only a booted system makes.
+    - name: Let the tests log in to this container with a key
+      run: usermod -p '*' root && mkdir -p /run/sshd
 
     - uses: actions/checkout@v7
 

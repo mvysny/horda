@@ -11,7 +11,8 @@ from urllib.parse import parse_qs, urlsplit
 # one is still there. `e` opens a link `later`, as VS Code does for Claude Code's chat once its
 # extension in the VM asked for it, when the engine may no longer count the key as the reason;
 # `s` six seconds after, and adds whether it opened. `w` opens the folder's worktree `later`, as
-# VS Code opens a folder in a new window: at its address; `r` opens the root folder so. The page
+# VS Code opens a folder in a new window: at its address; `t` one inside it, as Claude Code puts
+# them, `.claude/worktrees/fix`; `r` opens the root folder so. The page
 # of a folder named `pushy` opens a window by itself as it loads, and adds whether it opened. `p`
 # opens the page of an app, as VS Code opens a link to localhost: under `/proxy/<port>/`, where the
 # app is this server itself, at `/app/`. `d` downloads a file, `f` follows a plain link that turns
@@ -51,6 +52,7 @@ addEventListener("keydown", event => {{
   }}
   else if (event.key == "s") setTimeout(opened, 6000);
   else if (event.key == "w") folderWindow(folder + "-wt");
+  else if (event.key == "t") folderWindow(folder + "/.claude/worktrees/fix");
   else if (event.key == "r") folderWindow("/");
   else if (event.key == "p") open(location.origin + "/proxy/{port}/app/?x=1#top");
   else if (event.key == "d") {{

@@ -15,6 +15,17 @@ files = ["horda"]
 module = ["gi.*", "yaml"]
 ignore_missing_imports = true
 
+# Ubuntu's pyte, 0.8.0, has no py.typed, which Fedora's 0.8.2 has: there it is Any, and the classes
+# that build on it may. Its sources instead would bring their unannotated functions into strict
+# mode. Neither changes a thing where pyte has its types.
+[[tool.mypy.overrides]]
+module = ["pyte", "pyte.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["horda.terminal", "horda.ui.terminal_view"]
+disallow_subclassing_any = false
+
 [tool.ruff]
 line-length = 100
 

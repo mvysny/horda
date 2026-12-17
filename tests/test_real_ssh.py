@@ -73,7 +73,8 @@ def test_a_terminal_outlives_its_connection(boxes, real_ssh, open_window, deskto
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
     desktop.press("Alt+t")
     wait_until(lambda: terminal(window).strip(), 10)
-    desktop.type("x=be''fore; echo $x")
+    # As bash and fish both read it: the login shell is the developer's own, as sshd starts it.
+    desktop.type("export x=be''fore; echo $x")
     desktop.press("Enter")
     wait_until(lambda: re.search(r"^before$", terminal(window), re.MULTILINE), 10)
     client = boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}")
@@ -89,13 +90,15 @@ def test_a_terminal_outlives_its_connection(boxes, real_ssh, open_window, deskto
 def test_a_terminal_starts_in_the_folder_also_if_the_home_ends_with_a_slash(
     boxes, real_ssh, open_window, desktop, code_server
 ):
-    """As the passwd file may say it, and then the page's address has two slashes after it."""
+    """As the passwd file may say it, and then the page's address has two slashes after it; but
+    with fish, which takes the slash off $HOME, one. The login shell is the developer's own, as
+    sshd starts it."""
     vm = boxes.vm("local", "web", "work/shop")
     real_ssh.vm(vm, home=f"{vm}/home/")
     code_server(vm)
     window = open_window()
     open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home//work/shop:", 10)
+    wait_until(lambda: page(window) in ("/home//work/shop:", "/home/work/shop:"), 10)
     desktop.press("Alt+t")
     wait_until(lambda: terminal(window).strip(), 10)
     desktop.type("pwd")

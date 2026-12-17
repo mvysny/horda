@@ -3,6 +3,7 @@ place, how the terminal attaches to it again, how the next terminal finds where 
 how it ends. And the sessions that a VM has, each a terminal's."""
 
 import base64
+import binascii
 import re
 import secrets
 from dataclasses import dataclass
@@ -30,13 +31,18 @@ RUNNING = 3
 
 _ID = re.compile(r"\$[0-9]+")
 
-# The sessions there are, if any: tmux's own name, `:` and `.` replaced, can't hold a colon.
+GROUP = "@horda_group"
+"""The session's option that says which group of tabs it was opened in, see `create`."""
+
+# The sessions there are, if any: tmux's own name, `:` and `.` replaced, can't hold a colon; the
+# group is base64, without a space.
 LIST_COMMAND = "; ".join(
     [
         "command -v tmux >/dev/null || exit 0",
         "tmux has-session 2>/dev/null || exit 0",
         'echo "$HOME"',
-        'tmux list-sessions -F "#{session_id} #{session_created} #{session_name}:#{session_path}"',
+        "tmux list-sessions -F"
+        f' "#{{session_id}} #{{session_created}} #{{{GROUP}}} #{{session_name}}:#{{session_path}}"',
     ]
 )
 
@@ -60,6 +66,10 @@ class Session:
     name: str
     folder: str
     """Where it started: below the home folder, or from the root if it starts with `/`."""
+    group: str | None = None
+    """The folder of the group of tabs it was opened in, below the home folder; empty for the VM's
+    own group. None if `create` didn't make it, or a Horda that kept no group did. See
+    D_tab_groups."""
 
     @property
     def mark(self) -> str | None:
@@ -83,6 +93,7 @@ def parse_sessions(output: str) -> list[Session]:
     for line in lines:
         session_id, _, rest = line.partition(" ")
         created, _, rest = rest.partition(" ")
+        group, _, rest = rest.partition(" ")
         name, colon, path = rest.partition(":")
         if not (_ID.fullmatch(session_id) and created.isdigit() and colon):
             continue
@@ -90,8 +101,19 @@ def parse_sessions(output: str) -> list[Session]:
             path = ""
         elif path.startswith(f"{home}/"):
             path = path[len(home) + 1 :]
-        sessions.append(Session(session_id, int(created), name, path))
+        sessions.append(Session(session_id, int(created), name, path, _group(group)))
     return sorted(sessions, key=lambda session: (session.created, int(session.target[1:])))
+
+
+def _group(said: str) -> str | None:
+    """The folder that `create` kept as the session's group, `g` and base64; None if there is none,
+    or what is there isn't that."""
+    if not said.startswith("g"):
+        return None
+    try:
+        return base64.b64decode(said[1:], validate=True).decode()
+    except (binascii.Error, UnicodeDecodeError):
+        return None
 
 
 def new_mark() -> str:
@@ -108,10 +130,16 @@ def _name(mark: str, lazygit: bool) -> str:
     return f"horda-git-{mark}" if lazygit else f"horda-{mark}"
 
 
-def create(folder: str, follow: str | None, mark: str, lazygit: bool = False) -> str:
+def create(
+    folder: str, follow: str | None, mark: str, lazygit: bool = False, group: str = ""
+) -> str:
     """A `sh` command that makes a session, without attaching to it, whose shell starts in
     `folder`, or where the shell marked `follow` is if it still runs. Its shell is the login shell,
     marked `mark`; it doesn't run yet when the command ends. See D_terminal_folder.
+
+    The session keeps `group`, the folder of the group of tabs it is opened in, below the home
+    folder, or empty for the VM's own, so that its tab comes back to that group: in its option
+    GROUP, as `g` and base64, which has no space for the listing to split at. See D_tab_groups.
 
     `folder` is below the home folder, or from the root if it starts with `/`. It comes from the VM,
     so it goes as base64, in which no shell reads anything, and the VM decodes it. Where the other
@@ -144,6 +172,9 @@ def create(folder: str, follow: str | None, mark: str, lazygit: bool = False) ->
         # Several words, which tmux runs as they are, rather than one, which it gives to `$SHELL -c`
         # (R_tmux). The empty line keeps what a failed lazygit said in sight, see R_tmux.
         new += f' "$SHELL" -l -c "echo; exec lazygit" ";" set -t ={name}: remain-on-exit failed'
+    kept = base64.b64encode(group.encode()).decode()
+    # A pane of the session as the target, whose session takes the option: see R_tmux.
+    new += f' ";" set -t ={name}: {GROUP} g{kept}'
     steps.append(new)
     return "; ".join(steps)
 

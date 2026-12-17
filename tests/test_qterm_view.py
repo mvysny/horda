@@ -68,7 +68,7 @@ def test_types_prints_copies_and_pastes_and_its_end_closes_the_tab(
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
 
 
-def test_the_title_goes_under_the_tab_as_text_and_a_bell_marks_it(
+def test_the_title_goes_in_the_tab_as_text_and_a_bell_marks_it(
     boxes, open_window, desktop, code_server
 ):
     vm = boxes.vm("local", "web", "work/shop")
@@ -76,14 +76,14 @@ def test_the_title_goes_under_the_tab_as_text_and_a_bell_marks_it(
     window = open_window(qtermwidget=True)
     open_shell(window, desktop)
     shown = tab(window, ">_ shop")
-    assert shown.subtitle == ""
+    assert shown.text == "shop"
     enter(desktop, "printf '\\033]2;Fix the <b>cart</b>\\007'")
-    wait_until(lambda: shown.subtitle == "Fix the <b>cart</b>")
+    wait_until(lambda: shown.text == "Fix the <b>cart</b>")
     desktop.press("Alt+1")
     wait_until(lambda: tab_order(window)[1] == "[shop]")
     ring(boxes, vm)
     wait_until(lambda: ringing(window) == [">_ shop"])
-    desktop.press("Alt+2")
+    desktop.press("Alt+1")
     wait_until(lambda: ringing(window) == [])
     wait_until(lambda: "\n42" in terminal(window))
 

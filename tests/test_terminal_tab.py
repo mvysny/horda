@@ -13,15 +13,17 @@ from PySide6.QtWidgets import QFontComboBox, QListWidget, QWidget
 from horda import state
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen
 from horda.colours import PALETTE
+from horda.recent import Opened
+from horda.terminal_style import desktop_font
 from horda.ui.terminal_view import TerminalView
-from horda.ui.title_bar import SUBTITLE_WIDTH
+from horda.ui.title_bar import CHANGING_WIDTH
 from horda.ui.window import Window
 from tests.boxes import Boxes
 from tests.desktop import Desktop, wait_until
 from tests.window import (
+    bands,
     button,
     close,
-    drag_tab,
     fetch,
     focus,
     has_keys,
@@ -241,11 +243,11 @@ def test_a_terminal_has_the_colour_of_its_vm(boxes, open_window, desktop, code_s
     wait_until(lambda: tabs(window) == [("shop", None), (">_ shop", None)])
 
 
-def test_the_title_that_a_program_sets_goes_under_the_tabs_own(
+def test_the_title_that_a_program_sets_takes_the_place_of_the_folders_name(
     boxes, open_window, desktop, code_server
 ):
-    """As text, never markup, and at the end of the tooltip. While there is one, the tab is wider
-    by as much whatever it says, so that the tabs after it stay where they are."""
+    """As text, never markup, and at the end of the tooltip. The tab is as wide whatever its title
+    says, so that the tabs after it stay where they are."""
     code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
@@ -253,21 +255,20 @@ def test_the_title_that_a_program_sets_goes_under_the_tabs_own(
     wait_until(lambda: prompted(window))
     shown = tab(window, ">_ shop")
     # The VM's host name, a pane's title until a program sets one, isn't shown.
-    assert shown.subtitle == ""
-    narrow = shown.width()
+    assert shown.text == "shop"
+    assert shown.text_width == CHANGING_WIDTH
+    width = shown.width()
     enter(desktop, "printf '\\033]2;Fix the <b>cart</b>\\007'")
-    wait_until(lambda: shown.subtitle == "Fix the <b>cart</b>")
+    wait_until(lambda: shown.text == "Fix the <b>cart</b>")
     assert tip(shown).splitlines() == ["web · ~/work/shop", "Fix the <b>cart</b>"]
-    assert shown.subtitle_width == SUBTITLE_WIDTH
-    wait_until(lambda: shown.width() > narrow)
-    wide = shown.width()
-    enter(desktop, "printf '\\033]2;%s\\007' 'and a title far too long to fit under the tab'")
-    wait_until(lambda: shown.subtitle.startswith("and a title") and shown.subtitle.endswith("…"))
-    assert tip(shown).splitlines()[1] == "and a title far too long to fit under the tab"
-    assert shown.width() == wide
+    assert shown.width() == width
+    enter(desktop, "printf '\\033]2;%s\\007' 'and a title far too long to fit in the tab'")
+    wait_until(lambda: shown.text.startswith("and a title") and shown.text.endswith("…"))
+    assert tip(shown).splitlines()[1] == "and a title far too long to fit in the tab"
+    assert shown.width() == width
     enter(desktop, "printf '\\033]2;\\007'")
-    wait_until(lambda: shown.subtitle == "" and shown.width() == narrow)
-    assert tip(shown) == "web · ~/work/shop"
+    wait_until(lambda: shown.text == "shop")
+    assert (tip(shown), shown.width()) == ("web · ~/work/shop", width)
 
 
 def test_alt_t_in_the_search_opens_no_terminal(boxes, open_window, desktop):
@@ -281,7 +282,7 @@ def test_alt_t_in_the_search_opens_no_terminal(boxes, open_window, desktop):
     assert tab_order(window) == ["[Projects]"]
 
 
-def test_a_vms_terminal_button_opens_its_home_folder_at_the_end_of_the_tabs(
+def test_a_vms_terminal_button_opens_its_home_folder_in_the_vms_group_before_the_projects(
     boxes, open_window, desktop, code_server
 ):
     web = boxes.vm("local", "web", "work/shop")
@@ -292,7 +293,8 @@ def test_a_vms_terminal_button_opens_its_home_folder_at_the_end_of_the_tabs(
     wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
     button(window, "Terminal").setFocus()
     desktop.press("Enter")
-    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ ~]"] and prompted(window))
+    wait_until(lambda: tab_order(window) == ["Projects", "[>_ ~]", "shop"] and prompted(window))
+    wait_until(lambda: bands(window) == ["🖥 web | [>_ ~]", "1: shop | IDE"])
     assert shown_tooltip(window) == "web · ~"
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{web / 'home'}\n" in terminal(window))
@@ -301,8 +303,8 @@ def test_a_vms_terminal_button_opens_its_home_folder_at_the_end_of_the_tabs(
 def test_alt_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
     boxes, open_window, desktop, code_server
 ):
-    """At the end of the tabs, as a folder's code-server opens from Projects: on a VM's row in its
-    home folder, on a folder's in that folder. A VM that is off gets none, and Horda says why."""
+    """On a VM's row in its home folder, in the VM's own group; on a folder's in that folder, in
+    its group. A VM that is off gets none, and Horda says why."""
     web = boxes.vm("local", "web", "work/shop", "work/api")
     boxes.vm("local", "phone", state="off")
     code_server(web)
@@ -320,7 +322,7 @@ def test_alt_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
     desktop.press("Down")
     wait_until(lambda: focus() is row(window, "web"))
     desktop.press("Alt+t")
-    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ ~]"] and prompted(window))
+    wait_until(lambda: tab_order(window) == ["Projects", "[>_ ~]", "shop"] and prompted(window))
     assert shown_tooltip(window) == "web · ~"
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{web / 'home'}\n" in terminal(window))
@@ -504,27 +506,27 @@ def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, deskto
     wait_until(lambda: not runs(shell))
 
 
-def test_alt_i_shows_the_code_server_of_the_folder_the_terminal_started_in(
+def test_alt_i_shows_the_code_server_of_the_terminals_group(
     boxes, open_window, desktop, code_server
 ):
+    """Its folder's, wherever the terminal's shell went."""
     code_server(boxes.vm("local", "web", "work/shop", "work/api"))
     window = open_window()
     open_shop(window, desktop)
     desktop.press("Alt+t")
     wait_until(lambda: prompted(window))
     enter(desktop, "cd ../api")
-    # Its tab was closed: it comes back right after the terminal.
+    # Its tab was closed: it comes back first in the group.
     desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.press("Ctrl+Alt+w")
     wait_until(lambda: tab_order(window) == ["Projects", "[>_ shop]"])
     desktop.press("Alt+i")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    assert tab_order(window) == ["Projects", ">_ shop", "[shop]"]
+    assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
     # It has a tab: that one is shown.
-    desktop.press("Shift+Alt+PageUp")
-    desktop.press("Alt+2")
-    wait_until(lambda: prompted(window))
+    desktop.press("Alt+1")
+    wait_until(lambda: prompted(window) and tab_order(window)[2] == "[>_ shop]")
     desktop.press("Alt+i")
     wait_until(lambda: page(window) == "/home/work/shop:")
     assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
@@ -535,7 +537,7 @@ def test_alt_i_knows_that_the_vm_runs_also_after_the_tab_that_started_it(
 ):
     web = boxes.vm("local", "web", "work/shop", state="off")
     code_server(web)
-    state.save_recent(state_path, [((web / "uuid").read_text().strip(), "work/shop")])
+    state.save_recent(state_path, [Opened((web / "uuid").read_text().strip(), "work/shop")])
     window = open_window()
     wait_until(lambda: rows(window).get("shop") == "~/work/shop · off [web]")
     desktop.press("Tab")
@@ -565,7 +567,7 @@ def test_alt_i_says_why_not_from_a_terminal_outside_the_home(
     boxes.tmux_in(vm, "new-session", "-d", "-s", "elsewhere", "-c", str(vm))
     window = open_window()
     wait_until(lambda: len(tab_order(window)) == 2, 10)
-    desktop.press("Alt+1")
+    desktop.press("Alt+PageDown")
     wait_until(lambda: prompted(window))
     desktop.press("Alt+i")
     wait_until(lambda: f"in the home of web only, not {vm}" in labels(window))
@@ -719,10 +721,11 @@ def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, des
     assert len(tab_order(window)) == 4
 
 
-def test_a_terminal_dragged_to_another_place_keeps_its_connection(
+def test_a_terminal_whose_group_moves_keeps_its_connection(
     boxes, open_window, desktop, code_server
 ):
-    vm = boxes.vm("local", "web", "work/shop")
+    """As its folder loses its digit, here as it is forgotten in Recent."""
+    vm = boxes.vm("local", "web", "work/shop", "work/api")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -732,8 +735,19 @@ def test_a_terminal_dragged_to_another_place_keeps_its_connection(
     wait_until(lambda: prompted(window))
     enter(desktop, "x=be''fore; echo $x")
     wait_until(lambda: "\nbefore\n" in terminal(window))
-    drag_tab(window, desktop, ">_ work", "shop")
-    wait_until(lambda: tab_order(window) == ["Projects", "[>_ work]", "shop"])
+    desktop.press("Alt+Home")
+    open_folder(window, desktop, "api")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", ">_ work", "[api]"])
+    desktop.press("Alt+Home")
+    wait_until(lambda: "shop" in rows(window))
+    row(window, "shop").setFocus()
+    desktop.press("Delete")
+    wait_until(lambda: tab_order(window) == ["[Projects]", "api", "shop", ">_ work"])
+    wait_until(lambda: bands(window) == ["2: api | IDE", "shop | IDE >_ work"])
+    for _ in range(2):
+        desktop.press("Shift+Alt+PageDown")
+    desktop.press("Alt+PageDown")
+    wait_until(lambda: tab_order(window)[-1] == "[>_ work]")
     enter(desktop, "echo $x-again")
     wait_until(lambda: "\nbefore-again\n" in terminal(window))
     assert len((vm / "terminals").read_text().split()) == 1
@@ -935,8 +949,10 @@ def test_every_terminal_has_the_colours_that_the_user_picks(
     desktop.press("Enter")
     preferences_closed(window)
     assert state.theme(state_path) == "zenburn"
-    # A new terminal has the colours, and so has every terminal once Horda starts again.
-    desktop.press("Alt+2")
+    # A new terminal has the colours, and so has every terminal once Horda starts again. Alt+1
+    # goes to the group's first tab, and again to the next.
+    desktop.press("Alt+1")
+    desktop.press("Alt+1")
     wait_until(lambda: focus() is shell)
     desktop.press("Alt+t")
     wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
@@ -974,10 +990,10 @@ def test_every_terminal_has_the_font_that_the_user_picks(
     desktop.press("Alt+t")
     wait_until(lambda: prompted(window))
     shell = shown(window)
-    assert shell.font_description == "Adwaita Mono 11"  # GNOME's, until the user picks another
+    assert shell.font_description == desktop_font()  # GNOME's, until the user picks another
     desktop.press("Alt+Home")
     open_preferences(window, desktop)
-    assert preview(window).font_description == "Adwaita Mono 11"
+    assert preview(window).font_description == desktop_font()
     # Only monospace fonts, and typing picks the first that starts so, at once.
     families = next(w for w in widgets(window) if isinstance(w, QFontComboBox))
     listed = [families.itemText(i) for i in range(families.count())]
@@ -997,7 +1013,7 @@ def test_every_terminal_has_the_font_that_the_user_picks(
     desktop.press("Escape")
     preferences_closed(window)
     # A new terminal has the font, and so has every terminal once Horda starts again.
-    desktop.press("Alt+2")
+    desktop.press("Alt+1")
     desktop.press("Alt+t")
     wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
     assert shown(window).font_description == "DejaVu Sans Mono 12"
@@ -1082,7 +1098,7 @@ def test_a_bell_marks_the_tab_until_it_is_seen_whatever_tmux_is_told(
     wait_until(lambda: tab_order(window)[1] == "[shop]")
     ring(boxes, vm)
     wait_until(lambda: ringing(window) == [">_ shop"])
-    desktop.press("Alt+2")
+    desktop.press("Alt+1")
     wait_until(lambda: tab_order(window)[2] == "[>_ shop]")
     wait_until(lambda: ringing(window) == [])
     # In the tab that is shown while another window has the focus, until Horda's has it again.
