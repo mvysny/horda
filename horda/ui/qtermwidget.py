@@ -10,7 +10,10 @@ factory, so Horda needs no size of it.
 """
 
 import ctypes
+import functools
+import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +55,87 @@ _LINKS_OF_PROGRAMS = ("_ZN11QTermWidget24setOsc8HyperlinksEnabledEb", None, [_P,
 
 _KNOWS_LINKS_OF_PROGRAMS = "_ZN7Konsole15HyperlinkFilter16staticMetaObjectE"
 """What a qtermwidget that draws the links that programs set has."""
+
+_HOT_SPOTS: dict[str, tuple[str, Any, list[Any]]] = {
+    "line": ("_ZNK7Konsole6Filter7HotSpot9startLineEv", _INT, [_P]),
+    "column": ("_ZNK7Konsole6Filter7HotSpot11startColumnEv", _INT, [_P]),
+    "end_line": ("_ZNK7Konsole6Filter7HotSpot7endLineEv", _INT, [_P]),
+    "end_column": ("_ZNK7Konsole6Filter7HotSpot9endColumnEv", _INT, [_P]),
+}
+"""What says where the hot spot that `getHotSpotAt` gave is (R_qtermwidget)."""
+
+_KINDS = {
+    "_ZTIN7Konsole15HyperlinkFilter7HotSpotE": "link",
+    "_ZTIN7Konsole9UrlFilter7HotSpotE": "address",
+}
+"""A hot spot's class, by its type info, as Horda calls its kind: a link that a program set, OSC 8,
+or an address that the text shows."""
+
+
+@dataclass(frozen=True)
+class HotSpot:
+    """Where qtermwidget found something to click, and what, `kind`: `link`, one that a program
+    set, or `address`, one that the text shows. From its first cell, `line` and `column`, to its
+    last, `end_line` and `end_column`, the columns as qtermwidget counts them, one past the text
+    (R_qtermwidget)."""
+
+    kind: str
+    line: int
+    column: int
+    end_line: int
+    end_column: int
+
+
+Width = Callable[[str], int]
+"""How many cells a character takes, as `wcwidth` says: 0 for a mark that joins the one before,
+less than 0 for one that can't be printed."""
+
+
+def screen_rows(text: str, columns: int, lines: int, width: Width) -> list[list[str]] | None:
+    """What the screen shows, line by line, each cell's text as horda.links.Row has it, from what
+    `QTermWidget.text` gives: the screen's lines and one more that qtermwidget keeps below them,
+    each as far as anything was drawn on it, ended by a line feed but one that wrapped, which goes
+    on in the next, and the last, which has one only where it doesn't fill its line; a wide
+    character once, for its cells; a mark that joins the character before it after it. The cells
+    are laid out again with the widths that qtermwidget gave the characters, `width`
+    (R_qtermwidget).
+
+    None where the cells can't be told for sure: a line that wrapped is seen only where it holds
+    more than a line's cells, and one that wrapped onto a line of spaces alone isn't, so the lines
+    laid out must be as many as there are."""
+    rows: list[list[str]] = []
+    for joined in text.split("\n"):
+        cells: list[str] = []
+        for character in joined:
+            taken = width(character)
+            if taken == 0 and cells:
+                cells[-1] += character
+                continue
+            if taken > 1 and len(cells) // columns != (len(cells) + taken - 1) // columns:
+                return None  # a wide character across a line's end, which never is
+            cells += [character] + [""] * (max(taken, 1) - 1)
+        rows += [cells[at : at + columns] for at in range(0, max(len(cells), 1), columns)]
+    # The line below the screen, and after a line feed that ends it, an empty one.
+    if len(rows) != lines + 1 + text.endswith("\n"):
+        return None
+    return [row + [" "] * (columns - len(row)) for row in rows[:lines]]
+
+
+@functools.cache
+def _glibc_width() -> Width | None:
+    """glibc's `wcwidth`, which qtermwidget measures the characters with, in the locale that it
+    measures them in, this process's; None where it measures them with utf8proc, a build option of
+    its, or where there is no glibc."""
+    try:
+        with open("/proc/self/maps", encoding="utf-8") as maps:
+            if "utf8proc" in maps.read():
+                return None
+        wcwidth = ctypes.CDLL(None).wcwidth
+    except (OSError, AttributeError) as e:
+        logging.getLogger(__name__).info("no wcwidth to lay qtermwidget's text out with: %s", e)
+        return None
+    wcwidth.restype, wcwidth.argtypes = _INT, [ctypes.c_wchar]
+    return lambda character: int(wcwidth(character))
 
 
 class _QString(ctypes.Structure):
@@ -102,6 +186,17 @@ class _Library:
             self.links_off = function
         elif hasattr(library, _KNOWS_LINKS_OF_PROGRAMS):
             raise AttributeError("it opens the links that programs set, and can't be told not to")
+        self.hot_spots: dict[str, Callable[..., Any]] = {}
+        self.kinds: dict[int, str] = {}
+        if all(hasattr(library, s) for s, _, _ in _HOT_SPOTS.values()) and all(
+            hasattr(library, s) for s in _KINDS
+        ):
+            for name, (symbol, returned, taken) in _HOT_SPOTS.items():
+                function = getattr(library, symbol)
+                function.restype, function.argtypes = returned, taken
+                self.hot_spots[name] = function
+            for symbol, kind in _KINDS.items():
+                self.kinds[ctypes.addressof(ctypes.c_char.in_dll(library, symbol))] = kind
 
 
 _loaded: "_Library | str | None" = None
@@ -154,6 +249,8 @@ class QTermWidget:
             raise RuntimeError(f"{LIBRARY} doesn't load: {loaded}")
         self._calls = loaded.calls
         self._links_off = loaded.links_off
+        self._hot_spots = loaded.hot_spots
+        self._kinds = loaded.kinds
         # `createWidget` is `new QTermWidget(startnow)`: it reads nothing of the widget it is
         # called on, and none is there yet. It gives the QTermWidgetInterface part of the new one.
         this = _whole(self._calls["create"](None, 0))
@@ -184,10 +281,45 @@ class QTermWidget:
         self._call("set_history_size", lines)
 
     def turn_off_links_of_programs(self) -> None:
-        """A link that a program sets, OSC 8, opens nothing: its text may say another address. A
-        qtermwidget without the switch has no such links."""
+        """The links that programs set, OSC 8, off, as a qtermwidget needs them where it can't say
+        which hot spot is one, `knows_hot_spots`: a click on one would pass for a click on the
+        address that its text may not say. A qtermwidget without the switch has no such links."""
         if self._links_off is not None and not self.gone:
             self._links_off(self._this, False)
+
+    @property
+    def knows_hot_spots(self) -> bool:
+        """Whether `hot_spot_at` can tell: qtermwidget 2.5.0 exports what it takes."""
+        return bool(self._hot_spots)
+
+    def hot_spot_there(self, x: int, y: int) -> bool:
+        """Whether a press of the left button at this point of `display` would hand on what it
+        found there to `urlActivated`: an address that the text shows, or a link that a program
+        set, which `hot_spot_at` tells apart where it can (R_qtermwidget)."""
+        point = _QPoint(x, y)
+        return bool(self._call("hot_spot_at", ctypes.byref(point)))
+
+    def hot_spot_at(self, x: int, y: int) -> HotSpot | None:
+        """The hot spot at this point of `display`, if any, and if it is a link or an address.
+
+        qtermwidget's `getHotSpotAt` gives a `Filter::HotSpot*`, and the hot spot's class is in
+        the type info that its vtable points at, a pointer before where the object's vtable pointer
+        points, as the C++ ABI of Linux, Itanium's, lays it out (R_qtermwidget). The hot spot is
+        qtermwidget's, kept until it looks at the screen again: read here at once, never kept."""
+        if not self._hot_spots or self.gone:
+            return None
+        point = _QPoint(x, y)
+        spot = self._call("hot_spot_at", ctypes.byref(point))
+        if not spot:
+            return None
+        vtable = ctypes.c_void_p.from_address(spot).value
+        if vtable is None:
+            return None
+        kind = self._kinds.get(ctypes.c_void_p.from_address(vtable - ctypes.sizeof(_P)).value or 0)
+        if kind is None:
+            return None
+        at = {name: self._hot_spots[name](spot) for name in _HOT_SPOTS}
+        return HotSpot(kind, at["line"], at["column"], at["end_line"], at["end_column"])
 
     def set_size_hint(self, on: bool) -> None:
         """Whether the columns and lines show over the terminal while it is resized."""
@@ -202,6 +334,16 @@ class QTermWidget:
         buffer.open(QIODevice.OpenModeFlag.WriteOnly)
         self._call("save_history", shiboken6.getCppPointer(buffer)[0])
         return bytes(buffer.data().data()).decode("utf-8", "replace")
+
+    def rows(self) -> list[list[str]] | None:
+        """What the screen shows, cell by cell, see `screen_rows`, where it keeps no history,
+        `set_history_size(0)`, which `text` would hold before it. None where that can't be told
+        for sure."""
+        width = _glibc_width()
+        columns, lines = self.screen_size()
+        if width is None or not lines:
+            return None
+        return screen_rows(self.text(), columns, lines, width)
 
     def screen_size(self) -> tuple[int, int]:
         """Its screen's columns and lines, as its emulation has them; none once Qt deleted it."""
@@ -223,13 +365,6 @@ class QTermWidget:
     def copy(self) -> None:
         """What is selected, to the clipboard."""
         self._call("copy")
-
-    def link_at(self, x: int, y: int) -> bool:
-        """Whether a press of the left button at this point of `display` would hand on a link
-        that it found, to `urlActivated`: whether a place that it marks is there, each of them
-        a link while the links that programs set are off (R_qtermwidget)."""
-        point = _QPoint(x, y)
-        return bool(self._call("hot_spot_at", ctypes.c_void_p(ctypes.addressof(point))))
 
     def _call(self, name: str, *arguments: Any) -> Any:
         """Calls a method of the widget, `this` first; nothing once Qt deleted it."""

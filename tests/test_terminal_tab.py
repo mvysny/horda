@@ -4,19 +4,21 @@ import base64
 import os
 import signal
 import time
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QClipboard, QGuiApplication
-from PySide6.QtWidgets import QFontComboBox, QListWidget, QWidget
+from PySide6.QtWidgets import QFontComboBox, QListWidget, QPushButton, QWidget
 
 from horda import state
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen
 from horda.colours import PALETTE
 from horda.recent import Opened
 from horda.terminal_style import desktop_font
+from horda.ui.link_popup import LinkPopup
 from horda.ui.qterm_view import QTermView
 from horda.ui.terminal_view import TerminalView
 from horda.ui.title_bar import CHANGING_WIDTH
@@ -26,6 +28,7 @@ from tests.desktop import Desktop, wait_until
 from tests.window import (
     bands,
     button,
+    click,
     close,
     fetch,
     focus,
@@ -903,6 +906,110 @@ def test_says_why_a_link_to_an_app_in_the_vm_does_not_open(
     said = "The app at port 5173 of web didn't open: web: Permission denied"
     wait_until(lambda: said in labels(window))
     assert not (boxes.root / "opened").exists()
+
+
+PR = "https://example.com/pull/11"
+PLAIN = "https://example.com/plain"
+SET_LINKS = (
+    f"see \x1b]8;id=1;{PR}\x1b\\PR #11\x1b]8;;\x1b\\ now\n"
+    "and \x1b]8;;https://github.com@evil.example/\x1b\\the docs\x1b]8;;\x1b\\ below\n"
+    f"or \x1b]8;;{PLAIN}\x1b\\{PLAIN}\x1b]8;;\x1b\\ there\n"
+)
+"""Links that a program sets, OSC 8: behind a text of their own, as Claude Code sets them; one
+whose address names a user before its host; one whose text is its address."""
+
+
+def popup(window: Window) -> LinkPopup:
+    shown = shown_terminal(window)
+    assert shown is not None
+    found = shown.findChild(LinkPopup)
+    assert found is not None
+    return found
+
+
+def pause(seconds: float) -> None:
+    later = time.monotonic() + seconds
+    wait_until(lambda: time.monotonic() > later)
+
+
+def double_click(desktop: Desktop) -> None:
+    for _ in range(2):
+        desktop.button(True)
+        desktop.button(False)
+
+
+def asks_before_a_link_opens(
+    window: Window, desktop: Desktop, opened: Path, click_link: Callable[[bool], None]
+) -> None:
+    """What a click on a link that a program set does, in the terminal shown, which has a shell in
+    shop: `click_link(shift)` clicks where the pointer is. See D_terminal_links."""
+    enter(desktop, "cat set-links.txt")
+    wait_until(lambda: "\nsee PR #11 now" in terminal(window))
+    # The popup spells the address out, and its button opens it, but not at once: the second
+    # click of a double click on the link would open what nobody read.
+    point_at_text(window, desktop, "PR #11")
+    click_link(False)
+    asking = popup(window)
+    wait_until(asking.isVisible)
+    assert asking.address == PR
+    assert "example.com" in labels(window)
+    assert not opened.exists()
+    pause(QGuiApplication.styleHints().mouseDoubleClickInterval() / 1000)
+    click(window, desktop, asking.findChild(QPushButton))
+    wait_until(opened.exists)
+    assert opened.read_text() == f"open {PR}\n"
+    assert not asking.isVisible()
+    # With Shift as well, as its text isn't its address. Escape closes it.
+    point_at_text(window, desktop, "PR #11")
+    click_link(True)
+    wait_until(asking.isVisible)
+    desktop.press("Escape")
+    wait_until(lambda: not asking.isVisible())
+    # Something funny: it says what, and has nothing to open. A click elsewhere closes it.
+    point_at_text(window, desktop, "the docs")
+    click_link(False)
+    wait_until(lambda: "names a user before its host" in labels(window))
+    assert asking.address is None
+    assert not any(w.isVisible() for w in asking.findChildren(QPushButton))
+    point_at_text(window, desktop, "below")
+    click_link(False)
+    wait_until(lambda: not asking.isVisible())
+    # A double click selects a word, and asks nothing.
+    point_at_text(window, desktop, "PR #11")
+    double_click(desktop)
+    pause(0.5)
+    assert not asking.isVisible()
+    # Shift, on a link whose text is its very address: at once, as an address.
+    point_at_text(window, desktop, "example.com/plain")
+    click_link(True)
+    wait_until(lambda: opened.read_text() == f"open {PR}\nopen {PLAIN}\n")
+    assert not asking.isVisible()
+
+
+def test_a_link_that_a_program_set_spells_its_address_out_before_it_opens(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/work/shop/set-links.txt").write_text(SET_LINKS)
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+
+    def click_link(shift: bool) -> None:
+        shell = shown_terminal(window)
+        assert isinstance(shell, TerminalView)
+        if shift:
+            shift_click(desktop, shell)
+            return
+        desktop.button(True)
+        desktop.button(False)
+
+    asks_before_a_link_opens(window, desktop, boxes.root / "opened", click_link)
+    # tmux passed the links on, underlined under the pointer with no key held.
+    shell = point_at_text(window, desktop, "PR #11")
+    wait_until(lambda: pointer(shell) == HAND)
 
 
 def test_keys_that_move_the_focus_elsewhere_stay_in_the_terminal(

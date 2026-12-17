@@ -17,6 +17,7 @@ from pyte.screens import Char
 from horda import shell
 from horda.terminal import (
     ANSWER,
+    MOST_LINK,
     MOST_SEQUENCE_BYTES,
     MOST_STATUS_BYTES,
     MOST_TITLE_BYTES,
@@ -63,16 +64,23 @@ def tmux(monkeypatch: pytest.MonkeyPatch) -> Iterator[Tmux]:
     shutil.rmtree(folder, ignore_errors=True)
 
 
-def attached(tmux: Tmux, *options: str, on_outdated: Callable[[], None] = lambda: None) -> Terminal:
+def attached(
+    tmux: Tmux,
+    *options: str,
+    on_outdated: Callable[[], None] = lambda: None,
+    client: tuple[str, ...] = (),
+) -> Terminal:
     """A terminal that shows the session `t`, attached as Horda attaches; `options` are tmux's
-    server's."""
-    tmux("-f", "/dev/null", "new-session", "-d", "-s", "t", "-x", str(COLUMNS), "-y", str(LINES))
+    server's, `client` the client's own flags. Its shell starts in `/`, so that its prompt is one
+    line, wherever the tests run: the path of a worktree wraps it."""
+    size = ["-x", str(COLUMNS), "-y", str(LINES)]
+    tmux("-f", "/dev/null", "new-session", "-d", "-s", "t", "-c", "/", *size)
     for option in options:
         tmux("set", "-s", *option.split())
     terminal = Terminal(COLUMNS, LINES, lambda: None, lambda status: None, on_outdated=on_outdated)
     options_set = [";", "set", "status", "off", ";", "set", "mouse", "on"]
     options_set += [";", "set", "set-titles", "on", ";", "set", "set-titles-string", shell.TITLE]
-    terminal.start(["tmux", "attach", "-t", "t", *options_set])
+    terminal.start(["tmux", *client, "attach", "-t", "t", *options_set])
     wait_until(lambda: terminal.screen.display[0].strip())
     return terminal
 
@@ -386,6 +394,70 @@ def test_lines_scrolled_in_take_the_background():
     assert terminal.screen.buffer[0][0].bg == "blue" and text(terminal).strip() == "3\n4"
     terminal.feed(b"\x1b[0m\x1b[4;1H\x1b[42m\n")
     assert terminal.screen.buffer[3][3].bg == "green"
+
+
+PR = "https://example.com/pull/11"
+
+
+def linked(terminal: Terminal, line: int) -> list[str | None]:
+    screen = terminal.screen
+    return [screen.link_at(x, line) for x in range(screen.columns)]
+
+
+def test_keeps_a_link_in_its_cells_as_they_move_but_not_where_it_is_erased():
+    """A link that a program sets, OSC 8, as Claude Code sets one, behind a text of its own."""
+    terminal = Terminal(16, 4, lambda: None, lambda status: None)
+    osc8 = f"\x1b]8;id=7;{PR}\x1b\\".encode()
+    terminal.feed(b"\r\nsee " + osc8 + b"\x1b[34mPR\x1b[0m #11\x1b]8;;\x1b\\ now")
+    assert text(terminal) == "see PR #11 now"
+    assert linked(terminal, 1) == [None] * 4 + [PR] * 6 + [None] * 6
+    # SGR 0 reset the colour, not the link.
+    assert (
+        terminal.screen.buffer[1][4].fg == "blue" and terminal.screen.buffer[1][7].fg == "default"
+    )
+    terminal.feed(b"\x1b[2;1H\x1b[2@")  # two cells inserted before it
+    assert linked(terminal, 1) == [None] * 6 + [PR] * 6 + [None] * 4
+    terminal.feed(b"\x1b[4;1H\n")  # a line scrolled in below
+    assert linked(terminal, 0) == [None] * 6 + [PR] * 6 + [None] * 4
+    terminal.feed(b"\x1b[1;9H\x1b[K")
+    assert linked(terminal, 0) == [None] * 6 + [PR] * 2 + [None] * 8
+    # Erasing while a link is set, and the lines that scroll in, have none.
+    terminal.feed(b"\x1b]8;;https://example.com/b\x07\x1b[44m\x1b[2J\x1b[4;1H\nx")
+    assert linked(terminal, 3) == ["https://example.com/b"] + [None] * 15
+    assert not any(any(linked(terminal, y)) for y in range(3))
+    # A lost connection leaves no link set.
+    terminal.reset()
+    terminal.feed(b"y")
+    assert linked(terminal, 3)[:2] == ["https://example.com/b", None]
+
+
+def test_reads_a_link_cut_between_pieces_and_drops_one_too_long():
+    terminal = Terminal(20, 3, lambda: None, lambda status: None)
+    for piece in (b"a\x1b", b"]8", b";;https://exa", b"mple.com/c\x1b", b"\\b\x1b]8;;", b"\x07c"):
+        terminal.feed(piece)
+    # OSC as C1, in UTF-8; and one without the `;` after its params, which changes nothing.
+    terminal.feed(b"\xc2\x9d8;;https://example.com/d\xc2\x9cd\x1b]8;https://example.com/e\x07e")
+    assert text(terminal) == "abcde"
+    assert (
+        linked(terminal, 0)[:5]
+        == [None, "https://example.com/c", None] + ["https://example.com/d"] * 2
+    )
+    # Too long to keep: it ends the one before, and leaves nothing on the screen.
+    terminal.feed(b"\x1b]8;;https://example.com/f" + b"x" * MOST_LINK)
+    terminal.feed(b"x" * 100 + b"\x07f")
+    assert text(terminal) == "abcdef"
+    assert linked(terminal, 0)[5] is None
+
+
+def test_tmux_passes_a_link_on_to_a_terminal_that_says_it_has_them(tmux):
+    """As `shell.attach` says it, `-T hyperlinks`; else tmux drops the link (R_tmux)."""
+    terminal = attached(tmux, client=("-T", "hyperlinks"))
+    run(tmux, f"printf 'see \\033]8;;{PR}\\033\\\\PR #11\\033]8;;\\033\\\\ now\\n'")
+    wait_until(lambda: any(PR in linked(terminal, y) for y in range(LINES)))
+    line = next(y for y in range(LINES) if PR in linked(terminal, y))
+    assert terminal.screen.display[line].rstrip() == "see PR #11 now"
+    assert linked(terminal, line)[:12] == [None] * 4 + [PR] * 6 + [None] * 2
+    terminal.close()
 
 
 def test_fewer_lines_drop_those_below_the_cursor_first():

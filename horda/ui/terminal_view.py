@@ -15,6 +15,7 @@ from PySide6.QtGui import (
     QFont,
     QFontMetricsF,
     QGuiApplication,
+    QHideEvent,
     QInputMethodEvent,
     QKeyEvent,
     QMouseEvent,
@@ -32,6 +33,7 @@ from horda.links import Link
 from horda.terminal import COLOURS, Status, Terminal
 from horda.terminal_style import FALLBACK_FONT
 from horda.themes import Theme
+from horda.ui.link_popup import LinkPopup
 
 SHIFT = Qt.KeyboardModifier.ShiftModifier
 ALT = Qt.KeyboardModifier.AltModifier
@@ -200,6 +202,15 @@ class _Selection:
         return (start if line == top else 0), (end if line == bottom else width)
 
 
+@dataclass(frozen=True)
+class _Click:
+    """The left button pressed on a link: the link, the cell, and whether Shift was held."""
+
+    link: Link
+    cell: tuple[int, int]
+    shift: bool
+
+
 class TerminalView(QWidget):
     """A program in a terminal, as VTE shows one: a screen of cells in the theme's colours and a
     monospace font, the size of the widget, and the keys typed there as the program's input. The
@@ -213,8 +224,12 @@ class TerminalView(QWidget):
 
     With Shift held, a web address that the screen shows is underlined under the pointer, which
     becomes a hand, and a click on it, let go where it was pressed, gives the address to
-    `followed`: as in Alacritty, see horda.links and D_terminal_links. Elsewhere the pointer is an
-    arrow while a click goes to the program, and an I-beam where a drag selects.
+    `followed`: as in Alacritty. A link that a program set behind its text, OSC 8, is underlined
+    with no key held, as in qtermwidget, and a click on it, whose press still goes to the program,
+    spells its address out in a LinkPopup, whose Open button gives it to `followed`; with Shift, a
+    link whose text is its very address goes there at once. See horda.links and D_terminal_links.
+    Elsewhere the pointer is an arrow while a click goes to the program, and an I-beam where a drag
+    selects.
 
     What the program prints is the VM's, see horda.terminal.
     """
@@ -264,12 +279,18 @@ class TerminalView(QWidget):
         """A touchpad's pixels, or a wheel's angle, not yet a whole click."""
         self._pointer: QPointF | None = None
         """Where the pointer is, while it is over the terminal."""
+        self._held = Qt.KeyboardModifier.NoModifier
+        """The keys held, as the last key or press had them: on Wayland, Qt's
+        queryKeyboardModifiers() may say none while Shift is held, and a move or a release may come
+        with the keys of before a key let go (R_headless_keys)."""
         self._link: Link | None = None
-        """The link under the pointer while Shift is held, underlined."""
-        self._clicked: Link | None = None
-        """The link that the button was pressed on with Shift, opened if it is let go there."""
+        """The link under the pointer, underlined."""
+        self._clicked: _Click | None = None
+        """The press on a link, which acts if the button is let go there."""
         self._followed: Link | None = None
-        """The link that the last click opened, if it opened one."""
+        """The link that the last click acted on, if it acted."""
+        self._popup = LinkPopup(self)
+        self._popup.opened.connect(self.followed.emit)
         self._measure()
 
     @property
@@ -384,8 +405,15 @@ class TerminalView(QWidget):
         return False
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        """A key closes the popup, if it is there; Escape does nothing else."""
+        self._held = event.modifiers()
         if event.key() == Qt.Key.Key_Shift:
-            self._hover(event.modifiers() | SHIFT)
+            self._held |= SHIFT
+            self._hover()
+        if self._popup.isVisible():
+            self._popup.dismiss()
+            if event.key() == Qt.Key.Key_Escape:
+                return
         held = event.modifiers() & (SHIFT | ALT | CTRL)
         if held == CTRL | SHIFT and event.key() == Qt.Key.Key_C:
             self.copy()
@@ -397,8 +425,10 @@ class TerminalView(QWidget):
                 self._type(sent)
 
     def keyReleaseEvent(self, event: QKeyEvent) -> None:
+        self._held = event.modifiers()
         if event.key() == Qt.Key.Key_Shift:
-            self._hover(event.modifiers() & ~SHIFT)
+            self._held &= ~SHIFT
+            self._hover()
         super().keyReleaseEvent(event)
 
     def inputMethodEvent(self, event: QInputMethodEvent) -> None:
@@ -418,9 +448,25 @@ class TerminalView(QWidget):
 
     def focusOutEvent(self, event: QFocusEvent) -> None:
         super().focusOutEvent(event)
+        self._popup.dismiss()
+        self._held = Qt.KeyboardModifier.NoModifier
         self._focus_changed("\x1b[O")
 
+    def hideEvent(self, event: QHideEvent) -> None:
+        self._popup.dismiss()
+        super().hideEvent(event)
+
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        """Closes the popup, if it is there. A press on a link, which goes to the program, or
+        starts a selection, as any other, acts if the button is let go there, see `_act`."""
+        self._held = event.modifiers()
+        self._popup.dismiss()
+        self._clicked = None
+        if event.button() == Qt.MouseButton.LeftButton:
+            at, shift = event.position(), bool(self._held & SHIFT)
+            link = self._link_at(at, shift)
+            if link is not None:
+                self._clicked = _Click(link, self._cell_at(at), shift)
         button = _BUTTONS.get(event.button())
         if button is not None and self._mouse_to_program(event):
             self._pressed = button
@@ -429,52 +475,55 @@ class TerminalView(QWidget):
             cell = self._cell_at(event.position())
             self._selection = _Selection(cell, cell)
             self._selecting = True
-            self._clicked = None
-            if event.modifiers() & SHIFT:
-                self._clicked = self._link_at(event.position())
             self.update()
         elif event.button() == Qt.MouseButton.MiddleButton:
             self.paste(QClipboard.Mode.Selection)
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         """A press like any other: tmux tells a double click by the time between them. But a link
-        opens once, if the first click opened it."""
+        acts once, if the first click acted on it: a double click selects a word."""
         self.mousePressEvent(event)
-        if self._clicked is not None and self._clicked == self._followed:
+        if self._clicked is not None and self._clicked.link == self._followed:
             self._clicked = None
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         self._pointer = event.position()
+        if self._clicked is not None and self._cell_at(event.position()) != self._clicked.cell:
+            self._clicked = None  # a drag, which selects, also from a link
         if self._pressed is not None:
             if self._terminal.private_mode(1002) or self._terminal.private_mode(1003):
                 self._send_mouse(self._pressed, event, pressed=True, moved=True)
         elif self._selecting and self._selection is not None:
             cell = self._cell_at(event.position())
-            if cell != self._selection.anchor:
-                self._clicked = None  # a drag, which selects, also from a link
             self._selection = _Selection(self._selection.anchor, cell)
             self.update()
-        self._hover(event.modifiers())
+        self._hover()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        clicked, self._clicked, self._followed = self._clicked, None, None
+        if clicked is not None and (
+            event.button() != Qt.MouseButton.LeftButton
+            or self._link_at(event.position(), clicked.shift) != clicked.link
+        ):
+            clicked = None
         if self._pressed is not None and _BUTTONS.get(event.button()) == self._pressed:
             self._send_mouse(self._pressed, event, pressed=False)
             self._pressed = None
         elif self._selecting:
             self._selecting = False
-            clicked, self._clicked, self._followed = self._clicked, None, None
-            if clicked is not None and self._link_at(event.position()) == clicked:
-                self._followed = clicked
+            if clicked is not None:
                 self._selection = None
                 self.update()
-                self.followed.emit(clicked.address)
             elif selected := self._selected_text():
                 QGuiApplication.clipboard().setText(selected, QClipboard.Mode.Selection)
-        self._hover(event.modifiers())
+        if clicked is not None:
+            self._followed = clicked.link
+            self._act(clicked, event.position())
+        self._hover()
 
     def leaveEvent(self, event: QEvent) -> None:
         self._pointer = None
-        self._hover(Qt.KeyboardModifier.NoModifier)
+        self._hover()
         super().leaveEvent(event)
 
     def wheelEvent(self, event: QWheelEvent) -> None:
@@ -576,7 +625,8 @@ class TerminalView(QWidget):
         if (columns, lines) != (screen.columns, screen.lines):
             self._selection = None
             self._show_link(None)
-            self._point(QGuiApplication.queryKeyboardModifiers())
+            self._popup.dismiss()
+            self._point()
             self._terminal.resize(columns, lines, self.width(), self.height())
         self.update()
 
@@ -595,19 +645,19 @@ class TerminalView(QWidget):
         for line in lines:
             self.update(QRect(0, line * height, self.width(), height))
         if self._pointer is not None:
-            # What the screen shows under the pointer may have changed. Shift as the keyboard has
-            # it now: Qt's keyboardModifiers() are those of the last key or click.
-            self._hover(QGuiApplication.queryKeyboardModifiers())
+            self._hover()  # what the screen shows under the pointer may have changed
 
-    def _hover(self, held: Qt.KeyboardModifier) -> None:
-        """Underlines the link under the pointer while Shift is held, and shows a hand there, as
-        Alacritty does. Nothing while a button goes to the program, or drags a selection."""
+    def _hover(self) -> None:
+        """Underlines the link under the pointer, and shows a hand there: one that a program set,
+        as qtermwidget does, and while Shift is held, an address that the text shows, as Alacritty
+        does. Nothing while a button goes to the program or drags a selection, unless from a
+        link."""
         link = None
-        dragging = self._selecting and self._clicked is None
-        if held & SHIFT and self._pointer is not None and self._pressed is None and not dragging:
-            link = self._link_at(self._pointer)
+        busy = (self._pressed is not None or self._selecting) and self._clicked is None
+        if self._pointer is not None and not busy:
+            link = self._link_at(self._pointer, bool(self._held & SHIFT))
         self._show_link(link)
-        self._point(held)
+        self._point()
 
     def _show_link(self, link: Link | None) -> None:
         if link == self._link:
@@ -618,14 +668,14 @@ class TerminalView(QWidget):
                 self.update(QRect(0, line * height, self.width(), height))
         self._link = link
 
-    def _point(self, held: Qt.KeyboardModifier) -> None:
+    def _point(self) -> None:
         """The pointer, as Alacritty shows it (R_alacritty): a hand over the link underlined; an
         arrow where a click goes to the program, as it takes the mouse and Shift isn't held, or
         a button already went to it; else an I-beam, where a drag selects."""
         if self._link is not None:
             shape = Qt.CursorShape.PointingHandCursor
         elif self._pressed is not None or (
-            not self._selecting and not held & SHIFT and self._takes_mouse()
+            not self._selecting and not self._held & SHIFT and self._takes_mouse()
         ):
             shape = Qt.CursorShape.ArrowCursor
         else:
@@ -633,9 +683,9 @@ class TerminalView(QWidget):
         if self.cursor().shape() != shape:
             self.setCursor(shape)
 
-    def _link_at(self, at: QPointF) -> Link | None:
-        """The link that the screen shows at this point, if any; none below or right of its
-        cells."""
+    def _link_at(self, at: QPointF, shift: bool) -> Link | None:
+        """The link that a program set at this point, if any, or with `shift`, the address that the
+        screen shows there; none below or right of its cells."""
         screen = self._terminal.screen
         width, height = self._cell
         if not (0 <= at.x() < screen.columns * width and 0 <= at.y() < screen.lines * height):
@@ -646,7 +696,22 @@ class TerminalView(QWidget):
             cells = screen.buffer[y]
             return [cells[x].data for x in range(screen.columns)]
 
-        return links.link_at(row, screen.lines, column, line)
+        found = links.set_link_at(row, screen.link_at, screen.lines, column, line)
+        if found is None and shift:
+            found = links.link_at(row, screen.lines, column, line)
+        return found
+
+    def _act(self, clicked: _Click, at: QPointF) -> None:
+        """The button let go on the link that it was pressed on: an address that the text shows,
+        clicked with Shift, goes to `followed`, and so does a link that a program set, clicked with
+        Shift, whose text is its very address, unless that is funny; the popup spells out any other
+        link's address, or says what is funny about it (D_terminal_links)."""
+        link = clicked.link
+        funny = link.from_program and links.judge(link.address).funny is not None
+        if clicked.shift and link.shown and not funny:
+            self.followed.emit(link.address)
+        else:
+            self._popup.ask(link.address, at.toPoint(), self._cell[1])
 
     def _ended(self, status: int) -> None:
         if shiboken6.isValid(self):

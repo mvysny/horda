@@ -1,7 +1,9 @@
 """Terminals that qtermwidget draws, in the whole window: what a terminal tab does, with
 qtermwidget's widget in place of Horda's own. See D_qtermwidget and horda.ui.qterm_view."""
 
+import ctypes
 import time
+import unicodedata
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -12,9 +14,20 @@ from PySide6.QtGui import QClipboard, QGuiApplication, QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QWidget
 
 from horda.ui.qterm_view import QTermView
+from horda.ui.qtermwidget import LIBRARY, screen_rows
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
-from tests.test_terminal_tab import ARROW, TEXT, report, ring, shift_click
+from tests.test_terminal_tab import (
+    ARROW,
+    HAND,
+    SET_LINKS,
+    TEXT,
+    asks_before_a_link_opens,
+    popup,
+    report,
+    ring,
+    shift_click,
+)
 from tests.window import (
     cell_size,
     new_terminal,
@@ -156,6 +169,101 @@ def test_lazygit_runs_in_it_and_q_closes_it(boxes, open_window, desktop, code_se
     assert started(vm)
     desktop.press("q")
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
+
+
+def pause(seconds: float) -> None:
+    later = time.monotonic() + seconds
+    wait_until(lambda: time.monotonic() > later)
+
+
+def click(desktop: Desktop, shift: bool = False) -> None:
+    """A click where the pointer is; with Shift held from a moment before, as from a hand: the
+    compositor may send a click before a key sent earlier (R_headless_keys)."""
+    if not shift:
+        desktop.button(True)
+        desktop.button(False)
+        return
+    with desktop.holding("Shift"):
+        pause(0.3)
+        desktop.button(True)
+        desktop.button(False)
+
+
+def test_shift_click_opens_a_link_in_the_normal_browser(boxes, open_window, desktop, code_server):
+    # As in Horda's own terminal, on the release: Shift as the press had it, which on Wayland Qt
+    # may not know of otherwise (R_headless_keys). See D_terminal_links.
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/work/shop/links.txt").write_text("Docs at https://example.com/docs?a=1&b=2.\n")
+    code_server(vm)
+    window = open_window(qtermwidget=True)
+    open_shell(window, desktop)
+    enter(desktop, "cat links.txt")
+    wait_until(lambda: "\nDocs at" in terminal(window))
+    shell = point_at_text(window, desktop, "example.com")
+    opened = boxes.root / "opened"
+    click(desktop)  # tmux's
+    pause(0.5)
+    assert not opened.exists()
+    click(desktop, shift=True)
+    wait_until(opened.exists)
+    assert opened.read_text() == "open https://example.com/docs?a=1&b=2\n"
+    # A drag from it selects, and opens nothing: from the l of example.com, 3 letters back.
+    opened.unlink()
+    with desktop.holding("Shift"):
+        pause(0.3)
+        desktop.button(True)
+        desktop.move(-3 * shell.cell_width, 0, 3)
+        desktop.button(False)
+    pause(0.5)
+    assert not opened.exists()
+
+
+def test_a_link_that_a_program_set_spells_its_address_out_before_it_opens(
+    boxes, open_window, desktop, code_server
+):
+    """As in Horda's own terminal. qtermwidget 2.3.0, Ubuntu's, has no links that programs set:
+    it shows their text alone, and a click on it asks nothing (R_qtermwidget)."""
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/work/shop/set-links.txt").write_text(SET_LINKS)
+    code_server(vm)
+    window = open_window(qtermwidget=True)
+    open_shell(window, desktop)
+    opened = boxes.root / "opened"
+    if hasattr(ctypes.CDLL(LIBRARY), "_ZTIN7Konsole15HyperlinkFilter7HotSpotE"):
+        asks_before_a_link_opens(window, desktop, opened, lambda shift: click(desktop, shift))
+        # A hand over a link, with no key held, where a click goes to tmux elsewhere.
+        shell = point_at_text(window, desktop, "PR #11")
+        wait_until(lambda: pointer(shell) == HAND)
+        return
+    enter(desktop, "cat set-links.txt")
+    wait_until(lambda: "\nsee PR #11 now\nand the docs below\nor https" in terminal(window))
+    shell = point_at_text(window, desktop, "PR #11")
+    wait_until(lambda: pointer(shell) == ARROW)
+    click(desktop)
+    click(desktop, shift=True)
+    pause(0.5)
+    assert not popup(window).isVisible() and not opened.exists()
+
+
+def width(character: str) -> int:
+    """As wcwidth has it, for the characters below."""
+    if unicodedata.combining(character):
+        return 0
+    return 2 if unicodedata.east_asian_width(character) in "WF" else 1
+
+
+def test_lays_the_cells_of_qtermwidgets_text_out_again():
+    """3 lines of 4 columns, and the one below them, as QTermWidget.text has them (R_qtermwidget).
+    A line that wraps goes on in the next one, a wide character is written once, and a mark that
+    joins the character before it is the same cell's."""
+    shown = [["a", "b", " ", " "], ["漢", "", "e\u0301", "y"], ["z", " ", " ", " "]]
+    # The line below them empty, or full of spaces, as an erase leaves it.
+    assert screen_rows("ab\n漢e\u0301yz\n\n", 4, 3, width) == shown
+    assert screen_rows("ab\n漢e\u0301yz\n    ", 4, 3, width) == shown
+    # Unsure: a line that wrapped onto one of spaces alone, which the text doesn't show; and a
+    # wide character across a line's end, which there never is.
+    assert screen_rows("abcd\nx\n\n", 4, 3, width) is None
+    assert screen_rows("abc漢\nx\n\n", 4, 3, width) is None
 
 
 RAW = "stty -echo -icanon; echo ready; exec cat -v"

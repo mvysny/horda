@@ -17,15 +17,17 @@ from PySide6.QtCore import SIGNAL, QEvent, QObject, QPoint, QSocketNotifier, Qt,
 from PySide6.QtGui import (
     QClipboard,
     QFont,
+    QFontMetrics,
     QFontMetricsF,
     QGuiApplication,
+    QHideEvent,
     QKeyEvent,
     QMouseEvent,
     QWheelEvent,
 )
-from PySide6.QtWidgets import QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
-from horda import themes
+from horda import links, themes
 from horda.terminal import (
     ModeReader,
     Program,
@@ -37,7 +39,8 @@ from horda.terminal import (
 )
 from horda.terminal_style import FALLBACK_FONT
 from horda.themes import Theme
-from horda.ui.qtermwidget import QTermWidget
+from horda.ui.link_popup import LinkPopup
+from horda.ui.qtermwidget import HotSpot, QTermWidget
 from horda.ui.terminal_view import (
     ALT,
     CTRL,
@@ -59,6 +62,9 @@ _SHIFTED = {
     Qt.Key.Key_End,
 }
 _FIRST_F_KEYS = {Qt.Key.Key_F1, Qt.Key.Key_F2, Qt.Key.Key_F3, Qt.Key.Key_F4}
+
+_REPCHAR = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefgjijklmnopqrstuvwxyz0123456789./+@"
+"""What qtermwidget measures a column's width by, `TerminalDisplay::fontChange`'s, typo and all."""
 
 
 def own_key(event: QKeyEvent) -> bytes | None:
@@ -124,10 +130,11 @@ class QTermView(QWidget):
     that qtermwidget writes there come out to the program: so Horda sees every byte, reads the
     title and what the program says it does out of them itself, makes xterm's window operations
     nothing, reads the modes that a paste, the wheel and a middle click depend on, and lets the
-    program wait while qtermwidget can't take more. A link that a program sets, OSC 8, never
-    opens: its text may say another address (D_terminal_links). Horda pastes, not qtermwidget,
-    and nothing dropped is typed (D_qtermwidget). The program ends with qtermwidget's widget,
-    however that goes. Raises RuntimeError if qtermwidget can't draw here.
+    program wait while qtermwidget can't take more. A link that a program sets, OSC 8, asks
+    first, as in TerminalView, see `_released`; where qtermwidget can't say which hot spot is one,
+    it has none (D_terminal_links). Horda pastes, not qtermwidget, and nothing dropped is typed
+    (D_qtermwidget). The program ends with qtermwidget's widget, however that goes. Raises
+    RuntimeError if qtermwidget can't draw here.
     """
 
     exited = Signal(int)
@@ -147,7 +154,8 @@ class QTermView(QWidget):
         self._native = QTermWidget()
         native = self._native
         native.set_history_size(0)  # tmux keeps what scrolled off, see D_terminal_tmux
-        native.turn_off_links_of_programs()
+        if not native.knows_hot_spots:
+            native.turn_off_links_of_programs()  # it couldn't tell one from an address
         native.set_size_hint(False)
         whole = QVBoxLayout(self)
         whole.setContentsMargins(0, 0, 0, 0)
@@ -155,6 +163,8 @@ class QTermView(QWidget):
         self.setFocusProxy(native.widget)
         self._display = native.display
         self._display.setAcceptDrops(False)  # qtermwidget would type the text unbracketed
+        self._popup = LinkPopup(self._display)
+        self._popup.opened.connect(self.followed.emit)
         self._fd = native.slave_fd
         try:
             if self._fd < 0:
@@ -180,6 +190,10 @@ class QTermView(QWidget):
         """A wheel's click on its way to qtermwidget, which it takes as it is."""
         self._middle_pasted = False
         """A middle button pressed, which pasted: its release is no click of the program's."""
+        self._pressed: tuple[Qt.KeyboardModifier, QPoint, HotSpot | None] | None = None
+        """The keys held at the left button's press, where, and the hot spot there, see `_link`."""
+        self._activated: str | None = None
+        """The address that qtermwidget handed on at that press, followed at the release."""
         self._pointer: QPoint | None = None
         """Where the pointer is on qtermwidget's display, while it is over it."""
         self._display.installEventFilter(self)
@@ -228,6 +242,18 @@ class QTermView(QWidget):
     def font_description(self) -> str:
         """The font, unzoomed, as Pango describes it."""
         return describe_font(self._font)
+
+    @property
+    def cell_height(self) -> int:
+        """A line's height in pixels, as qtermwidget measures its font."""
+        return QFontMetrics(self._display.font()).height()
+
+    @property
+    def cell_width(self) -> float:
+        """A column's width in pixels, as qtermwidget measures its font: the mean advance of the
+        letters, digits and marks of its `REPCHAR`, rounded."""
+        advance = QFontMetrics(self._display.font()).horizontalAdvance(_REPCHAR)
+        return round(advance / len(_REPCHAR))
 
     @property
     def screen_size(self) -> tuple[int, int]:
@@ -317,10 +343,20 @@ class QTermView(QWidget):
         that they come after the keys typed before. As in TerminalView, the wheel goes to a program
         that takes the mouse, a touchpad's as whole clicks, where qtermwidget makes each of its
         events one, and else nowhere, where qtermwidget would type arrows into the shell; a middle
-        click that doesn't go to the program pastes what is selected, Horda's way. The pointer is
-        TerminalView's, see `_point`."""
+        click that doesn't go to the program pastes what is selected, Horda's way. The left
+        button's press keeps its keys and the hot spot under it, before qtermwidget activates
+        that, and its release follows the address, see `_link`. A key, a press, the focus gone or
+        a resize closes the popup; the key Escape does nothing else. The pointer is TerminalView's,
+        see `_point`."""
         kind = event.type()
         self._watch_pointer(event)
+        closing = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
+        if kind in (*closing, QEvent.Type.KeyPress, QEvent.Type.FocusOut, QEvent.Type.Resize):
+            shown = self._popup.isVisible()
+            self._popup.dismiss()
+            escape = isinstance(event, QKeyEvent) and event.key() == Qt.Key.Key_Escape
+            if shown and kind == QEvent.Type.KeyPress and escape:
+                return True
         if kind == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
             held = event.modifiers() & (SHIFT | ALT | CTRL)
             if held == CTRL | SHIFT and event.key() == Qt.Key.Key_C:
@@ -339,6 +375,13 @@ class QTermView(QWidget):
             if self._mouse_to_program(event):
                 self._wheel(event)
             return True
+        elif isinstance(event, QMouseEvent) and event.button() == Qt.MouseButton.LeftButton:
+            if kind == QEvent.Type.MouseButtonPress:
+                at = event.position().toPoint()
+                self._pressed = (event.modifiers(), at, self._native.hot_spot_at(at.x(), at.y()))
+                self._activated = None
+            elif kind == QEvent.Type.MouseButtonRelease:
+                self._released(event)
         elif isinstance(event, QMouseEvent) and event.button() == Qt.MouseButton.MiddleButton:
             pressed = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
             if kind in pressed and not self._mouse_to_program(event):
@@ -349,6 +392,10 @@ class QTermView(QWidget):
                 self._middle_pasted = False
                 return True
         return False
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        self._popup.dismiss()
+        super().hideEvent(event)
 
     def _mouse_to_program(self, event: QMouseEvent | QWheelEvent) -> bool:
         """Whether the program takes the mouse, and Shift isn't held, as in TerminalView."""
@@ -375,14 +422,20 @@ class QTermView(QWidget):
             self._point(QGuiApplication.queryKeyboardModifiers())
 
     def _point(self, held: Qt.KeyboardModifier) -> None:
-        """The pointer, as TerminalView shows it: a hand over a link while Shift is held and no
-        button is, where a click opens it; an arrow where a click goes to the program, as it takes
-        the mouse and Shift isn't held; else an I-beam, where a drag selects. qtermwidget shows no
-        hand, and an arrow or an I-beam as the program takes the mouse or lets it go, which this
-        sets again (R_qtermwidget)."""
+        """The pointer, as TerminalView shows it: a hand while no button is down over a link that
+        a program set, or over an address while Shift is held, where a click acts on it; an arrow
+        where a click goes to the program, as it takes the mouse and Shift isn't held; else an
+        I-beam, where a drag selects. qtermwidget shows no hand, and an arrow or an I-beam as the
+        program takes the mouse or lets it go, which this sets again (R_qtermwidget)."""
         at = self._pointer
-        free = QGuiApplication.mouseButtons() == Qt.MouseButton.NoButton
-        if held & SHIFT and at is not None and free and self._native.link_at(at.x(), at.y()):
+        kind = None
+        if at is not None and QGuiApplication.mouseButtons() == Qt.MouseButton.NoButton:
+            if self._native.knows_hot_spots:
+                spot = self._native.hot_spot_at(at.x(), at.y())
+                kind = spot.kind if spot is not None else None
+            elif self._native.hot_spot_there(at.x(), at.y()):
+                kind = "address"  # a qtermwidget without the links that programs set
+        if kind == "link" or (kind == "address" and held & SHIFT):
             shape = Qt.CursorShape.PointingHandCursor
         elif self._modes.mouse and not held & SHIFT:
             shape = Qt.CursorShape.ArrowCursor
@@ -523,8 +576,53 @@ class QTermView(QWidget):
             self.dropped.emit()
 
     def _link(self, url: QUrl, from_menu: bool) -> None:
-        """qtermwidget hands on every link clicked; one clicked with Shift held, as in
-        TerminalView, goes to `followed` (D_terminal_links)."""
-        held = QGuiApplication.queryKeyboardModifiers()
-        if not from_menu and held & SHIFT and shiboken6.isValid(self):
+        """qtermwidget hands on every link and address clicked, as it handles the press, and the
+        press goes on to the program that takes the mouse as well; Horda acts on it at the
+        release, if that comes on the same hot spot, as in TerminalView: a press may become a drag
+        (D_terminal_links). A qtermwidget that can't say which hot spot is under the pointer, and
+        has no links that programs set, follows an address clicked with Shift at the press."""
+        if from_menu or self._pressed is None or not shiboken6.isValid(self):
+            return
+        if self._native.knows_hot_spots:
+            self._activated = url.toString()
+        elif self._pressed[0] & SHIFT:
             self.followed.emit(url.toString())
+
+    def _released(self, event: QMouseEvent) -> None:
+        """The left button let go on the hot spot that its press activated, see `_link`, not
+        after a drag, which selects, also from a link: an address clicked with Shift is followed;
+        a link that a program set, clicked with Shift, whose text is its very address, too, unless
+        that is funny; the popup spells out any other link's address, or says what is funny about
+        it (D_terminal_links). Shift as the press had it, which `eventFilter` kept: on Wayland,
+        `queryKeyboardModifiers` may say none while it is held (R_headless_keys)."""
+        pressed, activated = self._pressed, self._activated
+        self._pressed = self._activated = None
+        if pressed is None or activated is None:
+            return
+        held, pressed_at, spot = pressed
+        at = event.position().toPoint()
+        dragged = (at - pressed_at).manhattanLength() >= QApplication.startDragDistance()
+        if dragged or spot is None or self._native.hot_spot_at(at.x(), at.y()) != spot:
+            return
+        if spot.kind == "address":
+            if held & SHIFT:
+                self.followed.emit(activated)
+            return
+        funny = links.judge(activated).funny is not None
+        if held & SHIFT and not funny and self._shown(spot) == activated:
+            self.followed.emit(activated)
+        else:
+            self._popup.ask(activated, at, self.cell_height)
+
+    def _shown(self, spot: HotSpot) -> str | None:
+        """The text of the hot spot's cells, without the spaces around it; None where qtermwidget
+        doesn't say for sure what its cells show, see QTermWidget.rows."""
+        rows = self._native.rows()
+        if rows is None or spot.end_line >= len(rows):
+            return None
+        text = ""
+        for line in range(spot.line, spot.end_line + 1):
+            start = spot.column if line == spot.line else 0
+            end = spot.end_column if line == spot.end_line else len(rows[line])
+            text += "".join(rows[line][start:end])
+        return text.strip()
