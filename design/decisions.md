@@ -86,8 +86,16 @@ The cost that weighs most: the page engine is where a VM's code runs on the host
 page is the VM's to write. Chromium runs it in its sandbox when Horda runs as a user
 (`R_qt_webengine`), as WebKitGTK ran it in bubblewrap (`R_webkit_sandbox`). But Qt WebEngine's
 Chromium is older than Chromium's own, 134 in Ubuntu 26.04 and 140 in Fedora 45 (`R_qt_webengine`),
-and gets the security fixes that Qt brings back to it. How long a fix takes to reach the host,
-through Qt and then each distribution, is not known yet.
+and has only the security fixes that Qt brings back to it (`R_qt_webengine_updates`). On Fedora
+they come, late: Qt puts Chrome's fixes of the last days or weeks into a release every few weeks to
+three months, and Fedora brings that release in days to seven weeks, so in 2026 a fix reached Fedora
+one to four and a half months after Chrome's. WebKitGTK's fixes reached Fedora about a week after
+WebKitGTK released them; how long WebKitGTK trails Apple isn't known. On Ubuntu 26.04 they don't
+come at all: its Qt WebEngine is in `universe`, as Debian ships it, and Debian leaves Qt WebEngine
+out of its security support. It hasn't changed since February, its fixes stop at Chrome's of
+2026-01-20, and Qt makes no more 6.10. Ubuntu's WebKitGTK, in `main`, got its fixes, if weeks to
+three months late. So the move costs the first promise months of holes that Chrome has closed on
+Fedora, and on Ubuntu 26.04 every fix since January.
 
 Why not WebKitGTK without the GPU, which cured its memory and its stutter: the processor draws every
 page, and the menus and the scroll bars stay. Why not wait for WebKit: the CSS that VS Code's menus
