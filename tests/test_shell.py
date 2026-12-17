@@ -148,12 +148,17 @@ def test_lazygit_is_where_the_login_shell_finds_it_and_takes_its_place(tmp_path,
     (home / ".config/fish/config.fish").write_text("set -gx PATH $HOME/.local/bin $PATH\n")
     command = create("work/shop", None, "7a", Program.LAZYGIT)
     # Only what the command and the stand-in run: a lazygit of this computer's own isn't the VM's.
+    # And gettext, which PackageKit's handler of a command not found calls: without it, the
+    # handler calls itself until the memory runs out, see design/testing.md.
     tools = tmp_path / "tools"
     tools.mkdir()
     for tool in ("sh", "base64", "tmux", "sleep"):
         real = shutil.which(tool)
         assert real is not None
         (tools / tool).symlink_to(real)
+    gettext = shutil.which("gettext")
+    if gettext is not None:
+        (tools / "gettext").symlink_to(gettext)
     # A login fish adds /usr/bin and the like to any PATH, where this computer may have a lazygit
     # of its own: then only CI, whose images have none, sees fish find none.
     fish_adds = "/usr/local/bin:/usr/bin:/bin"

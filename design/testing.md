@@ -22,6 +22,13 @@ by its heading.
   (`R_qt_menus`, `rows.MenuButton`); Ubuntu's pyte has no types, which `pyproject.toml` allows for.
 - **Natively, the tests share the computer with its user:** see the next section before running
   them on a computer that someone works on.
+- **Natively, a login bash that a test starts reads this computer's `/etc/profile`,** and its
+  scripts run what the test's PATH may lack. Fedora Workstation's PackageKit-command-not-found
+  answers each such command with a handler that calls `gettext`; with no `gettext` on the PATH,
+  the handler calls itself, a subshell each time, until the memory runs out. On 2026-12-17 a PATH
+  of four tools in `tests/test_shell.py` did so: the OOM killer ended the user's whole login,
+  ssh sessions too. CI's containers have no PackageKit. A test that gives a login shell a PATH of
+  its own puts `gettext` on it.
 - The whole gate takes about five minutes in the container, nearly all of it pytest: while working,
   `-k` with the tests at hand, and the gate once at the end.
 
