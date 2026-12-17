@@ -36,3 +36,34 @@ jobs:
       run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
     - run: bin/check
+
+  check-ubuntu:
+    runs-on: ubuntu-latest
+    # Ubuntu too, from its own packages, whose versions differ from Fedora's: a developer may work
+    # on either (design/testing.md). As root, as in Fedora's container.
+    container: ubuntu:26.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      # The image sets none, and tmux in a locale that isn't UTF-8 writes a character such as ✳ as
+      # `_`.
+      LANG: C.UTF-8
+    steps:
+    # Before the checkout, as in Fedora's job. Ubuntu packages no ruff: bin/check skips the lint,
+    # which Fedora's job runs.
+    - name: Install Ubuntu's packages
+      run: >
+        apt-get update && apt-get install -y --no-install-recommends
+        python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml python3-pyte libqtermwidget6-2
+        openssh-client fzf libglib2.0-bin openssh-server python3-pytest mypy mutter dbus-daemon
+        ca-certificates git findutils diffutils fish procps tmux fonts-dejavu-mono adwaita-icon-theme
+
+    # sshd refuses a locked account, and Ubuntu's wants a folder that only a booted system makes.
+    - name: Let the tests log in to this container with a key
+      run: usermod -p '*' root && mkdir -p /run/sshd
+
+    - uses: actions/checkout@v7
+
+    - name: Trust the checkout, which belongs to another user than the container's
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+    - run: bin/check

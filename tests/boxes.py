@@ -56,7 +56,9 @@ class Boxes:
         (vm / "uuid").write_text(f"{UUID(int=self._vms)}\n")
         (vm / "state").write_text(f"{state}\n")
         (vm / "address").write_text(f"192.168.122.{self._vms}")
-        (vm / "tmux-dir").write_text(str(self.tmux / str(self._vms)))
+        tmux = self.tmux / str(self._vms)
+        tmux.mkdir()  # see own_tmux
+        (vm / "tmux-dir").write_text(str(tmux))
         (vm / "port").write_text(f"vnet{self._vms}")
         if lazygit:
             self.add_lazygit(vm)
@@ -81,16 +83,25 @@ class Boxes:
 
     def tmux_in(self, vm: Path, *args: str) -> str:
         """Asks the VM's tmux."""
-        environment = {"PATH": os.environ["PATH"], "TMUX_TMPDIR": (vm / "tmux-dir").read_text()}
+        environment = own_tmux(Path((vm / "tmux-dir").read_text()))
         answer = subprocess.run(["tmux", *args], env=environment, capture_output=True, text=True)
         return answer.stdout
 
     def stop(self) -> None:
         """Ends every VM's tmux, and with it the sessions."""
         for vm in range(1, self._vms + 1):
-            tmux = {"PATH": os.environ["PATH"], "TMUX_TMPDIR": str(self.tmux / str(vm))}
+            tmux = own_tmux(self.tmux / str(vm))
             subprocess.run(["tmux", "kill-server"], env=tmux, capture_output=True)
         shutil.rmtree(self.tmux, ignore_errors=True)
+
+
+def own_tmux(folder: Path) -> dict[str, str]:
+    """An environment whose tmux is the server in `folder`, which has to be there: tmux takes a
+    TMUX_TMPDIR that isn't there for none, and goes to /tmp, the user's own server, which a test's
+    `kill-server` then ends. See design/testing.md."""
+    assert folder.is_dir(), f"no {folder}: its tmux would be the user's own"
+    # A session made so starts the VM's login shell, not the user's own from the passwd file.
+    return {"PATH": os.environ["PATH"], "TMUX_TMPDIR": str(folder), "SHELL": str(_BIN / "login")}
 
 
 def make(folder: Path, setenv: Callable[[str, str], None]) -> Boxes:

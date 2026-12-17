@@ -4,6 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 -m pytest -q
 python3 -m mypy
-ruff check . bin/horda bin/testbed
-ruff format --check . bin/horda bin/testbed
+if command -v ruff >/dev/null; then
+    ruff check . bin/horda bin/testbed
+    ruff format --check . bin/horda bin/testbed
+else
+    # Ubuntu packages no ruff: CI's Fedora job checks the style. See design/testing.md.
+    echo "bin/check: no ruff here, so no lint and no format check; CI's Fedora job runs them" >&2
+fi
 design/verify_design_tripwires.sh

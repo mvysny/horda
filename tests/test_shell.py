@@ -146,13 +146,24 @@ def test_lazygit_is_where_the_login_shell_finds_it_and_takes_its_place(tmp_path,
     (home / ".config/fish").mkdir(parents=True)
     (home / ".config/fish/config.fish").write_text("set -gx PATH $HOME/.local/bin $PATH\n")
     command = create("work/shop", None, "7a", lazygit=True)
-    assert run_in_vm(shell, command, home, tmux, same_login=True) == NO_LAZYGIT
+    # Only what the command and the stand-in run: a lazygit of this computer's own isn't the VM's.
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for tool in ("sh", "base64", "tmux", "sleep"):
+        real = shutil.which(tool)
+        assert real is not None
+        (tools / tool).symlink_to(real)
+    # A login fish adds /usr/bin and the like to any PATH, where this computer may have a lazygit
+    # of its own: then only CI, whose images have none, sees fish find none.
+    fish_adds = "/usr/local/bin:/usr/bin:/bin"
+    if shell != "fish" or shutil.which("lazygit", path=fish_adds) is None:
+        assert run_in_vm(shell, command, home, tmux, path=str(tools), same_login=True) == NO_LAZYGIT
     said = home.parent / "said"
     lazygit = home / ".local/bin/lazygit"
     lazygit.parent.mkdir(parents=True)
     lazygit.write_text(f'#!/bin/sh\necho "$(pwd -P) ${MARK} $$" > {said}\nexec sleep 600\n')
     lazygit.chmod(0o755)
-    assert run_in_vm(shell, command, home, tmux, same_login=True) == 0
+    assert run_in_vm(shell, command, home, tmux, path=str(tools), same_login=True) == 0
     wait_until(lambda: said.exists() and said.read_text().endswith("\n"))
     # Started by the login shell, which gave it its place.
     panes = subprocess.run(

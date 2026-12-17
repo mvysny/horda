@@ -48,14 +48,16 @@ Every fact lives in exactly one of these; the others link to it.
 - **Python 3.11+, Qt 6 through PySide6 with Qt WebEngine for the window (`D_qt_webengine`), PyGObject's GLib and Gio for the rest, qtermwidget and pyte for the terminals, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
 - **Linux everywhere,** on the host, the boxes and the VMs: GNU tools and `/proc` are there, and nothing is done for macOS or Windows.
 - **Type hints everywhere in `horda/`, checked by `mypy --strict`.** PySide6 ships its own stubs; PyGObject's GLib and Gio have none.
+- **Commit to master whenever a piece of work is done and the gate is green, without asking; push only when asked.** A bigger rework goes on a worktree branch and a PR, when the owner says so.
 - **Tests drive the real window with real keys;** only the boxes and VMs are stand-ins. No mocks.
+- **Tests leave the user's own things alone, their tmux above all:** a test's tmux has a `TMUX_TMPDIR` that exists, see `design/testing.md`.
 - **`@dataclass(frozen=True)` for data,** plain functions where no state is kept.
 - **Docs and examples use invented names,** the VMs `web` and `phone` on the box `tower`, never anybody's own setup.
 - **Errors are loud, and shown where the user looks:** in the window, saying which box or VM.
 
 ## Commands
 
-- `bin/check` — the gate: pytest, mypy, ruff, the doc tripwires; CI runs it on Fedora (`.github/workflows/ci.yml`), any other host in podman (`design/testing.md`).
+- `bin/check` — the gate: pytest, mypy, ruff, the doc tripwires; natively on Fedora 45+ or Ubuntu 26.04, which has no ruff; CI runs it on both (`.github/workflows/ci.yml`, `design/testing.md`).
 - `python3 -m pytest tests/test_window.py -k typing` — only the tests whose name matches.
 - `bin/testbed type=shop wait="web on tower" shot=/tmp/found.png` — the app on this computer's own folders and code-server, over the real ssh, with pictures of it; `--help` has the steps.
 - `bin/vms lease`, `reset`, `ssh fedora`, `release --shutdown` — `horda-fedora` and `horda-ubuntu`, real VMs on the dev box from their cloud images, with a guest agent and SELinux as shipped; the agent's own to create, break and destroy, and no other VM; `--help` has the rest.

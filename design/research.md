@@ -144,6 +144,12 @@ as they change by the week.
 - Qt's Wayland asks for the focus for a window, as `requestActivate` asks or as the window is first shown, with the token in `XDG_ACTIVATION_TOKEN` if it is set, and then unsets it; without one, it asks the compositor for a token of its own, with the serial of the last input it had. **[src: qtbase v6.12.1, `qwaylandxdgshell.cpp`, `QWaylandXdgSurface::requestActivate`]**
 - mutter gives the focus to a window that asks with the token of a start made from another app's window, as GTK's launch context makes one; asking with a token of its own while another app's window has the focus, it gets none. **[verified 2026-12-15, mutter 51.2 headless, Qt 6.12.1, GTK 4.24.2]**
 
+## R_qt_menus — Does a `QToolButton` wait while its menu is open?
+
+- `QToolButton.showMenu()` runs the menu in a loop of its own, `QMenu.exec()`, and returns once the menu closed: 0.53 s and 0.48 s for a menu that a timer closed after 0.5 s. **[verified 2026-12-17, Qt 6.10.2 and 6.12.1, offscreen]**
+- Space on a button whose menu opens at once (`InstantPopup`): in Qt 6.10.2 the key's `keyPressEvent` runs that loop, and returns only once the menu closed, 0.53 s; in 6.12.1 it returns at once, 0.01 s. A test that holds Space until the menu shows, in a loop of its own, then waits under the menu's loop, which waits for the test's next key. **[verified 2026-12-17, same, and the C stack of the test that hung on Ubuntu 26.04]**
+- `QMenu.popup()` shows the menu and returns at once. **[docs]**
+
 ## R_gtk_keys — Where do the keys go in a window of tabs with web pages?
 
 - `Adw.TabView` has keys of its own, all on by default, which it takes before a page in a tab sees them: Ctrl+Tab and Ctrl+Shift+Tab, Ctrl+Page Up and Down and Ctrl+Home and End, these four with Shift to move the tab, and Alt+0 to Alt+9. `shortcuts=NONE` turns them off. **[docs; verified 2026-12-14, libadwaita 1.10.0]**

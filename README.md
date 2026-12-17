@@ -231,15 +231,25 @@ program an attacker in a VM would like to change: `git fetch`, then
 
 ## Develop
 
+On Fedora Workstation 45 or later, or Ubuntu 26.04, with the packages of "Install" and these:
+
 ```
-sudo dnf install python3-pytest python3-mypy ruff mutter dbus-daemon openssh-server
+sudo dnf install python3-pytest python3-mypy ruff mutter dbus-daemon openssh-server tmux fish
+sudo apt install python3-pytest mypy mutter dbus-daemon openssh-server tmux fish
+```
+
+Then:
+
+```
 bin/check
 ```
 
-`bin/check` runs the tests, the type checker, the linter and the doc checks; CI runs the same. The
+`bin/check` runs the tests, the type checker, the linter and the doc checks; CI runs the same, on
+Fedora and on Ubuntu. Ubuntu has no ruff, so there it skips the linter, which CI's Fedora runs. The
 tests need no VM, no `virsh` and no screen: they open the real window on a headless GNOME compositor
 and press real keys. Some log in with the real ssh, to an sshd that they start for themselves, with
-keys of its own; it listens on this computer only.
+keys of its own; it listens on this computer only. They leave your own tmux alone: their servers
+have folders of their own.
 
 To see Horda at work on a computer without a screen, such as a VM:
 

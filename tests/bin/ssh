@@ -49,6 +49,8 @@ for vm in "$FAKE_BOXES/${box:-local}"/*/; do
     unset TMUX
     TMUX_TMPDIR="$(cat "$vm/tmux-dir")"
     export TMUX_TMPDIR
+    # Without its folder, tmux would go to /tmp: the user's own server. See tests.boxes.own_tmux.
+    [ -d "$TMUX_TMPDIR" ] || { echo "no $TMUX_TMPDIR: its tmux would be the user's own" >&2; exit 255; }
     [ ! -e "$vm/slow" ] || sleep 1
     if [ -e "$vm/connection-lost" ]; then
       bash -c "$3" | head -c 10

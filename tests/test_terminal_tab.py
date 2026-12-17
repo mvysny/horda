@@ -14,6 +14,7 @@ from horda import state
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen
 from horda.colours import PALETTE
 from horda.recent import Opened
+from horda.terminal_style import desktop_font
 from horda.ui.terminal_view import TerminalView
 from horda.ui.title_bar import CHANGING_WIDTH
 from horda.ui.window import Window
@@ -989,10 +990,10 @@ def test_every_terminal_has_the_font_that_the_user_picks(
     desktop.press("Alt+t")
     wait_until(lambda: prompted(window))
     shell = shown(window)
-    assert shell.font_description == "Adwaita Mono 11"  # GNOME's, until the user picks another
+    assert shell.font_description == desktop_font()  # GNOME's, until the user picks another
     desktop.press("Alt+Home")
     open_preferences(window, desktop)
-    assert preview(window).font_description == "Adwaita Mono 11"
+    assert preview(window).font_description == desktop_font()
     # Only monospace fonts, and typing picks the first that starts so, at once.
     families = next(w for w in widgets(window) if isinstance(w, QFontComboBox))
     listed = [families.itemText(i) for i in range(families.count())]

@@ -2,13 +2,16 @@
 settings, labels and tooltips that never read markup, and buttons that Enter presses too."""
 
 import html
+import time
 
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QFont, QIcon, QKeyEvent, QMouseEvent, QPalette
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QProgressBar,
     QPushButton,
     QScrollArea,
@@ -86,6 +89,38 @@ def tool_button(tip: str, *, text: str = "", icon: QIcon | None = None) -> QTool
     button.setAutoRaise(True)
     button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     return button
+
+
+class MenuButton(QToolButton):
+    """A flat button that opens `menu` under it as it is pressed, by the pointer or by the keys,
+    and goes on at once. Not QToolButton's own menu, which waits in a loop of its own until the
+    menu closes, with Qt 6.10 also when a key opened it (R_qt_menus): so would whatever pressed it.
+    A press that Qt hands on as the menu closes, a click on the button while its menu is open,
+    only closes it, as QToolButton's does."""
+
+    def __init__(self, tip: str, menu: QMenu, *, text: str = "") -> None:
+        super().__init__(autoRaise=True)
+        self.setText(text)
+        self.setToolTip(tooltip(tip))
+        self._menu = menu
+        self._closed = 0.0
+        """When the menu closed, by time.monotonic()."""
+        menu.aboutToHide.connect(self._close)
+        self.pressed.connect(self._open)
+
+    def menu(self) -> QMenu:
+        """The menu it opens; Qt doesn't know it as the button's, see the class."""
+        return self._menu
+
+    def _close(self) -> None:
+        self._closed = time.monotonic()
+
+    def _open(self) -> None:
+        # The menu takes the pointer or the key, so the button would stay down.
+        self.setDown(False)
+        clicked = QApplication.mouseButtons() != Qt.MouseButton.NoButton
+        if not (clicked and time.monotonic() - self._closed < 0.2):
+            self._menu.popup(self.mapToGlobal(QPoint(0, self.height())))
 
 
 class Spinner(QProgressBar):

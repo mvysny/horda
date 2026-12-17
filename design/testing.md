@@ -1,21 +1,61 @@
 # Testing
 
-How Horda is checked away from CI's Fedora, and what the tests' surroundings lack that a desktop
-has: what running `bin/check`, the tests and pictures of the window has taught. Why the tests
+Where Horda is checked, how the tests leave the user's own things alone, and what the tests'
+surroundings lack that a desktop has: what running `bin/check`, the tests and pictures of the
+window has taught. Why the tests
 drive the real window is a convention in `AGENTS.md`; what one test or helper does is its doc
 comment; what Qt or another upstream does in general is `research.md`'s. No slugs: cite a section
 by its heading.
 
 ---
 
-## The gate away from Fedora
+## Where the gate runs
 
-`bin/check` needs Fedora's packages, `ruff`, `mutter` and the rest of `.github/workflows/ci.yml`'s
-list; a host that runs Horda, such as Ubuntu, may have none of them. It runs in podman instead:
+- **On the developer's own computer, Fedora Workstation 45 or later, or Ubuntu 26.04;** any other
+  is unsupported. The README's "Develop" has the packages of each. The owner's call, 2026-12-17.
+- **Ubuntu packages no ruff:** there `bin/check` skips the lint and the format check, and says so;
+  CI's Fedora job runs them.
+- **The versions differ from CI's:** Ubuntu 26.04 has Qt 6.10, Fedora 45 Qt 6.12, and older mypy,
+  mutter, tmux, pytest and pyte. What passes here may fail there, and the other way. The owner
+  accepts that: CI runs the gate on Fedora and on Ubuntu, each from its own packages. Found so far:
+  Qt 6.10's `QToolButton` waits while its menu is open, also when a key opened it, which hung a test
+  (`R_qt_menus`, `rows.MenuButton`); Ubuntu's pyte has no types, which `pyproject.toml` allows for.
+- **Natively, the tests share the computer with its user:** see the next section before running
+  them on a computer that someone works on.
+- The whole gate takes about five minutes in the container, nearly all of it pytest: while working,
+  `-k` with the tests at hand, and the gate once at the end.
+
+## The user's own tmux
+
+The user may have a tmux of their own running on the computer that runs the tests, holding the
+sessions of their other work: no test may touch it.
+
+- **A test's tmux has a folder of its own, `TMUX_TMPDIR`, that exists:** tmux takes a
+  `TMUX_TMPDIR` that isn't there for none, and goes to `/tmp`, where the user's own server is. On
+  2026-12-17 the stand-in VMs' folders were never made: their sessions went to the user's server,
+  and the `kill-server` after each test ended it, with all its sessions. `tests.boxes.own_tmux`
+  makes the environment, and `tests/bin/ssh` refuses a missing folder too.
+- **The run gets a folder of its own as well,** and `TMUX` goes from its environment
+  (`tests/conftest.py`): a tmux that a test starts without a folder lands there.
+- **A real ssh session gets its folder from sshd's `SetEnv`** (`tests/sshd.py`): sshd builds a
+  session's environment anew, so nothing of the test's reaches it otherwise.
+- **After every test, `users_tmux_untouched` compares the user's tmux socket with what it was:** a
+  socket that is gone, new or another fails the test. Starting or ending one's own tmux during a
+  run fails it too: run it again.
+- **In the container,** nobody's tmux is there to touch, and a mistake goes unseen: tmux's fall
+  back to `/tmp` worked there without a sign. The guard catches it there too, as `/tmp/tmux-0`
+  appears.
+
+## In a container of CI's Fedora
+
+For CI's exact packages, or to reproduce a failure of its Fedora job, the gate runs in podman:
 
 - **An image as CI's container is:** `FROM registry.fedoraproject.org/fedora:45`, `dnf install`
   ci.yml's list, then `usermod -p '*' root`, as sshd refuses a locked account, and
-  `git config --global --add safe.directory '*'`, as the checkout belongs to another user.
+  `git config --global --add safe.directory '*'`, as the checkout belongs to another user. Look
+  for one already built, `podman images`, before building one; a package that ci.yml gains is
+  layered on it, `FROM` it and `dnf install`. Programs for trying the terminals against, such as
+  lazygit or vim, go into an image of their own on top, not into the gate's.
 - **On a copy, inside the container:** mount the checkout read-only and copy it from a script
   mounted beside it, with `tar --exclude=./.claude -cf - . | tar -xf - -C /tmp/w`. Without
   `.claude/`: a worktree of another session there would be read by ruff and collected by pytest.
@@ -28,19 +68,17 @@ list; a host that runs Horda, such as Ubuntu, may have none of them. It runs in 
 - **An image grown by layering keeps what ci.yml dropped.** When CI fails and the container
   passes, diff ci.yml's list against `rpm -qa` in the image first: on 2026-12-16 a container that
   still had the monospace fonts passed three terminal tests that CI, without them, failed.
-- The whole gate takes about five minutes, nearly all of it pytest: while working, `-k` with the
-  tests at hand, and the gate once at the end.
 - MESA's warnings about EGL and Zink are noise: the container has no GPU, and Chromium draws
   without one.
 
 ## Seeing a new test fail
 
-A test that passes may pass without the change. Before trusting it, run it once on a second copy
-in the container, with the change undone there by `sed` but whatever the test imports kept: it
-must fail, and for the reason it is about. The test of the tabs' icons failed on Adwaita's own
+A test that passes may pass without the change. Before trusting it, run it once on a second copy,
+in the container or a folder of its own, with the change undone there by `sed` but whatever the
+test imports kept: it must fail, and for the reason it is about. The test of the tabs' icons failed on Adwaita's own
 `#2e3436` before their colour was fixed, and passed after.
 
-## What the tests' Qt lacks
+## What the tests' desktop lacks
 
 - **No icon theme.** Qt there takes `hicolor`, which has none of Adwaita's icons, so
   `QIcon.fromTheme` finds nothing and Horda's icons fall back: the bell to 🔔, a terminal's and
@@ -49,6 +87,9 @@ must fail, and for the reason it is about. The test of the tabs' icons failed on
   before and after, or they leak into the next test.
 - **Root, in CI and in the container,** which Chromium's sandbox refuses: `tests/desktop.py`
   turns it off.
+- **The pointer, after it rested on a code page:** in the headless mutter, Qt then stops following
+  it, so a window test that points after one that hovered a page fails, every time in that order.
+  Not flaky, and still open: such a test runs alone, or before the page-hovering ones.
 
 ## Pictures and mockups
 
@@ -56,8 +97,11 @@ must fail, and for the reason it is about. The test of the tabs' icons failed on
   copy. Not `bin/testbed`: it opens the code-server of this computer, and what it types lands in
   real files.
 - **A proposal:** drawn offscreen from Horda's own widgets and style sheets rather than in HTML,
-  on any host with PySide6: `QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=2 python3 mockup.py`, light
-  and dark by the application's palette, one sheet per palette. Offscreen:
+  on any host with PySide6, as the owner picks from such sheets: today's real `TitleBar` above the
+  proposals, each bar's width in one row printed beside, as the numbers have overturned a guess.
+  `QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=2 python3 -I mockup.py`, with the checkout whose code
+  the picture shows first on `sys.path`; light and dark by the application's palette, one sheet
+  per palette. Offscreen:
   - Qt finds no icon theme either: `QIcon.setThemeSearchPaths(["/usr/share/icons", ...])` and
     `QIcon.setThemeName("Adwaita")` before the first icon is made.
   - A top level's `adjustSize()` doesn't apply a layout's height for width, as the title bar's
@@ -68,3 +112,16 @@ must fail, and for the reason it is about. The test of the tabs' icons failed on
     target rectangle of its pixel size, or it comes out at half the size.
   - Importing `horda.ui` loads Qt WebEngine, which works offscreen.
   - The window's buttons are Fusion's, not GNOME's.
+
+## Measuring
+
+- **Memory, on the computer that runs Horda:** "used" in `free` counts TTM's pool of freed GPU
+  pages, `GPUReclaim` in `/proc/meminfo`, which may hold GBs also after Horda ended
+  (`R_gpu_memory`). Look there first, then add up each process's `drm-memory-*` from its fdinfo,
+  before blaming a process. A large pool doesn't prove that much was in use at once. A VM with a
+  virtio GPU has no pool: measure on a computer with the GPU.
+- **Horda's ssh, through a box without a network:** `localhost` is a box once the developer's key
+  logs in to this computer's own sshd and `localhost` is in `~/.ssh/known_hosts`, with `bin/vms`'s
+  VMs on this computer's libvirt: the real sshd, PAM and login shell, but loopback, so the numbers
+  are the processor's alone, and a real network adds its round trips. `D_shared_connections`'s
+  handshakes were timed so.

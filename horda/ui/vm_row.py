@@ -5,7 +5,7 @@ from functools import partial
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QColorDialog, QLabel, QMenu, QToolButton
+from PySide6.QtWidgets import QColorDialog, QLabel, QMenu
 
 from horda import boxes, folders, process, shell, ssh
 from horda.boxes import VM, State
@@ -13,7 +13,7 @@ from horda.colours import Colours
 from horda.guard import Guard
 from horda.state import StateError
 from horda.ui.dot import dot, ring
-from horda.ui.rows import Button, Row, Spinner, tooltip
+from horda.ui.rows import Button, MenuButton, Row, Spinner, tooltip
 
 RETRY_SECONDS = 2
 """How soon to ask again a VM that didn't answer; each further time waits twice as long."""
@@ -100,11 +100,7 @@ class VMRow(Row):
         menu.addAction("Pick a colour automatically", lambda: self._set_colour(colours.another(vm)))
         menu.addAction("Choose a colour…", self._choose_colour)
         menu.addAction("No colour", lambda: self._set_colour(None))
-        self._colour = QToolButton(autoRaise=True)
-        self._colour.setToolTip(tooltip(f"The colour of {vm.name}'s tabs"))
-        self._colour.setMenu(menu)
-        self._colour.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._colour.setStyleSheet("QToolButton::menu-indicator { image: none; }")
+        self._colour = MenuButton(f"The colour of {vm.name}'s tabs", menu)
         self._status = QLabel()
         self._status.setObjectName(STATUS)
         self._status.setFixedWidth(16)

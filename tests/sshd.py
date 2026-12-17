@@ -13,7 +13,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from tests.boxes import Boxes
+from tests.boxes import Boxes, own_tmux
 
 # Not the PATH, where `ssh` is the stand-in.
 _REAL = "/usr/bin:/usr/sbin"
@@ -87,7 +87,7 @@ class RealSsh:
             self.box(host)
         key_name = vm.name if host == "local" else f"{vm.name}.{host}"
         # The VM's own tmux, also where the VM is this computer, with its owner's tmux.
-        tmux = (vm / "tmux-dir").read_text()
+        tmux = own_tmux(Path((vm / "tmux-dir").read_text()))["TMUX_TMPDIR"]
         environment = {"HOME": home or str(vm / "home"), "TMUX_TMPDIR": tmux}
         self._listen(key_name, vm.name, environment, lets_in, greeting)
         (vm / "address").write_text(_THIS_COMPUTER)
