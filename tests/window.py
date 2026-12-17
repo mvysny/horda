@@ -358,6 +358,18 @@ def page(window: Window) -> str:
     return "" if web is None else web.page().title()
 
 
+def loaded(window: Window) -> bool:
+    """Whether the page that is shown has loaded: its title may come before."""
+    web = _web(window)
+    return web is not None and not web.page().isLoading()
+
+
+def page_process(window: Window) -> int:
+    """The pid of the process that runs the page that is shown; 0 while there is none."""
+    web = _web(window)
+    return 0 if web is None else web.page().renderProcessPid()
+
+
 def zoom(window: Window) -> float:
     """How far the page that is shown is zoomed, as the page itself sees it: it is narrower."""
     web = _web(window)

@@ -19,7 +19,7 @@ from PySide6.QtCore import QPoint, QTimer
 from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import QCheckBox, QLabel, QToolButton
 
-from horda import state
+from horda import sandbox, state
 from horda.boxes import LOCAL, VM, State, at
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen, local_port
 from horda.colours import PALETTE
@@ -28,6 +28,7 @@ from horda.gpu import Gpu
 from horda.recent import Opened
 from horda.ui import preferences, projects_tab, vm_row
 from horda.ui.title_bar import close_icon
+from horda.ui.toasts import Toast
 from horda.ui.window import Window, terminal_icon
 from tests.desktop import Desktop, wait_until
 from tests.window import (
@@ -42,11 +43,13 @@ from tests.window import (
     groups,
     label_of,
     labels,
+    loaded,
     meters,
     new_box,
     open_folder,
     open_tabs,
     page,
+    page_process,
     pick,
     pick_colour,
     pills,
@@ -720,6 +723,50 @@ def test_opens_a_folder_without_a_password(boxes, open_window, desktop, code_ser
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
     assert server.logins == 0
+
+
+def test_says_at_each_tab_whose_page_runs_without_the_sandbox(
+    boxes, open_window, desktop, code_server, monkeypatch
+):
+    monkeypatch.delenv(sandbox.SKIP)  # which every other test sets, see conftest
+    code_server(boxes.vm("local", "web", "work/shop", "work/blog", "work/wiki"))
+    window = open_window()
+
+    def opened(name: str) -> None:
+        """Waits until the folder's page loaded, and a moment more: Qt says that it loaded a
+        little after the page says that it isn't loading any more."""
+        wait_until(lambda: page(window) == f"/home/work/{name}:" and loaded(window), 10)
+        moment = time.monotonic() + 0.5
+        wait_until(lambda: time.monotonic() > moment)
+
+    open_folder(window, desktop, "shop")
+    opened("shop")
+    missing = sandbox.problem(page_process(window))
+    if missing is None:  # natively on Fedora, where pages have the whole sandbox: see conftest
+        assert toasts(window) == []
+        return
+    said = [
+        f"The page of web runs without Chromium's whole sandbox: its process {missing}."
+        " Should the VM break out of the page, it could reach your files. Horda's README says"
+        " how to give pages the sandbox, under Install."
+    ]
+    wait_until(lambda: toasts(window) == said)
+
+    def open_another(name: str) -> None:
+        desktop.press("Alt+Home")
+        wait_until(lambda: "web" in rows(window))
+        open_folder(window, desktop, name)
+        opened(name)
+
+    # Another tab while the toast shows: one toast still.
+    open_another("blog")
+    assert toasts(window) == said
+    # Once it is closed, the next tab says it again.
+    toast = next(w for w in widgets(window) if isinstance(w, Toast))
+    toast.findChild(QToolButton).click()
+    wait_until(lambda: toasts(window) == [])
+    open_another("wiki")
+    wait_until(lambda: toasts(window) == said)
 
 
 def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_server):

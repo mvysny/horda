@@ -88,7 +88,11 @@ ran it in bubblewrap (`R_webkit_sandbox`); what the page talks to, Chromium's br
 network service and the GPU's work, runs in Horda's own process (`R_qt_webengine_sandbox`). On
 Ubuntu 26.04 the sandbox is only half there: AppArmor keeps Horda's process from making the
 namespaces, so between a page and the user's files and network stand seccomp's filters alone,
-unless a profile of AppArmor's for `bin/horda` lets it. But Qt WebEngine's
+unless a profile of AppArmor's for `bin/horda` lets it, as the README has it. As the profile is easy
+to miss, Horda looks into the process of each code tab's page, and a toast says what it lacks of
+the sandbox, at every tab that opens so, rather than once a run: what it says is what keeps the
+first promise. It looks in `/proc` rather than at Chromium's own `chrome://sandbox`, a page whose
+English could change with any Chromium. But Qt WebEngine's
 Chromium is older than Chromium's own, 134 in Ubuntu 26.04 and 140 in Fedora 45 (`R_qt_webengine`),
 and has only the security fixes that Qt brings back to it (`R_qt_webengine_updates`). On Fedora
 they come, late: Qt puts Chrome's fixes of the last days or weeks into a release every few weeks to

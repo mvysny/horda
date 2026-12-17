@@ -22,7 +22,7 @@ from PySide6.QtWebEngineCore import (
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
 
-from horda import boxes, process, ssh
+from horda import boxes, process, sandbox, ssh
 from horda.apps import Apps, browse
 from horda.boxes import State
 from horda.code_server import CodeServer, Settings
@@ -59,10 +59,13 @@ class CodeTab(QWidget):
         apps: Apps,
         profile: QWebEngineProfile,
         on_open: Callable[[Folder], None],
+        on_unsandboxed: Callable[[str], None],
         zoom: float,
     ) -> None:
         """`on_open` gets a folder of the same VM that the page opened, as a window of its own.
-        `apps` are the VM's, which the tab holds while it is open."""
+        `on_unsandboxed` gets what the process of the tab's first page lacks of Chromium's
+        sandbox, if anything, see horda.sandbox. `apps` are the VM's, which the tab holds while it
+        is open."""
         super().__init__()
         self.folder = folder
         self._server = server
@@ -70,6 +73,9 @@ class CodeTab(QWidget):
         self._let_go = apps.hold()
         self._profile = profile
         self._on_open = on_open
+        self._on_unsandboxed = on_unsandboxed
+        self._looked_into = False
+        """Whether the tab looked into the process of a page of its, see horda.sandbox."""
         self._zoom = zoom
         self._loaded = False
         self._ended = False
@@ -290,6 +296,16 @@ class CodeTab(QWidget):
     def _loading(self, page: "_Page", loading: QWebEngineLoadingInfo) -> None:
         if page is not self._page:
             return
+        # Its process is looked into once the first load ended. As it starts, there may be none
+        # yet, or one that Chromium had ready and that hasn't turned seccomp's filters on yet; and
+        # Qt's signal for it doesn't come. See R_qt_webengine_sandbox.
+        pid = page.renderProcessPid()
+        started = loading.status() == QWebEngineLoadingInfo.LoadStatus.LoadStartedStatus
+        if not self._looked_into and not started and pid > 0:
+            self._looked_into = True
+            missing = sandbox.problem(pid)
+            if missing is not None:
+                self._on_unsandboxed(missing)
         if loading.status() == QWebEngineLoadingInfo.LoadStatus.LoadSucceededStatus:
             page.setZoomFactor(self._zoom)  # Chromium may forget it, going to another address
         if loading.status() != QWebEngineLoadingInfo.LoadStatus.LoadFailedStatus:

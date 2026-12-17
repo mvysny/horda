@@ -144,6 +144,8 @@ class Window(QWidget):
         self._toast: Toast | None = None
         self._bug: Toast | None = None
         """The toast that says Horda hit a bug, while it shows."""
+        self._unsandboxed_toast: Toast | None = None
+        """The toast that says a page runs without Chromium's whole sandbox, while it shows."""
         self._tabs = TabView(self._arrange)
         self._title_bar = TitleBar(self._tabs, self._show_menu, self._describe, self._go_to)
         self._toasts = Toasts()
@@ -377,6 +379,7 @@ class Window(QWidget):
             self._apps_of(vm),
             profile,
             lambda opened: self._open_after(tab, opened),
+            lambda missing: self._unsandboxed(vm, missing),
             self._zoom,
         )
         if problem is not None:
@@ -397,6 +400,21 @@ class Window(QWidget):
         worktree's: in its own group, which comes right after the project's if the folder is
         inside it, see D_tab_groups."""
         self._open(folder)
+
+    def _unsandboxed(self, vm: VM, missing: str) -> None:
+        """Says that the page of a code tab that opened runs without Chromium's whole sandbox, as
+        its process lacks what horda.sandbox says: for every such tab, but in one toast at a
+        time, as a few may open at once."""
+        shows = self._unsandboxed_toast
+        # Closed, it is hidden at once and deleted only later.
+        if shows is not None and shiboken6.isValid(shows) and not shows.isHidden():
+            return
+        self._unsandboxed_toast = self._toasts.say(
+            f"The page of {vm.label} runs without Chromium's whole sandbox: its process {missing}."
+            " Should the VM break out of the page, it could reach your files. Horda's README says"
+            " how to give pages the sandbox, under Install.",
+            0,
+        )
 
     def _paint(self, vm: VM) -> None:
         """Tints the VM's tabs with its colour, and its folders' pills in Projects."""

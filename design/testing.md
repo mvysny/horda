@@ -106,6 +106,11 @@ showed as the test waited, in a copy of the checkout, before changing anything.
   short.
 - **Root, in CI and in the container,** which Chromium's sandbox refuses: `tests/desktop.py`
   turns it off.
+- **Chromium's whole sandbox, wherever the tests run but natively on Fedora:** as root it is off,
+  and natively on Ubuntu AppArmor refuses the tests' `python3` the namespaces
+  (`R_qt_webengine_sandbox`). Every code tab would say so in a toast, so `tests/conftest.py` sets
+  `HORDA_DANGEROUSLY_SKIP_SANDBOX_CHECK=1`, and only the tests of the check take it away.
+  `bin/testbed` sets it too, unless it is set to 0 already.
 - **The pointer, after it rested on a code page:** in the headless mutter, Qt then stops following
   it, so a window test that points after one that hovered a page fails, every time in that order.
   Not flaky, and still open: such a test runs alone, or before the page-hovering ones.
