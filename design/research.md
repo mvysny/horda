@@ -461,6 +461,20 @@ as they change by the week.
 - GIO splits `Exec` by a shell's quoting: a path in double quotes, with `"`, `` ` ``, `$` and `\` escaped by a backslash, stays one word. **[docs: desktop entry spec; verified 2026-12-14, Ubuntu 26.04's GLib]**
 - GIO refuses an entry whose `Exec` names a program it can't find, and looks for it before it replaces the field codes: a `%` in the path, which the spec says to double, makes the entry unusable either way. **[src: GLib, `gio/gdesktopappinfo.c`; verified 2026-12-14, same]**
 
+## R_gnome_notifications — When does GNOME Shell show a notification, and what does it tell the app that sent it?
+
+- A banner waits in the queue while the primary monitor shows a full-screen window, or the session's presence is busy, unless the notification is critical; once the window leaves full screen, it shows. A notification of low urgency never shows a banner, only in the list under the clock. **[src: gnome-shell 51.2, `js/ui/messageTray.js` `_updateState`, `_onNotificationRequestBanner`, read out of Fedora 45's `libshell-51.so`]**
+- Do Not Disturb, `show-banners` off in `org.gnome.desktop.notifications`, or off for the app, keeps back every banner but a critical one. **[src: same, `_onNotificationRequestBanner`, `NotificationApplicationPolicy`]**
+- A banner hides after 4 s; a critical one stays until the user closes it or the app does. **[src: same, `_showNotificationCompleted`, `NOTIFICATION_TIMEOUT`]**
+- A normal notification from `notify-send` didn't show over a full-screen YouTube video, and a critical one did. **[seen by the owner on their GNOME desktop, 2026-12-17]**
+- Through `org.freedesktop.Notifications`, the `desktop-entry` hint names the app, which gives the notification the entry's name and icon; the urgency hint is a byte, 0 low, 1 normal, 2 critical. **[src: gnome-shell 51.2, `js/ui/notificationDaemon.js` `FdoNotificationDaemon.NotifyAsync`, `_getApp`]**
+- The title is plain text: GNOME Shell escapes it, newlines made spaces. The body is markup: `<b>`, `<i>`, `<u>` and the five entities, any other `<` and `&` escaped. A web address in the body is underlined, and a click on it opens it. **[src: same, `js/ui/messageList.js`, `js/misc/util.js` `fixMarkup`]**
+- A click on a notification with a `default` action sends `ActivationToken`, with a token for the focus, and then `ActionInvoked` with `default`, to the app that sent it alone; the notification then closes, and `NotificationClosed` follows. Without a `default` action, a click starts or shows the app. **[src: same, `notificationDaemon.js` `_emitActivationToken`, `_emitActionInvoked`; `messageTray.js` `Notification.activate`]**
+- Once the app's name leaves the bus, its notifications go, if the server knows its desktop entry. **[src: same, `FdoNotificationDaemonSource._onNameVanished`]**
+- A `Gio.Notification` goes to `org.gtk.Notifications` instead, which takes only an app with a desktop entry, and whose click activates an action of the app through `Shell.App.activate_action`. **[src: same, `GtkNotificationDaemon`, `GtkNotificationDaemonAppSource`]**
+- GDBus delivers those signals to a subscription that names the server's well-known name as the sender. **[verified 2026-12-17, GLib 2.90 and PyGObject 3.58, a stand-in server on a bus of its own]**
+- Given that token in `XDG_ACTIVATION_TOKEN`, Qt's Wayland sends it as `xdg_activation_v1.activate` for the window's surface. **[verified 2026-12-17, Qt 6.12.1 and mutter 51.2 headless, `WAYLAND_DEBUG=client` during Horda's test of the click]**
+
 ## R_gnome_keys — Which keys does GNOME keep from the windows?
 
 - Its defaults take Alt+Tab, Alt with the key above Tab, Alt+Escape, Alt+Space, Alt+F2, Alt+F4 to Alt+F8, Alt+F10 and Alt+Print. **[verified 2026-12-14, gnome-shell 50.1 on Ubuntu 26.04, `GSETTINGS_BACKEND=memory gsettings list-recursively`]**

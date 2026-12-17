@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from horda.gpu import Gpu
 from horda.guard import Guard
+from horda.notices import Notices
 from horda.state import StateError
 from horda.tab_keys import TabKeys
 from horda.terminal_drawing import TerminalDrawing
@@ -53,6 +54,21 @@ ARROWS_DETAIL = (
     "Alt+Left and Alt+Right show the tab before or after, in place of Alt+Page Up and"
     " Alt+Page Down. A shell then can't move by a word with them, nor code-server go between a"
     " split terminal's panes."
+)
+
+NOTICES = "Show a notification when a terminal rings its bell"
+
+NOTICES_DETAIL = (
+    "While another app has the focus, as when Claude Code waits for you. It goes once Horda has the"
+    " focus again; a click on it shows the tab."
+)
+
+CRITICAL = "Show it over full-screen apps"
+
+CRITICAL_DETAIL = (
+    "As a critical notification, which GNOME shows over a full-screen video and through Do Not"
+    " Disturb, and keeps until you close it or go to Horda. Otherwise it waits until the video"
+    " leaves full screen."
 )
 
 ONLY_CLEAN = "Connect only to VMs that no other VM can pose as"
@@ -90,6 +106,7 @@ class Preferences(QDialog):
         gpu: Gpu,
         tab_keys: TabKeys,
         drawing: TerminalDrawing,
+        notices: Notices,
         parent: QWidget,
     ) -> None:
         super().__init__(parent)
@@ -99,7 +116,7 @@ class Preferences(QDialog):
         terminal = TerminalPage(style)
         tabs = QTabWidget()
         tabs.addTab(terminal, "Terminal")
-        tabs.addTab(GeneralPage(guard, gpu, tab_keys, drawing), "General")
+        tabs.addTab(GeneralPage(guard, gpu, tab_keys, drawing, notices), "General")
         page = QVBoxLayout(self)
         page.setContentsMargins(12, 12, 12, 12)
         page.addWidget(tabs)
@@ -237,17 +254,20 @@ class _Sample(TerminalView):
 
 
 class GeneralPage(QWidget):
-    """Which keys go between the tabs, see horda.tab_keys; whether Horda connects to a VM whose
-    network lets another VM pose as it, see horda.guard; whether qtermwidget draws the terminals,
-    see horda.terminal_drawing; and whether Qt WebEngine draws the pages with the GPU, see
-    horda.gpu.
+    """Which keys go between the tabs, see horda.tab_keys; whether a bell shows a notification, and
+    a critical one, see horda.notices; whether Horda connects to a VM whose network lets another VM
+    pose as it, see horda.guard; whether qtermwidget draws the terminals, see
+    horda.terminal_drawing; and whether Qt WebEngine draws the pages with the GPU, see horda.gpu.
 
-    The keys count from the next key on, the VMs from the next connection on, the terminals from
-    the next one on, the GPU from Horda's next start. If the state file can't keep one, the page
-    says so under it; if qtermwidget isn't there, why.
+    The keys count from the next key on, the notifications from the next bell on, the VMs from the
+    next connection on, the terminals from the next one on, the GPU from Horda's next start. If the
+    state file can't keep one, the page says so under it; if qtermwidget isn't there, why. Whether
+    the notification is critical can be changed only while there is one.
     """
 
-    def __init__(self, guard: Guard, gpu: Gpu, tab_keys: TabKeys, drawing: TerminalDrawing) -> None:
+    def __init__(
+        self, guard: Guard, gpu: Gpu, tab_keys: TabKeys, drawing: TerminalDrawing, notices: Notices
+    ) -> None:
         super().__init__()
         page = QVBoxLayout(self)
         page.setContentsMargins(24, 24, 24, 24)
@@ -255,6 +275,13 @@ class GeneralPage(QWidget):
         lost = "This is gone once Horda ends"
         page.addWidget(heading("Keys"))
         page.addWidget(_Switch(ARROWS, ARROWS_DETAIL, tab_keys.arrows, tab_keys.set_arrows, lost))
+        page.addWidget(heading("Notifications"))
+        noticed = _Switch(NOTICES, NOTICES_DETAIL, notices.on, notices.set_on, lost)
+        critical = _Switch(CRITICAL, CRITICAL_DETAIL, notices.critical, notices.set_critical, lost)
+        critical.setEnabled(notices.on)
+        noticed.switch.toggled.connect(critical.setEnabled)
+        page.addWidget(noticed)
+        page.addWidget(critical)
         page.addWidget(heading("Advanced"))
         page.addWidget(
             _Switch(ONLY_CLEAN, ONLY_CLEAN_DETAIL, guard.only_clean, guard.set_only_clean, lost)

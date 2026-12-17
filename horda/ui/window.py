@@ -1,10 +1,11 @@
 """Horda's only window."""
 
 import logging
+import os
 import sys
 from collections.abc import Hashable
 from dataclasses import replace
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 from types import TracebackType
 
@@ -36,6 +37,7 @@ from horda.folders import Folder
 from horda.gpu import Gpu
 from horda.guard import Guard
 from horda.master import Master
+from horda.notices import Notices
 from horda.shell import MOST_SESSIONS, Program, Session
 from horda.state import StateError
 from horda.tab_groups import Group, arranged
@@ -54,6 +56,7 @@ from horda.ui.tint import symbolic
 from horda.ui.title_bar import Label, TitleBar
 from horda.ui.toasts import Toast, Toasts
 from horda.ui.watch import follow_window
+from horda.unique import TOKEN
 
 ICON = Path(__file__).parent / "icon.svg"
 LAZYGIT = Path(__file__).parent / "lazygit-symbolic.svg"
@@ -154,13 +157,16 @@ class Window(QWidget):
         """Alt+T's, while it is open."""
         self._watched: QWindow | None = None
         self._watching = False
-        """Whether the window takes its keys: not if the state is unusable."""
+        """Whether the window takes its keys, and has the bells' notifications: not if the state
+        is unusable, nor once the window closed."""
         self._rescaling = False
         self._said_fallback = False
         """Whether a toast said why qtermwidget doesn't draw the terminals: once a run."""
         self._said_outdated = False
         """Whether a toast said that a VM's tmux passes on nothing of what a program says it does:
         once a run."""
+        self._said_unnoticed = False
+        """Whether a toast said why a bell showed no notification: once a run."""
         # Ready for the pages from the start: Qt would make the window anew, hidden and shown
         # again, as the first web view comes into it, whose drawing needs another kind of surface.
         QRhiWidget(self).hide()
@@ -190,6 +196,8 @@ class Window(QWidget):
             self._gpu = Gpu(state_path)
             self._tab_keys = TabKeys(state_path)
             self._drawing = TerminalDrawing(state_path)
+            app_id = QGuiApplication.desktopFileName()
+            self._notices = Notices(state_path, app_id, self._say_unnoticed)
             self._projects = ProjectsTab(
                 state_path,
                 self._colours,
@@ -217,6 +225,9 @@ class Window(QWidget):
         except OSError as e:
             said = f"GNOME shows no icon for Horda, as its desktop entry can't be written: {e}"
             self._toasts.say(said, 0)
+        app = QGuiApplication.instance()
+        assert isinstance(app, QGuiApplication)
+        app.focusWindowChanged.connect(self._focus_came)
         # Before the page in a tab gets the key, or code-server would keep it.
         self._watching = True
 
@@ -302,9 +313,21 @@ class Window(QWidget):
         said = f"{kind.__name__}: {error}"[:300]
         self._bug = self._toasts.say(f"Horda hit a bug, which its log tells in full: {said}", 0)
 
+    def come_forward(self, token: str) -> None:
+        """Shows the window, and asks for the focus with the token of whatever asked, a later start
+        of Horda or a click on a notification, if it gave one: Qt's Wayland takes it from the
+        environment, once (R_qt_webengine)."""
+        if token:
+            os.environ[TOKEN] = token
+        self.showNormal() if self.isMinimized() else self.show()
+        self.raise_()
+        self.activateWindow()
+
     def closeEvent(self, event: QCloseEvent) -> None:
         """Ends every page, then the profiles they used, and stops watching the boxes. A terminal
-        only detaches from its session."""
+        only detaches from its session. The notifications of the bells go too."""
+        if self._watching:
+            self._notices.end()
         self._watching = False
         if self._watched is not None and shiboken6.isValid(self._watched):
             self._watched.removeEventFilter(self)
@@ -596,7 +619,7 @@ class Window(QWidget):
 
     def _show_preferences(self) -> None:
         shown = Preferences(
-            self._style, self._guard, self._gpu, self._tab_keys, self._drawing, self
+            self._style, self._guard, self._gpu, self._tab_keys, self._drawing, self._notices, self
         )
         shown.open()
 
@@ -651,9 +674,9 @@ class Window(QWidget):
         terminal, lazygit or Claude Code, as its tooltip does too for a session made for a
         program; its subtitle, which its tab shows in place of the title, is the terminal's title,
         see D_terminal_escapes. lazygit's tab has its icon alone. A bell rung in it marks its tab
-        until it is seen, see TabView.ring, and what the program in it says it does shows on its
-        tab, see TabView.report; the first terminal whose VM's tmux passes on nothing of it says so
-        in a toast, once a run (D_program_status).
+        until it is seen, see `_rang`, and what the program in it says it does shows on its tab,
+        see TabView.report; the first terminal whose VM's tmux passes on nothing of it says so in
+        a toast, once a run (D_program_status).
         It closes once its session ended, and before that, ends the session, see
         TerminalTab.end."""
         if terminal.fallback is not None and not self._said_fallback:
@@ -681,7 +704,7 @@ class Window(QWidget):
         )
         terminal.ended.connect(lambda: self._tabs.close_page(page))
         terminal.told.connect(lambda said: self._toasts.say(said, 0))
-        terminal.rang.connect(lambda: self._tabs.ring(page))
+        terminal.rang.connect(lambda: self._rang(page, terminal))
         terminal.reported.connect(lambda status: self._reported(page, terminal, status))
         terminal.outdated.connect(lambda: self._say_outdated(vm))
 
@@ -694,6 +717,39 @@ class Window(QWidget):
         self._tabs.add(page, after)
         self._paint(vm)
         return page
+
+    def _rang(self, page: Page, terminal: TerminalTab) -> None:
+        """A bell in a terminal: on its tab until it is seen, see TabView.ring; and while the window
+        doesn't have the focus, in a desktop notification too, titled as the tab is, with its
+        tooltip under it, until it has the focus again. See D_bell_notices."""
+        self._tabs.ring(page)
+        if not self._focused():
+            title = page.subtitle or terminal.name
+            self._notices.send(page, title, page.tooltip, partial(self._show_rung, page))
+
+    def _show_rung(self, page: Page, token: str) -> None:
+        """A click on the notification of a tab's bell: the tab, if it is still there, in front."""
+        self._tabs.select(page)
+        self.come_forward(token)
+
+    def _focus_came(self, window: QWindow | None) -> None:
+        """Another window has the focus, or none: the bells' notifications are taken back once
+        this one has it, as its tabs show the bells."""
+        if self._watching and self._focused():
+            self._notices.withdraw()
+
+    def _focused(self) -> bool:
+        """Whether the window, or a dialog or menu of it, has the focus, as for TabView a page is
+        seen only then."""
+        handle = self.windowHandle()
+        return handle is not None and handle.isActive()
+
+    def _say_unnoticed(self, problem: str) -> None:
+        """Why a bell showed no notification: once a run, as every bell would say it again."""
+        if not self._said_unnoticed:
+            self._said_unnoticed = True
+            said = f"Horda can't show a desktop notification of a bell: {problem}"
+            self._toasts.say(said, 0)
 
     def _reported(self, page: Page, terminal: TerminalTab, status: Status | None) -> None:
         """What the program in a terminal says it does: on its tab, and Claude Code's icon while it

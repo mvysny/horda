@@ -1,6 +1,5 @@
 """Starts the app: `bin/horda`, or `python3 -m horda` in the checkout."""
 
-import os
 import sys
 from pathlib import Path
 
@@ -11,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 from horda.gpu import Gpu
 from horda.state import StateError
 from horda.ui.window import Window  # and with it Qt WebEngine, before the QApplication is made
-from horda.unique import TOKEN, Unique
+from horda.unique import Unique
 
 APP_ID = "local.Horda"
 
@@ -28,7 +27,7 @@ def main() -> None:
     check_loop()
     window = Window(state_path)
     sys.excepthook = window.bug  # in a toast, rather than only where nobody looks
-    unique.on_raise(lambda token: _raise(window, token))
+    unique.on_raise(window.come_forward)
     window.show()
     sys.exit(app.exec())
 
@@ -51,16 +50,6 @@ def check_loop() -> None:
         sys.exit(
             f"Horda needs Qt's event loop to be GLib's, not {name or 'none'}: unset QT_NO_GLIB"
         )
-
-
-def _raise(window: Window, token: str) -> None:
-    """Shows the window, and asks for the focus with the token of the start that asked: Qt's
-    Wayland takes it from the environment, once (R_qt_webengine)."""
-    if token:
-        os.environ[TOKEN] = token
-    window.showNormal() if window.isMinimized() else window.show()
-    window.raise_()
-    window.activateWindow()
 
 
 if __name__ == "__main__":

@@ -629,12 +629,45 @@ program says it does, the tab shows more, and the bell stays beside it (`D_progr
 The bell stays until the tab is seen: shown while Horda's window, or a dialog or menu of it, has
 the focus. So a bell in the tab that is seen marks nothing, such as bash's when a completion finds
 nothing; and one in the tab that is shown while another app has the focus stays until Horda's
-window has it again. However often it rang, it is one bell.
+window has it again. However often it rang, it is one bell. While Horda's window doesn't have the
+focus, a desktop notification tells of it too (`D_bell_notices`).
 
 tmux passes the bell on only as three of its options allow, which a user's config may set
 otherwise (`R_tmux`); Horda sets them for its sessions as it attaches, as it turns the status bar
 off. A bell rung while no Horda is attached, as during a suspend, is lost: tmux rings no client
 that attaches later.
+
+## D_bell_notices — Why does a bell show a desktop notification only while Horda's window doesn't have the focus, through `org.freedesktop.Notifications` rather than `Gio.Notification`?
+
+The bell on a tab tells only a user who looks at Horda's window, and an agent waits while the user
+is in another app (`D_bell`). So a bell rung while Horda's window, or a dialog or menu of it,
+doesn't have the focus shows a desktop notification too: titled as the tab is, with the tab's
+tooltip under it, which names the VM and the folder. While the window has the focus, the tab's
+bell is enough. On until the user turns it off in the preferences: a user whose agent rings wants
+to hear of it.
+
+One for each tab, however often it rang, as the tab has one bell. All go once Horda's window has
+the focus again, whichever tab it shows: the user is back, and the tabs show the bells. Taking one
+back only once its tab is seen would leave notifications of what the window shows already. A click
+on one shows its tab and asks for the focus with the token that came with the click, as for a
+second start (`R_qt_webengine`).
+
+Normal until the user picks critical in the preferences: GNOME holds a normal one back while the
+primary monitor shows a full-screen window, such as a video, and shows it once the window leaves
+full screen; a critical one comes at once, over the video and through Do Not Disturb, and stays
+until it is closed or taken back (`R_gnome_notifications`). Which of the two interrupts the user
+is the user's to say.
+
+The freedesktop interface tells Horda of a click itself: a signal to Horda alone, with the token
+for the focus before it, and its server forgets Horda's notifications once Horda leaves the bus.
+GIO's `Gio.Notification` goes to GNOME Shell by another interface, which turns a click into an
+action of the app's `GApplication` through GNOME Shell's own launching: one more way into Horda,
+to an object it keeps only to be one Horda for each user (`horda/unique.py`).
+
+The title, as the program in the terminal set it, is the VM's, and the server shows it as plain
+text; the body is markup to GNOME, so it goes escaped (`R_gnome_notifications`). GNOME underlines
+a web address in the body, as a folder's name might hold one, and a click on it opens the normal
+browser, as a Shift+click on one in a terminal does (`D_terminal_links`).
 
 ## D_program_status — Why does a tab show what the program in it says it does, OSC 7501, rather than what Horda reads from its screen, its title or the agent's hooks?
 

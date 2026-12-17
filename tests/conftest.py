@@ -14,6 +14,7 @@ from horda.state import StateError
 from tests.boxes import Boxes, make
 from tests.code_server import CodeServer
 from tests.desktop import Desktop, wait_until
+from tests.notifications import NotificationServer
 from tests.sshd import RealSsh
 
 # The user may have a tmux of their own running, which no test may touch: where it is, before the
@@ -120,6 +121,14 @@ def open_window(state_path: Path, boxes: Boxes) -> Iterator[Callable[..., Window
     yield open_with
     for window in windows:
         close(window)
+
+
+@pytest.fixture
+def notification_server() -> Iterator[NotificationServer]:
+    """GNOME Shell's part: the notifications that Horda shows, and the user's clicks on them."""
+    server = NotificationServer()
+    yield server
+    server.stop()
 
 
 @pytest.fixture
