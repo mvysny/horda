@@ -309,12 +309,27 @@ as they change by the week.
 - fish, in tmux, sets the folder, shortened, as its prompt shows it, `~/w/m/horda`, and the command before it while one runs, `sleep 3 ~/w/m/horda`. **[verified 2026-12-16, fish 4.2.1, tmux 3.6]**
 - bash with Ubuntu's `.bashrc` sets none in tmux: the `.bashrc` puts the title into the prompt only where `TERM` is `xterm*` or `rxvt*`, and tmux's is `tmux-256color`. **[src, Ubuntu 26.04's `/etc/skel/.bashrc`; verified 2026-12-16, tmux 3.6]**
 - Claude Code sets `✳ Claude Code` once it runs in a folder that the user trusts, and none while it asks whether to trust one. **[verified 2026-12-16, Claude Code 2.1.348, in tmux 3.6]**
+- In a terminal that answers OSC 7501 (`R_program_status`), Claude Code's titles have no glyph: `Claude Code`, then one it makes from the conversation, such as `Single word reply`. **[verified 2026-12-17, Claude Code 2.1.351, in a pty that answers the probe]**
 
 ## R_claude_code_bell — When does Claude Code ring a terminal's bell?
 
 - When it waits for the user, Claude Code tells by its setting `preferredNotifChannel`. `auto`, the default, sends a desktop notification in iTerm2, Ghostty and Kitty, rings the bell in macOS's Terminal.app only while that one's own bell is off, and does nothing in any other terminal, tmux among them. `terminal_bell` rings the bell, BEL, in any terminal. The setting is in `/config`, as "Local notifications", or in `~/.claude/settings.json`. **[docs, code.claude.com/docs/en/settings and /terminal-config, 2026-12-16]**
 - Its `Notification` hook runs about 6 s after a permission prompt shows, unless a key is typed, and about 60 s after a turn ends with nothing typed. Whether the bell rings at the same moments, the docs don't say. **[docs, code.claude.com/docs/en/hooks, 2026-12-16]**
 - It sets the terminal's title to one it makes from the conversation, after a glyph for its state; `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` stops it. **[docs, code.claude.com/docs/en/settings, /env-vars and /terminal-config, 2026-12-16]**
+
+## R_program_status — How does a program tell its terminal that it works, waits or is done, and what passes that on?
+
+- OSC 7501, the Program Status Protocol: `ESC ] 7501 ; state=…:app=…:kind=…:msg=… ST`. The states are `idle`, `working`, `done`, `blocked` and `error`, and `clear` takes the status away. `kind`, with `blocked` alone, is `permission`, `question` or `auth`; `app` names the program in `[A-Za-z0-9_.+-]{1,32}`; `msg` is one line of UTF-8 in base64. A report replaces the one before it whole. **[docs, superlogical.com/rex/docs/build/program-status, revision 0.4 of 2026-10-10, read 2026-12-17]**
+- A program asks with `OSC 7501 ; ?` and then `CSI c`. A terminal that knows the protocol answers `OSC 7501 ; ?`; every terminal answers `CSI c`, so a program that gets that answer first takes the protocol as unknown. **[docs, same]**
+- `working` and `blocked` end when the program does or at the shell's next prompt (OSC 133 A); `done` and `error` stay until the terminal decides the user has seen them. Nothing is sent again to keep a status alive. **[docs, same]**
+- What a report says is the program's: the terminal refuses one whose text holds a control character, shows no text as markup, sends nothing back but the answer to the probe, and says which terminal a status came from. **[docs, same]**
+- Claude Code has sent it since 2.1.295. **[docs, Claude Code's CHANGELOG.md, 2026-12-17]**
+- Claude Code asks once, at its start, and sends nothing more when the answer doesn't come. Answered, it sends `blocked` with `kind=permission` and the message `trust this folder` while it asks whether to trust the folder; then `clear`; `idle` at its prompt; `working` once a prompt is sent; `done` when the turn ends. Every report but `clear` carries `app=claude-code`. **[verified 2026-12-17, Claude Code 2.1.351, in a pty that answers the probe]**
+- OpenCode asks as well, and once answered sends `idle` with `app=opencode` at its prompt. **[verified 2026-12-17, OpenCode 2.5.1, same]**
+- Codex 0.163.0 and oh-my-pi send without asking; pi, Grok and Kimi Code ask first. **[docs, Orca's `src/main/agent-hooks/README.md`, its table of 2026-11-17]**
+- tmux 3.6 answers only `CSI c`, so Claude Code in tmux reports nothing, and Claude Code's title keeps its glyph. A report that a program sends unasked doesn't reach the terminal outside tmux, whatever `allow-passthrough` says; wrapped in tmux's passthrough, `ESC P tmux; … ESC \` with each ESC inside doubled, it does, but only with `allow-passthrough on`. **[verified 2026-12-17, tmux 3.6, Claude Code 2.1.351]**
+- tmux's master, for 3.9, answers the probe and keeps each pane's last report that names no `id` as the formats `pane_program_state`, `pane_program_name`, `pane_program_kind` and `pane_program_message`, the message decoded. It asks the terminal of each client with the same probe and, where the answer comes, sends that terminal the status of the active pane. 3.8a, of 2026-12-09, is the latest release. **[src, tmux's `input.c`, `tty.c`, `tmux.1` and `CHANGES` on master, 2026-12-17]**
+- Ghostty, SwiftTerm, cmux, Rex and Herdr read it. **[docs, the comments in tmux issue 5713, 2026-10]**
 
 ## R_tmux — What does tmux do with its sessions, its clients and their terminals?
 
@@ -591,6 +606,13 @@ What the checks of `R_libvirt_spoofing` took, on the VMs of `bin/vms`, both on `
 - Its docs don't say what a taken-over machine could do to this computer through Orca. **[docs, orca.dev/docs/ssh and orca.dev/docs/bots/security, 2026-12-14]**
 - It releases about every day: v1.4.305 to v1.4.310 came out from 11 to 14 December 2026, and its README says "We ship daily". **[docs, its releases page, 2026-12-14]**
 
+## R_orca_status — How does Orca tell whether an agent in a terminal works or waits?
+
+- It installs hooks into each agent it knows, Claude Code's into a plugin of its own, and they post what happens to a server of Orca's on this computer, with a port and a token from the pane's environment; on a remote machine it writes the hooks' scripts there over SFTP. **[src, github.com/stablyai/orca at e0c59e6: `src/main/agent-hooks/README.md`, `src/main/claude/hooks/claude-hook-plugin.ts`, `src/main/agent-hooks/installation/scripts/managed-script-write-remote.ts`, 2026-12-17]**
+- For Claude Code it hooks SessionStart, UserPromptSubmit, Stop, StopFailure, SubagentStart, SubagentStop, TeammateIdle, PreToolUse, PostToolUse, PostToolUseFailure, PermissionRequest and PostCompact, and SessionEnd and Elicitation from the versions where they arrive reliably; a comment says that PreCompact can come on an abort, so taking it for work left a pane stuck. **[src, `src/main/claude/hooks/claude-managed-hook-events.ts`, same]**
+- The hooks win; OSC 7501 (`R_program_status`) fills in where they are off, not installed, as on a fresh ssh host or for an agent started by hand, or silent for 2 minutes on a state the program has left. **[src, `src/main/agent-hooks/README.md`, same]**
+- It also reads the agents' titles, by their glyphs: Claude Code's `✳` for idle, braille or a quarter circle for work. A comment says that Claude Code 2.1.228's change from braille to quarter circles once looked like the agent had ended (its issue 13889). **[src, `src/shared/agent-status/title/agent-title-glyphs.ts`, same]**
+
 ## R_devpod — What does DevPod do with a remote machine?
 
 - It is a desktop app on Tauri, for macOS, Windows and Linux. **[docs, github.com/loft-sh/devpod, 2026-12-14]**
@@ -642,3 +664,13 @@ What the checks of `R_libvirt_spoofing` took, on the VMs of `bin/vms`, both on `
 - A session has tabs, agents and shells, each a tmux window with a folder of its own; sessions outlive the app. **[docs, same]**
 - Its editor is CodeMirror 6, beside a file browser. **[docs, same]**
 - It starts no VMs; agents run as the user, on this computer or on the server. It refuses a server whose ssh key changed. **[docs, same]**
+
+## R_herdr — How does Herdr tell whether an agent in a pane works or waits?
+
+- It is a terminal multiplexer of its own, in Rust, in place of tmux, "the runtime your coding agents live on". **[docs, github.com/herdrdev/herdr, its README, 2026-12-17]**
+- It knows which of 24 agents runs in a pane by the processes of the pane's foreground process group, their names and their arguments. **[src, github.com/herdrdev/herdr at fc0f99a: `src/detect/mod.rs`, 2026-12-17]**
+- For 22 of them it matches the last lines of the screen, the title and OSC 9;4's progress against rules of their own, regular expressions in a versioned TOML file for each agent. Claude Code's file has 17 rules, such as `do you want to proceed?` above numbered `Yes` and `No` lines for waiting on a permission, `esc to interrupt` for work, `❯` in the prompt's box for idle, and a braille or half-circle glyph at the title's start for work. **[src, `src/detect/manifests/claude.toml`, version 2026.10.11.1]**
+- It holds a change from work to idle for up to 0.7 s, until three looks 100 ms apart agree, so that a flicker of the screen reads as nothing. **[src, `src/pane/agent_detection.rs`]**
+- Hooks decide the state for pi, oh-my-pi, Mastra Code, OpenCode, Kilo Code and Kimi Code. Its hooks for Claude Code report only the session's id, for resuming it, and Claude Code's state comes from the screen. **[src, `src/detect/mod.rs` and `src/integration/assets/claude/herdr-agent-state.sh`]**
+- Its changelog: hooks for Claude Code once reported state, until a subagent's end or a delayed event made an idle pane look busy, and a cancel left one busy; 0.6.7 (2026-06-03) cut Claude Code's, Codex's, Copilot's and others' hooks to the session's id, as Copilot's "do not provide complete lifecycle coverage". 0.9.5 (2026-10-14) dropped Codex's turn hooks once more. **[docs, its CHANGELOG.md]**
+- It reads OSC 7501 (`R_program_status`) as well, and answers its probe. **[src, `src/pane/osc.rs` and `src/pane/terminal.rs`]**
