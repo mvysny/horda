@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from horda import state
+from horda import sandbox, state
 from horda.boxes import at
 from horda.state import StateError
 from tests.boxes import Boxes, make
@@ -26,6 +26,10 @@ _USERS_TMUX = {
 _RUNS_TMUX = tempfile.mkdtemp(prefix="horda-tmux-")
 os.environ["TMUX_TMPDIR"] = _RUNS_TMUX
 os.environ.pop("TMUX", None)
+
+# The tests run where pages have no whole sandbox, in podman or CI as root or natively on Ubuntu:
+# only the tests of the check look. See design/testing.md.
+os.environ[sandbox.SKIP] = "1"
 
 # Before the QApplication, which connects to the display as it is made.
 _desktop = Desktop()
