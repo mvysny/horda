@@ -105,6 +105,14 @@ On Ubuntu 26.04:
 sudo apt install python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland qt6-svg-plugins python3-yaml python3-pyte libqtermwidget6-2 openssh-client fzf libglib2.0-bin
 ```
 
+Choose Fedora if you can, and keep it up to date. A code tab's page is the VM's to write, and Qt
+WebEngine's Chromium draws it on your computer, so Chromium's security fixes are part of what keeps
+the VM out. Fedora brings them, in 2026 one to four and a half months after Chrome. Ubuntu doesn't:
+its Qt WebEngine is in `universe`, and 26.04's hasn't changed since February, so it has none of
+Chrome's fixes since 2026-01-20. A newer Ubuntu comes with a newer one and then keeps it as it is,
+and no PPA has a newer one for 26.04. Horda runs on Ubuntu, and its tests pass there, but there
+your computer is less out of a VM's reach.
+
 Get a checkout of this repository. On Ubuntu, let Horda give its pages Chromium's whole sandbox:
 Ubuntu's AppArmor refuses a program the user namespaces that the sandbox is made of, unless a
 profile lets it, and without them a page that the VM wrote sees your files and your network as

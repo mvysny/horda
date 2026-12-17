@@ -105,6 +105,19 @@ out of its security support. It hasn't changed since February, its fixes stop at
 three months late. So the move costs the first promise months of holes that Chrome has closed on
 Fedora, and on Ubuntu 26.04 every fix since January, with half the sandbox.
 
+What Horda does about the old engine: it says so, in the README's Install, and points to Fedora,
+kept up to date; Ubuntu stays in Install and in CI, as a host where Horda runs without the page
+engine's fixes. The owner's call, 2026-12-17. A newer Ubuntu doesn't cure it: each release keeps
+the Qt WebEngine it came with, 26.10's 6.11.2 with Chrome's fixes up to 2026-07-29, and updates it
+no more (`R_qt_webengine_updates`). Why not a newer Qt WebEngine for Ubuntu from outside its
+archive, as 6.140 works with 26.04's Qt 6.10.2: no PPA has one, and a PPA, or Chromium built from
+source, is what the third promise keeps off the host. Why not say it in the window, as the toast
+does for the sandbox: on Ubuntu the user can do nothing about it short of another distribution, a
+choice made at install, where the README says it; and to say how old the engine is, Horda would
+need today's Chrome, which only Google can tell, or a table of dates kept up to date by hand. Why
+not drop Ubuntu: Horda runs there, and once the README says what it lacks there, the choice is
+the user's.
+
 Why not WebKitGTK without the GPU, which cured its memory and its stutter: the processor draws every
 page, and the menus and the scroll bars stay. Why not wait for WebKit: the CSS that VS Code's menus
 need has waited behind a switch, off by default, since 2022 (`R_webkit_code_server`), and VS Code,
