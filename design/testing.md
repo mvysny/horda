@@ -19,6 +19,8 @@ list; a host that runs Horda, such as Ubuntu, may have none of them. It runs in 
 - **On a copy, inside the container:** mount the checkout read-only and copy it from a script
   mounted beside it, with `tar --exclude=./.claude -cf - . | tar -xf - -C /tmp/w`. Without
   `.claude/`: a worktree of another session there would be read by ruff and collected by pytest.
+  The script and any throwaway test are mounted outside the checkout's mount and copied in:
+  bind-mounting a file into it leaves an empty file of that name in the checkout.
 - **From a worktree, the repository at its own path:** `-v <repository>:<repository>:ro -w
   <worktree>`. A worktree's `.git` is a file that names the repository by that path; under any
   other, the doc tripwires die with "gitfile does not point to a valid repository".
