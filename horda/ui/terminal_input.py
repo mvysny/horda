@@ -112,7 +112,7 @@ def paste_text(text: str, bracketed: bool) -> str:
 class WheelClicks:
     """A wheel's turn or a touchpad's scroll as the clicks of a wheel, which a terminal sends a
     program that takes the mouse: a touchpad's as one click for every line's height of the finger,
-    as VTE does from 0.84.4 on (R_touchpad_scrolling), which tmux scrolls back 5 lines. What isn't
+    as VTE does since vte#2720 (R_touchpad_scrolling), which tmux scrolls back 5 lines. What isn't
     a whole click yet counts towards the next."""
 
     def __init__(self) -> None:
