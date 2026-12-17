@@ -83,8 +83,9 @@ HELD = ALT | CTRL | SHIFT | Qt.KeyboardModifier.MetaModifier
 
 @cache
 def terminal_icon() -> QIcon:
-    """Adwaita's only terminal icon, among its legacy ones, which version 51 still has."""
-    return QIcon.fromTheme("utilities-terminal-symbolic")
+    """Adwaita's only terminal icon, among its legacy ones, which version 51 still has; in the
+    colour of the window's text, see `close_icon`."""
+    return symbolic(QIcon.fromTheme("utilities-terminal-symbolic").pixmap(32, 32))
 
 
 @cache
@@ -166,8 +167,9 @@ class Window(QWidget):
                 _status_page("Which boxes were there?", f"{e}\nRepair the file or delete it.")
             )
             return
-        # Pinned: always the first tab, and it can't be closed.
-        icon = QIcon.fromTheme("view-list-symbolic")
+        # Pinned: always the first tab, and it can't be closed. In the text's colour, see
+        # close_icon.
+        icon = symbolic(QIcon.fromTheme("view-list-symbolic").pixmap(32, 32))
         self._tabs.add(Page(self._projects, "Projects", pinned=True, icon=icon))
         self._tabs.select(self._tabs.pages()[0])
         # Before the window is shown, which is when GNOME looks for its entry.

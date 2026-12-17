@@ -16,7 +16,7 @@ import pytest
 import shiboken6
 from gi.repository import GLib
 from PySide6.QtCore import QPoint, QTimer
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import QCheckBox, QLabel, QToolButton
 
 from horda import state
@@ -26,7 +26,8 @@ from horda.colours import PALETTE
 from horda.desktop_entry import CHECKOUT, entry
 from horda.gpu import Gpu
 from horda.ui import preferences, projects_tab, vm_row
-from horda.ui.window import Window
+from horda.ui.title_bar import close_icon
+from horda.ui.window import Window, terminal_icon
 from tests.desktop import Desktop, wait_until
 from tests.window import (
     button,
@@ -1068,6 +1069,35 @@ def test_a_copy_of_a_vm_on_another_box_is_another_vm(boxes, open_window, desktop
     open_folder(window, desktop, "shed")
     wait_until(lambda: page(window) == "/home/work/shed:", 10)
     assert [server.logins for server in servers] == [1, 1]
+
+
+@pytest.fixture
+def adwaita():
+    """Adwaita's icons, which Qt takes on GNOME; the tests' Qt has hicolor's, none of Horda's."""
+    was = QIcon.themeName()
+    QIcon.setThemeName("Adwaita")
+    terminal_icon.cache_clear()
+    close_icon.cache_clear()
+    yield
+    QIcon.setThemeName(was)
+    terminal_icon.cache_clear()
+    close_icon.cache_clear()
+
+
+def test_the_tabs_icons_are_in_the_colour_of_the_text(adwaita, open_window):
+    """As GTK draws a symbolic icon, so that a dark style shows them too: Qt draws Adwaita's own
+    dark grey."""
+    window = open_window()
+    text = window.palette().color(QPalette.ColorRole.WindowText).rgb()
+    projects = window.tabs.pages()[0].icon
+    assert projects is not None
+    for icon in (projects, terminal_icon(), close_icon()):
+        image = icon.pixmap(16, 16).toImage()
+        size = itertools.product(range(image.width()), range(image.height()))
+        pixels = [image.pixelColor(x, y) for x, y in size]
+        # The opaque ones only: the others' colour comes back from premultiplied alpha, rounded.
+        opaque = {pixel.rgb() for pixel in pixels if pixel.alpha() == 255}
+        assert opaque == {text}
 
 
 def test_each_vm_has_a_colour_of_its_own_on_its_tabs(

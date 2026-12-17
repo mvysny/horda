@@ -72,6 +72,14 @@ def bell_icon() -> QIcon:
     return symbolic(QIcon.fromTheme("preferences-system-notifications-symbolic").pixmap(32, 32))
 
 
+@cache
+def close_icon() -> QIcon:
+    """Adwaita's cross in the colour of the window's text, as the bell is: Qt draws the file's own
+    dark grey, which a dark style hides. The style's own, should the icon theme have none."""
+    fallback = QApplication.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarCloseButton)
+    return symbolic(QIcon.fromTheme("window-close-symbolic", fallback).pixmap(32, 32))
+
+
 class TitleBar(QWidget):
     """Horda's name, a tab for each page of the view, and the window's buttons. The tabs take what
     width their titles need, and wrap onto more rows when they don't fit; the window's buttons stay
@@ -262,10 +270,7 @@ class Tab(QFrame):
         line.addLayout(titles)
         line.addWidget(self._bell)
         if not page.pinned:
-            fallback = self.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarCloseButton)
-            close = tool_button(
-                "Close Tab", icon=QIcon.fromTheme("window-close-symbolic", fallback)
-            )
+            close = tool_button("Close Tab", icon=close_icon())
             close.setFixedSize(24, 24)
             close.clicked.connect(lambda: view.close_page(page))
             line.addSpacing(6)
