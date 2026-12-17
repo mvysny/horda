@@ -491,7 +491,7 @@ def scrolled(window: Window) -> int:
     return area.verticalScrollBar().value()
 
 
-def point_at_text(window: Window, desktop: Desktop, text: str) -> TerminalView:
+def point_at_text(window: Window, desktop: Desktop, text: str) -> TerminalView | QTermView:
     """Moves the pointer to the middle of the text, which the terminal shown shows once, on one
     line, and returns the terminal."""
     shown = shown_terminal(window)
@@ -500,9 +500,38 @@ def point_at_text(window: Window, desktop: Desktop, text: str) -> TerminalView:
     assert len(lines) == 1, f"{text!r} is on {len(lines)} lines of {shown.text()!r}"
     line, words = lines[0]
     column = words.index(text) + len(text) / 2
-    at = QPoint(int(column * shown.cell_width), int((line + 0.5) * shown.cell_height))
-    _point_at(window, desktop, shown, at)
+    width, height = cell_size(shown)
+    margin = 1 if isinstance(shown, QTermView) else 0  # qtermwidget's, around its cells
+    at = QPoint(int(margin + column * width), int(margin + (line + 0.5) * height))
+    _point_at(window, desktop, drawing(shown), at)
     return shown
+
+
+def drawing(shown: TerminalView | QTermView) -> QWidget:
+    """The widget that draws the terminal's cells and takes the mouse, and shows the pointer:
+    qtermwidget's own display, for a QTermView."""
+    if isinstance(shown, TerminalView):
+        return shown
+    native = shown.focusProxy()
+    assert native is not None
+    display = native.focusProxy()
+    assert display is not None
+    return display
+
+
+def pointer(shown: TerminalView | QTermView) -> Qt.CursorShape:
+    """The pointer's shape over the terminal."""
+    return drawing(shown).cursor().shape()
+
+
+def cell_size(shown: TerminalView | QTermView) -> tuple[float, float]:
+    """A cell's width and height. qtermwidget keeps its own: about its display's, less its margin
+    of a pixel all round, shared out, as less than a cell is left over."""
+    if isinstance(shown, TerminalView):
+        return shown.cell_width, shown.cell_height
+    columns, lines = shown.screen_size
+    display = drawing(shown)
+    return (display.width() - 2) / columns, (display.height() - 2) / lines
 
 
 def _point_at(

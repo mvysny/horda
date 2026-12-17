@@ -213,7 +213,8 @@ class TerminalView(QWidget):
 
     With Shift held, a web address that the screen shows is underlined under the pointer, which
     becomes a hand, and a click on it, let go where it was pressed, gives the address to
-    `followed`: as in Alacritty, see horda.links and D_terminal_links.
+    `followed`: as in Alacritty, see horda.links and D_terminal_links. Elsewhere the pointer is an
+    arrow while a click goes to the program, and an I-beam where a drag selects.
 
     What the program prints is the VM's, see horda.terminal.
     """
@@ -467,9 +468,7 @@ class TerminalView(QWidget):
                 self._selection = None
                 self.update()
                 self.followed.emit(clicked.address)
-                return
-            selected = self._selected_text()
-            if selected:
+            elif selected := self._selected_text():
                 QGuiApplication.clipboard().setText(selected, QClipboard.Mode.Selection)
         self._hover(event.modifiers())
 
@@ -523,8 +522,10 @@ class TerminalView(QWidget):
             self._terminal.write(report.encode())
 
     def _mouse_to_program(self, event: QMouseEvent | QWheelEvent) -> bool:
-        if event.modifiers() & SHIFT:
-            return False
+        return not event.modifiers() & SHIFT and self._takes_mouse()
+
+    def _takes_mouse(self) -> bool:
+        """Whether the program asked for the mouse, as tmux does."""
         return any(self._terminal.private_mode(mode) for mode in _MOUSE_MODES)
 
     def _send_mouse(
@@ -575,6 +576,7 @@ class TerminalView(QWidget):
         if (columns, lines) != (screen.columns, screen.lines):
             self._selection = None
             self._show_link(None)
+            self._point(QGuiApplication.queryKeyboardModifiers())
             self._terminal.resize(columns, lines, self.width(), self.height())
         self.update()
 
@@ -605,6 +607,7 @@ class TerminalView(QWidget):
         if held & SHIFT and self._pointer is not None and self._pressed is None and not dragging:
             link = self._link_at(self._pointer)
         self._show_link(link)
+        self._point(held)
 
     def _show_link(self, link: Link | None) -> None:
         if link == self._link:
@@ -614,8 +617,21 @@ class TerminalView(QWidget):
             for line, _, _ in shown.spans if shown is not None else ():
                 self.update(QRect(0, line * height, self.width(), height))
         self._link = link
-        hand = Qt.CursorShape.PointingHandCursor
-        self.setCursor(hand if link is not None else Qt.CursorShape.IBeamCursor)
+
+    def _point(self, held: Qt.KeyboardModifier) -> None:
+        """The pointer, as Alacritty shows it (R_alacritty): a hand over the link underlined; an
+        arrow where a click goes to the program, as it takes the mouse and Shift isn't held, or
+        a button already went to it; else an I-beam, where a drag selects."""
+        if self._link is not None:
+            shape = Qt.CursorShape.PointingHandCursor
+        elif self._pressed is not None or (
+            not self._selecting and not held & SHIFT and self._takes_mouse()
+        ):
+            shape = Qt.CursorShape.ArrowCursor
+        else:
+            shape = Qt.CursorShape.IBeamCursor
+        if self.cursor().shape() != shape:
+            self.setCursor(shape)
 
     def _link_at(self, at: QPointF) -> Link | None:
         """The link that the screen shows at this point, if any; none below or right of its

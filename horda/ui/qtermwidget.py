@@ -40,6 +40,7 @@ _SIGNATURES: dict[str, tuple[str, Any, list[Any]]] = {
     "select_to": ("_ZN11QTermWidget15setSelectionEndEii", None, [_P, _INT, _INT]),
     "columns": ("_ZN11QTermWidget18screenColumnsCountEv", _INT, [_P]),
     "lines": ("_ZN11QTermWidget16screenLinesCountEv", _INT, [_P]),
+    "hot_spot_at": ("_ZNK11QTermWidget12getHotSpotAtERK6QPoint", _P, [_P, _P]),
 }
 """What Horda calls: its name here, its symbol, what it returns and takes, `this` first. Each
 is a member, never static, as qtermwidget.h declares it: a symbol doesn't say which a method is,
@@ -60,6 +61,12 @@ class _QString(ctypes.Structure):
     `_MADE`."""
 
     _fields_ = (("d", ctypes.c_void_p), ("ptr", ctypes.c_void_p), ("size", ctypes.c_ssize_t))
+
+
+class _QPoint(ctypes.Structure):
+    """Qt 6's QPoint: x, then y."""
+
+    _fields_ = (("x", ctypes.c_int), ("y", ctypes.c_int))
 
 
 _Made = tuple[ctypes.Array[ctypes.c_char], _QString]
@@ -216,6 +223,13 @@ class QTermWidget:
     def copy(self) -> None:
         """What is selected, to the clipboard."""
         self._call("copy")
+
+    def link_at(self, x: int, y: int) -> bool:
+        """Whether a press of the left button at this point of `display` would hand on a link
+        that it found, to `urlActivated`: whether a place that it marks is there, each of them
+        a link while the links that programs set are off (R_qtermwidget)."""
+        point = _QPoint(x, y)
+        return bool(self._call("hot_spot_at", ctypes.c_void_p(ctypes.addressof(point))))
 
     def _call(self, name: str, *arguments: Any) -> Any:
         """Calls a method of the widget, `this` first; nothing once Qt deleted it."""
