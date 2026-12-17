@@ -154,7 +154,6 @@ class QTermView(QWidget):
         whole.addWidget(native.widget)
         self.setFocusProxy(native.widget)
         self._display = native.display
-        self._display.installEventFilter(self)
         self._display.setAcceptDrops(False)  # qtermwidget would type the text unbracketed
         self._fd = native.slave_fd
         try:
@@ -181,6 +180,10 @@ class QTermView(QWidget):
         """A wheel's click on its way to qtermwidget, which it takes as it is."""
         self._middle_pasted = False
         """A middle button pressed, which pasted: its release is no click of the program's."""
+        self._pointer: QPoint | None = None
+        """Where the pointer is on qtermwidget's display, while it is over it."""
+        self._display.installEventFilter(self)
+        self._point(Qt.KeyboardModifier.NoModifier)
         self._program = Program(columns, lines, self._printed, self._exited, self._dropped)
         self._statuses = StatusReader(self._program.write, self._reported, self._outdated)
         # Also without `stop`: nothing writes into the pty that Qt closed with the widget.
@@ -314,8 +317,10 @@ class QTermView(QWidget):
         that they come after the keys typed before. As in TerminalView, the wheel goes to a program
         that takes the mouse, a touchpad's as whole clicks, where qtermwidget makes each of its
         events one, and else nowhere, where qtermwidget would type arrows into the shell; a middle
-        click that doesn't go to the program pastes what is selected, Horda's way."""
+        click that doesn't go to the program pastes what is selected, Horda's way. The pointer is
+        TerminalView's, see `_point`."""
         kind = event.type()
+        self._watch_pointer(event)
         if kind == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
             held = event.modifiers() & (SHIFT | ALT | CTRL)
             if held == CTRL | SHIFT and event.key() == Qt.Key.Key_C:
@@ -348,6 +353,43 @@ class QTermView(QWidget):
     def _mouse_to_program(self, event: QMouseEvent | QWheelEvent) -> bool:
         """Whether the program takes the mouse, and Shift isn't held, as in TerminalView."""
         return self._modes.mouse and not event.modifiers() & SHIFT
+
+    def _watch_pointer(self, event: QEvent) -> None:
+        """Shows the pointer as `_point` says, again whenever what it depends on may have
+        changed: Shift, where the pointer is, what the screen shows under it, and the pointer
+        that qtermwidget sets itself."""
+        kind = event.type()
+        if kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease) and isinstance(event, QKeyEvent):
+            if event.key() == Qt.Key.Key_Shift:
+                held = event.modifiers()
+                self._point(held | SHIFT if kind == QEvent.Type.KeyPress else held & ~SHIFT)
+        elif kind in (QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease) and isinstance(
+            event, QMouseEvent
+        ):
+            self._pointer = event.position().toPoint()
+            self._point(event.modifiers())
+        elif kind == QEvent.Type.Leave:
+            self._pointer = None
+            self._point(Qt.KeyboardModifier.NoModifier)
+        elif kind in (QEvent.Type.Paint, QEvent.Type.CursorChange):
+            self._point(QGuiApplication.queryKeyboardModifiers())
+
+    def _point(self, held: Qt.KeyboardModifier) -> None:
+        """The pointer, as TerminalView shows it: a hand over a link while Shift is held and no
+        button is, where a click opens it; an arrow where a click goes to the program, as it takes
+        the mouse and Shift isn't held; else an I-beam, where a drag selects. qtermwidget shows no
+        hand, and an arrow or an I-beam as the program takes the mouse or lets it go, which this
+        sets again (R_qtermwidget)."""
+        at = self._pointer
+        free = QGuiApplication.mouseButtons() == Qt.MouseButton.NoButton
+        if held & SHIFT and at is not None and free and self._native.link_at(at.x(), at.y()):
+            shape = Qt.CursorShape.PointingHandCursor
+        elif self._modes.mouse and not held & SHIFT:
+            shape = Qt.CursorShape.ArrowCursor
+        else:
+            shape = Qt.CursorShape.IBeamCursor
+        if self._display.cursor().shape() != shape:
+            self._display.setCursor(shape)
 
     def _wheel(self, event: QWheelEvent) -> None:
         """As TerminalView's wheelEvent: a touchpad's as one click for every line's height of the

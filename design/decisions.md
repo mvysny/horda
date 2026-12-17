@@ -424,8 +424,12 @@ normal browser as Alacritty does (`R_alacritty`): while Shift is held, the addre
 pointer is underlined and the pointer is a hand, and a click let go where it was pressed opens it.
 Why Shift: tmux takes the mouse in every terminal of Horda's (`D_terminal_tmux`), and Shift takes
 it back, for a selection, as in Alacritty; a drag with Shift still selects, also from an address.
-Why on the release, and only if the same address is still there: a press may become a drag, and
-what opens is what the user saw where they let go. A double click opens it once.
+Off an address the pointer says what a click does, as Alacritty's: an arrow while it goes to tmux,
+an I-beam while Shift is held, where a drag selects. Why not the I-beam all the time: at a shell's
+prompt tmux selects on a drag too, but Horda can't tell from outside tmux whether a drag selects
+or goes to a program that took the mouse, as lazygit does; the arrow says that the program
+decides. Why on the release, and only if the same address is still there: a press may become a
+drag, and what opens is what the user saw where they let go. A double click opens it once.
 
 The address is found by how it looks, in the text that the screen shows, so what opens is what the
 user read. Why not the links that a program can put behind any text (OSC 8): the text could show

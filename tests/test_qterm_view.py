@@ -14,12 +14,15 @@ from PySide6.QtWidgets import QWidget
 from horda.ui.qterm_view import QTermView
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
-from tests.test_terminal_tab import report, ring
+from tests.test_terminal_tab import ARROW, TEXT, report, ring, shift_click
 from tests.window import (
+    cell_size,
     new_terminal,
     open_folder,
     open_menu,
     page,
+    point_at_text,
+    pointer,
     prompted,
     ringing,
     shown_terminal,
@@ -111,6 +114,32 @@ def test_the_tab_shows_what_the_program_says_it_does_and_qtermwidget_draws_none_
 def started(vm: Path) -> list[str]:
     said = vm / "lazygit"
     return said.read_text().split() if said.exists() else []
+
+
+def test_the_pointer_says_what_a_click_does_and_a_shift_click_opens_a_link(
+    boxes, open_window, desktop, code_server
+):
+    # As in TerminalView: an arrow while tmux takes the mouse, an I-beam with Shift held, and a
+    # hand over a link, which a click then opens; qtermwidget shows no hand of its own. See
+    # D_terminal_links.
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/work/shop/links.txt").write_text("Docs at https://example.com/docs\n")
+    code_server(vm)
+    window = open_window(qtermwidget=True)
+    open_shell(window, desktop)
+    enter(desktop, "cat links.txt")
+    wait_until(lambda: "\nDocs at" in terminal(window))
+    shell = point_at_text(window, desktop, "example.com")
+    wait_until(lambda: pointer(shell) == ARROW)
+    shift_click(desktop, shell)
+    opened = boxes.root / "opened"
+    wait_until(opened.exists)
+    assert opened.read_text() == "open https://example.com/docs\n"
+    wait_until(lambda: pointer(shell) == ARROW)
+    desktop.move(-15 * cell_size(shell)[0], 0, 1)  # onto "Docs at"
+    with desktop.holding("Shift"):
+        wait_until(lambda: pointer(shell) == TEXT)
+    wait_until(lambda: pointer(shell) == ARROW)
 
 
 def test_lazygit_runs_in_it_and_q_closes_it(boxes, open_window, desktop, code_server):
