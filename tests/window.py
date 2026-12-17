@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from horda.shell import Program
 from horda.ui.action_menu import ActionMenu
 from horda.ui.code_tab import CodeTab
 from horda.ui.folder_list import FolderRow
@@ -37,7 +38,7 @@ from horda.ui.terminal_view import TerminalView
 from horda.ui.title_bar import GroupLabel, Tab
 from horda.ui.toasts import Toast
 from horda.ui.vm_row import STATUS, VMRow
-from horda.ui.window import Window, lazygit_icon, terminal_icon
+from horda.ui.window import Window, terminal_page_icon
 from tests.desktop import Desktop, wait_until
 
 
@@ -201,9 +202,9 @@ def label_of(window: Window, name: str) -> GroupLabel:
 def bands(window: Window) -> list[str]:
     """Each group in the title bar, in its order: its label, as `shop`, `🖥 web` for a VM's own
     group, or `shop/x` for a folder inside the project `shop`; then, after `|`, what each of its
-    tabs says, after `>_ ` for a terminal and `⎇` alone for lazygit, the one that is shown in
-    brackets. In the order they are on the screen, which the bar lays out a moment after the view
-    changed: wait for it, as `tab_order` needn't."""
+    tabs says, after `>_ ` for a terminal, `✳ ` for Claude Code and `⎇` alone for lazygit, the one
+    that is shown in brackets. In the order they are on the screen, which the bar lays out a moment
+    after the view changed: wait for it, as `tab_order` needn't."""
     shown = window.tabs.selected()
     found = []
     for label in sorted((w for w in widgets(window) if isinstance(w, GroupLabel)), key=_top):
@@ -215,19 +216,23 @@ def bands(window: Window) -> list[str]:
         for each in sorted((w for w in widgets(band) if isinstance(w, Tab)), key=_top):
             text, widget = each.text, each.page.widget
             if isinstance(widget, TerminalTab):
-                text = "⎇" if widget.lazygit else f">_ {text}"
+                sign = _SIGNS[widget.program]
+                text = sign if widget.program is Program.LAZYGIT else f"{sign} {text}"
             texts.append(f"[{text}]" if each.page is shown else text)
         found.append(f"{name} | {' '.join(texts)}")
     return found
 
 
+_SIGNS = {None: ">_", Program.LAZYGIT: "⎇", Program.CLAUDE: "✳"}
+
+
 def said(page: Page) -> str:
-    """Which page it is: its folder's own name, after `>_ ` for a terminal, or after `⎇ ` for
-    lazygit. Its tab says less, as its group's label names the folder: see `bands`."""
+    """Which page it is: its folder's own name, after `>_ ` for a terminal, `⎇ ` for lazygit or
+    `✳ ` for Claude Code. Its tab says less, as its group's label names the folder: see `bands`."""
     widget = page.widget
     if isinstance(widget, TerminalTab):
-        assert page.icon is (lazygit_icon() if widget.lazygit else terminal_icon())
-        return f"{'⎇' if widget.lazygit else '>_'} {widget.name}"
+        assert page.icon is terminal_page_icon(widget)
+        return f"{_SIGNS[widget.program]} {widget.name}"
     if isinstance(widget, CodeTab):
         return widget.folder.name
     return page.title

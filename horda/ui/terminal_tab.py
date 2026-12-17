@@ -34,11 +34,11 @@ MOST_NAMES = 5
 class TerminalTab(QWidget):
     """A tmux session in the VM, as `ssh -t web tmux attach` in a terminal shows it: a new one,
     whose login shell starts in `folder`, or where the shell of the terminal marked `follow` is; or
-    the session that the VM listed, `listed`, which started in `folder`. With `lazygit`, the new
-    session runs lazygit there instead of the shell, see D_lazygit. A new session keeps `group`,
-    the folder of the group of tabs it opens in, see shell.create. It goes through `master`, the
-    connection to the VM that its terminals share, which the tab holds while it is open, as it does
-    the VM's `apps`.
+    the session that the VM listed, `listed`, which started in `folder`. With a `program`, the new
+    session runs lazygit or Claude Code there instead of the shell, see D_lazygit and D_claude. A
+    new session keeps `group`, the folder of the group of tabs it opens in, see shell.create. It
+    goes through `master`, the connection to the VM that its terminals share, which the tab holds
+    while it is open, as it does the VM's `apps`.
 
     What is typed before the first connection's ssh runs waits for it in the terminal's pty.
 
@@ -75,7 +75,7 @@ class TerminalTab(QWidget):
         apps: Apps,
         follow: str | None = None,
         listed: shell.Session | None = None,
-        lazygit: bool = False,
+        program: shell.Program | None = None,
         *,
         group: str = "",
         qtermwidget: bool,
@@ -90,12 +90,12 @@ class TerminalTab(QWidget):
         starts with `/`."""
         self.mark: str | None = shell.new_mark() if listed is None else listed.mark
         """What marks the session's shell, see `shell.create`; None in one made by hand."""
-        self.lazygit = lazygit if listed is None else listed.lazygit
-        """Whether the session runs lazygit rather than a shell."""
+        self.program = program if listed is None else listed.program
+        """What the session runs rather than a shell, if anything."""
         if listed is not None:
             self._session = listed.target
         else:
-            self._session = shell.own(self.mark or "", self.lazygit)
+            self._session = shell.own(self.mark or "", self.program)
         self._created = listed is not None
         self._follow = follow
         self._since = 0.0
@@ -349,15 +349,16 @@ class TerminalTab(QWidget):
     def _create(self, route: ssh.Route, socket: str | None) -> None:
         attempt = self._attempt
         assert self.mark is not None
-        command = shell.create(self.folder, self._follow, self.mark, self.lazygit, self._group)
+        command = shell.create(self.folder, self._follow, self.mark, self.program, self._group)
 
         def answered(answer: process.Answer) -> None:
             if attempt != self._attempt:
                 return
             if answer.status == shell.NO_TMUX:
                 self._say(f"{self.vm.label} has no tmux, which Horda's terminals need.")
-            elif answer.status == shell.NO_LAZYGIT:
-                said = f"{self.vm.label} has no lazygit where its login shell looks."
+            elif answer.status == shell.NO_PROGRAM and self.program is not None:
+                word = self.program.value
+                said = f"{self.vm.label} has no {word} where its login shell looks."
                 self._say(said, button="Try again")
             elif answer.error is not None:
                 problem = ssh.advice_for_vm(self.vm, route, answer.error)

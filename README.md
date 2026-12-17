@@ -194,14 +194,15 @@ Host web
 - **Add a box** at the bottom of Boxes. Forget, in the `⋮` menu next to a box, only makes
   Horda forget it.
 - **The tabs** are in the title bar, after Horda's name, in groups: a folder's, its label first,
-  such as `shop`; then its code-server, `IDE`, its lazygit, a branch, and its terminals, each with
-  the title its program set, such as `✳ Claude Code`. A terminal stays in the group it was opened
-  in, wherever its shell goes. The groups come in the order you opened them, and a worktree's right
-  after its project's, labelled with both names. Each VM's own terminals, in its home folder, come
-  last, in a group with the VM's name. The first nine tabs after Projects show the digit that Alt
-  takes to them, as `1:`. The tooltip names the VM and the whole folder. The groups wrap onto more
-  rows when they don't fit, so every tab stays in sight; the window's buttons stay beside the first
-  row. A click on a group's label shows its first tab, and again its next.
+  such as `shop`; then its code-server, `IDE`, its lazygit, a branch, its Claude Codes, an
+  asterisk, and its terminals, each with the title its program set, such as `✳ Claude Code`. A
+  terminal stays in the group it was opened in, wherever its shell goes. The groups come in the
+  order you opened them, and a worktree's right after its project's, labelled with both names. Each
+  VM's own terminals, in its home folder, come last, in a group with the VM's name. The first nine
+  tabs after Projects show the digit that Alt takes to them, as `1:`. The tooltip names the VM and
+  the whole folder. The groups wrap onto more rows when they don't fit, so every tab stays in sight;
+  the window's buttons stay beside the first row. A click on a group's label shows its first tab,
+  and again its next.
 - **Close a tab** with its `×`, with Ctrl+Alt+W, or click it with the middle button; a whole
   group with Close Project in the action menu.
 - **A bell** on a terminal's tab, after its title, says that a program there rang the terminal's
@@ -213,6 +214,10 @@ Host web
   does, as Claude Code, OpenCode and Codex do with the Program Status Protocol, OSC 7501; its
   tooltip says it too, and what for. Done stays until you look at the tab, as the bell does. This
   needs tmux 3.9 or later in the VM, which passes it on; with an older one, a toast says so once.
+- **lazygit and Claude Code** open from the action menu, with G and C, in the folder of the tab you
+  are in, each in a tab of its own, another with each C; the VM's login shell has to find them, as
+  `~/.local/bin` is for Ubuntu's. Claude Code starts as it is, with the VM's own settings, and a
+  terminal where you start it by hand gets its icon too, with tmux 3.9.
 - **The action menu**, Alt+A, opens under the tab you are in; a right click on a tab shows that tab
   and opens the menu under it. It has closing the tab or its group, Projects and the preferences,
   each with its keys, so it reminds you of them. What the tab can't do is greyed out. In the menu, the last of

@@ -529,9 +529,9 @@ code-server's own source control is too weak for reviewing what an agent changed
 looks inside its tabs, so it has no diff viewer of its own: it opens lazygit, a program in the VM.
 Alt+A and then G open it in the tab's group, after its code-server (`D_tab_groups`), in the folder
 where Alt+T would open a terminal (`D_terminal_folder`); it has no key of its own (`D_keys`). Alt+T from its tab opens a terminal
-where lazygit is: the repository's top folder (`R_lazygit`). Why lazygit alone, rather than a
-program that the user names: Horda has no config file, and a program by its name keeps the command
-Horda's own words.
+where lazygit is: the repository's top folder (`R_lazygit`). Why lazygit and Claude Code alone
+(`D_claude`), rather than a program that the user names: Horda has no config file, and a program by
+its name keeps the command Horda's own words.
 
 Its tab is a terminal's, and its session is made as a terminal's is (`D_terminal_tmux`), so it
 connects again after a lost connection or a suspend, a half-written commit message survives both,
@@ -560,6 +560,34 @@ where lazygit run from that folder finds it (`R_lazygit`).
 lazygit's copying to the clipboard and its opening of links in a browser don't reach the host:
 VTE ignores the one (`R_vte`) and the VM has no screen for a browser. They stay off, as every
 terminal's do (`D_terminal_escapes`).
+
+## D_claude — Why does Alt+A C open Claude Code in a tab as lazygit's is, another each time, with nothing of Claude Code's own but its name and an icon?
+
+Claude Code is what the terminals of a project mostly run, so it gets lazygit's way in: Alt+A and
+then C, in the folder where Alt+T would open a terminal, without a key of its own (`D_keys`). Its
+session is made as lazygit's is, for the same reasons (`D_lazygit`): the VM's login shell finds
+`claude`, often in `~/.local/bin`, and gives its place to it; a VM without one says so in the tab's
+banner and tries again; the pane stays when it fails at once; Claude Code's end, as after
+`/exit`, closes the tab. The session is named `horda-claude-` and the mark, so that its tab is
+Claude Code's again when Horda starts again.
+
+Another with each C, as terminals: agents work side by side in one project, each on a conversation
+of its own, where lazygit shows one repository however often it is opened. The tabs come after
+lazygit and before the terminals (`D_tab_groups`), and show Claude Code's title as a terminal does.
+Closing one asks only if Claude Code started something, a command or an MCP server; an idle one's
+conversation stays in the VM, and `claude --continue` takes it up again.
+
+Claude Code starts as it is: what it may do without asking is its own setting in the VM, such as
+its auto mode, not Horda's. Why not a mode that asks nothing, as the VM is the sandbox: the VM may
+still hold a token that can push, which only its owner can weigh (the owner's call, 2026-12-17).
+Whether it works or waits for the user comes from what it says, as any program's does
+(`D_program_status`): nothing of Claude Code's own, so another agent is a word, a letter and an
+icon more.
+
+The icon is Horda's own, an asterisk as Claude Code puts before its title, not Anthropic's. A
+terminal where Claude Code was started by hand gets it too, while what the program says names
+itself `claude-code`: a name from the VM chooses among Horda's own icons, and brings none, so a VM
+can at most give a tab Claude Code's icon, as a session named by hand gets lazygit's.
 
 ## D_vm_upkeep — Why does a VM get a terminal in its home folder, rather than Horda updating the VMs itself?
 
@@ -688,16 +716,16 @@ before them: in the mockups of 2026-12-17, nine tabs in one row took 1682 pixels
 before; with the worktree's label on two lines, and the terminals' titles at 120 pixels, 1541.
 
 Each tab is one line, after the digit that Alt takes to it, if any (`D_keys`). code-server's says
-`IDE`; lazygit's is its icon alone; a terminal's is a terminal's icon and the title its program set,
-such as an agent's `✳ Claude Code`, or fish's folder, which fish sets as its title
-(`D_terminal_escapes`); its folder's name while nothing set one. Its title is as wide as
-`title_bar.CHANGING_WIDTH` whatever it says, and a longer one is cut short: a width that followed
-the text would move every tab after it at each change, and a program may change it many times a
-second, as a spinner in it would. Why not under the folder's name, on a second line, as the tabs had
-it before the groups: the label says the folder now, and a line of its own made every terminal's tab
-wider. Every tab and label is as tall as two lines need, so that the bar doesn't grow when a
-worktree's group comes: with Qt's 9 points that is a header bar button's 34 pixels, with GNOME's 11
-points about 40.
+`IDE`; lazygit's is its icon alone; a terminal's is a terminal's icon, or Claude Code's
+(`D_claude`), and the title its program set, such as an agent's `✳ Claude Code`, or fish's folder,
+which fish sets as its title (`D_terminal_escapes`); its folder's name while nothing set one. Its
+title is as wide as `title_bar.CHANGING_WIDTH` whatever it says, and a longer one is cut short: a
+width that followed the text would move every tab after it at each change, and a program may change
+it many times a second, as a spinner in it would. Why not under the folder's name, on a second line,
+as the tabs had it before the groups: the label says the folder now, and a line of its own made
+every terminal's tab wider. Every tab and label is as tall as two lines need, so that the bar
+doesn't grow when a worktree's group comes: with Qt's 9 points that is a header bar button's 34
+pixels, with GNOME's 11 points about 40.
 
 Why not `Adw.TabBar`: it keeps its tabs on one row and scrolls them (`R_adw_tab_bar`), so a tab
 that doesn't fit is out of sight, which wrapping is there to prevent. It takes action widgets at
@@ -717,17 +745,18 @@ resize of the window, but has no call that opens its menu.
 
 ## D_tab_groups — Why do the tabs come in groups, a folder's each, in an order Horda keeps?
 
-The tabs one goes between all day belong to projects: a project's code-server, its lazygit, and
-the terminals where its agents run. While the tabs stood in the order they were opened, a
-project's ended up apart, so the user dragged them together by hand. The owner's call, 2026-12-17.
+The tabs one goes between all day belong to projects: a project's code-server, its lazygit, its
+Claude Codes, and the terminals where its other agents run. While the tabs stood in the order they
+were opened, a project's ended up apart, so the user dragged them together by hand. The owner's
+call, 2026-12-17.
 
-So each tab is in a group, for good: a folder's, its code-server first, then lazygit, then the
-terminals in the order they opened (`title_bar.TitleBar`, `tab_view.TabView`). Or a VM's own: its
-terminals in the home folder (`D_vm_upkeep`) and from the root. A tab stays in the group it was
-opened in: Alt+T from any tab of `shop` opens a terminal in `shop`'s group, also when the shell it
-follows has gone to another project, and a `cd` later moves nothing. From Projects, a folder's row
-opens in that folder's group and a VM's in the VM's own; a window that code-server opens is a tab
-of its own folder's group (`D_links`).
+So each tab is in a group, for good: a folder's, its code-server first, then lazygit, Claude Code
+(`D_claude`), then the terminals, each kind in the order they opened (`title_bar.TitleBar`,
+`tab_view.TabView`). Or a VM's own: its terminals in the home folder (`D_vm_upkeep`) and from the
+root. A tab stays in the group it was opened in: Alt+T from any tab of `shop` opens a terminal in
+`shop`'s group, also when the shell it follows has gone to another project, and a `cd` later moves
+nothing. From Projects, a folder's row opens in that folder's group and a VM's in the VM's own; a
+window that code-server opens is a tab of its own folder's group (`D_links`).
 
 The folders' groups come in the order they came, and keep their place while they have a tab; the
 VMs' own come after them all, as they are looked at least and would take the first digits
@@ -803,7 +832,8 @@ used once a week are forgotten; in the menu, the last key alone does it as well.
 mark, and code-server's key in a few of its panels. The preferences, opened now and then, get no
 key of their own, only `,` in the menu, as GNOME's apps have Ctrl+,. Nor does lazygit, opened a
 few times a day: only G in the menu, as Alt+G is code-server's Go menu and bash's glob completion,
-and the free Alt keys are kept for what is used all day (`D_lazygit`).
+and the free Alt keys are kept for what is used all day (`D_lazygit`). Claude Code, opened as
+seldom, has only C (`D_claude`): Alt+C is bash's, fish's and fzf's (`R_terminal_keys`).
 
 Left for keys to come, free in every tab but nano's: Alt with J, K, M or Q. In bash and nano, a
 key that Horda takes can still be typed as Esc and then the key; in fish and Claude Code it can't.

@@ -45,10 +45,11 @@ class Boxes:
         *folders: str,
         state: str = "running",
         lazygit: bool = False,
+        claude: bool = False,
     ) -> Path:
         """`vm("tower", "web", "work/shop")` is a running VM with one project, on its box's bridge
         with no filter, as libvirt's default network has it. With `lazygit`, the stand-in for
-        lazygit."""
+        lazygit; with `claude`, the one for Claude Code."""
         self._vms += 1
         vm = self.box(host) / name
         (vm / "home").mkdir(parents=True)
@@ -63,6 +64,8 @@ class Boxes:
         (vm / "port").write_text(f"vnet{self._vms}")
         if lazygit:
             self.add_lazygit(vm)
+        if claude:
+            self.add_program(vm, "claude")
         return vm
 
     def filter(self, vm: Path, ips: list[str] | None = None) -> None:
@@ -78,9 +81,14 @@ class Boxes:
 
     def add_lazygit(self, vm: Path) -> None:
         """Into the VM's ~/.local/bin, where only its login shell looks."""
+        self.add_program(vm, "lazygit")
+
+    def add_program(self, vm: Path, name: str) -> None:
+        """The stand-in for a program, `lazygit` or `claude`, into the VM's ~/.local/bin, where only
+        its login shell looks."""
         tools = vm / "home/.local/bin"
         tools.mkdir(parents=True, exist_ok=True)
-        (tools / "lazygit").symlink_to(_BIN / "lazygit")
+        (tools / name).symlink_to(_BIN / name)
 
     def tmux_in(self, vm: Path, *args: str) -> str:
         """Asks the VM's tmux."""
