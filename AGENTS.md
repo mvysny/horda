@@ -20,7 +20,7 @@ list of projects and the connections; ssh, code-server and tmux do the rest.
 | `README.md` | the pitch, how Horda differs from the tools nearest to it, the setup Horda expects, install, how to run | — |
 | `AGENTS.md` (this) | promises, invariants, the module map, conventions, commands | every turn |
 | `design/decisions.md` | why this and not that — `D_` entries, FAQ-shaped | lazy |
-| `design/research.md` | what WebKit, GTK, ssh, virsh and fzf actually do, and the tools nearest to Horda — `R_` entries, each claim with provenance | lazy |
+| `design/research.md` | what Qt WebEngine, qtermwidget, ssh, virsh and fzf actually do, and the tools nearest to Horda — `R_` entries, each claim with provenance | lazy |
 | `design/ideas/` | what comes next, one file per idea, deleted on graduation | transient |
 | doc comments | what one symbol does and why it is shaped so | at the symbol |
 
@@ -44,8 +44,7 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Conventions
 
-- **This branch, `qt-terminals`, brings the terminals back to Horda on Qt WebEngine,** drawn by qtermwidget, or with pyte where it isn't (`D_qtermwidget`); the tabs and lazygit are back as GTK's Horda had them, at c713662, the preferences' colours and font come next. See `design/ideas/qt-web-view.md`.
-- **Python 3.11+, Qt 6 through PySide6 with Qt WebEngine for the window, PyGObject's GLib and Gio for the rest, qtermwidget and pyte for the terminals, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
+- **Python 3.11+, Qt 6 through PySide6 with Qt WebEngine for the window (`D_qt_webengine`), PyGObject's GLib and Gio for the rest, qtermwidget and pyte for the terminals, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
 - **Linux everywhere,** on the host, the boxes and the VMs: GNU tools and `/proc` are there, and nothing is done for macOS or Windows.
 - **Type hints everywhere in `horda/`, checked by `mypy --strict`.** PySide6 ships its own stubs; PyGObject's GLib and Gio have none.
 - **Tests drive the real window with real keys;** only the boxes and VMs are stand-ins. No mocks.

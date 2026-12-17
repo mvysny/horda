@@ -13,10 +13,10 @@ tab; a terminal in the same VM and folder goes next to it, in a tmux session tha
 connection and the window, and is a tab again when Horda starts. The folders you opened last come
 first, also those in a VM that is off.
 
-**This branch, `qt-terminals`,** brings the terminals back to Horda on Qt 6 and Qt WebEngine,
-drawn by qtermwidget, LXQt's terminal widget, or, if you turn it off in the preferences or it isn't
-there, by Horda's own, with pyte (`design/ideas/qt-web-view.md`). The terminal tabs and lazygit are
-back; the terminal preferences, their colours and font, are still to come.
+The window is Qt 6, and code-server's pages are drawn by Qt WebEngine, which is Chromium, the engine
+VS Code is made for. The terminals are drawn by qtermwidget, LXQt's terminal widget, or, if you
+turn it off in the preferences or it isn't there, by Horda's own, with pyte. Their colours and font
+in the preferences are still to come.
 
 ## Why yet another agentic IDE?
 

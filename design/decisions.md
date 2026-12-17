@@ -45,14 +45,56 @@ find the project, so the launcher would be needed anyway.
 
 ## D_python — Why Python rather than JavaScript, Vala, Kotlin or Ruby?
 
-The program is mostly glue between ssh, the VMs and GTK, so a high-level language fits, and the host
-should need nothing beyond its distribution's packages. PyGObject is GNOME's own binding, Fedora
-packages it, and a script needs no build step, so what runs on the host is what was read. Why not
-JavaScript (GJS): packaged and well supported too, but types would need TypeScript and with it a
-build step. Why not Vala: made for GTK, but a niche language that needs a compiler and development
-packages, and one mistake can crash the whole app. Why not Kotlin: its GTK binding comes from Maven
-Central rather than the distribution, and the host would need a JDK. Why not Ruby: its binding works
-for GTK but is little used with WebKit, and it crashed on a failed page load (`R_webkit_bindings`).
+The program is mostly glue between ssh, the VMs and its window, so a high-level language fits, and
+the host should need nothing beyond its distribution's packages. PySide6 is Qt's own binding, with
+Qt WebEngine and type stubs, and PyGObject GNOME's, for GLib and Gio; Fedora and Ubuntu package both
+(`R_qt_webengine`), and a script needs no build step, so what runs on the host is what was read.
+Python was chosen while Horda was on GTK, and held through the move to Qt (`D_qt_webengine`).
+
+Why not C++, Qt's own language, or Vala, made for GTK: each needs a compiler, development packages
+and a build before it runs, and one mistake can crash the whole app. Why not JavaScript (GJS):
+packaged and well supported for GTK, but types would need TypeScript and with it a build step. Why
+not Kotlin: its GTK binding comes from Maven Central rather than the distribution, and the host
+would need a JDK. Why not Ruby: neither distribution packages a Qt binding for it, and only one
+maintainer's gems have Qt WebEngine (`R_qt_webengine`); its GTK binding was little used with WebKit,
+and crashed on a failed page load (`R_webkit_bindings`).
+
+## D_qt_webengine — Why Qt 6 and Qt WebEngine rather than GTK 4 and WebKitGTK?
+
+Code-server's page is what Horda shows most of the day, so the engine that draws it weighs more
+than the toolkit around it. WebKitGTK drew it worse on every count the owner watched. With the GPU,
+TTM's pool grew by gigabytes in a few hours, the page stuttered and a long Claude Code chat grew
+slower, and a click on a link in Claude Code's view scrolled the view instead of opening the link
+(`R_webkit_gpu`, `R_gpu_memory`). Without the GPU all three went, but the processor drew every
+page. With it or without, the "…" menus of the side bar's sections were cut off, VS Code's CSS
+meeting what WebKit lacks, and scroll bars showed up where there should be none
+(`R_webkit_code_server`). Qt WebEngine is Chromium, the engine that VS Code is made for and runs in
+every day, as Electron. In it, drawn with the GPU, code-server's pages are quicker than WebKitGTK's
+were with the GPU or without, the GPU's memory stays small, the menus show whole and the stray
+scroll bars are gone (`R_qt_webengine`). The owner's call, 2026-12-17: the page engine is the heart
+of Horda, and Qt's is better on every count.
+
+What it costs. A Qt view can't sit in a GTK window (`R_qt_webengine`), so the whole window is Qt:
+the title bar, Alt+A's menu, Projects, the preferences and the terminals. VTE, GTK's alone, gave
+way to qtermwidget and Horda's own drawing (`D_qtermwidget`). GLib and Gio stay for the rest, as
+Qt's event loop on Linux is GLib's, and Python stays, as both distributions package PySide6 with Qt
+WebEngine (`R_qt_webengine`, `D_python`). Qt has traps of its own, which AGENTS.md's invariants
+keep: an event filter for the whole app crashes PySide, and a window's first web view gives it
+another `QWindow` (`R_qt_webengine`).
+
+The cost that weighs most: the page engine is where a VM's code runs on the host, as code-server's
+page is the VM's to write. Chromium runs it in its sandbox when Horda runs as a user
+(`R_qt_webengine`), as WebKitGTK ran it in bubblewrap (`R_webkit_sandbox`). But Qt WebEngine's
+Chromium is older than Chromium's own, 134 in Ubuntu 26.04 and 140 in Fedora 45 (`R_qt_webengine`),
+and gets the security fixes that Qt brings back to it. How long a fix takes to reach the host,
+through Qt and then each distribution, is not known yet.
+
+Why not WebKitGTK without the GPU, which cured its memory and its stutter: the processor draws every
+page, and the menus and the scroll bars stay. Why not wait for WebKit: the CSS that VS Code's menus
+need has waited behind a switch, off by default, since 2022 (`R_webkit_code_server`), and VS Code,
+tried least in WebKit, would bring the next gap. Why not a switch between the two engines: as they
+can't share a window, it would be two Hordas, each to read, test and keep alike, where Horda has to
+stay small enough to read (`D_own_launcher`).
 
 ## D_virsh_over_ssh — Why run `virsh` on the box over ssh rather than use libvirt's own remote access?
 
@@ -329,6 +371,11 @@ byte, so it reads the title itself, never through a C++ method that returns a QS
 program wait while qtermwidget can't take more, as tmux expects of a slow terminal. Why not
 qtermwidget's teletype mode, made for this: it hands the keys to a signal that PySide can't pass on
 (`R_qtermwidget`).
+
+Why not a terminal that Chromium draws, xterm.js, as code-server's own terminal is: in a page of
+Horda's own, it isn't in Fedora, and a bundle copied in can't be read before it runs; served by ttyd
+in each VM, as a web tab like code-server's, every VM would need ttyd and one more forward, and
+connecting again (`D_terminal_tmux`) would be built anew around a page.
 
 What the VM prints reaches no more of the host than in pyte, with what Horda does about qtermwidget:
 it acts on nothing outside its widget, the links that programs set are off, and a link that it finds
@@ -609,8 +656,8 @@ where scrolled they would take one.
 A right click on a tab shows it and opens Alt+A's menu under it (`D_keys`), what can be done
 there. The window's menu, which a right click on a title bar opens, has nothing for a tab; and
 once it was closed by a click beside it, the tab took no more clicks (`R_gtk_drag`). The rest of
-the title bar still opens it. On the `qt-webengine` branch nothing does: Qt's `QWindow` can start
-a move or a resize of the window, but has no call that opens its menu.
+the title bar opened it in GTK's Horda; on Qt nothing does: Qt's `QWindow` can start a move or a
+resize of the window, but has no call that opens its menu.
 
 ## D_keys — Why does Horda take Alt with the digits, Home and the page keys, rather than Alt with the arrows, or Alt+P for Projects?
 

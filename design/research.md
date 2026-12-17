@@ -1,7 +1,8 @@
 # Research
 
-What the things Horda stands on actually do: WebKitGTK, VTE, GTK and its compositor, code-server,
-ssh, virsh, fzf, lazygit; and what the tools nearest to Horda do, from `R_vscode_remote_ssh` on. About
+What the things Horda stands on actually do: Qt and Qt WebEngine, qtermwidget, pyte, the
+compositor, code-server, ssh, virsh, fzf, lazygit; WebKitGTK, VTE and GTK, which it stood on until
+`D_qt_webengine`; and what the tools nearest to Horda do, from `R_vscode_remote_ssh` on. About
 them, never about us; a choice goes to `decisions.md`. One claim per bullet, each with where it
 comes from: **[docs]**, **[src]**, **[verified <date>, <version>]** or **[unverified]**. Cite by
 slug, `R_<slug>`. Checked against Fedora 45; the other tools against their docs on the date given,
@@ -117,7 +118,10 @@ as they change by the week.
 - Python: a `load-failed` handler gets the address and the message, and the app goes on. **[verified 2026-12-13, PyGObject 3.58.1]**
 - Ruby: the process ended with a segmentation fault after a `load-failed` handler ran. **[verified 2026-12-13, ruby-gnome 4.4.0]**
 
-## R_qt_webengine — What would Qt's web view, Chromium inside, take in place of WebKitGTK?
+## R_qt_webengine — What does Qt's web view, Chromium inside, take and do in place of WebKitGTK?
+
+- Drawn with the GPU, code-server's pages are quicker than in WebKitGTK with the GPU or without, and the GPU's memory stays small, where with WebKitGTK drawing with the GPU it passed 8 GB (`R_webkit_gpu`). **[seen by the owner, 2026-12-17]**
+- The "…" menus of the side bar's sections, as of Changes in Source Control, show whole, and the scroll bars that WebKitGTK showed where there should be none are gone (`R_webkit_code_server`). **[seen by the owner, 2026-12-17]**
 
 - GTK 4 has no widget that shows another toolkit's window: GtkSocket and GtkPlug, which did it over X11's XEmbed, are gone. **[docs: GTK 4 migration guide]** Wayland has no protocol for one client to show its surface in another's window; xdg-foreign only ties a dialog to another client's window. **[docs: wayland-protocols]**
 - Fedora 45 packages Qt WebEngine for Python as `python3-pyside6`, with `QtWebEngineWidgets` and type stubs, and `python3-pyqt6-webengine`; Ubuntu 26.04 as `python3-pyside6.qtwebenginewidgets` and `python3-pyqt6.qtwebengine`. **[verified 2026-12-15, by `dnf repoquery` and `apt-cache`]**
