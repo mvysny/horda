@@ -339,8 +339,9 @@ A terminal tab is what `ssh web` in GNOME's terminal is: the VM's programs need 
 that moves and whole screens of their own, such as an editor's, so what they print goes to the
 terminal as it is, qtermwidget or pyte (`D_qtermwidget`), which draws it (`R_qtermwidget`, `R_pyte`). What a terminal has a standard way to tell its surroundings may
 reach the window: the title that a program sets takes the place of its tab's title and ends its tooltip
-(`R_tmux`, `R_terminal_titles`), and a bell that it rings marks the tab (`D_bell`). Such things only
-tell; what would act on the host stays off. Neither terminal has a clipboard request, so one to
+(`R_tmux`, `R_terminal_titles`), a bell that it rings marks the tab (`D_bell`), and so does what it
+says it does, OSC 7501 (`D_program_status`). Such things only tell; what would act on the host
+stays off. Neither terminal has a clipboard request, so one to
 set or read it (OSC 52) does nothing; neither opens a link that a program sets (OSC 8), qtermwidget
 because Horda turns it off, nor shows pictures nor sends notifications, as an address that the
 screen shows opens on the user's Shift+click alone (`D_terminal_links`); and neither answers a
@@ -589,8 +590,9 @@ to, with `preferredNotifChannel` set to `terminal_bell` in the VM, which the REA
 A bell only tells, as a title does, so it may reach the window (`D_terminal_escapes`). Claude
 Code's title, shown under the tab's own (`D_title_bar`), says more, whether it works or waits, by a
 glyph before its words; but Horda shows the VM's words and never reads them, and that glyph's
-meaning is Claude Code's to change. A bell is any program's: a build that ends with one marks its
-tab too.
+meaning is Claude Code's to change, as it did in 2.1.228 (`R_orca_status`). A bell is any
+program's: a build that ends with one marks its tab too. Where the VM's tmux passes on what a
+program says it does, the tab shows more, and the bell stays beside it (`D_program_status`).
 
 The bell stays until the tab is seen: shown while Horda's window, or a dialog or menu of it, has
 the focus. So a bell in the tab that is seen marks nothing, such as bash's when a completion finds
@@ -601,6 +603,38 @@ tmux passes the bell on only as three of its options allow, which a user's confi
 otherwise (`R_tmux`); Horda sets them for its sessions as it attaches, as it turns the status bar
 off. A bell rung while no Horda is attached, as during a suspend, is lost: tmux rings no client
 that attaches later.
+
+## D_program_status — Why does a tab show what the program in it says it does, OSC 7501, rather than what Horda reads from its screen, its title or the agent's hooks?
+
+The bell says that an agent waits only once, and only if told to (`D_bell`). OSC 7501 says all
+along whether a program works, waits for the user, and why, or is done: the program tells its
+terminal, with a sequence of its own (`R_program_status`). Claude Code, OpenCode, Codex and pi send
+it, and so may a build. Like the bell and the title, it only tells (`D_terminal_escapes`), and it
+is no agent's: Horda reads no screen, knows no agent, and a new one costs nothing.
+
+The tools nearest to Horda guess instead, for each agent. Herdr matches the screen's last lines
+and the title against rules for each agent and version, 17 regular expressions for Claude Code
+alone; Orca installs hooks into each agent, and reads the glyphs of their titles (`R_herdr`,
+`R_orca_status`). Reading a screen is looking inside a tab. A title's glyph is the agent's to
+change, and Claude Code 2.1.228 changed it under both. Hooks go into the agent's own settings in
+the VM, need a way from the VM back to Horda, and miss a cancel or a subagent's end, which is why
+Herdr dropped Claude Code's.
+
+The program in the tab is tmux, which passes on what the program in its pane says from 3.9 on: it
+asks the terminal whether it knows OSC 7501 as it attaches, and once answered, sends the pane's
+status, also one said while no Horda was attached, as after a suspend. Both terminals read it out
+of the bytes, `horda.terminal.StatusReader`, and answer the question with fixed bytes, the only
+thing sent back; a report is checked as the spec says, its message plain text in one line, as a
+title is. tmux asks what the terminal is, `CSI c`, last; when that comes without the question
+before it, the tmux is older, and a toast says so for the first such terminal of a run, as a VM's
+tmux stays as it is for months: 3.6a on Ubuntu 26.04, 3.7b on 26.10, 3.8 on Fedora 45. Why not
+`allow-passthrough on` in the meantime: it would let any program in the VM send the terminal
+anything past tmux, and Claude Code in an older tmux sends nothing to pass.
+
+The tab shows an icon after its title, and the tooltip says it and the program's message: working,
+or waiting for the user, while the program says so; done, or failed, until the tab is seen, as the
+bell; nothing while it is idle, nor once it is done in the tab that is seen. When the connection
+ends, so does what the program said, but done and failed, which wait to be seen.
 
 ## D_projects — Why does the list of folders stop at a project, and put projects first?
 

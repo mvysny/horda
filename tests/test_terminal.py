@@ -1,6 +1,7 @@
 """A terminal of Horda's own, without the window: what tmux draws in it, cell by cell as tmux means
 it, what pyte would misread, and the program's life in its pty."""
 
+import base64
 import os
 import shutil
 import signal
@@ -15,16 +16,22 @@ from pyte.screens import Char
 
 from horda import shell
 from horda.terminal import (
+    ANSWER,
     MOST_SEQUENCE_BYTES,
+    MOST_STATUS_BYTES,
     MOST_TITLE_BYTES,
     MOST_UNSENT,
     TITLE_LENGTH,
     ModeReader,
     Program,
+    Status,
+    StatusReader,
     Terminal,
     TitleReader,
     WindowOpsFilter,
+    read_status,
 )
+from tests.boxes import tmux_passes_status
 from tests.desktop import wait_until
 
 COLUMNS, LINES = 60, 12
@@ -56,13 +63,13 @@ def tmux(monkeypatch: pytest.MonkeyPatch) -> Iterator[Tmux]:
     shutil.rmtree(folder, ignore_errors=True)
 
 
-def attached(tmux: Tmux, *options: str) -> Terminal:
+def attached(tmux: Tmux, *options: str, on_outdated: Callable[[], None] = lambda: None) -> Terminal:
     """A terminal that shows the session `t`, attached as Horda attaches; `options` are tmux's
     server's."""
     tmux("-f", "/dev/null", "new-session", "-d", "-s", "t", "-x", str(COLUMNS), "-y", str(LINES))
     for option in options:
         tmux("set", "-s", *option.split())
-    terminal = Terminal(COLUMNS, LINES, lambda: None, lambda status: None)
+    terminal = Terminal(COLUMNS, LINES, lambda: None, lambda status: None, on_outdated=on_outdated)
     options_set = [";", "set", "status", "off", ";", "set", "mouse", "on"]
     options_set += [";", "set", "set-titles", "on", ";", "set", "set-titles-string", shell.TITLE]
     terminal.start(["tmux", "attach", "-t", "t", *options_set])
@@ -184,6 +191,128 @@ def test_tmux_passes_on_the_panes_title_but_never_the_host_name(tmux):
     tmux("kill-server")
     wait_until(lambda: not terminal.running)
     assert terminal.title == ""
+
+
+def test_hears_through_tmux_what_the_panes_program_says_it_does(tmux):
+    """tmux 3.9 asks the terminal whether it knows OSC 7501, and then passes on what the program
+    in the pane says. One before asks only what the terminal is, and passes on only what it is
+    given wrapped for it, with `allow-passthrough on`. See R_program_status."""
+    outdated: list[bool] = []
+    terminal = attached(tmux, on_outdated=lambda: outdated.append(True))
+    run(tmux, "echo ready")
+    wait_until(lambda: "ready" in text(terminal).splitlines()[-2:])
+    if tmux_passes_status():
+        assert not outdated
+        run(tmux, "printf '\\033]7501;%s\\033\\\\' state=working:app=make")
+    else:
+        assert outdated == [True]
+        tmux("set", "-g", "allow-passthrough", "on")
+        wrapped = "printf '\\033Ptmux;\\033\\033]7501;%s\\033\\033\\\\\\033\\\\'"
+        run(tmux, f"{wrapped} state=working:app=make")
+    wait_until(lambda: terminal.status == Status("working", app="make"))
+    tmux("kill-server")
+    wait_until(lambda: not terminal.running)
+    assert terminal.status is None
+
+
+def test_reads_what_a_program_says_it_does_also_cut_between_pieces():
+    """For both terminals, see horda.ui.qterm_view. Only a change counts."""
+    statuses: list[Status | None] = []
+    read = StatusReader(lambda data: None, statuses.append, lambda: None)
+    read(b"plain text, \x1b[1mbold\x1b[0m and a \x1b]2;title\x07")
+    asked = base64.b64encode(b"Are you sure?").decode().rstrip("=")
+    read(b"\x1b]7501;state=working:app=claude-code\x1b\\ and ")
+    read(b"\x1b]7501;state=blocked:kind=question:msg=" + asked.encode() + b"\x07")
+    read(b"\x1b]7501;state=blocked:kind=question:msg=" + asked.encode() + b"\x07")
+    read(b"\x1b]7501;state=clear\x1b\\")
+    assert statuses == [
+        Status("working", app="claude-code"),
+        Status("blocked", "question", message="Are you sure?"),
+        None,
+    ]
+    # Cut anywhere, a report waits for the rest.
+    whole = b"before \x1b]7501;state=done:app=pi\x1b\\ after"
+    for cut in range(1, len(whole)):
+        got: list[Status | None] = []
+        read = StatusReader(lambda data: None, got.append, lambda: None)
+        read(whole[:cut])
+        read(whole[cut:])
+        assert got == [Status("done", app="pi")]
+    # One longer than the spec allows is dropped rather than held without end.
+    got = []
+    read = StatusReader(lambda data: None, got.append, lambda: None)
+    read(b"\x1b]7501;state=working:msg=" + b"QUFB" * (MOST_STATUS_BYTES // 4))
+    read(b"\x1b\\")
+    assert got == []
+
+
+def test_answers_tmuxs_question_and_tells_of_a_tmux_that_asks_none():
+    """tmux asks its questions as it attaches, `CSI c` last; from 3.9 on, whether the terminal
+    knows OSC 7501 among them, and it tells nothing of it until answered."""
+    answers: list[bytes] = []
+    outdated: list[bool] = []
+    read = StatusReader(answers.append, lambda status: None, lambda: outdated.append(True))
+    read(b"\x1b[>c\x1b[>q\x1b[?2026$p\x1b]7501;?\x1b\\\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[c")
+    assert (answers, outdated) == ([ANSWER], [])
+    # One before 3.9 asks the rest alone; `CSI c` may come cut in two. Once a connection.
+    read = StatusReader(answers.append, lambda status: None, lambda: outdated.append(True))
+    read(b"\x1b[>c\x1b[>q\x1b]10;?\x1b\\\x1b[")
+    read(b"c and drawn, \x1b[c")
+    assert (answers, outdated) == ([ANSWER], [True])
+    read.restart()
+    read(b"\x1b[c")
+    assert outdated == [True, True]
+
+
+def test_what_a_program_said_goes_with_tmux_but_for_done_or_error():
+    """Which stay until the user has seen them, see TabView.report."""
+    statuses: list[Status | None] = []
+    read = StatusReader(lambda data: None, statuses.append, lambda: None)
+    for state in ("working", "blocked", "done", "error"):
+        read(f"\x1b]7501;state={state}\x07".encode())
+        read.ended()
+        assert read.status == (Status(state) if state in ("done", "error") else None)
+
+
+def test_reads_a_report_as_the_spec_says_and_ignores_one_that_breaks_its_rules():
+    """The VM's words: R_program_status has the rules."""
+
+    def encoded(text: str) -> str:
+        return base64.b64encode(text.encode()).decode()
+
+    assert read_status("state=working") == Status("working")
+    said = f" state = blocked : kind=auth : app=gh : bogus : =x : app=g!h : msg={encoded('Log in')}"
+    assert read_status(said) == Status("blocked", "auth", "gh", "Log in")
+    # A kind only while blocked, and only one it knows; a name only of the characters it may have.
+    assert read_status("state=working:kind=auth") == Status("working")
+    assert read_status("state=blocked:kind=coffee") == Status("blocked")
+    assert read_status("state=done:app=claude code") == Status("done")
+    # The last pair of a key; keys it doesn't know don't count.
+    assert read_status("state=idle:state=error:progress=40:title=eA") == Status("error")
+    assert read_status("state=clear:app=make") is None
+    # The message as one line of plain text, which reads as it is, padded or not.
+    sneaky = read_status(f"state=done:msg={encoded('Fixed \u202ethe <b>cart</b>  now')}")
+    assert sneaky == Status("done", message="Fixed the <b>cart</b> now")
+    assert read_status("state=done:msg=b2s=") == read_status("state=done:msg=b2s")
+    long = "x" * (TITLE_LENGTH + 50)
+    cut = Status("done", message=long[:TITLE_LENGTH])
+    assert read_status(f"state=done:msg={encoded(long)}") == cut
+    for body in [
+        "",
+        "kind=auth",
+        "state=sleeping",
+        "state=working:id=build",
+        "state=working:" + "k" * 17 + "=1",
+        "state=working:app=" + "a" * 33,
+        "state=working:msg=" + "QUFB" * 700,
+        "state=working:msg=" + encoded("x" * 2049),
+        "state=working:msg=QQ-_",
+        "state=working:msg=" + encoded("two\nlines"),
+        "state=working:msg=" + encoded("\x9b2J"),
+        "state=working:msg=/w",
+    ]:
+        with pytest.raises(ValueError):
+            read_status(body)
 
 
 def text(terminal: Terminal) -> str:

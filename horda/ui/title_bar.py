@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidgetItem,
 )
 
+from horda.terminal import Status
 from horda.ui.rows import dim, heading, tool_button, tooltip
 from horda.ui.tab_view import Page, TabView
 from horda.ui.tint import rgba, symbolic, text_colour
@@ -74,6 +75,36 @@ def bell_icon() -> QIcon:
     """Adwaita's bell, among its legacy icons, which versions 50 and 51 have, in the colour of the
     window's text."""
     return symbolic(QIcon.fromTheme("preferences-system-notifications-symbolic").pixmap(32, 32))
+
+
+STATUS_ICONS = {
+    "working": ("content-loading-symbolic", "⋯"),
+    "blocked": ("dialog-question-symbolic", "?"),
+    "done": ("object-select-symbolic", "✓"),
+    "error": ("dialog-error-symbolic", "!"),
+}
+"""For what the program in a tab says it is, see TabView.report: Adwaita's icon, in the colour of
+the window's text as the bell is, and the text should the icon theme have none."""
+
+_WAITING = {
+    "permission": "Waiting for your permission",
+    "question": "Waiting for your answer",
+    "auth": "Waiting for you to log in",
+}
+_SAID = {"working": "Working", "blocked": "Waiting for you", "done": "Done", "error": "Failed"}
+
+
+@cache
+def status_icon(state: str) -> QIcon:
+    """The icon for one of STATUS_ICONS' states; empty should the icon theme have none."""
+    return symbolic(QIcon.fromTheme(STATUS_ICONS[state][0]).pixmap(32, 32))
+
+
+def said_status(status: Status) -> str:
+    """What a tab's tooltip says of the status, after the program's own message, if any: the
+    VM's words, which it never reads."""
+    said = _WAITING.get(status.kind, _SAID[status.state])
+    return f"{said}: {status.message}" if status.message else said
 
 
 @cache
@@ -241,11 +272,13 @@ class TitleBar(QWidget):
 
 class Tab(QFrame):
     """One line: `0:`, paler, before a pinned page's icon, as Alt+0 shows it; a page's icon, and
-    its title, or its subtitle while it has one, a bell if the page rang one since it was seen, and
-    a button to close it. A pinned page has only its icon, or its title if there is no icon, and
-    it can't be closed. A page without a title, as lazygit's, has only its icon.
+    its title, or its subtitle while it has one, an icon for what the program in it says it is, if
+    anything, a bell if the page rang one since it was seen, and a button to close it. A pinned
+    page has only its icon, or its title if there is no icon, and it can't be closed. A page
+    without a title, as lazygit's, has only its icon.
 
-    The subtitle ends its tooltip too. A page whose subtitle changes, a terminal's, has a title as
+    The subtitle ends its tooltip too, and then what the program says it is. A page whose subtitle
+    changes, a terminal's, has a title as
     wide as CHANGING_WIDTH whatever it says, so that a program changing it many times a second
     moves no tab.
 
@@ -268,6 +301,12 @@ class Tab(QFrame):
         self._icon = QLabel()
         self._title = QLabel()
         self._title.setTextFormat(Qt.TextFormat.PlainText)
+        self._status = QLabel()
+        self._status.setTextFormat(Qt.TextFormat.PlainText)
+        self._status.setContentsMargins(6, 0, 0, 0)
+        self._status.hide()
+        self._status_shown = ""
+        """The state whose icon `_status` shows; empty if none."""
         self._bell = QLabel()
         bell = bell_icon()
         if bell.isNull():
@@ -283,6 +322,7 @@ class Tab(QFrame):
         line.addWidget(self._key)
         line.addWidget(self._icon)
         line.addWidget(self._title)
+        line.addWidget(self._status)
         line.addWidget(self._bell)
         if not page.pinned:
             close = tool_button("Close Tab", icon=close_icon())
@@ -320,6 +360,11 @@ class Tab(QFrame):
         """Whether it shows the bell."""
         return self._bell.isVisibleTo(self)
 
+    @property
+    def status(self) -> str:
+        """The state whose icon it shows, as `working`; empty if none."""
+        return self._status_shown if self._status.isVisibleTo(self) else ""
+
     def refresh(self) -> None:
         """Shows what the page's tab says now."""
         page = self.page
@@ -343,10 +388,26 @@ class Tab(QFrame):
         self._title.setVisible(titled)
         # `0:` and the icon read as one, but an icon needs room before a title.
         self._icon.setContentsMargins(4 if page.pinned else 0, 0, 6 if titled else 0, 0)
+        self._show_status(page.status)
         self._bell.setVisible(page.rang)
-        about = page.tooltip or page.title
-        self.setToolTip(tooltip(f"{about}\n{page.subtitle}" if page.subtitle else about))
+        lines = [page.tooltip or page.title, page.subtitle]
+        if page.status is not None:
+            lines.append(said_status(page.status))
+        self.setToolTip(tooltip("\n".join(line for line in lines if line)))
         self._style()
+
+    def _show_status(self, status: Status | None) -> None:
+        state = "" if status is None else status.state
+        if state == self._status_shown:
+            return
+        self._status_shown = state
+        if state:
+            icon = status_icon(state)
+            if icon.isNull():
+                self._status.setText(STATUS_ICONS[state][1])
+            else:
+                self._status.setPixmap(icon.pixmap(16, 16))
+        self._status.setVisible(bool(state))
 
     def mark_shown(self, shown: bool) -> None:
         """Whether this is the tab whose page is shown."""

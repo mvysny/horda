@@ -212,6 +212,10 @@ Host web
   `"preferredNotifChannel": "terminal_bell"` into the VM's `~/.claude/settings.json`, or pick it in
   Claude Code's `/config`. The bell stays until you look at the tab: until it is shown while
   Horda's window has the focus.
+- **Working, waiting or done:** an icon after a terminal's title says what its program says it
+  does, as Claude Code, OpenCode and Codex do with the Program Status Protocol, OSC 7501; its
+  tooltip says it too, and what for. Done stays until you look at the tab, as the bell does. This
+  needs tmux 3.9 or later in the VM, which passes it on; with an older one, a toast says so once.
 - **The action menu**, Alt+A, opens under the tab you are in; a right click on a tab shows that tab
   and opens the menu under it. It has closing the tab or its group, Projects and the preferences,
   each with its keys, so it reminds you of them. What the tab can't do is greyed out. In the menu, the last of

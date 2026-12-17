@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QWidget
 from horda.ui.qterm_view import QTermView
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
-from tests.test_terminal_tab import ring
+from tests.test_terminal_tab import report, ring
 from tests.window import (
     menu,
     open_folder,
@@ -25,6 +25,7 @@ from tests.window import (
     tab,
     tab_order,
     terminal,
+    tip,
 )
 
 
@@ -87,6 +88,23 @@ def test_the_title_goes_in_the_tab_as_text_and_a_bell_marks_it(
     desktop.press("Alt+1")
     wait_until(lambda: ringing(window) == [])
     wait_until(lambda: "\n42" in terminal(window))
+
+
+def test_the_tab_shows_what_the_program_says_it_does_and_qtermwidget_draws_none_of_it(
+    boxes, open_window, desktop, code_server
+):
+    """OSC 7501, which Horda reads out of the bytes, as qtermwidget keeps nothing of it."""
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window(qtermwidget=True)
+    open_shell(window, desktop)
+    shown = tab(window, ">_ shop")
+    report(boxes, vm, "state=blocked:kind=question:msg=WWVzPw", 1)
+    wait_until(lambda: shown.status == "blocked")
+    assert tip(shown).splitlines()[-1] == "Waiting for your answer: Yes?"
+    wait_until(lambda: "\nreported:1\n" in terminal(window))
+    report(boxes, vm, "state=clear", 2)
+    wait_until(lambda: shown.status == "")
 
 
 def started(vm: Path) -> list[str]:

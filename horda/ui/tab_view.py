@@ -8,6 +8,8 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QIcon, QWindow
 from PySide6.QtWidgets import QApplication, QStackedWidget, QWidget
 
+from horda.terminal import LASTING, Status
+
 
 @dataclass(eq=False)
 class Page:
@@ -37,6 +39,8 @@ class Page:
     may close, as a terminal does once its session ended, or once the user said to leave it."""
     rang: bool = False
     """It rang the bell since it was last seen, so its tab shows one: see `TabView.ring`."""
+    status: Status | None = None
+    """What the program in it says it does, as its tab shows it: see `TabView.report`."""
 
 
 class TabView(QStackedWidget):
@@ -135,6 +139,21 @@ class TabView(QStackedWidget):
             page.rang = True
             self.retabbed.emit(page)
 
+    def report(self, page: Page, status: Status | None) -> None:
+        """What the program in the page says it does now, which its tab shows: that it works, or
+        waits for the user, for as long as it says so; that it is done, or failed, until the page
+        is seen, as the bell. Nothing while it is idle, nor once it is done while the page is
+        seen. See D_program_status."""
+        if page not in self._pages:
+            return
+        if status is not None and (
+            status.state == "idle" or (status.state in LASTING and self._seen(page))
+        ):
+            status = None
+        if status != page.status:
+            page.status = status
+            self.retabbed.emit(page)
+
     def select(self, page: Page) -> None:
         if page not in self._pages:
             return
@@ -192,10 +211,16 @@ class TabView(QStackedWidget):
         return page is self.selected() and window is not None and window.isActive()
 
     def _unring(self) -> None:
-        """The page that is shown loses its bell, if it is seen now."""
+        """The page that is shown loses its bell, and that its program is done or failed, if it
+        is seen now."""
         shown = self.selected()
-        if shown is not None and shown.rang and self._seen(shown):
+        if shown is None or not self._seen(shown):
+            return
+        lasting = shown.status is not None and shown.status.state in LASTING
+        if shown.rang or lasting:
             shown.rang = False
+            if lasting:
+                shown.status = None
             self.retabbed.emit(shown)
 
     def _focused(self, old: QWidget | None, new: QWidget | None) -> None:

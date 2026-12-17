@@ -26,7 +26,15 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from horda import themes
-from horda.terminal import ModeReader, Program, TitleReader, WindowOpsFilter, plain_title
+from horda.terminal import (
+    ModeReader,
+    Program,
+    Status,
+    StatusReader,
+    TitleReader,
+    WindowOpsFilter,
+    plain_title,
+)
 from horda.terminal_style import FALLBACK_FONT
 from horda.themes import Theme
 from horda.ui.qtermwidget import QTermWidget
@@ -114,12 +122,12 @@ class QTermView(QWidget):
     The program runs in a pty of Horda's own, a `Program`, as in TerminalView; qtermwidget's pty
     runs nothing. What the program prints goes into qtermwidget's pty, and the keys and answers
     that qtermwidget writes there come out to the program: so Horda sees every byte, reads the
-    title out of them itself, makes xterm's window operations nothing, reads the modes that a
-    paste, the wheel and a middle click depend on, and lets the program wait while qtermwidget
-    can't take more. A link that a program sets, OSC 8, never opens: its text may say another
-    address (D_terminal_links). Horda pastes, not qtermwidget, and nothing dropped is typed
-    (D_qtermwidget). The program ends with qtermwidget's widget, however that goes. Raises
-    RuntimeError if qtermwidget can't draw here.
+    title and what the program says it does out of them itself, makes xterm's window operations
+    nothing, reads the modes that a paste, the wheel and a middle click depend on, and lets the
+    program wait while qtermwidget can't take more. A link that a program sets, OSC 8, never
+    opens: its text may say another address (D_terminal_links). Horda pastes, not qtermwidget,
+    and nothing dropped is typed (D_qtermwidget). The program ends with qtermwidget's widget,
+    however that goes. Raises RuntimeError if qtermwidget can't draw here.
     """
 
     exited = Signal(int)
@@ -128,6 +136,10 @@ class QTermView(QWidget):
     followed = Signal(str)
     dropped = Signal()
     """The program reads nothing, and keys typed to it were dropped, see horda.terminal.Program."""
+    reported = Signal(object)
+    """What the program in tmux's pane says it does, a Status, or None, see StatusReader."""
+    outdated = Signal()
+    """tmux passes on nothing of what that program says, see StatusReader."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -170,6 +182,7 @@ class QTermView(QWidget):
         self._middle_pasted = False
         """A middle button pressed, which pasted: its release is no click of the program's."""
         self._program = Program(columns, lines, self._printed, self._exited, self._dropped)
+        self._statuses = StatusReader(self._program.write, self._reported, self._outdated)
         # Also without `stop`: nothing writes into the pty that Qt closed with the widget.
         native.widget.destroyed.connect(self._program.close)
         self._typed = QSocketNotifier(self._fd, QSocketNotifier.Type.Read, self)
@@ -191,6 +204,11 @@ class QTermView(QWidget):
     def title(self) -> str:
         """See Terminal.title."""
         return self._title
+
+    @property
+    def status(self) -> Status | None:
+        """See Terminal.status."""
+        return self._statuses.status
 
     @property
     def at_line_start(self) -> bool:
@@ -245,6 +263,7 @@ class QTermView(QWidget):
         self._draw(RESET, line=False)
         self._titles = TitleReader()
         self._set_title("")
+        self._statuses.restart()
 
     def hang_up(self) -> None:
         self._program.hang_up()
@@ -379,8 +398,10 @@ class QTermView(QWidget):
 
     def _printed(self, data: bytes) -> None:
         """What the program printed, the VM's: into qtermwidget's pty, and its title, if it set
-        one, to `titled`, as plain text (D_terminal_escapes)."""
+        one, to `titled`, as plain text (D_terminal_escapes). qtermwidget ignores OSC 7501, which
+        Horda reads."""
         title = self._titles(data)
+        self._statuses(data)
         self._draw(data)
         if title is not None:
             self._set_title(title)
@@ -440,7 +461,16 @@ class QTermView(QWidget):
     def _exited(self, status: int) -> None:
         if not self._stopped and shiboken6.isValid(self):
             self._set_title("")  # the program's, which is gone
+            self._statuses.ended()
             self.exited.emit(status)
+
+    def _reported(self, status: Status | None) -> None:
+        if not self._stopped and shiboken6.isValid(self):
+            self.reported.emit(status)
+
+    def _outdated(self) -> None:
+        if not self._stopped and shiboken6.isValid(self):
+            self.outdated.emit()
 
     def _bell(self, message: str) -> None:
         if not self._stopped and shiboken6.isValid(self):

@@ -4,12 +4,16 @@ that screen is painted, and how keys and the mouse become bytes, is horda.ui.ter
 qtermwidget, which draws in C++ what a `Program` prints, is horda.ui.qterm_view's.
 
 What the program prints is the VM's. It moves the cursor, colours the cells, rings the bell and
-tells the window its title, and that is all: pyte has no clipboard, no links and no pictures, and
-what it answers goes back to the program alone. See D_terminal_escapes, D_bell and R_pyte. For
-qtermwidget, which keeps what it reads to itself, Horda reads the title and the modes out of the
-bytes, and makes the window operations nothing: `TitleReader`, `ModeReader`, `WindowOpsFilter`.
+tells the window its title and whether it works or waits, and that is all: pyte has no clipboard,
+no links and no pictures, and what it answers goes back to the program alone. See
+D_terminal_escapes, D_bell, D_program_status and R_pyte. For qtermwidget, which keeps what it reads
+to itself, Horda reads the title and the modes out of the bytes, and makes the window operations
+nothing: `TitleReader`, `ModeReader`, `WindowOpsFilter`. For both, `StatusReader` reads what the
+program says it does.
 """
 
+import base64
+import binascii
 import codecs
 import fcntl
 import logging
@@ -20,6 +24,7 @@ import struct
 import termios
 import unicodedata
 from collections.abc import Callable
+from dataclasses import dataclass
 
 import pyte
 from gi.repository import GLib, GLibUnix
@@ -224,6 +229,177 @@ class ModeReader:
             self.mouse = on
 
 
+STATES = ("idle", "working", "done", "blocked", "error")
+"""What a program may say it is, with OSC 7501 (R_program_status)."""
+
+KINDS = ("permission", "question", "auth")
+"""What a program that is `blocked` waits for: the user's leave, an answer, or a login."""
+
+LASTING = ("done", "error")
+"""The states that outlive the program, until the user has seen them."""
+
+ANSWER = b"\x1b]7501;?\x1b\\"
+"""The terminal's answer to the question whether it knows OSC 7501: the one thing it sends back,
+in which nothing is the VM's."""
+
+MOST_STATUS_BYTES = 4096
+"""How long a report may be, from OSC to ST, as the spec has it; a longer one is never seen."""
+
+MOST_KEY_BYTES, MOST_APP_BYTES = 16, 32
+MOST_MESSAGE_BYTES, MOST_DECODED_BYTES = 2732, 2048
+"""How long a message may be, in base64 and decoded."""
+
+_STATUS = re.compile(rb"\x1b\]7501;([^\x07\x1b]*)(?:\x07|\x1b\\)|\x1b\[c")
+"""A report, `OSC 7501 ; … ST`, or the question whether the terminal knows them, `OSC 7501 ; ?`;
+or tmux's question what the terminal is, `CSI c`, the last that it asks as it attaches."""
+_UNFINISHED_STATUS = re.compile(rb"\x1b(?:\](?:7(?:5(?:0(?:1(?:;[^\x07\x1b]*\x1b?)?)?)?)?)?|\[)?")
+"""What a piece of output may end in before the end of one of _STATUS."""
+_KEY = re.compile(r"[a-z]+")
+_VALUE = re.compile(r"[A-Za-z0-9_.,+/=-]*")
+_APP = re.compile(r"[A-Za-z0-9_.+-]{1,32}")
+_CONTROLS = re.compile("[\x00-\x1f\x7f-\x9f]")
+_SPACES = " \t\n\r\f\v"
+
+
+@dataclass(frozen=True)
+class Status:
+    """What a program in the terminal says it does, with OSC 7501: one of STATES; while it is
+    `blocked`, what for, one of KINDS, or empty; its name, `app`, such as `claude-code`, or empty;
+    and its message, one line of plain text cut to TITLE_LENGTH, or empty. The VM's words, see
+    D_program_status."""
+
+    state: str
+    kind: str = ""
+    app: str = ""
+    message: str = ""
+
+
+def read_status(body: str) -> Status | None:
+    """The status that a report says, its body as `state=blocked:kind=permission:msg=…`; None
+    for one that clears it. Raises ValueError for one to ignore whole: one without a state, or
+    with one not in STATES; one about a record of the program's other than its own, with `id`; one
+    that breaks a limit; one whose message isn't text in base64, or holds a control. Pairs that
+    aren't `key=value` are skipped, and so are values with what they may not hold."""
+    pairs: dict[str, str] = {}
+    for pair in body.split(":"):
+        key, equals, value = pair.partition("=")
+        key, value = key.strip(_SPACES), value.strip(_SPACES)
+        if len(key) > MOST_KEY_BYTES:
+            raise ValueError(f"a key of {len(key)} bytes")
+        if key == "id":
+            raise ValueError("a record other than the program's own")
+        if equals and _KEY.fullmatch(key) and _VALUE.fullmatch(value):
+            pairs[key] = value
+    state = pairs.get("state", "")
+    if state == "clear":
+        return None
+    if state not in STATES:
+        raise ValueError(f"no state it knows: {state!r}")
+    kind = pairs.get("kind", "")
+    app = pairs.get("app", "")
+    if len(app) > MOST_APP_BYTES:
+        raise ValueError(f"a name of {len(app)} bytes")
+    return Status(
+        state,
+        kind if state == "blocked" and kind in KINDS else "",
+        app if _APP.fullmatch(app) else "",
+        _message(pairs.get("msg", "")),
+    )
+
+
+def _message(encoded: str) -> str:
+    """The message, decoded, as plain_title makes a title; ValueError if it can't be."""
+    if len(encoded) > MOST_MESSAGE_BYTES:
+        raise ValueError(f"a message of {len(encoded)} bytes")
+    try:
+        decoded = base64.b64decode(encoded + "=" * (-len(encoded) % 4), validate=True)
+        text = decoded.decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError) as e:
+        raise ValueError(f"a message that isn't text in base64: {e}") from e
+    if len(decoded) > MOST_DECODED_BYTES:
+        raise ValueError(f"a message of {len(decoded)} bytes, decoded")
+    if _CONTROLS.search(text):
+        raise ValueError("a message with a control in it")
+    return plain_title(text)
+
+
+class StatusReader:
+    """Reads what the program in the terminal says it does, OSC 7501, out of what it prints, a
+    piece at a time, as TitleReader reads the title. The program is tmux, which passes on what the
+    program in the session's pane says from 3.9 on (R_program_status, D_program_status). A report
+    that a piece ends in the middle of waits for the next piece; one longer than MOST_STATUS_BYTES
+    is never seen. Only a report that changes the status counts.
+
+    tmux asks whether the terminal knows OSC 7501 as it attaches, and tells nothing until
+    answered: `answer` gets ANSWER, to send it. `on_status` gets the status once it changed, a
+    Status, or None once there is none. `on_outdated` is called once tmux asked what the terminal
+    is, `CSI c`, the last of the questions that it asks as it attaches, without asking about OSC
+    7501 before: a tmux before 3.9, which passes on nothing. Once a connection, see `restart`.
+    """
+
+    def __init__(
+        self,
+        answer: Callable[[bytes], None],
+        on_status: Callable[[Status | None], None],
+        on_outdated: Callable[[], None],
+    ) -> None:
+        self._answer = answer
+        self._on_status = on_status
+        self._on_outdated = on_outdated
+        self._held = b""
+        self._asked: bool | None = None
+        """Whether tmux asked about OSC 7501 before `CSI c`; None until either came."""
+        self.status: Status | None = None
+        """What the program said last, as `on_status` got it."""
+
+    def __call__(self, data: bytes) -> None:
+        text, self._held = self._held + data, b""
+        if b"\x1b" not in text:
+            return
+        end = 0
+        for match in _STATUS.finditer(text):
+            end, body = match.end(), match.group(1)
+            if body is None:  # CSI c
+                if self._asked is None:
+                    self._asked = False
+                    self._on_outdated()
+            elif body == b"?":
+                self._asked = True
+                self._answer(ANSWER)
+            else:
+                self._report(body)
+        for at in sorted({text.rfind(b"\x1b]", end), text.rfind(b"\x1b", end)}):
+            if at >= 0 and _UNFINISHED_STATUS.fullmatch(text, at):
+                if len(text) - at <= MOST_STATUS_BYTES:
+                    self._held = text[at:]
+                break
+
+    def restart(self) -> None:
+        """A new connection: tmux asks again, and tells what the program says now. Until then,
+        what it said stays."""
+        self._held = b""
+        self._asked = None
+
+    def ended(self) -> None:
+        """The program, tmux, ended, and the connection with it: what it said goes, but for
+        LASTING, which stays until the user has seen it."""
+        if self.status is not None and self.status.state not in LASTING:
+            self._set(None)
+
+    def _report(self, body: bytes) -> None:
+        try:
+            status = read_status(body.decode("latin-1"))
+        except ValueError as e:
+            logging.getLogger(__name__).debug("a status ignored: %s", e)
+            return
+        self._set(status)
+
+    def _set(self, status: Status | None) -> None:
+        if status != self.status:
+            self.status = status
+            self._on_status(status)
+
+
 class Program:
     """A program in a pseudo-terminal of `columns` by `lines`, read on the main loop. What it
     prints goes to `on_output`, a piece at a time; its end to `on_exit`, after what it printed
@@ -348,8 +524,8 @@ class Terminal:
     which lines. `on_bell` is called after it if the program rang the bell, BEL on its own, once
     however often it rang. `on_exit` is called once the program ended, after what it printed last
     is drawn, with its status as waitpid() gives it. `on_titled` is called with `title` once it
-    changed. `on_dropped` as in Program. Every callback is on the main loop, GLib's, which is Qt's
-    too.
+    changed. `on_dropped` as in Program. `on_status` and `on_outdated` as in StatusReader. Every
+    callback is on the main loop, GLib's, which is Qt's too.
     """
 
     def __init__(
@@ -361,12 +537,16 @@ class Terminal:
         on_bell: Callable[[], None] | None = None,
         on_titled: Callable[[str], None] | None = None,
         on_dropped: Callable[[], None] | None = None,
+        *,
+        on_status: Callable[[Status | None], None] = lambda status: None,
+        on_outdated: Callable[[], None] = lambda: None,
     ) -> None:
         self.screen = _Screen(columns, lines, self._answer, self._titled)
         self._stream = _Stream(self.screen)
         self._decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self._filter = _Filter()
-        self._program = Program(columns, lines, self._draw, self._exited, on_dropped)
+        self._program = Program(columns, lines, self._printed, self._exited, on_dropped)
+        self._statuses = StatusReader(self.write, on_status, on_outdated)
         self._on_drawn = on_drawn
         self._on_exit = on_exit
         self._on_bell = on_bell
@@ -383,6 +563,11 @@ class Terminal:
         plain text: the VM's words, see D_terminal_escapes. Empty if none, and once the program
         ended or the terminal was reset."""
         return self._title
+
+    @property
+    def status(self) -> Status | None:
+        """What the program in tmux's pane said it does, see StatusReader."""
+        return self._statuses.status
 
     def private_mode(self, number: int) -> bool:
         """Whether the program switched on the private mode `CSI ? number h`, such as 1000 for the
@@ -423,6 +608,7 @@ class Terminal:
         self._decoder.reset()
         self._filter = _Filter()
         self._titled("")
+        self._statuses.restart()
 
     def hang_up(self) -> None:
         """See Program.hang_up."""
@@ -434,7 +620,13 @@ class Terminal:
 
     def _exited(self, status: int) -> None:
         self._titled("")  # the program's, which is gone
+        self._statuses.ended()
         self._on_exit(status)
+
+    def _printed(self, data: bytes) -> None:
+        """What the program printed, the VM's."""
+        self._statuses(data)
+        self._draw(data)
 
     def _draw(self, data: bytes) -> None:
         text = self._filter(self._decoder.decode(data))

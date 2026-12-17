@@ -80,6 +80,9 @@ ZOOMS = (0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.2, 1.33, 1.5, 1.7, 2.0, 2.4, 3.0)
 EDGE = 5
 """How far in from its edge the window can be resized with the pointer: it draws its own frame."""
 
+OUTDATED_SECONDS = 15
+"""How long the toast stays that says a VM's tmux is too old to tell whether an agent works."""
+
 ALT = Qt.KeyboardModifier.AltModifier
 CTRL = Qt.KeyboardModifier.ControlModifier
 SHIFT = Qt.KeyboardModifier.ShiftModifier
@@ -132,6 +135,9 @@ class Window(QWidget):
         self._rescaling = False
         self._said_fallback = False
         """Whether a toast said why qtermwidget doesn't draw the terminals: once a run."""
+        self._said_outdated = False
+        """Whether a toast said that a VM's tmux passes on nothing of what a program says it does:
+        once a run."""
         # Ready for the pages from the start: Qt would make the window anew, hidden and shown
         # again, as the first web view comes into it, whose drawing needs another kind of surface.
         QRhiWidget(self).hide()
@@ -614,8 +620,11 @@ class Window(QWidget):
         """In `group`. Its title names the folder it started in, which it keeps, and its icon says
         it is a terminal, or lazygit, as its tooltip does too; its subtitle, which its tab shows in
         place of the title, is the terminal's title, see D_terminal_escapes. lazygit's tab has its
-        icon alone. A bell rung in it marks its tab until it is seen, see TabView.ring. It closes
-        once its session ended, and before that, ends the session, see TerminalTab.end."""
+        icon alone. A bell rung in it marks its tab until it is seen, see TabView.ring, and what
+        the program in it says it does shows on its tab, see TabView.report; the first terminal
+        whose VM's tmux passes on nothing of it says so in a toast, once a run (D_program_status).
+        It closes once its session ended, and before that, ends the session, see
+        TerminalTab.end."""
         if terminal.fallback is not None and not self._said_fallback:
             self._said_fallback = True
             said = f"Horda's own draws the terminals, as qtermwidget can't: {terminal.fallback}"
@@ -638,6 +647,8 @@ class Window(QWidget):
         terminal.ended.connect(lambda: self._tabs.close_page(page))
         terminal.told.connect(lambda said: self._toasts.say(said, 0))
         terminal.rang.connect(lambda: self._tabs.ring(page))
+        terminal.reported.connect(lambda status: self._tabs.report(page, status))
+        terminal.outdated.connect(lambda: self._say_outdated(vm))
 
         def titled(title: str) -> None:
             page.subtitle = title
@@ -648,6 +659,17 @@ class Window(QWidget):
         self._tabs.add(page)
         self._paint(vm)
         return page
+
+    def _say_outdated(self, vm: VM) -> None:
+        """That the VM's tmux passes on nothing of what a program says it does: once a run, as a
+        VM's tmux stays as it is for months (D_program_status)."""
+        if not self._said_outdated:
+            self._said_outdated = True
+            said = (
+                f"tmux in {vm.label} is older than 3.9, so the tabs can't show whether an agent"
+                " works or waits: upgrade tmux to get live updates"
+            )
+            self._toasts.say(said, OUTDATED_SECONDS)
 
     def _from_menu(self, event: QKeyEvent) -> Run | None:
         """What a key of Horda's does once the menu closed: what it does elsewhere, but Alt+A only
