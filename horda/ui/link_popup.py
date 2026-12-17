@@ -28,6 +28,7 @@ class LinkPopup(QFrame):
 
     def __init__(self, terminal: QWidget) -> None:
         super().__init__(terminal)
+        self._terminal = terminal
         self.setObjectName("link-popup")
         self.setStyleSheet(
             "#link-popup { background: palette(window); border: 1px solid palette(mid);"
@@ -76,8 +77,7 @@ class LinkPopup(QFrame):
             self._address.setToolTip("")
             self._open.hide()
         self.adjustSize()
-        terminal = self.parentWidget()
-        width, height = terminal.width(), terminal.height()
+        width, height = self._terminal.width(), self._terminal.height()
         x = max(MARGIN, min(at.x() - 16, width - self.width() - MARGIN))
         y = at.y() + line_height
         if y + self.height() > height - MARGIN:
