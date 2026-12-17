@@ -342,10 +342,11 @@ reach the window: the title that a program sets takes the place of its tab's tit
 (`R_tmux`, `R_terminal_titles`), a bell that it rings marks the tab (`D_bell`), and so does what it
 says it does, OSC 7501 (`D_program_status`). Such things only tell; what would act on the host
 stays off. Neither terminal has a clipboard request, so one to
-set or read it (OSC 52) does nothing; neither opens a link that a program sets (OSC 8), qtermwidget
-because Horda turns it off, nor shows pictures nor sends notifications, as an address that the
-screen shows opens on the user's Shift+click alone (`D_terminal_links`); and neither answers a
-request for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a command. The folder that a shell reports (OSC 7) isn't used: it would end up in a command, see
+set or read it (OSC 52) does nothing; neither shows pictures nor sends notifications; an address
+that the screen shows opens on the user's Shift+click alone, and a link that a program sets (OSC 8)
+only once the user read its address in a popup and clicked again (`D_terminal_links`); and neither
+answers a request for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a
+command. The folder that a shell reports (OSC 7) isn't used: it would end up in a command, see
 `D_terminal_folder`. Nor may a program make the screen any size it likes, which takes the host's
 memory: pyte ignores xterm's window operations, `CSI … t`, and Horda makes them nothing before
 qtermwidget reads them (`D_qtermwidget`).
@@ -395,8 +396,9 @@ in each VM, as a web tab like code-server's, every VM would need ttyd and one mo
 connecting again (`D_terminal_tmux`) would be built anew around a page.
 
 What the VM prints reaches no more of the host than in pyte, with what Horda does about qtermwidget:
-it acts on nothing outside its widget, the links that programs set are off, and a link that it finds
-opens on Shift+click alone, as it hands on every click (`D_terminal_escapes`, `D_terminal_links`).
+it acts on nothing outside its widget, and the address of every link or address clicked it hands on
+to Horda, which acts on it as in its own terminal, telling the two apart by the hot spot's class;
+where it can't, the links that programs set are off (`D_terminal_escapes`, `D_terminal_links`).
 But it takes a size for its screen from what a program prints, any up to 40959 by 40959, which takes
 gigabytes before it shrinks back (`R_qtermwidget`): Horda makes xterm's window operations nothing in
 the bytes it passes on, keeping each byte, as taking one out would join what is around it into a
@@ -416,7 +418,7 @@ Why Horda's own stays: for when qtermwidget isn't installed, doesn't load, or dr
 wrong; the preferences say why it isn't there, and a toast once a run when it should have drawn a
 terminal. The tests of the terminals' cells and pixels are written for Horda's own.
 
-## D_terminal_links — Why does a Shift+click open a web address that a terminal shows, found by how it looks, and why does one at the VM's `localhost` open at a port forwarded to it?
+## D_terminal_links — Why does a Shift+click open a web address that a terminal shows, found by how it looks, why does a link that a program set spell its address out before it opens, and why does one at the VM's `localhost` open at a port forwarded to it?
 
 Programs in the VM print addresses for the user to open: a pull request's, a page of docs, a login,
 a web app being written. A terminal saves copying them out by hand, so Horda's opens one in the
@@ -428,12 +430,11 @@ Why on the release, and only if the same address is still there: a press may bec
 what opens is what the user saw where they let go. A double click opens it once.
 
 The address is found by how it looks, in the text that the screen shows, so what opens is what the
-user read. Why not the links that a program can put behind any text (OSC 8): the text could show
-one address and the click open another, and pyte drops them anyway (`R_pyte`). Only `http` and
-`https`, as from a page (`D_links`): another scheme goes to whatever program on this computer took
-it, with the VM's words, and `file:` would name a file of this computer, not of the VM. The address
-goes to `gio open` as an argument, never through a shell. Why no time limit, as a page has: the
-click on the very text is the user's, in Horda's own widget, and a program in the VM can't click.
+user read. Only `http` and `https`, as from a page (`D_links`): another scheme goes to whatever
+program on this computer took it, with the VM's words, and `file:` would name a file of this
+computer, not of the VM. The address goes to `gio open` as an argument, never through a shell. Why
+no time limit, as a page has: the click on the very text is the user's, in Horda's own widget, and a
+program in the VM can't click.
 
 What text puts around an address is left out, as Alacritty leaves it out: a full stop or a comma
 after it, a closing bracket that nothing in it opened, quotes; and the lines of a program's boxes.
@@ -442,12 +443,45 @@ wrapped: pyte keeps no word of where a line wrapped (`R_pyte`), so an address th
 itself, after a margin, stops at the edge, and one that ends right at the edge takes in the first
 word of the next line, unless that starts with a space or a box's line.
 
+A program may also put a link behind any text of its own, OSC 8: Claude Code shows a markdown link
+as its words alone, `PR #11` (`R_claude_code_links`). Such a link is underlined under the pointer
+with no key held, as qtermwidget underlines it, and a click on it, with Shift or without, opens
+nothing yet: a popup spells the address out, its host apart on a line of its own, and a second
+click, on the popup's Open button, opens it (`horda.ui.link_popup`). Why not open it at once, as
+other terminals do: the text could show one address and the click open another; what opens is what
+the user read, in the popup. Why the second click on the popup rather than on the link: a double
+click on a word would open what nobody read. So the popup sits below the pointer, not under it, its
+button takes no click within the double-click time of its showing, and a double click on a link
+asks nothing, but selects a word, as tmux does. The address is plain text there, never markup. A
+press on the link still goes to tmux, so a drag from it selects, and the click acts on the release,
+on the same link, as a Shift+click on an address does. Escape, a click elsewhere or another tab
+closes the popup. A Shift+click on a link whose text is its very address opens at once, as on an
+address: the user read what opens.
+
+Anything funny in the address, and nothing opens: the popup says what is funny and spells nothing
+out. Funny is a scheme other than `http` and `https`; a control character, a bidi control or any
+other that turns text around or isn't seen; a user name before the host, as in
+`https://github.com@evil.example/`, which hides the host; a host beyond ASCII, which may look like
+another; an address too long to read (`horda.links.judge`).
+
+tmux passes such a link on only to a terminal that says it has them, so Horda says so for its own
+client alone, `tmux -T hyperlinks attach-session`: the server's options stay as they are, and the
+user's own terminals on that tmux with them. A tmux before 3.2 refuses `-T` and wouldn't attach at
+all, so the attach says it only once `tmux -T hyperlinks -V` ended with 0 (`R_tmux`). pyte drops
+the links (`R_pyte`), so Horda's own terminal takes them out before pyte reads them and keeps each
+in the cells drawn while it is set, which carry it as they carry their colours
+(`horda.terminal._Screen`). qtermwidget hands on a link's address as an address's, and Horda tells
+them apart by the hot spot's class (`R_qtermwidget`); where it can't, the links are off, and their
+text alone shows, as in qtermwidget 2.3.0, which has none. Whether a link's text is its very
+address, qtermwidget doesn't say: Horda lays its text out again, cell by cell, as it measures the
+characters, and where that isn't sure, the Shift+click asks too (`horda.ui.qtermwidget.screen_rows`).
+
 An address at `localhost`, a loopback address or `0.0.0.0` is the VM's own, as a web app's server
-prints it, and the normal browser would reach this computer there. So it opens as an app's page
-from code-server does (`D_app_ports`), at a port of Horda's forwarded to the app's: the port,
-checked to be one, is all of the address that goes into a command, and the rest follows it,
-`https` too for an app that speaks TLS. The VM's forwards are held by its terminals as well as its
-pages: a terminal often outlives the page it was opened from.
+prints it, or a link's that a program set, and the normal browser would reach this computer
+there. So it opens as an app's page from code-server does (`D_app_ports`), at a port of Horda's
+forwarded to the app's: the port, checked to be one, is all of the address that goes into a
+command, and the rest follows it, `https` too for an app that speaks TLS. The VM's forwards are held
+by its terminals as well as its pages: a terminal often outlives the page it was opened from.
 
 ## D_terminal_tmux — Why is a terminal a tmux session, why does it take only Horda's tmux keys, and why does closing its tab end it?
 

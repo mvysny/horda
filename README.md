@@ -179,6 +179,11 @@ Host web
   hand. Only `http` and `https`; a full stop or a bracket after it stays out. One at the VM's
   `localhost`, such as the `http://localhost:5173/` that a web app's server prints, opens at a port
   of Horda's that leads to the app, as a link from code-server does. Shift and a drag still select.
+- **A link that a program puts behind its text,** such as Claude Code's `PR #11`, is underlined
+  under the pointer without Shift. A click on it opens nothing yet: a popup spells its address
+  out, and its Open button opens it. An address with anything funny in it, such as a user name
+  before its host or characters that turn text around, opens not at all; the popup says why. With
+  Shift, a link whose text is its very address opens at once.
 - **A VM's state** is the icon in front of it: a green ▶ while it runs, a grey ■ while it is off,
   and its name dimmed, a grey ⏸ while it is paused or shutting down.
 - **Start** a VM with the Start in its row. Its folders can be found as soon as it answers.
