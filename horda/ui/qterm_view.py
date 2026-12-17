@@ -17,13 +17,14 @@ from PySide6.QtCore import SIGNAL, QEvent, QObject, QPoint, QSocketNotifier, Qt,
 from PySide6.QtGui import (
     QClipboard,
     QFont,
+    QFontMetrics,
     QFontMetricsF,
     QGuiApplication,
     QKeyEvent,
     QMouseEvent,
     QWheelEvent,
 )
-from PySide6.QtWidgets import QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
 from horda import themes
 from horda.terminal import (
@@ -37,7 +38,7 @@ from horda.terminal import (
 )
 from horda.terminal_style import FALLBACK_FONT
 from horda.themes import Theme
-from horda.ui.qtermwidget import QTermWidget
+from horda.ui.qtermwidget import HotSpot, QTermWidget
 from horda.ui.terminal_view import (
     ALT,
     CTRL,
@@ -59,6 +60,9 @@ _SHIFTED = {
     Qt.Key.Key_End,
 }
 _FIRST_F_KEYS = {Qt.Key.Key_F1, Qt.Key.Key_F2, Qt.Key.Key_F3, Qt.Key.Key_F4}
+
+_REPCHAR = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefgjijklmnopqrstuvwxyz0123456789./+@"
+"""What qtermwidget measures a column's width by, `TerminalDisplay::fontChange`'s, typo and all."""
 
 
 def own_key(event: QKeyEvent) -> bytes | None:
@@ -181,6 +185,10 @@ class QTermView(QWidget):
         """A wheel's click on its way to qtermwidget, which it takes as it is."""
         self._middle_pasted = False
         """A middle button pressed, which pasted: its release is no click of the program's."""
+        self._pressed: tuple[Qt.KeyboardModifier, QPoint, HotSpot | None] | None = None
+        """The keys held at the left button's press, where, and the hot spot there, see `_link`."""
+        self._activated: str | None = None
+        """The address that qtermwidget handed on at that press, followed at the release."""
         self._program = Program(columns, lines, self._printed, self._exited, self._dropped)
         self._statuses = StatusReader(self._program.write, self._reported, self._outdated)
         # Also without `stop`: nothing writes into the pty that Qt closed with the widget.
@@ -225,6 +233,18 @@ class QTermView(QWidget):
     def font_description(self) -> str:
         """The font, unzoomed, as Pango describes it."""
         return describe_font(self._font)
+
+    @property
+    def cell_height(self) -> int:
+        """A line's height in pixels, as qtermwidget measures its font."""
+        return QFontMetrics(self._display.font()).height()
+
+    @property
+    def cell_width(self) -> float:
+        """A column's width in pixels, as qtermwidget measures its font: the mean advance of the
+        letters, digits and marks of its `REPCHAR`, rounded."""
+        advance = QFontMetrics(self._display.font()).horizontalAdvance(_REPCHAR)
+        return round(advance / len(_REPCHAR))
 
     @property
     def screen_size(self) -> tuple[int, int]:
@@ -314,7 +334,9 @@ class QTermView(QWidget):
         that they come after the keys typed before. As in TerminalView, the wheel goes to a program
         that takes the mouse, a touchpad's as whole clicks, where qtermwidget makes each of its
         events one, and else nowhere, where qtermwidget would type arrows into the shell; a middle
-        click that doesn't go to the program pastes what is selected, Horda's way."""
+        click that doesn't go to the program pastes what is selected, Horda's way. The left
+        button's press keeps its keys and the hot spot under it, before qtermwidget activates
+        that, and its release follows the address, see `_link`."""
         kind = event.type()
         if kind == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
             held = event.modifiers() & (SHIFT | ALT | CTRL)
@@ -334,6 +356,13 @@ class QTermView(QWidget):
             if self._mouse_to_program(event):
                 self._wheel(event)
             return True
+        elif isinstance(event, QMouseEvent) and event.button() == Qt.MouseButton.LeftButton:
+            if kind == QEvent.Type.MouseButtonPress:
+                at = event.position().toPoint()
+                self._pressed = (event.modifiers(), at, self._native.hot_spot_at(at.x(), at.y()))
+                self._activated = None
+            elif kind == QEvent.Type.MouseButtonRelease:
+                self._released(event)
         elif isinstance(event, QMouseEvent) and event.button() == Qt.MouseButton.MiddleButton:
             pressed = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
             if kind in pressed and not self._mouse_to_program(event):
@@ -481,8 +510,30 @@ class QTermView(QWidget):
             self.dropped.emit()
 
     def _link(self, url: QUrl, from_menu: bool) -> None:
-        """qtermwidget hands on every link clicked; one clicked with Shift held, as in
-        TerminalView, goes to `followed` (D_terminal_links)."""
-        held = QGuiApplication.queryKeyboardModifiers()
-        if not from_menu and held & SHIFT and shiboken6.isValid(self):
+        """qtermwidget hands on every link clicked, as it handles the press. One clicked with
+        Shift held goes to `followed` at the release, if that comes on the same hot spot, as in
+        TerminalView: a press may become a drag (D_terminal_links). Shift as the press had it,
+        which `eventFilter` kept: on Wayland, `queryKeyboardModifiers` may say none while it is
+        held (R_headless_keys). A qtermwidget that can't say which hot spot is under the pointer
+        follows it at the press."""
+        if from_menu or self._pressed is None or not shiboken6.isValid(self):
+            return
+        if self._native.knows_hot_spots:
+            self._activated = url.toString()
+        elif self._pressed[0] & SHIFT:
             self.followed.emit(url.toString())
+
+    def _released(self, event: QMouseEvent) -> None:
+        """The left button let go: the address that its press activated is followed, see `_link`;
+        not after a drag, which selects, also from an address."""
+        pressed, activated = self._pressed, self._activated
+        self._pressed = self._activated = None
+        if pressed is None or activated is None:
+            return
+        held, pressed_at, spot = pressed
+        at = event.position().toPoint()
+        dragged = (at - pressed_at).manhattanLength() >= QApplication.startDragDistance()
+        if dragged or spot is None or self._native.hot_spot_at(at.x(), at.y()) != spot:
+            return
+        if spot.kind == "address" and held & SHIFT:
+            self.followed.emit(activated)

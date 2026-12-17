@@ -11,6 +11,7 @@ factory, so Horda needs no size of it.
 
 import ctypes
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +52,40 @@ _LINKS_OF_PROGRAMS = ("_ZN11QTermWidget24setOsc8HyperlinksEnabledEb", None, [_P,
 
 _KNOWS_LINKS_OF_PROGRAMS = "_ZN7Konsole15HyperlinkFilter16staticMetaObjectE"
 """What a qtermwidget that draws the links that programs set has."""
+
+_HOT_SPOTS: dict[str, tuple[str, Any, list[Any]]] = {
+    "at": ("_ZNK11QTermWidget12getHotSpotAtERK6QPoint", _P, [_P, _P]),
+    "line": ("_ZNK7Konsole6Filter7HotSpot9startLineEv", _INT, [_P]),
+    "column": ("_ZNK7Konsole6Filter7HotSpot11startColumnEv", _INT, [_P]),
+    "end_line": ("_ZNK7Konsole6Filter7HotSpot7endLineEv", _INT, [_P]),
+    "end_column": ("_ZNK7Konsole6Filter7HotSpot9endColumnEv", _INT, [_P]),
+}
+"""What says which hot spot is under a point of the display, and where it is (R_qtermwidget)."""
+
+_KINDS = {
+    "_ZTIN7Konsole15HyperlinkFilter7HotSpotE": "link",
+    "_ZTIN7Konsole9UrlFilter7HotSpotE": "address",
+}
+"""A hot spot's class, by its type info, as Horda calls its kind: a link that a program set, OSC 8,
+or an address that the text shows."""
+
+
+@dataclass(frozen=True)
+class HotSpot:
+    """Where qtermwidget found something to click, and what, `kind`: `link`, one that a program
+    set, or `address`, one that the text shows. From its first cell, `line` and `column`, to its
+    last, `end_line` and `end_column`, the columns as qtermwidget counts them, one past the text
+    (R_qtermwidget)."""
+
+    kind: str
+    line: int
+    column: int
+    end_line: int
+    end_column: int
+
+
+class _QPoint(ctypes.Structure):
+    _fields_ = (("x", _INT), ("y", _INT))
 
 
 class _QString(ctypes.Structure):
@@ -95,6 +130,17 @@ class _Library:
             self.links_off = function
         elif hasattr(library, _KNOWS_LINKS_OF_PROGRAMS):
             raise AttributeError("it opens the links that programs set, and can't be told not to")
+        self.hot_spots: dict[str, Callable[..., Any]] = {}
+        self.kinds: dict[int, str] = {}
+        if all(hasattr(library, s) for s, _, _ in _HOT_SPOTS.values()) and all(
+            hasattr(library, s) for s in _KINDS
+        ):
+            for name, (symbol, returned, taken) in _HOT_SPOTS.items():
+                function = getattr(library, symbol)
+                function.restype, function.argtypes = returned, taken
+                self.hot_spots[name] = function
+            for symbol, kind in _KINDS.items():
+                self.kinds[ctypes.addressof(ctypes.c_char.in_dll(library, symbol))] = kind
 
 
 _loaded: "_Library | str | None" = None
@@ -147,6 +193,8 @@ class QTermWidget:
             raise RuntimeError(f"{LIBRARY} doesn't load: {loaded}")
         self._calls = loaded.calls
         self._links_off = loaded.links_off
+        self._hot_spots = loaded.hot_spots
+        self._kinds = loaded.kinds
         # `createWidget` is `new QTermWidget(startnow)`: it reads nothing of the widget it is
         # called on, and none is there yet. It gives the QTermWidgetInterface part of the new one.
         this = _whole(self._calls["create"](None, 0))
@@ -181,6 +229,33 @@ class QTermWidget:
         qtermwidget without the switch has no such links."""
         if self._links_off is not None and not self.gone:
             self._links_off(self._this, False)
+
+    @property
+    def knows_hot_spots(self) -> bool:
+        """Whether `hot_spot_at` can tell: qtermwidget 2.5.0 exports what it takes."""
+        return bool(self._hot_spots)
+
+    def hot_spot_at(self, x: int, y: int) -> HotSpot | None:
+        """The hot spot at this point of `display`, if any, and if it is a link or an address.
+
+        qtermwidget's `getHotSpotAt` gives a `Filter::HotSpot*`, and the hot spot's class is in
+        the type info that its vtable points at, a pointer before where the object's vtable pointer
+        points, as the C++ ABI of Linux, Itanium's, lays it out (R_qtermwidget). The hot spot is
+        qtermwidget's, kept until it looks at the screen again: read here at once, never kept."""
+        if not self._hot_spots or self.gone:
+            return None
+        point = _QPoint(x, y)
+        spot = self._hot_spots["at"](self._this, ctypes.byref(point))
+        if not spot:
+            return None
+        vtable = ctypes.c_void_p.from_address(spot).value
+        if vtable is None:
+            return None
+        kind = self._kinds.get(ctypes.c_void_p.from_address(vtable - ctypes.sizeof(_P)).value or 0)
+        if kind is None:
+            return None
+        at = {name: self._hot_spots[name](spot) for name in _HOT_SPOTS if name != "at"}
+        return HotSpot(kind, at["line"], at["column"], at["end_line"], at["end_column"])
 
     def set_size_hint(self, on: bool) -> None:
         """Whether the columns and lines show over the terminal while it is resized."""

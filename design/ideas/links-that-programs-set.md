@@ -53,10 +53,12 @@ the links on to qtermwidget; without it, none (R_tmux).
   every cell drawn, as Horda already reads SU, SD and `bce` that pyte misreads.
 - **qtermwidget 2.3.0** has no links: its terminals show the text alone.
 
-## A bug the trial found
+## What the bug the trial found left
 
-Shift+click on an address opens nothing in qtermwidget's terminal: its own idea,
-`shift-click-in-qtermwidget.md`, fixed first.
+Shift+click on an address opened nothing in qtermwidget's terminal, as `queryKeyboardModifiers()`
+said no Shift on Wayland (R_headless_keys); fixed. TerminalView's `_drawn` asks it too, for the
+underline under the pointer while Shift is held, which it would drop at every change of the screen:
+the hover's rework below takes Shift from the last key or click instead.
 
 ## The plan
 

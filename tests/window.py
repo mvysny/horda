@@ -491,9 +491,10 @@ def scrolled(window: Window) -> int:
     return area.verticalScrollBar().value()
 
 
-def point_at_text(window: Window, desktop: Desktop, text: str) -> TerminalView:
+def point_at_text(window: Window, desktop: Desktop, text: str) -> TerminalView | QTermView:
     """Moves the pointer to the middle of the text, which the terminal shown shows once, on one
-    line, and returns the terminal."""
+    line, and returns the terminal: Horda's own, or qtermwidget's, whose screen starts at the
+    widget's top left as Horda's does."""
     shown = shown_terminal(window)
     assert shown is not None
     lines = [line for line in enumerate(shown.text().splitlines()) if text in line[1]]

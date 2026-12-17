@@ -20,6 +20,7 @@ from tests.window import (
     open_folder,
     open_menu,
     page,
+    point_at_text,
     prompted,
     ringing,
     shown_terminal,
@@ -127,6 +128,53 @@ def test_lazygit_runs_in_it_and_q_closes_it(boxes, open_window, desktop, code_se
     assert started(vm)
     desktop.press("q")
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
+
+
+def pause(seconds: float) -> None:
+    later = time.monotonic() + seconds
+    wait_until(lambda: time.monotonic() > later)
+
+
+def click(desktop: Desktop, shift: bool = False) -> None:
+    """A click where the pointer is; with Shift held from a moment before, as from a hand: the
+    compositor may send a click before a key sent earlier (R_headless_keys)."""
+    if not shift:
+        desktop.button(True)
+        desktop.button(False)
+        return
+    with desktop.holding("Shift"):
+        pause(0.3)
+        desktop.button(True)
+        desktop.button(False)
+
+
+def test_shift_click_opens_a_link_in_the_normal_browser(boxes, open_window, desktop, code_server):
+    # As in Horda's own terminal, on the release: Shift as the press had it, which on Wayland Qt
+    # may not know of otherwise (R_headless_keys). See D_terminal_links.
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/work/shop/links.txt").write_text("Docs at https://example.com/docs?a=1&b=2.\n")
+    code_server(vm)
+    window = open_window(qtermwidget=True)
+    open_shell(window, desktop)
+    enter(desktop, "cat links.txt")
+    wait_until(lambda: "\nDocs at" in terminal(window))
+    shell = point_at_text(window, desktop, "example.com")
+    opened = boxes.root / "opened"
+    click(desktop)  # tmux's
+    pause(0.5)
+    assert not opened.exists()
+    click(desktop, shift=True)
+    wait_until(opened.exists)
+    assert opened.read_text() == "open https://example.com/docs?a=1&b=2\n"
+    # A drag from it selects, and opens nothing: from the l of example.com, 3 letters back.
+    opened.unlink()
+    with desktop.holding("Shift"):
+        pause(0.3)
+        desktop.button(True)
+        desktop.move(-3 * shell.cell_width, 0, 3)
+        desktop.button(False)
+    pause(0.5)
+    assert not opened.exists()
 
 
 RAW = "stty -echo -icanon; echo ready; exec cat -v"
