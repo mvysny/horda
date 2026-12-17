@@ -370,12 +370,12 @@ class ProjectsTab(QWidget):
         self._search.setFocus()
         self._on_open(folder)
         self._recent.opened(folder)
-        self._folders.set_recent(self._recent.shown)
+        self._folders.set_recent(self._recent.folders)
 
     def _forget(self, folder: Folder) -> None:
         self._recent.forget(folder)
-        self._folders.set_recent(self._recent.shown)
-        if not self._recent.shown:
+        self._folders.set_recent(self._recent.folders)
+        if not self._recent.folders:
             # The focus may have been in the last row.
             self._search.setFocus()
 
@@ -383,7 +383,7 @@ class ProjectsTab(QWidget):
         listings = {vm: found for group in self._groups for vm, found in group.listings.items()}
         self._listings = {vm.id: listing for vm, listing in listings.items()}
         self._recent.set_vms((vm for group in self._groups for vm in group.vms), listings)
-        self._folders.set_recent(self._recent.shown)
+        self._folders.set_recent(self._recent.folders)
         self._folders.set_listings(listings, any(group.looking for group in self._groups))
         self._show_problems()
         self.regrouped.emit()

@@ -62,6 +62,73 @@ class FolderRow(Row):
         self.pill.paint(colour)
 
 
+class FolderGroup(Group):
+    """Folders under a title, a FolderRow each, in its VM's colour from `colours`. `on_open` gets
+    the folder whose row is activated; with `on_forget`, each row has its x, see FolderRow."""
+
+    def __init__(
+        self,
+        title: str,
+        colours: Colours,
+        on_open: Callable[[Folder], None],
+        on_forget: Callable[[Folder], None] | None = None,
+    ) -> None:
+        super().__init__(title)
+        self._colours = colours
+        self._on_open = on_open
+        self._on_forget = on_forget
+        self._rows: list[FolderRow] = []
+
+    @property
+    def folders(self) -> list[Folder]:
+        """Those it shows, in their order."""
+        return [row.folder for row in self._rows]
+
+    def set_folders(self, folders: list[Folder]) -> int | None:
+        """A row for each folder, in place of the rows it had, unless they show these already.
+
+        The focus stays on its folder, also once the folder's VM runs. If that folder is gone,
+        returns where its row was, for the caller to say which row has the focus now; None
+        otherwise. Not while the rows aren't shown: one would keep the focus when shown again."""
+        if folders == self.folders:
+            return None
+        place = self._focused()
+        chosen = self._rows[place].folder.key if place is not None else None
+        for row in self._rows:
+            self.remove(row)
+            row.deleteLater()
+        self._rows = [
+            FolderRow(folder, self._colours.of(folder.vm), self._on_forget) for folder in folders
+        ]
+        for row in self._rows:
+            row.activated.connect(lambda row=row: self._on_open(row.folder))
+            self.add(row)
+        keys = [folder.key for folder in folders]
+        if chosen in keys:
+            self._rows[keys.index(chosen)].setFocus()
+            return None
+        return place
+
+    def _focused(self) -> int | None:
+        """Where the row is that has the focus; None if none does, or it isn't shown."""
+        focus = QApplication.focusWidget()
+        for place, row in enumerate(self._rows):
+            if focus is not None and row.isVisible() and (focus is row or row.isAncestorOf(focus)):
+                return place
+        return None
+
+    def focus_row(self, place: int) -> None:
+        """Gives the focus to the row at `place`, or to the last one if there are fewer."""
+        if self._rows:
+            self._rows[min(place, len(self._rows) - 1)].setFocus()
+
+    def paint(self, vm: VM) -> None:
+        """Gives the VM's folders its colour, which the user changed."""
+        for row in self._rows:
+            if row.folder.vm.id == vm.id:
+                row.paint(self._colours.of(vm))
+
+
 class FolderList(QWidget):
     """Takes the folders of the VMs, the folders opened last and what was typed, and shows the
     matches in two groups: under Recent those opened last, also in a VM that is off, as
@@ -72,7 +139,6 @@ class FolderList(QWidget):
 
     def __init__(self, colours: Colours, on_open: Callable[[Folder], None]) -> None:
         super().__init__()
-        self._colours = colours
         self._haystack = Haystack({})
         self._recent: list[Folder] = []
         self._looking = False
@@ -81,12 +147,10 @@ class FolderList(QWidget):
         self._up_to_date = False
         self._open_best = False
         self._on_open = on_open
-        self._recent_group = Group("Recent")
+        self._recent_group = FolderGroup("Recent", colours, on_open)
         self._recent_group.setVisible(False)
-        self._others_group = Group()
+        self._others_group = FolderGroup("", colours, on_open)
         self._others_group.setVisible(False)
-        self._recent_rows: list[FolderRow] = []
-        self._other_rows: list[FolderRow] = []
         # In a card, where the matches would be.
         self._empty = label(wrap=True)
         self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -123,9 +187,8 @@ class FolderList(QWidget):
 
     def paint(self, vm: VM) -> None:
         """Gives the VM's matches its colour, which the user changed."""
-        for row in self._recent_rows + self._other_rows:
-            if row.folder.vm.id == vm.id:
-                row.paint(self._colours.of(vm))
+        self._recent_group.paint(vm)
+        self._others_group.paint(vm)
 
     def open_best(self) -> None:
         """Opens the first match; if what was typed is still being searched for, or folders are
@@ -136,9 +199,9 @@ class FolderList(QWidget):
 
     def _open_first(self) -> None:
         self._open_best = False
-        rows = self._recent_rows + self._other_rows
-        if rows:
-            self._on_open(rows[0].folder)
+        folders = self._recent_group.folders + self._others_group.folders
+        if folders:
+            self._on_open(folders[0])
 
     def _find(self) -> None:
         self._search += 1
@@ -164,15 +227,11 @@ class FolderList(QWidget):
         folders.search(self._recent, typed, recent_found)
 
     def _show(self, recent: list[Folder], others: list[Folder], error: str | None) -> None:
-        # The match the user went to with the keys stays chosen; if it is gone, the best one. Not
-        # while the list isn't shown: the row would keep the focus when it is shown again.
-        focus = QApplication.focusWidget()
-        focused = (row for row in self._recent_rows + self._other_rows if row is focus)
-        chosen = next((row.folder.key for row in focused if row.isVisible()), None)
-        self._recent_rows = self._fill(self._recent_group, self._recent_rows, recent)
-        self._other_rows = self._fill(self._others_group, self._other_rows, others)
-        rows = self._recent_rows + self._other_rows
-
+        # The match the user went to with the keys stays chosen; if it is gone, the best one.
+        lost = [
+            group.set_folders(found)
+            for group, found in ((self._recent_group, recent), (self._others_group, others))
+        ]
         self._recent_group.setVisible(bool(recent))
         self._others_group.set_title("Other folders" if recent else "")
         # The recent matches may be all there is; or not yet, or not all that could be found.
@@ -181,20 +240,8 @@ class FolderList(QWidget):
         self._empty.setText(error or looked)
         self._nothing.setVisible(nothing)
         self._others_group.setVisible(bool(others) or nothing)
-        if chosen is not None and rows:
-            keys = [row.folder.key for row in rows]
-            rows[keys.index(chosen) if chosen in keys else 0].setFocus()
+        if any(place is not None for place in lost):
+            (self._recent_group if recent else self._others_group).focus_row(0)
         self._up_to_date = True
         if self._open_best and not self._looking:
             self._open_first()
-
-    def _fill(self, group: Group, rows: list[FolderRow], found: list[Folder]) -> list[FolderRow]:
-        """Puts a row for each folder in the group, in place of the rows it had."""
-        for row in rows:
-            group.remove(row)
-            row.deleteLater()
-        rows = [FolderRow(folder, self._colours.of(folder.vm)) for folder in found]
-        for row in rows:
-            row.activated.connect(lambda row=row: self._on_open(row.folder))
-            group.add(row)
-        return rows

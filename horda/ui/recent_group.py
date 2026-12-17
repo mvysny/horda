@@ -4,19 +4,17 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication
-
 from horda import recent, state
 from horda.boxes import VM
 from horda.colours import Colours
 from horda.folders import Folder, Listing
 from horda.recent import Recent
 from horda.state import StateError
-from horda.ui.folder_list import FolderRow
-from horda.ui.rows import Group, label
+from horda.ui.folder_list import FolderGroup
+from horda.ui.rows import label
 
 
-class RecentGroup(Group):
+class RecentGroup(FolderGroup):
     """The folders opened last, newest first, also those in a VM that is off: their tab starts it.
 
     Only those that can be opened, see recent.shown, and nothing at all if there are none. Each has
@@ -32,35 +30,20 @@ class RecentGroup(Group):
         on_open: Callable[[Folder], None],
         on_forget: Callable[[Folder], None],
     ) -> None:
-        super().__init__("Recent")
+        super().__init__("Recent", colours, on_open, on_forget)
         self.setVisible(False)
         self._state_path = state_path
-        self._colours = colours
         self._recent = state.read(state_path).recent
-        self._on_open = on_open
-        self._on_forget = on_forget
         self._vms: list[VM] = []
         self._listings: Mapping[VM, Listing] = {}
-        self._rows: list[FolderRow] = []
         self._problem = label(wrap=True, error=True)
         self._problem.setVisible(False)
         self.add(self._problem)
-
-    @property
-    def shown(self) -> list[Folder]:
-        """Those it shows, newest first."""
-        return [row.folder for row in self._rows]
 
     def set_vms(self, vms: Iterable[VM], listings: Mapping[VM, Listing]) -> None:
         """Every VM that the boxes report, and the folders of those that listed them."""
         self._vms, self._listings = list(vms), listings
         self._show()
-
-    def paint(self, vm: VM) -> None:
-        """Gives the VM's folders its colour, which the user changed."""
-        for row in self._rows:
-            if row.folder.vm.id == vm.id:
-                row.paint(self._colours.of(vm))
 
     def opened(self, folder: Folder) -> None:
         """Puts the folder first; if that can't be kept, says why."""
@@ -83,32 +66,9 @@ class RecentGroup(Group):
         self._show()
 
     def _show(self) -> None:
-        shown = recent.shown(self._recent, self._vms, self._listings)
-        if shown != self.shown:
-            # The folder the user went to with the keys stays chosen, also once its VM runs; if it
-            # is gone, the one now in its place. Not while it isn't shown: the row would keep the
-            # focus when it is shown again.
-            place = self._focused()
-            chosen = self._rows[place].folder.key if place is not None else None
-            for row in self._rows:
-                self.remove(row)
-                row.deleteLater()
-            self._rows = [
-                FolderRow(folder, self._colours.of(folder.vm), self._on_forget) for folder in shown
-            ]
-            for row in self._rows:
-                row.activated.connect(lambda row=row: self._on_open(row.folder))
-                self.add(row)
-            if place is not None and self._rows:
-                keys = [row.folder.key for row in self._rows]
-                place = keys.index(chosen) if chosen in keys else min(place, len(keys) - 1)
-                self._rows[place].setFocus()
-        self.setVisible(bool(self._rows) or not self._problem.isHidden())
-
-    def _focused(self) -> int | None:
-        """Where the row is that has the focus; None if none does, or it isn't shown."""
-        focus = QApplication.focusWidget()
-        for place, row in enumerate(self._rows):
-            if focus is not None and row.isVisible() and (focus is row or row.isAncestorOf(focus)):
-                return place
-        return None
+        # The folder the user went to with the keys stays chosen, also once its VM runs; if it is
+        # gone, the one now in its place.
+        lost = self.set_folders(recent.shown(self._recent, self._vms, self._listings))
+        if lost is not None:
+            self.focus_row(lost)
+        self.setVisible(bool(self.folders) or not self._problem.isHidden())
