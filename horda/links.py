@@ -1,10 +1,14 @@
 """The web addresses that a terminal shows, found as Alacritty finds them: by how they look, in the
 text on the screen, so that what opens is what the user read. Only `http` and `https`; one of an
 app in the VM itself, such as `http://localhost:5173/`, is told apart. See D_terminal_links.
+
+And the addresses that a program puts behind its text, OSC 8, which the screen doesn't show: what
+is funny about one, which no popup spells out, or its host, set apart where it does, `judge`.
 """
 
 import ipaddress
 import re
+import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -72,6 +76,54 @@ def link_at(row: Row, lines: int, column: int, line: int) -> Link | None:
         if start <= hit < end and _valid(address):
             return Link(address, _spans(owners[start:end], cells))
     return None
+
+
+MOST_ADDRESS = 2048
+"""How long a link's address may be, in characters, for the popup to spell it out."""
+
+_UNSEEN = {"Cc", "Cf", "Zs", "Zl", "Zp", "Co", "Cn", "Cs"}
+"""What a link's address may not hold, Unicode's categories: controls, C0, C1 and DEL; the format
+characters, such as the bidi controls that turn text around and the zero-width ones; spaces and
+the line and paragraph separators; private-use, unassigned and surrogate code points. Each would
+make it read as other than it is, or not be seen."""
+
+
+@dataclass(frozen=True)
+class Judged:
+    """What `judge` makes of a link's address: `funny`, what is wrong with it as the user reads
+    it, which nothing spells out; or, when that is None, `host`, with its port if any, to set
+    apart, and the address to spell out."""
+
+    address: str
+    funny: str | None
+    host: str = ""
+
+
+def judge(address: str) -> Judged:
+    """Whether a link that a program set, behind any text, may be spelled out and opened:
+    anything funny in its address, and it is neither (D_terminal_links). Funny is a character
+    that is unseen or turns text around, `_UNSEEN`; a scheme other than `http` and `https`; a user
+    name before the host, as in `https://github.com@evil.example/`; a host beyond ASCII, which may
+    look like another; no host, or a port that is no number; more than MOST_ADDRESS characters."""
+    if any(unicodedata.category(character) in _UNSEEN for character in address):
+        return Judged(address, "This link has control, bidi or invisible characters in it")
+    if len(address) > MOST_ADDRESS:
+        return Judged(address, "This link is too long to show")
+    try:
+        url = urlsplit(address)
+        port = url.port
+    except ValueError:
+        return Judged(address, "This link has a host or a port that isn't one")
+    if url.scheme not in ("http", "https"):
+        return Judged(address, "This link is no web page's: Horda opens only http and https")
+    if url.username is not None or url.password is not None:
+        return Judged(address, "This link names a user before its host, which can hide the host")
+    if not url.hostname:
+        return Judged(address, "This link names no host")
+    if not url.hostname.isascii():
+        return Judged(address, "This link's host has letters beyond ASCII, which can look alike")
+    host = f"[{url.hostname}]" if ":" in url.hostname else url.hostname  # IPv6's, as written
+    return Judged(address, None, host if port is None else f"{host}:{port}")
 
 
 def local_app(address: str) -> tuple[str, int, str] | None:

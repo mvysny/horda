@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from horda.links import Link, link_at, local_app
+from horda.links import MOST_ADDRESS, Link, judge, link_at, local_app
 
 
 def find(lines: Sequence[Sequence[str]], column: int, line: int, columns: int = 40) -> Link | None:
@@ -151,3 +151,44 @@ def test_knows_an_app_in_the_vm_itself(shown, app):
 )
 def test_any_other_address_is_no_app_in_the_vm(shown):
     assert local_app(shown) is None
+
+
+@pytest.mark.parametrize(
+    ("address", "host"),
+    [
+        ("https://github.com/owner/repo/pull/11", "github.com"),
+        ("http://example.com:8080/a?b=c#d", "example.com:8080"),
+        ("https://[::1]:5173/", "[::1]:5173"),
+        ("https://xn--80ak6aa92e.com/", "xn--80ak6aa92e.com"),
+        ("https://example.com/čaj/日本", "example.com"),
+    ],
+)
+def test_a_link_with_nothing_funny_shows_its_host(address, host):
+    judged = judge(address)
+    assert (judged.funny, judged.host, judged.address) == (None, host, address)
+
+
+@pytest.mark.parametrize(
+    ("address", "funny"),
+    [
+        ("https://example.com/\u202egnp.exe", "control, bidi or invisible"),
+        ("https://exa\u200bmple.com/", "control, bidi or invisible"),
+        ("https://example.com/\x1b[2J", "control, bidi or invisible"),
+        ("https://example.com/\x85", "control, bidi or invisible"),
+        ("https://example.com/a b", "control, bidi or invisible"),
+        ("https://example.com/\ue000", "control, bidi or invisible"),
+        ("https://example.com/" + "a" * MOST_ADDRESS, "too long"),
+        ("file:///etc/passwd", "no web page's"),
+        ("javascript:alert(1)", "no web page's"),
+        ("mailto:someone@example.com", "no web page's"),
+        ("https://github.com@evil.example/", "user before its host"),
+        ("https://user:secret@example.com/", "user before its host"),
+        ("https://\u0435xample.com/", "beyond ASCII"),  # a Cyrillic e
+        ("https:///path", "no host"),
+        ("https://example.com:http/", "isn't one"),
+    ],
+)
+def test_a_link_with_anything_funny_is_neither_shown_nor_opened(address, funny):
+    judged = judge(address)
+    assert judged.funny is not None and funny in judged.funny
+    assert judged.host == ""
