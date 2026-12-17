@@ -47,6 +47,10 @@ UNDERLINE = 3
 BAND_SPACING = 6
 """Between two groups; their tabs are closer, see `_Band`."""
 
+KEYED = 10
+"""How many tabs, from the first, show the digit that Alt takes to them, Projects' 0 among them:
+see Window._alt_keys."""
+
 
 def under_font(font: QFont) -> QFont:
     """The first line's font, smaller."""
@@ -126,13 +130,12 @@ def computer_icon() -> QIcon:
 class Label:
     """What a group's label says, as plain text: the VM's.
 
-    `name` on the first line, after `digit`, as `1:`, if it has one; `under`, on a second line,
-    smaller and paler, if it has one: the name of a folder inside the project `name` names. With
-    `vm`, it is a VM's own group, and a computer's icon comes before its name."""
+    `name` on the first line; `under`, on a second line, smaller and paler, if it has one: the name
+    of a folder inside the project `name` names. With `vm`, it is a VM's own group, and a
+    computer's icon comes before its name."""
 
     name: str
     under: str = ""
-    digit: int | None = None
     vm: bool = False
 
 
@@ -202,7 +205,8 @@ class TitleBar(QWidget):
 
     def _list(self) -> None:
         """A tab for each pinned page, then a band for each group, in the view's order, each with
-        its label as `describe` has it now."""
+        its label as `describe` has it now; the first KEYED tabs with their digit, by their place
+        in that order."""
         pages = self._view.pages()
         groups = self._view.groups()
         for page in self._tabs.keys() - set(pages):
@@ -227,8 +231,9 @@ class TitleBar(QWidget):
             items.append(band)
         for place, item in enumerate(items):
             self._flow.put(item, place)
-        for tab in self._tabs.values():
-            tab.refresh()
+        for place, page in enumerate(pages):
+            self._tabs[page].place = place
+            self._tabs[page].refresh()
         self._show()
 
     def _retab(self, page: Page) -> None:
@@ -271,11 +276,11 @@ class TitleBar(QWidget):
 
 
 class Tab(QFrame):
-    """One line: `0:`, paler, before a pinned page's icon, as Alt+0 shows it; a page's icon, and
-    its title, or its subtitle while it has one, an icon for what the program in it says it is, if
-    anything, a bell if the page rang one since it was seen, and a button to close it. A pinned
-    page has only its icon, or its title if there is no icon, and it can't be closed. A page
-    without a title, as lazygit's, has only its icon.
+    """One line: the digit that Alt takes to it, if any, paler, as `1:`, by its `place` among the
+    tabs, Projects' `0:`; a page's icon, and its title, or its subtitle while it has one, an icon
+    for what the program in it says it is, if anything, a bell if the page rang one since it was
+    seen, and a button to close it. A pinned page has only its icon, or its title if there is no
+    icon, and it can't be closed. A page without a title, as lazygit's, has only its icon.
 
     The subtitle ends its tooltip too, and then what the program says it is. A page whose subtitle
     changes, a terminal's, has a title as
@@ -293,6 +298,8 @@ class Tab(QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setFixedHeight(tab_height(self.font()))
         self.page = page
+        self.place = 0
+        """Where it is among the tabs, the first 0; the title bar keeps it so."""
         self._view = view
         self._menu = menu
         self._shown = False
@@ -347,7 +354,7 @@ class Tab(QFrame):
 
     @property
     def key(self) -> str:
-        """The digit before its icon, as `0:`; empty but on Projects."""
+        """The digit before its icon and title, as `1:`; empty past the KEYED first tabs."""
         return self._key.text()
 
     @property
@@ -368,8 +375,9 @@ class Tab(QFrame):
     def refresh(self) -> None:
         """Shows what the page's tab says now."""
         page = self.page
-        self._key.setText("0:" if page.pinned else "")
-        self._key.setVisible(page.pinned)
+        keyed = self.place < KEYED
+        self._key.setText(f"{self.place}:" if keyed else "")
+        self._key.setVisible(keyed)
         icon = page.icon is not None and not page.icon.isNull()
         if icon:
             assert page.icon is not None
@@ -386,8 +394,8 @@ class Tab(QFrame):
             self._title.setText(metrics.elidedText(said, Qt.TextElideMode.ElideLeft, TITLE_WIDTH))
         titled = bool(said) and not (page.pinned and icon)
         self._title.setVisible(titled)
-        # `0:` and the icon read as one, but an icon needs room before a title.
-        self._icon.setContentsMargins(4 if page.pinned else 0, 0, 6 if titled else 0, 0)
+        # `1:IDE` reads as one, but an icon needs room on both sides.
+        self._icon.setContentsMargins(4 if keyed else 0, 0, 6 if titled else 0, 0)
         self._show_status(page.status)
         self._bell.setVisible(page.rang)
         lines = [page.tooltip or page.title, page.subtitle]
@@ -451,9 +459,9 @@ class Tab(QFrame):
 
 
 class GroupLabel(QWidget):
-    """A group's label, as a Label says it: the digit, paler, as `1:`; a computer's icon for a VM's
-    own group; the name in semibold, and under it, smaller and paler, cut at UNDER_WIDTH, the name
-    of a folder inside that project. A click calls `go`.
+    """A group's label, as a Label says it: a computer's icon for a VM's own group; the name in
+    semibold, and under it, smaller and paler, cut at UNDER_WIDTH, the name of a folder inside that
+    project. A click calls `go`.
 
     No tab: it has no page, and the tabs after it on its band are the group's."""
 
@@ -462,8 +470,6 @@ class GroupLabel(QWidget):
         self.setFixedHeight(tab_height(self.font()))
         self.said = Label("")
         self._go = go
-        self._digit = QLabel()
-        dim(self._digit)
         self._icon = QLabel()
         self._icon.setContentsMargins(0, 0, 6, 0)
         self._name = QLabel()
@@ -485,7 +491,6 @@ class GroupLabel(QWidget):
         line = QHBoxLayout(self)
         line.setContentsMargins(8, 0, 6, 0)
         line.setSpacing(0)
-        line.addWidget(self._digit)
         line.addWidget(self._icon)
         line.addLayout(lines)
 
@@ -493,8 +498,6 @@ class GroupLabel(QWidget):
         if said == self.said:
             return
         self.said = said
-        self._digit.setText("" if said.digit is None else f"{said.digit}: ")
-        self._digit.setVisible(said.digit is not None)
         icon = computer_icon()
         if said.vm and not icon.isNull():
             self._icon.setPixmap(icon.pixmap(16, 16))

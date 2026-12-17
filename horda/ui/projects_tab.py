@@ -57,8 +57,8 @@ class ProjectsTab(QWidget):
     adds, and the folders opened last, in the file at `state_path`; raises StateError if that file
     is unusable.
 
-    `regrouped` says that the digits of the folders, or the projects that hold them, may have
-    changed, so the groups of tabs, see D_tab_groups.
+    `regrouped` says that the projects that hold the folders may have changed, so the order of the
+    groups of tabs, see D_tab_groups.
     """
 
     regrouped = Signal()
@@ -200,23 +200,11 @@ class ProjectsTab(QWidget):
         self._recent.paint(vm)
         self._folders.paint(vm)
 
-    def digit_of(self, vm: str, path: str) -> int | None:
-        """The digit that Alt takes to the tabs of the folder at `path` in the VM of this id, if
-        it has one, see recent.opened."""
-        return self._recent.digit_of((vm, path))
-
     def holder(self, vm: str, path: str) -> str | None:
         """The project that the VM of this id listed and that the folder is inside, see
         Listing.holder; None if none does, or the VM hasn't listed its folders."""
         listing = self._listings.get(vm)
         return None if listing is None else listing.holder(path)
-
-    def open_digit(self, digit: int) -> bool:
-        """Opens the folder in Recent that has this digit, as its row does; False if none does."""
-        folder = self._recent.with_digit(digit)
-        if folder is not None:
-            self._open_recent(folder)
-        return folder is not None
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
@@ -378,14 +366,9 @@ class ProjectsTab(QWidget):
         # Back in the search, also if the folder was a recent one: in a row, Enter would open it
         # again, not search.
         self._search.setFocus()
-        self._open_recent(folder)
-
-    def _open_recent(self, folder: Folder) -> None:
-        """Into Recent first, so that its tab comes with its digit."""
-        self._recent.opened(folder, self.holder(folder.vm.id, folder.path) is not None)
-        self._folders.set_recent(self._recent.shown)
         self._on_open(folder)
-        self.regrouped.emit()
+        self._recent.opened(folder)
+        self._folders.set_recent(self._recent.shown)
 
     def _forget(self, folder: Folder) -> None:
         self._recent.forget(folder)
@@ -393,7 +376,6 @@ class ProjectsTab(QWidget):
         if not self._recent.shown:
             # The focus may have been in the last row.
             self._search.setFocus()
-        self.regrouped.emit()
 
     def _folders_changed(self) -> None:
         listings = {vm: found for group in self._groups for vm, found in group.listings.items()}

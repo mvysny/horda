@@ -1,7 +1,7 @@
 """What Horda remembers between two runs: the boxes the user added, each VM's port and colour, how
-far the pages are zoomed, the terminals' theme and font, the folders opened last and their digits,
-whether Horda connects only to VMs whose network is clean, whether the pages are drawn with the GPU,
-and whether Alt with the arrows changes the tabs."""
+far the pages are zoomed, the terminals' theme and font, the folders opened last, whether Horda
+connects only to VMs whose network is clean, whether the pages are drawn with the GPU, and whether
+Alt with the arrows changes the tabs."""
 
 import json
 import math
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from horda import boxes
 from horda.boxes import Box
-from horda.recent import DIGITS, Opened
+from horda.recent import Opened
 
 COLOUR = re.compile(r"#[0-9a-f]{6}")
 
@@ -68,7 +68,7 @@ def font(path: Path) -> str | None:
 
 
 def recent(path: Path) -> list[Opened]:
-    """The folders opened last and their digits, see horda.recent."""
+    """The folders opened last, see horda.recent."""
     return _read(path).recent
 
 
@@ -157,10 +157,8 @@ def _read(path: Path) -> _Saved:
         # The first versions had none of these.
         given, painted = saved.get("ports", {}), saved.get("colours", {})
         level, theme, font = saved.get("zoom", 1), saved.get("theme"), saved.get("font")
-        opened = [
-            Opened(folder["vm"], folder["path"], folder.get("digit"))
-            for folder in saved.get("recent", [])
-        ]
+        # A folder's "digit", from the Horda whose Alt and a digit went to a folder, is left out.
+        opened = [Opened(folder["vm"], folder["path"]) for folder in saved.get("recent", [])]
         clean = saved.get("only_clean_networks", False)
         gpu = saved.get("pages_use_gpu", True)
         arrows = saved.get("arrows_change_tabs", False)
@@ -178,8 +176,6 @@ def _read(path: Path) -> _Saved:
             raise ValueError("the font is no name")
         if not all(isinstance(each.vm, str) and isinstance(each.path, str) for each in opened):
             raise ValueError("a recent folder is no VM and path")
-        if not all(each.digit is None or _is_digit(each.digit) for each in opened):
-            raise ValueError("a recent folder's digit is not 1 to 9")
         if type(clean) is not bool:
             raise ValueError("only_clean_networks is neither true nor false")
         if type(gpu) is not bool:
@@ -207,20 +203,12 @@ def _read(path: Path) -> _Saved:
     )
 
 
-def _is_digit(given: object) -> bool:
-    """A number 1 to 9, and not `true`, which Python takes for 1."""
-    return type(given) is int and given in DIGITS
-
-
 def _write(path: Path, saved: _Saved) -> None:
     """Replaces the file in one step, so a crash leaves the old one or the new one."""
     path.parent.mkdir(parents=True, exist_ok=True)
     new = path.with_suffix(".new")
     hosts = [box.host for box in saved.boxes]
-    recent = [
-        {"vm": each.vm, "path": each.path} | ({} if each.digit is None else {"digit": each.digit})
-        for each in saved.recent
-    ]
+    recent = [{"vm": each.vm, "path": each.path} for each in saved.recent]
     text = {
         "boxes": hosts,
         "ports": saved.ports,

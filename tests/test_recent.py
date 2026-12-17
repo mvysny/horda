@@ -2,7 +2,7 @@ from uuid import UUID
 
 from horda.boxes import LOCAL, VM, State, at
 from horda.folders import Folder, Listing
-from horda.recent import MOST, Opened, digits, forgotten, opened, shown, unique
+from horda.recent import MOST, Opened, forgotten, opened, shown
 
 WEB = VM(LOCAL, str(UUID(int=1)), "web", State.RUNNING)
 PHONE = VM(at("tower"), str(UUID(int=2)), "phone", State.OFF)
@@ -36,46 +36,6 @@ def test_keeps_no_more_than_the_most():
     assert len(recent) == MOST
     assert recent[0].key == (WEB.id, f"work/{MOST}")
     assert (WEB.id, "work/0") not in keys(recent)
-
-
-def test_a_folder_gets_the_lowest_free_digit_when_it_is_opened_and_keeps_it():
-    recent = opened([], Folder(WEB, "work/shop"))
-    recent = opened(recent, Folder(PHONE, "work/app"))
-    recent = opened(recent, Folder(WEB, "work/shop"))
-    assert digits(recent) == {(WEB.id, "work/shop"): 1, (PHONE.id, "work/app"): 2}
-    # Forgotten, its digit is free for the next one opened.
-    recent = forgotten(recent, Folder(WEB, "work/shop"))
-    recent = opened(recent, Folder(WEB, "work/api"))
-    assert digits(recent) == {(WEB.id, "work/api"): 1, (PHONE.id, "work/app"): 2}
-
-
-def test_none_for_a_folder_inside_a_project_nor_once_all_nine_are_taken():
-    recent = opened([], Folder(WEB, "work/shop/.claude/worktrees/x"), nested=True)
-    assert digits(recent) == {}
-    for i in range(1, 10):
-        recent = opened(recent, Folder(WEB, f"work/{i}"))
-    recent = opened(recent, Folder(WEB, "work/tenth"))
-    assert digits(recent)[(WEB.id, "work/9")] == 9
-    assert (WEB.id, "work/tenth") not in digits(recent)
-    # Opened again once one is free, it gets that one.
-    recent = forgotten(recent, Folder(WEB, "work/4"))
-    recent = opened(recent, Folder(WEB, "work/tenth"))
-    assert digits(recent)[(WEB.id, "work/tenth")] == 4
-
-
-def test_a_folder_pushed_out_of_recent_gives_its_digit_back():
-    recent = opened([], Folder(WEB, "work/first"))
-    for i in range(MOST - 1):
-        recent = opened(recent, Folder(WEB, f"work/{i}"), nested=True)
-    recent = opened(recent, Folder(WEB, "work/new"))
-    assert digits(recent) == {(WEB.id, "work/new"): 1}
-
-
-def test_a_digit_that_two_folders_have_is_the_newest_ones():
-    """As only a hand that edited the state file can make it."""
-    recent = [Opened(WEB.id, "work/shop", 1), Opened(WEB.id, "work/api", 1)]
-    assert digits(recent) == {(WEB.id, "work/shop"): 1}
-    assert unique(recent) == [Opened(WEB.id, "work/shop", 1), Opened(WEB.id, "work/api")]
 
 
 def test_shows_those_that_can_be_opened():

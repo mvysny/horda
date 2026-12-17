@@ -163,10 +163,6 @@ Host web
   is off opens all the same: its tab starts the VM, says that it boots, and shows code-server once
   the VM answers. A folder that is gone, or whose VM or box is, is left out. Its `×`, or Delete,
   takes a folder off the list at once; it is back the next time you open it.
-- **A digit** for each of the first nine folders you open, the lowest that is free, shown in Recent
-  as `Alt+3`: Alt and the digit go to that folder's tabs, or open it. It stays with the folder as
-  long as the folder is in Recent, and is free again once it isn't. A folder inside a project, such
-  as a worktree, gets none.
 - **Preferences**, the button at the bottom of Projects, or Alt+A and then `,`: whether Alt with
   the arrows changes the tabs in place of Alt with the page keys; whether Horda connects only to
   VMs that no other VM can pose as; and
@@ -187,7 +183,7 @@ Host web
   and its name dimmed, a grey ⏸ while it is paused or shutting down.
 - **Start** a VM with the Start in its row. Its folders can be found as soon as it answers.
 - **A terminal in a VM's home folder,** for looking after the VM, such as updating it: Terminal in
-  its row, while it runs. The terminal opens in the VM's own group, before the projects.
+  its row, while it runs. The terminal opens in the VM's own group, after the projects.
 - **Shut a VM down** with Shut down: its system is asked to shut down, as by its power button,
   and a spinner turns until the VM is off. A VM that ignores the
   request goes on running; Shut down asks again.
@@ -198,13 +194,14 @@ Host web
 - **Add a box** at the bottom of Boxes. Forget, in the `⋮` menu next to a box, only makes
   Horda forget it.
 - **The tabs** are in the title bar, after Horda's name, in groups: a folder's, its label first,
-  such as `1: shop`, with its digit; then its code-server, `IDE`, its lazygit, a branch, and its
-  terminals, each with the title its program set, such as `✳ Claude Code`. A terminal stays in the
-  group it was opened in, wherever its shell goes. A worktree's group comes right after its
-  project's, labelled with both names. Each VM's own terminals, in its home folder, come first, in
-  a group with the VM's name. The tooltip names the VM and the whole folder. The groups wrap onto
-  more rows when they don't fit, so every tab stays in sight; the window's buttons stay beside the
-  first row. A click on a group's label does what Alt and its digit do.
+  such as `shop`; then its code-server, `IDE`, its lazygit, a branch, and its terminals, each with
+  the title its program set, such as `✳ Claude Code`. A terminal stays in the group it was opened
+  in, wherever its shell goes. The groups come in the order you opened them, and a worktree's right
+  after its project's, labelled with both names. Each VM's own terminals, in its home folder, come
+  last, in a group with the VM's name. The first nine tabs after Projects show the digit that Alt
+  takes to them, as `1:`. The tooltip names the VM and the whole folder. The groups wrap onto more
+  rows when they don't fit, so every tab stays in sight; the window's buttons stay beside the first
+  row. A click on a group's label shows its first tab, and again its next.
 - **Close a tab** with its `×`, with Ctrl+Alt+W, or click it with the middle button; a whole
   group with Close Project in the action menu.
 - **A bell** on a terminal's tab, after its title, says that a program there rang the terminal's
@@ -226,7 +223,7 @@ Host web
 
 | Keys | Where | What they do |
 |---|---|---|
-| Alt+1 to Alt+9 | any tab | show the first tab of the folder that has the digit, or open the folder; again, the group's next tab |
+| Alt+1 to Alt+9 | any tab | show the tab that shows the digit, the first to the ninth after Projects |
 | Alt+0, Alt+Home | any tab | show Projects, with the focus in its search |
 | Alt+Page Up, Alt+Page Down | any tab | show the tab before or after, up to the first or the last; Alt+Left and Alt+Right if the preferences say so |
 | Shift+Alt+Page Up, Shift+Alt+Page Down | any tab | show the first tab of the group before or after; before the first, Projects |

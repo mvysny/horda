@@ -11,7 +11,7 @@ from horda import folders
 from horda.boxes import VM, State
 from horda.colours import Colours
 from horda.folders import Folder, Haystack, Listing
-from horda.ui.rows import CARD, Group, Row, dim, label, tool_button
+from horda.ui.rows import CARD, Group, Row, label, tool_button
 from horda.ui.tint import Pill
 
 
@@ -21,7 +21,6 @@ class FolderRow(Row):
 
     With `on_forget`, also an x after the pill: it, or Delete on the row, hands the folder to
     `on_forget`, at once, as nothing is lost that opening the folder again wouldn't bring back.
-    With a `digit`, before the pill, paler, the key that goes to its tabs, as `Alt+3`.
 
     Not the name in the VM's colour: as text, a colour has to be darkened to be read on the light
     background, which turns orange into red.
@@ -32,20 +31,14 @@ class FolderRow(Row):
         folder: Folder,
         colour: str | None,
         on_forget: Callable[[Folder], None] | None = None,
-        digit: int | None = None,
     ) -> None:
         super().__init__(activatable=True)
         self.folder = folder
-        self.digit = digit
         self.set_title(folder.name)
         about = f"~/{folder.path}"
         if folder.vm.state is not State.RUNNING:
             about += f" · {folder.vm.state.value}"
         self.set_subtitle(about)
-        if digit is not None:
-            key = label(f"Alt+{digit}")
-            dim(key)
-            self.add_suffix(key)
         self.pill = Pill(folder.vm.label, colour)
         self.add_suffix(self.pill)
         self._on_forget = on_forget

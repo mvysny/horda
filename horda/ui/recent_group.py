@@ -19,8 +19,7 @@ class RecentGroup(Group):
     """The folders opened last, newest first, also those in a VM that is off: their tab starts it.
 
     Only those that can be opened, see recent.shown, and nothing at all if there are none. Each has
-    its VM's colour, from `colours`, and the digit that Alt takes to its tabs, if it has one; see
-    recent.opened. `on_open` gets the folder the user picked, `on_forget` the one
+    its VM's colour, from `colours`. `on_open` gets the folder the user picked, `on_forget` the one
     they want off the list, with its x or Delete. Keeps them in the file at `state_path`; raises
     StateError if that file is unusable.
     """
@@ -36,7 +35,7 @@ class RecentGroup(Group):
         self.setVisible(False)
         self._state_path = state_path
         self._colours = colours
-        self._recent = recent.unique(state.recent(state_path))
+        self._recent = state.recent(state_path)
         self._on_open = on_open
         self._on_forget = on_forget
         self._vms: list[VM] = []
@@ -62,18 +61,9 @@ class RecentGroup(Group):
             if row.folder.vm.id == vm.id:
                 row.paint(self._colours.of(vm))
 
-    def digit_of(self, key: tuple[str, str]) -> int | None:
-        """The digit of the folder of this `Folder.key`, if it has one."""
-        return recent.digits(self._recent).get(key)
-
-    def with_digit(self, digit: int) -> Folder | None:
-        """The folder that has this digit, if it can be opened; see recent.shown."""
-        return next((folder for folder in self.shown if self.digit_of(folder.key) == digit), None)
-
-    def opened(self, folder: Folder, nested: bool) -> None:
-        """Puts the folder first, with a digit unless it is `nested`, see recent.opened; if that
-        can't be kept, says why."""
-        self._keep(recent.opened(self._recent, folder, nested))
+    def opened(self, folder: Folder) -> None:
+        """Puts the folder first; if that can't be kept, says why."""
+        self._keep(recent.opened(self._recent, folder))
 
     def forget(self, folder: Folder) -> None:
         """Takes the folder off; if that can't be kept, says why. If the focus was in its row, it
@@ -93,8 +83,7 @@ class RecentGroup(Group):
 
     def _show(self) -> None:
         shown = recent.shown(self._recent, self._vms, self._listings)
-        digits = [self.digit_of(folder.key) for folder in shown]
-        if shown != self.shown or digits != [row.digit for row in self._rows]:
+        if shown != self.shown:
             # The folder the user went to with the keys stays chosen, also once its VM runs; if it
             # is gone, the one now in its place. Not while it isn't shown: the row would keep the
             # focus when it is shown again.
@@ -104,8 +93,7 @@ class RecentGroup(Group):
                 self.remove(row)
                 row.deleteLater()
             self._rows = [
-                FolderRow(folder, self._colours.of(folder.vm), self._on_forget, digit)
-                for folder, digit in zip(shown, digits, strict=True)
+                FolderRow(folder, self._colours.of(folder.vm), self._on_forget) for folder in shown
             ]
             for row in self._rows:
                 row.activated.connect(lambda row=row: self._on_open(row.folder))

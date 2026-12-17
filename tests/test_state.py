@@ -52,20 +52,27 @@ def test_remembers_the_ports_the_colours_the_zoom_the_theme_the_font_the_recent_
     save_zoom(path, 1.33)
     save_theme(path, "catppuccin_mocha")
     save_font(path, "DejaVu Sans Mono 13")
-    save_recent(path, [Opened("0-web", "work/shop", 1)])
+    save_recent(path, [Opened("0-web", "work/shop")])
     save(path, [at("tower")])
     save_ports(path, {"0-web": 20001, "0-phone@tower": 20002})
     save_colours(path, {"0-web": "#3584e4", "0-phone@tower": None})
-    save_recent(path, [Opened("0-phone@tower", "work/app"), Opened("0-web", "work/shop", 1)])
+    save_recent(path, [Opened("0-phone@tower", "work/app"), Opened("0-web", "work/shop")])
     assert load(path) == [at("tower")]
     assert ports(path) == {"0-web": 20001, "0-phone@tower": 20002}
     assert colours(path) == {"0-web": "#3584e4", "0-phone@tower": None}
     assert zoom(path) == 1.33
     assert theme(path) == "catppuccin_mocha"
     assert font(path) == "DejaVu Sans Mono 13"
-    assert recent(path) == [Opened("0-phone@tower", "work/app"), Opened("0-web", "work/shop", 1)]
-    # A folder without a digit has none in the file either, as before digits came.
-    assert '"digit"' not in path.read_text().split("work/app")[1].split("}")[0]
+    assert recent(path) == [Opened("0-phone@tower", "work/app"), Opened("0-web", "work/shop")]
+
+
+def test_a_recent_folders_digit_from_an_older_horda_is_left_out(tmp_path):
+    """Alt and a digit went to a folder that Recent gave it, which the file kept beside it."""
+    path = tmp_path / "state.json"
+    path.write_text('{"boxes": [], "recent": [{"vm": "0-web", "path": "work/shop", "digit": 1}]}')
+    assert recent(path) == [Opened("0-web", "work/shop")]
+    save_zoom(path, 1.1)
+    assert '"digit"' not in path.read_text()
 
 
 def test_remembers_whether_horda_connects_only_to_vms_whose_network_is_clean(tmp_path):
@@ -159,10 +166,6 @@ def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
         '{"boxes": [], "recent": [{"vm": "0-web"}]}',
         '{"boxes": [], "recent": [{"vm": "0-web", "path": 3}]}',
         '{"boxes": [], "recent": [{"vm": null, "path": "work/shop"}]}',
-        '{"boxes": [], "recent": [{"vm": "0-web", "path": "work/shop", "digit": 0}]}',
-        '{"boxes": [], "recent": [{"vm": "0-web", "path": "work/shop", "digit": 10}]}',
-        '{"boxes": [], "recent": [{"vm": "0-web", "path": "work/shop", "digit": "1"}]}',
-        '{"boxes": [], "recent": [{"vm": "0-web", "path": "work/shop", "digit": true}]}',
         '{"boxes": [], "only_clean_networks": "yes"}',
         '{"boxes": [], "only_clean_networks": 1}',
         '{"boxes": [], "pages_use_gpu": "no"}',

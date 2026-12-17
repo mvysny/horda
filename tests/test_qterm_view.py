@@ -85,7 +85,7 @@ def test_the_title_goes_in_the_tab_as_text_and_a_bell_marks_it(
     wait_until(lambda: tab_order(window)[1] == "[shop]")
     ring(boxes, vm)
     wait_until(lambda: ringing(window) == [">_ shop"])
-    desktop.press("Alt+1")
+    desktop.press("Alt+2")
     wait_until(lambda: ringing(window) == [])
     wait_until(lambda: "\n42" in terminal(window))
 

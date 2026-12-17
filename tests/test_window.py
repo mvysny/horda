@@ -777,7 +777,7 @@ def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_
         wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
         desktop.press("Alt+Home")
         wait_until(lambda: "web" in rows(window))
-    # Alt and a digit go to the folder that has it, as Recent gives them out.
+    # Alt and a digit go to the tab of that place.
     desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.press("Alt+PageDown")
@@ -786,7 +786,7 @@ def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
-    # A digit that no folder has changes nothing; Alt+0 is Projects, as Alt+Home is.
+    # A digit that no tab has changes nothing; Alt+0 is Projects, as Alt+Home is.
     desktop.press("Alt+3")
     desktop.press("Alt+0")
     wait_until(lambda: tab_order(window)[0] == "[Projects]")
@@ -837,54 +837,42 @@ def test_shift_alt_page_keys_go_to_the_first_tab_of_the_group_before_or_after(
     assert tab_order(window) == ["Projects", "[shop]", ">_ shop", "api"]
 
 
-def test_alt_and_a_digit_go_to_the_folder_that_has_it_and_open_it_if_it_has_no_tabs(
-    boxes, open_window, desktop, code_server, state_path
+def test_alt_and_a_digit_show_the_tab_of_that_place_whose_digit_its_tab_shows(
+    boxes, open_window, desktop, code_server
 ):
-    """The first tab of its group, and again the next; Recent shows the digit. It stays with the
-    folder: after its tabs are closed, and after a restart."""
+    """Counted across the groups, Projects 0; a group's label shows none. A tab that closes gives
+    its digit to the next."""
     code_server(boxes.vm("local", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
-    wait_until(lambda: bands(window) == ["1: shop | IDE", "2: api | IDE"])
-    assert "Alt+1" in labels(window) and "Alt+2" in labels(window)
     desktop.press("Alt+1")
     desktop.press("Alt+t")
     wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
+    wait_until(lambda: tab_keys(window) == ["0:", "1:", "2:", "3:"])
+    wait_until(lambda: bands(window) == ["shop | IDE [>_ shop]", "api | IDE"])
+    desktop.press("Alt+3")
+    wait_until(lambda: page(window) == "/home/work/api:")
+    desktop.press("Alt+2")
+    wait_until(lambda: tab_order(window)[2] == "[>_ shop]")
     desktop.press("Alt+1")
     wait_until(lambda: tab_order(window)[1] == "[shop]")
-    desktop.press("Alt+1")
-    wait_until(lambda: tab_order(window)[2] == "[>_ shop]")
-    desktop.press("Alt+2")
-    wait_until(lambda: page(window) == "/home/work/api:")
     desktop.press("Ctrl+Alt+w")
-    wait_until(lambda: titles(window) == ["shop", ">_ shop"])
+    wait_until(lambda: titles(window) == [">_ shop", "api"])
+    wait_until(lambda: tab_keys(window) == ["0:", "1:", "2:"])
     desktop.press("Alt+2")
     wait_until(lambda: page(window) == "/home/work/api:")
-    assert titles(window) == ["shop", ">_ shop", "api"]
-    close(window)
-    assert [each.digit for each in state.recent(state_path)] == [2, 1]
-    window = open_window()
-    wait_until(lambda: tab_order(window) == ["[Projects]", ">_ shop"], 10)
-    desktop.press("Alt+2")
-    wait_until(lambda: page(window) == "/home/work/api:")
-    wait_until(lambda: bands(window) == ["1: shop | >_ shop", "2: api | [IDE]"])
 
 
-def test_a_folder_gets_no_digit_once_all_nine_are_taken_and_its_group_comes_last(
+def test_the_tenth_tab_after_projects_and_those_after_it_show_no_digit(
     boxes, open_window, desktop, code_server
 ):
     names = ("ant", "bee", "cat", "dog", "eel", "fox", "gnu", "hen", "jay", "kea")
     code_server(boxes.vm("local", "web", *(f"work/{name}" for name in names)))
     window = open_window()
     open_tabs(window, desktop, *names)
-    expected = [f"{digit}: {name} | IDE" for digit, name in enumerate(names[:-1], 1)]
-    wait_until(lambda: bands(window) == [*expected, "kea | IDE"])
-    # Forgotten, a folder gives its digit back, for the next one opened without one.
-    row(window, "ant").setFocus()
-    desktop.press("Delete")
-    wait_until(lambda: bands(window)[-2:] == ["ant | IDE", "kea | IDE"])
-    open_folder(window, desktop, "kea")
-    wait_until(lambda: bands(window)[0] == "1: kea | [IDE]")
+    wait_until(lambda: tab_keys(window) == [*(f"{digit}:" for digit in range(10)), ""])
+    desktop.press("Alt+9")
+    wait_until(lambda: page(window) == "/home/work/jay:")
 
 
 def test_with_the_switch_alt_and_the_arrows_change_the_tabs_in_place_of_the_page_keys(
@@ -933,7 +921,7 @@ def test_alt_and_the_arrows_change_the_tabs_also_when_the_switch_can_not_be_kept
     wait_until(lambda: page(window) == "/home/work/shop:")
 
 
-def test_a_click_on_a_groups_label_does_what_alt_and_its_digit_do(
+def test_a_click_on_a_groups_label_shows_its_first_tab_and_again_the_next(
     boxes, open_window, desktop, code_server
 ):
     code_server(boxes.vm("local", "web", "work/shop", "work/api"))
@@ -1020,18 +1008,6 @@ def test_the_tabs_follow_horda_in_the_title_bar_and_wrap_onto_more_rows_a_group_
     # Each as wide as its title needs, and no wider.
     for shown_tab in shown:
         assert shown_tab.width() == shown_tab.sizeHint().width()
-
-
-def test_only_projects_shows_a_digit_on_its_tab(boxes, open_window, desktop, code_server):
-    """The others' digits are on their groups' labels."""
-    code_server(boxes.vm("local", "web", "work/shop"))
-    window = open_window()
-    open_tabs(window, desktop, "shop")
-    desktop.press("Alt+1")
-    desktop.press("Alt+t")
-    wait_until(lambda: len(titles(window)) == 2)
-    assert tab_keys(window) == ["0:", "", ""]
-    wait_until(lambda: bands(window) == ["1: shop | IDE [>_ shop]"])
 
 
 def test_other_keys_that_change_tabs_elsewhere_go_to_the_page(
@@ -1426,13 +1402,13 @@ def test_a_folder_that_the_page_opens_gets_a_tab_after_the_page(
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.type("w")
     wait_until(lambda: page(window) == "/home/work/shop-wt:")
-    # In a group of its own, without a digit, as Recent didn't open it.
+    # In a group of its own, which came last.
     assert titles(window) == ["shop", "api", "shop-wt"]
-    wait_until(lambda: bands(window) == ["1: shop | IDE", "2: api | IDE", "shop-wt | [IDE]"])
+    wait_until(lambda: bands(window) == ["shop | IDE", "api | IDE", "shop-wt | [IDE]"])
     assert not (boxes.root / "opened").exists()
 
 
-def test_a_worktree_inside_a_project_gets_a_group_after_the_projects_without_a_digit(
+def test_a_worktree_inside_a_project_gets_a_group_right_after_the_projects(
     boxes, open_window, desktop, code_server
 ):
     """Its label names the project, and the worktree under it, as code-server opens it."""
@@ -1444,11 +1420,9 @@ def test_a_worktree_inside_a_project_gets_a_group_after_the_projects_without_a_d
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.type("t")
     wait_until(lambda: page(window) == "/home/work/shop/.claude/worktrees/fix:")
-    wait_until(lambda: bands(window) == ["1: shop | IDE", "shop/fix | [IDE]", "2: api | IDE"])
+    wait_until(lambda: bands(window) == ["shop | IDE", "shop/fix | [IDE]", "api | IDE"])
     desktop.press("Alt+t")
-    wait_until(
-        lambda: bands(window) == ["1: shop | IDE", "shop/fix | IDE [>_ fix]", "2: api | IDE"]
-    )
+    wait_until(lambda: bands(window) == ["shop | IDE", "shop/fix | IDE [>_ fix]", "api | IDE"])
 
 
 def test_an_app_opens_in_the_normal_browser_at_a_port_of_horda_s_own(

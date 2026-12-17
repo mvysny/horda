@@ -12,21 +12,18 @@ def test_a_folder_from_the_root_or_the_home_folder_goes_to_the_vms_own_group():
     assert Group(WEB, "work/shop").name == "shop"
 
 
-def test_the_vms_own_groups_first_then_by_digit_then_as_they_came():
-    shop, api, notes, app = (Group(WEB, f"work/{name}") for name in ("shop", "api", "notes", "app"))
-    given = {shop: 2, api: 1}
-    groups = [notes, shop, Group(PHONE), app, api, Group(WEB)]
-    assert arranged(groups, given.get, {}) == [Group(PHONE), Group(WEB), api, shop, notes, app]
+def test_the_folders_groups_as_they_came_then_the_vms_own():
+    shop, api, notes = (Group(WEB, f"work/{name}") for name in ("shop", "api", "notes"))
+    groups = [notes, shop, Group(PHONE), api, Group(WEB)]
+    assert arranged(groups, {}) == [notes, shop, api, Group(PHONE), Group(WEB)]
 
 
 def test_a_group_inside_a_project_comes_right_after_the_projects():
     shop, api = Group(WEB, "work/shop"), Group(WEB, "work/api")
     worktree = Group(WEB, "work/shop/.claude/worktrees/x")
-    given = {shop: 2, api: 1}
     holders = {worktree: shop}
-    assert arranged([worktree, shop, api], given.get, holders) == [api, shop, worktree]
-    # Where the project would stand by its digit, also while it has no tabs.
-    assert arranged([worktree, api], given.get, holders) == [api, worktree]
-    # A project without a digit: right after it, or as it came if it has no tabs either.
-    assert arranged([shop, api, worktree], {}.get, holders) == [shop, worktree, api]
-    assert arranged([api, worktree], {}.get, holders) == [api, worktree]
+    assert arranged([worktree, shop, api], holders) == [shop, worktree, api]
+    assert arranged([shop, api, worktree], holders) == [shop, worktree, api]
+    # As it came while the project has no tabs.
+    assert arranged([api, worktree], holders) == [api, worktree]
+    assert arranged([worktree, api], holders) == [worktree, api]

@@ -286,7 +286,7 @@ def test_alt_t_in_the_search_opens_no_terminal(boxes, open_window, desktop):
     assert tab_order(window) == ["[Projects]"]
 
 
-def test_a_vms_terminal_button_opens_its_home_folder_in_the_vms_group_before_the_projects(
+def test_a_vms_terminal_button_opens_its_home_folder_in_the_vms_group_after_the_projects(
     boxes, open_window, desktop, code_server
 ):
     web = boxes.vm("local", "web", "work/shop")
@@ -297,8 +297,8 @@ def test_a_vms_terminal_button_opens_its_home_folder_in_the_vms_group_before_the
     wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
     button(window, "Terminal").setFocus()
     desktop.press("Enter")
-    wait_until(lambda: tab_order(window) == ["Projects", "[>_ ~]", "shop"] and prompted(window))
-    wait_until(lambda: bands(window) == ["🖥 web | [>_ ~]", "1: shop | IDE"])
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ ~]"] and prompted(window))
+    wait_until(lambda: bands(window) == ["shop | IDE", "🖥 web | [>_ ~]"])
     assert shown_tooltip(window) == "web · ~"
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{web / 'home'}\n" in terminal(window))
@@ -326,7 +326,7 @@ def test_alt_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
     desktop.press("Down")
     wait_until(lambda: focus() is row(window, "web"))
     desktop.press("Alt+t")
-    wait_until(lambda: tab_order(window) == ["Projects", "[>_ ~]", "shop"] and prompted(window))
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ ~]"] and prompted(window))
     assert shown_tooltip(window) == "web · ~"
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{web / 'home'}\n" in terminal(window))
@@ -337,7 +337,8 @@ def test_alt_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
     desktop.press("Down")
     wait_until(lambda: focus() is row(window, "api"))
     desktop.press("Alt+t")
-    wait_until(lambda: tab_order(window)[-1] == "[>_ api]" and prompted(window))
+    # In its group, after shop's and before the VM's own.
+    wait_until(lambda: tab_order(window)[2] == "[>_ api]" and prompted(window))
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{web / 'home/work/api'}\n" in terminal(window))
 
@@ -529,7 +530,7 @@ def test_alt_i_shows_the_code_server_of_the_terminals_group(
     wait_until(lambda: page(window) == "/home/work/shop:")
     assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
     # It has a tab: that one is shown.
-    desktop.press("Alt+1")
+    desktop.press("Alt+2")
     wait_until(lambda: prompted(window) and tab_order(window)[2] == "[>_ shop]")
     desktop.press("Alt+i")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -728,30 +729,23 @@ def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, des
 def test_a_terminal_whose_group_moves_keeps_its_connection(
     boxes, open_window, desktop, code_server
 ):
-    """As its folder loses its digit, here as it is forgotten in Recent."""
+    """As another group comes before it: here a project's before the VM's own."""
     vm = boxes.vm("local", "web", "work/shop", "work/api")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
-    desktop.press("u")
-    wait_until(lambda: page(window) == "/home/work:")
-    desktop.press("Alt+t")
-    wait_until(lambda: prompted(window))
+    desktop.press("Alt+Home")
+    wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
+    button(window, "Terminal").setFocus()
+    desktop.press("Enter")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ ~]"] and prompted(window))
     enter(desktop, "x=be''fore; echo $x")
     wait_until(lambda: "\nbefore\n" in terminal(window))
     desktop.press("Alt+Home")
     open_folder(window, desktop, "api")
-    wait_until(lambda: tab_order(window) == ["Projects", "shop", ">_ work", "[api]"])
-    desktop.press("Alt+Home")
-    wait_until(lambda: "shop" in rows(window))
-    row(window, "shop").setFocus()
-    desktop.press("Delete")
-    wait_until(lambda: tab_order(window) == ["[Projects]", "api", "shop", ">_ work"])
-    wait_until(lambda: bands(window) == ["2: api | IDE", "shop | IDE >_ work"])
-    for _ in range(2):
-        desktop.press("Shift+Alt+PageDown")
-    desktop.press("Alt+PageDown")
-    wait_until(lambda: tab_order(window)[-1] == "[>_ work]")
+    wait_until(lambda: bands(window) == ["shop | IDE", "api | [IDE]", "🖥 web | >_ ~"])
+    desktop.press("Alt+3")
+    wait_until(lambda: tab_order(window)[-1] == "[>_ ~]")
     enter(desktop, "echo $x-again")
     wait_until(lambda: "\nbefore-again\n" in terminal(window))
     assert len((vm / "terminals").read_text().split()) == 1
@@ -953,10 +947,8 @@ def test_every_terminal_has_the_colours_that_the_user_picks(
     desktop.press("Enter")
     preferences_closed(window)
     assert state.theme(state_path) == "zenburn"
-    # A new terminal has the colours, and so has every terminal once Horda starts again. Alt+1
-    # goes to the group's first tab, and again to the next.
-    desktop.press("Alt+1")
-    desktop.press("Alt+1")
+    # A new terminal has the colours, and so has every terminal once Horda starts again.
+    desktop.press("Alt+2")
     wait_until(lambda: focus() is shell)
     desktop.press("Alt+t")
     wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
@@ -1127,7 +1119,7 @@ def test_the_tab_shows_whether_its_program_works_or_waits_and_that_it_is_done_un
     report(boxes, vm, "state=done:app=claude-code", 5)
     wait_until(lambda: shown.status == "done")
     assert tip(shown).splitlines()[-1] == "Done"
-    desktop.press("Alt+1")
+    desktop.press("Alt+2")
     wait_until(lambda: tab_order(window)[2] == "[>_ shop]")
     wait_until(lambda: shown.status == "")
     # Idle is no news, and nothing is left once it clears.
@@ -1189,7 +1181,7 @@ def test_a_bell_marks_the_tab_until_it_is_seen_whatever_tmux_is_told(
     wait_until(lambda: tab_order(window)[1] == "[shop]")
     ring(boxes, vm)
     wait_until(lambda: ringing(window) == [">_ shop"])
-    desktop.press("Alt+1")
+    desktop.press("Alt+2")
     wait_until(lambda: tab_order(window)[2] == "[>_ shop]")
     wait_until(lambda: ringing(window) == [])
     # In the tab that is shown while another window has the focus, until Horda's has it again.

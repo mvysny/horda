@@ -693,10 +693,10 @@ class Window(QWidget):
         return None
 
     def _alt_keys(self, key: Qt.Key, code: int) -> Run | None:
-        """Alt+1 to Alt+9 go to the group of that digit, see `_go_to_digit`, Alt+0 and Alt+Home show
-        Projects, Alt+Page Up and Alt+Page Down the tab before or after, or Alt+Left and Alt+Right
-        if the preferences say so. Alt+T opens a terminal, Alt+I the group's code-server, Alt+A the
-        menu. Which keys and why: D_keys.
+        """Alt+1 to Alt+9 show the tab of that digit, the first to the ninth after Projects, Alt+0
+        and Alt+Home show Projects, Alt+Page Up and Alt+Page Down the tab before or after, or
+        Alt+Left and Alt+Right if the preferences say so. Alt+T opens a terminal, Alt+I the
+        group's code-server, Alt+A the menu. Which keys and why: D_keys.
 
         A digit by the key's place: on a French, Czech or Slovak keyboard, the key 1 types `&` or
         `+`, and the digit needs Shift.
@@ -709,7 +709,7 @@ class Window(QWidget):
         if key == Qt.Key.Key_Home or code == ZERO_KEY:
             return self._show_projects
         if code in DIGIT_KEYS:
-            return lambda: self._go_to_digit(DIGIT_KEYS.index(code) + 1)
+            return lambda: self._show_tab(DIGIT_KEYS.index(code) + 1)
         if key == Qt.Key.Key_T:
             return self._open_terminal
         if key == Qt.Key.Key_I:
@@ -717,6 +717,12 @@ class Window(QWidget):
         if key == Qt.Key.Key_A:
             return self._show_menu
         return None
+
+    def _show_tab(self, place: int) -> None:
+        """The tab at this place, Projects at 0, as its digit says; nothing if there is none."""
+        pages = self._tabs.pages()
+        if place < len(pages):
+            self._tabs.select(pages[place])
 
     def _show_projects(self) -> None:
         """With the focus in the search, as Projects is gone to for finding a folder."""
@@ -745,32 +751,15 @@ class Window(QWidget):
         elif place + step < len(groups):
             self._tabs.select(self._tabs.pages_of(groups[place + step])[0])
 
-    def _go_to_digit(self, digit: int) -> None:
-        """Goes to the group of the folder that has this digit, see `_go_to`; opens the folder if
-        it has no group, as its row in Recent does."""
-        for group, _ in self._tabs.groups():
-            if self._digit(group) == digit:
-                self._go_to(group)
-                return
-        self._projects.open_digit(digit)
-
     def _go_to(self, group: Hashable) -> None:
         """Shows the group's first tab; from one of its tabs, the next, and from its last the
-        first again. What Alt and its digit do, and a click on its label."""
+        first again. What a click on its label does."""
         pages = self._tabs.pages_of(group)
         if not pages:
             return
         shown = self._tabs.selected()
         place = pages.index(shown) + 1 if shown in pages else 0
         self._tabs.select(pages[place % len(pages)])
-
-    def _digit(self, group: Hashable) -> int | None:
-        """The digit of the group's folder, see recent.opened; none for a VM's own group, nor for
-        one inside a project, whose group goes after the project's."""
-        assert isinstance(group, Group)
-        if group.own or self._projects.holder(group.vm, group.folder) is not None:
-            return None
-        return self._projects.digit_of(group.vm, group.folder)
 
     def _arrange(self, groups: list[Hashable]) -> list[Hashable]:
         """The groups' order, see tab_groups.arranged."""
@@ -780,11 +769,11 @@ class Window(QWidget):
             holder = None if group.own else self._projects.holder(group.vm, group.folder)
             if holder is not None:
                 holders[group] = Group(group.vm, holder)
-        return list(arranged(found, self._digit, holders))
+        return list(arranged(found, holders))
 
     def _describe(self, group: Hashable) -> Label:
-        """What the group's label says: the folder's name and its digit; for a folder inside a
-        project, the project's name and the folder's under it; for a VM's own group, the VM's."""
+        """What the group's label says: the folder's name; for a folder inside a project, the
+        project's name and the folder's under it; for a VM's own group, the VM's."""
         assert isinstance(group, Group)
         if group.own:
             pages = self._tabs.pages_of(group)
@@ -793,7 +782,7 @@ class Window(QWidget):
         holder = self._projects.holder(group.vm, group.folder)
         if holder is not None:
             return Label(Group(group.vm, holder).name, under=group.name)
-        return Label(group.name, digit=self._digit(group))
+        return Label(group.name)
 
     def _zoom_keys(self, key: Qt.Key, code: int, keypad: bool) -> Run | None:
         """Ctrl+= or Ctrl++ zooms every page and terminal in, Ctrl+- out, and Ctrl+0 back to 100 %.

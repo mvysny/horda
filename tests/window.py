@@ -199,7 +199,7 @@ def label_of(window: Window, name: str) -> GroupLabel:
 
 
 def bands(window: Window) -> list[str]:
-    """Each group in the title bar, in its order: its label, as `1: shop`, `🖥 web` for a VM's own
+    """Each group in the title bar, in its order: its label, as `shop`, `🖥 web` for a VM's own
     group, or `shop/x` for a folder inside the project `shop`; then, after `|`, what each of its
     tabs says, after `>_ ` for a terminal and `⎇` alone for lazygit, the one that is shown in
     brackets. In the order they are on the screen, which the bar lays out a moment after the view
@@ -210,7 +210,6 @@ def bands(window: Window) -> list[str]:
         said = label.said
         name = f"{said.name}/{said.under}" if said.under else said.name
         name = f"🖥 {name}" if said.vm else name
-        name = name if said.digit is None else f"{said.digit}: {name}"
         band = label.parentWidget()
         texts = []
         for each in sorted((w for w in widgets(band) if isinstance(w, Tab)), key=_top):

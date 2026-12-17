@@ -1,26 +1,21 @@
-"""The folders opened last, so that the usual ones are a key away, also in a VM that is off; and
-the digit that Alt takes to each one's tabs."""
+"""The folders opened last, so that the usual ones are a key away, also in a VM that is off."""
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from horda.boxes import VM
 from horda.folders import Folder, Listing
 
 MOST = 20
 
-DIGITS = range(1, 10)
-"""Those that Alt takes to a folder's tabs; Alt+0 is Projects'."""
-
 
 @dataclass(frozen=True)
 class Opened:
     """A folder opened last: its VM's id and its path below the home, as the state file keeps
-    them, as a VM's state changes and its id doesn't; and its digit, if it got one."""
+    them, as a VM's state changes and its id doesn't."""
 
     vm: str
     path: str
-    digit: int | None = None
 
     @property
     def key(self) -> tuple[str, str]:
@@ -32,42 +27,15 @@ Recent = list[Opened]
 """Newest first."""
 
 
-def opened(recent: Recent, folder: Folder, nested: bool = False) -> Recent:
-    """The folder first, the others after it as they were, and no more than MOST. It keeps its
-    digit; without one, it gets the lowest digit that no other has, if any is left. Never if it is
-    `nested`, inside a project, as a worktree is: those come and go, and would take the digits of
-    the projects. See D_tab_groups."""
-    was = next((each for each in recent if each.key == folder.key), None)
-    others = [each for each in recent if each.key != folder.key][: MOST - 1]
-    digit = None if was is None else was.digit
-    if digit is None and not nested:
-        taken = {each.digit for each in others}
-        digit = next((free for free in DIGITS if free not in taken), None)
-    return [Opened(folder.vm.id, folder.path, digit), *others]
+def opened(recent: Recent, folder: Folder) -> Recent:
+    """The folder first, the others after it as they were, and no more than MOST."""
+    others = [each for each in recent if each.key != folder.key]
+    return [Opened(folder.vm.id, folder.path), *others][:MOST]
 
 
 def forgotten(recent: Recent, folder: Folder) -> Recent:
-    """The others, as they were; its digit is free again. Opened again, the folder is back."""
+    """The others, as they were. Opened again, the folder is back."""
     return [each for each in recent if each.key != folder.key]
-
-
-def digits(recent: Recent) -> dict[tuple[str, str], int]:
-    """Each folder's digit, by `Folder.key`; one each, the newest's if two had the same, as only a
-    hand that edited the state file can give them."""
-    found: dict[tuple[str, str], int] = {}
-    for each in reversed(recent):
-        if each.digit is not None:
-            found = {key: digit for key, digit in found.items() if digit != each.digit}
-            found[each.key] = each.digit
-    return found
-
-
-def unique(recent: Recent) -> Recent:
-    """With each digit once, the newest's: see `digits`."""
-    kept = digits(recent)
-    return [
-        each if kept.get(each.key) == each.digit else replace(each, digit=None) for each in recent
-    ]
 
 
 def shown(recent: Recent, vms: Iterable[VM], listings: Mapping[VM, Listing]) -> list[Folder]:

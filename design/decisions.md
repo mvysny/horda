@@ -676,28 +676,28 @@ its label first, and the bar breaks between bands, inside one only if it is wide
 window's buttons stay beside the first row, so they don't move when the tabs wrap.
 
 The folder's own name, `api`, is on its group's label, once, rather than on each tab, and the VM's
-colour tints each tab, a line of it under the one that is shown. The whole folder and the VM's
-name, `~/work/acme/api · web`, made every tab long, and the colour already says the VM; a dot of it
-in front said so less at a glance than the tint does. Two folders of the same name then look
-alike, which is rare among the projects one works on: the tooltip tells them apart. A label is the
-digit, paler, as `1:`, and the name in semibold; a VM's own group has a computer's icon before the
-VM's name, so that `web` doesn't read as a project of that name. A folder inside a project, as a
-worktree is, has its label on two lines: the project's name, and under it the folder's own,
-smaller and paler, cut at `title_bar.UNDER_WIDTH`. In one line, `shop › faster-terminal`, the
-labels made the groups take more width than the tabs had before them: in the mockups of
-2026-12-17, nine tabs in one row took 1682 pixels in groups and 1548 before; with the worktree's
-label on two lines, and the terminals' titles at 120 pixels, 1541.
+colour tints each tab, a line of it under the one that is shown. The whole folder and the VM's name,
+`~/work/acme/api · web`, made every tab long, and the colour already says the VM; a dot of it in
+front said so less at a glance than the tint does. Two folders of the same name then look alike,
+which is rare among the projects one works on: the tooltip tells them apart. A label is the name in
+semibold; a VM's own group has a computer's icon before the VM's name, so that `web` doesn't read as
+a project of that name. A folder inside a project, as a worktree is, has its label on two lines: the
+project's name, and under it the folder's own, smaller and paler, cut at `title_bar.UNDER_WIDTH`. In
+one line, `shop › faster-terminal`, the labels made the groups take more width than the tabs had
+before them: in the mockups of 2026-12-17, nine tabs in one row took 1682 pixels in groups and 1548
+before; with the worktree's label on two lines, and the terminals' titles at 120 pixels, 1541.
 
-Each tab is one line. code-server's says `IDE`; lazygit's is its icon alone; a terminal's is a
-terminal's icon and the title its program set, such as an agent's `✳ Claude Code`, or fish's
-folder, which fish sets as its title (`D_terminal_escapes`); its folder's name while nothing set
-one. Its title is as wide as `title_bar.CHANGING_WIDTH` whatever it says, and a longer one is cut
-short: a width that followed the text would move every tab after it at each change, and a program
-may change it many times a second, as a spinner in it would. Why not under the folder's name, on a
-second line, as the tabs had it before the groups: the label says the folder now, and a line of
-its own made every terminal's tab wider. Every tab and label is as tall as two lines need, so that
-the bar doesn't grow when a worktree's group comes: with Qt's 9 points that is a header bar
-button's 34 pixels, with GNOME's 11 points about 40.
+Each tab is one line, after the digit that Alt takes to it, if any (`D_keys`). code-server's says
+`IDE`; lazygit's is its icon alone; a terminal's is a terminal's icon and the title its program set,
+such as an agent's `✳ Claude Code`, or fish's folder, which fish sets as its title
+(`D_terminal_escapes`); its folder's name while nothing set one. Its title is as wide as
+`title_bar.CHANGING_WIDTH` whatever it says, and a longer one is cut short: a width that followed
+the text would move every tab after it at each change, and a program may change it many times a
+second, as a spinner in it would. Why not under the folder's name, on a second line, as the tabs had
+it before the groups: the label says the folder now, and a line of its own made every terminal's tab
+wider. Every tab and label is as tall as two lines need, so that the bar doesn't grow when a
+worktree's group comes: with Qt's 9 points that is a header bar button's 34 pixels, with GNOME's 11
+points about 40.
 
 Why not `Adw.TabBar`: it keeps its tabs on one row and scrolls them (`R_adw_tab_bar`), so a tab
 that doesn't fit is out of sight, which wrapping is there to prevent. It takes action widgets at
@@ -705,9 +705,9 @@ its ends, and so could hold the window's buttons, but it doesn't wrap.
 
 The price is a tab bar of Horda's own: the click, the `×` and the middle button, and the look of a
 tab, which follows a flat button in a header bar; and none of `Adw.TabBar`'s animations. A click on
-a group's label does what Alt and its digit do. Every tab keeps its `×`: one shown only under the
-pointer would either move the tabs after it or cover the end of the title. And many tabs take rows
-off the page, where scrolled they would take one.
+a group's label shows its first tab, and from one of its tabs the next. Every tab keeps its `×`: one
+shown only under the pointer would either move the tabs after it or cover the end of the title. And
+many tabs take rows off the page, where scrolled they would take one.
 
 A right click on a tab shows it and opens Alt+A's menu under it (`D_keys`), what can be done
 there. The window's menu, which a right click on a title bar opens, has nothing for a tab; and
@@ -715,39 +715,30 @@ once it was closed by a click beside it, the tab took no more clicks (`R_gtk_dra
 the title bar opened it in GTK's Horda; on Qt nothing does: Qt's `QWindow` can start a move or a
 resize of the window, but has no call that opens its menu.
 
-## D_tab_groups — Why do the tabs come in groups, a folder's each, in an order Horda keeps, with the digits on the groups?
+## D_tab_groups — Why do the tabs come in groups, a folder's each, in an order Horda keeps?
 
 The tabs one goes between all day belong to projects: a project's code-server, its lazygit, and
 the terminals where its agents run. While the tabs stood in the order they were opened, a
-project's ended up apart, so the user dragged them together by hand, and every tab opened or
-closed before one changed its digit. The owner's call, 2026-12-17.
+project's ended up apart, so the user dragged them together by hand. The owner's call, 2026-12-17.
 
 So each tab is in a group, for good: a folder's, its code-server first, then lazygit, then the
 terminals in the order they opened (`title_bar.TitleBar`, `tab_view.TabView`). Or a VM's own: its
-terminals in the home folder (`D_vm_upkeep`) and from the root, first of all, without a digit. A
-tab stays in the group it was opened in: Alt+T from any tab of `shop` opens a terminal in `shop`'s
-group, also when the shell it follows has gone to another project, and a `cd` later moves nothing.
-From Projects, a folder's row opens in that folder's group and a VM's in the VM's own; a window
-that code-server opens is a tab of its own folder's group (`D_links`).
+terminals in the home folder (`D_vm_upkeep`) and from the root. A tab stays in the group it was
+opened in: Alt+T from any tab of `shop` opens a terminal in `shop`'s group, also when the shell it
+follows has gone to another project, and a `cd` later moves nothing. From Projects, a folder's row
+opens in that folder's group and a VM's in the VM's own; a window that code-server opens is a tab
+of its own folder's group (`D_links`).
 
-The groups come by their digits, then those without one, as they came (`tab_groups.arranged`).
-Nothing moves a tab by hand. Why not dragging, or Shift+Alt with the page keys, as before:
-grouping by project is what moving was for, and a tab moved out of its group would fight the order
-Horda keeps; moving comes back only if it is missed.
-
-A folder gets its digit when it goes into Recent, as it is opened from Projects: the lowest that no
-folder in Recent has (`recent.opened`). It keeps it beside the folder in the state file, after its
-tabs close and after a restart, and Alt and the digit open the folder again; it gives it back when
-the folder leaves Recent, forgotten or pushed out past the 20 that Recent keeps. None if all nine
-are taken; the next opening tries again. Why not the digit of a tab's place: it changed as tabs
-came and went. Why not a digit held only while the group is open: a project's key would change
-from one day to the next. Why not digits the user picks: nothing has asked for it yet.
+The folders' groups come in the order they came, and keep their place while they have a tab; the
+VMs' own come after them all, as they are looked at least and would take the first digits
+(`tab_groups.arranged`, `D_keys`). Nothing moves a tab by hand. Why not dragging, or Shift+Alt
+with the page keys, as before: grouping by project is what moving was for, and a tab moved out of
+its group would fight the order Horda keeps; moving comes back only if it is missed.
 
 A folder inside a project, as Claude Code's worktrees are inside theirs (`.claude/worktrees/x`),
 has a group of its own, so that its code-server still comes first; it comes right after the
-project's, or where the project's would stand by its digit, and gets no digit: worktrees come and
-go, and a few of them would take the nine digits from the projects. Inside a project is by its
-path, among the projects that the VM lists (`D_projects`).
+project's while that one has tabs, and as it came otherwise. Inside a project is by its path,
+among the projects that the VM lists (`D_projects`).
 
 A terminal that comes back after a restart, from its tmux session, comes back to the group it was
 opened in, which the session keeps in an option of its own (`shell.create`, `R_tmux`). Read back
@@ -763,17 +754,23 @@ Horda takes its keys before any tab sees them, so each one is taken from code-se
 shell, from an agent in a terminal and from whatever else runs there (`R_code_server_keys`,
 `R_terminal_keys`); and GNOME keeps some for itself (`R_gnome_keys`).
 
-Alt+1 to Alt+9 go to the projects one goes between all day: to the first tab of the group whose
-folder has that digit (`D_tab_groups`), and pressed again while there, to its next tab, and from
-its last to its first, as Windows' Win and a digit go through one app's windows; with no tab, they
-open the folder. The first tab rather than the one last seen, so that a key always does the same;
-to be looked at again once it has been used. They take code-server's editors by their place, and
-bash's count for the next command. Alt+0 and Alt+Home show Projects: the tab before the first, and
-the browsers' key for the home page. Why not Alt+P: it is Claude Code's model picker, fish's
-pager, bash's search of the history and code-server's Find: keep the case.
+Alt+1 to Alt+9 show the first nine tabs after Projects, counted across the groups, and each of
+those tabs shows its digit before its title, paler, as `1:`; Projects' shows `0:` before its icon,
+and the tenth tab after it and later ones show none. What one goes to is a tab, a task: one reads
+its digit and presses it. They take code-server's editors by their place, and bash's count for the
+next command. Alt+0 and Alt+Home show Projects: the tab before the first, and the browsers' key
+for the home page. Why not Alt+P: it is Claude Code's model picker, fish's pager, bash's search of
+the history and code-server's Find: keep the case.
 
-Each group's label shows its digit, paler, as `1: api`, and Projects' tab `0:` before its icon. The
-owner's calls, 2026-12-16 and 2026-12-17.
+The digit goes with the place, so a tab that opens or closes before another changes its digit, as
+it did before the groups, when a new tab came after the one shown: digits to be read, not learnt.
+Nine are enough, as each tab is a task, and more than eight at once are hard to keep track of.
+
+Why not the digits on the groups, as on the morning of 2026-12-17: a folder got the lowest free
+digit as it went into Recent, and kept it across restarts; Alt with it showed the group's first tab,
+pressed again its next, and opened the folder if it had none. Reaching a tab then took finding its
+group's label and counting the presses to it. The owner's calls, 2026-12-16, and twice on
+2026-12-17.
 
 Alt+Page Up and Alt+Page Down show the tab before or after, across the groups, and Shift with them
 the first tab of the group before or after, and Projects before the first: a level above
