@@ -83,8 +83,12 @@ keep: an event filter for the whole app crashes PySide, and a window's first web
 another `QWindow` (`R_qt_webengine`).
 
 The cost that weighs most: the page engine is where a VM's code runs on the host, as code-server's
-page is the VM's to write. Chromium runs it in its sandbox when Horda runs as a user
-(`R_qt_webengine`), as WebKitGTK ran it in bubblewrap (`R_webkit_sandbox`). But Qt WebEngine's
+page is the VM's to write. Chromium runs a page in a process of its own, in its sandbox, as WebKitGTK
+ran it in bubblewrap (`R_webkit_sandbox`); what the page talks to, Chromium's browser side with its
+network service and the GPU's work, runs in Horda's own process (`R_qt_webengine_sandbox`). On
+Ubuntu 26.04 the sandbox is only half there: AppArmor keeps Horda's process from making the
+namespaces, so between a page and the user's files and network stand seccomp's filters alone,
+unless a profile of AppArmor's for `bin/horda` lets it. But Qt WebEngine's
 Chromium is older than Chromium's own, 134 in Ubuntu 26.04 and 140 in Fedora 45 (`R_qt_webengine`),
 and has only the security fixes that Qt brings back to it (`R_qt_webengine_updates`). On Fedora
 they come, late: Qt puts Chrome's fixes of the last days or weeks into a release every few weeks to
@@ -95,7 +99,7 @@ come at all: its Qt WebEngine is in `universe`, as Debian ships it, and Debian l
 out of its security support. It hasn't changed since February, its fixes stop at Chrome's of
 2026-01-20, and Qt makes no more 6.10. Ubuntu's WebKitGTK, in `main`, got its fixes, if weeks to
 three months late. So the move costs the first promise months of holes that Chrome has closed on
-Fedora, and on Ubuntu 26.04 every fix since January.
+Fedora, and on Ubuntu 26.04 every fix since January, with half the sandbox.
 
 Why not WebKitGTK without the GPU, which cured its memory and its stutter: the processor draws every
 page, and the menus and the scroll bars stay. Why not wait for WebKit: the CSS that VS Code's menus
