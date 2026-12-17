@@ -17,13 +17,15 @@ jobs:
     steps:
     # Before the checkout, which makes a real git repository only if it finds git. The monospace
     # fonts are the terminals': without one, Qt's fallback is a wider, proportional font, and a
-    # long line that a test looks for whole wraps.
+    # long line that a test looks for whole wraps. Adwaita's icons are the tabs', which a test
+    # draws; the other packages' dependencies bring them too, but nothing says they always will.
     - name: Install Fedora's packages
       run: >
         dnf -y install --setopt=install_weak_deps=False
         python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte qtermwidget openssh-clients fzf
         openssh-server python3-pytest python3-mypy ruff mutter dbus-daemon
         git-core findutils diffutils fish procps-ng tmux adwaita-mono-fonts dejavu-sans-mono-fonts
+        adwaita-icon-theme
 
     - name: Let the tests log in to this container with a key, as sshd refuses a locked account
       run: usermod -p '*' root
