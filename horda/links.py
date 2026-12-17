@@ -2,8 +2,9 @@
 text on the screen, so that what opens is what the user read. Only `http` and `https`; one of an
 app in the VM itself, such as `http://localhost:5173/`, is told apart. See D_terminal_links.
 
-And the addresses that a program puts behind its text, OSC 8, which the screen doesn't show: what
-is funny about one, which no popup spells out, or its host, set apart where it does, `judge`.
+And the links that a program puts behind its text, OSC 8, whose address the screen needn't show:
+where one is, `set_link_at`; what is funny about its address, which no popup spells out, or its
+host, set apart where it does, `judge`.
 """
 
 import ipaddress
@@ -29,16 +30,53 @@ Row = Callable[[int], Sequence[str]]
 character, as pyte keeps them."""
 
 
+AddressAt = Callable[[int, int], str | None]
+"""The address of the link that a program set on a cell, by its column and line; None if none."""
+
+
 @dataclass(frozen=True)
 class Link:
-    """An address that the screen shows, and where."""
+    """An address that the screen shows, or a link that a program set behind its text, and
+    where."""
 
     address: str
     spans: tuple[tuple[int, int, int], ...]
     """For each of its lines: the line, and the columns from and to, the last one excluded."""
+    from_program: bool = False
+    """Whether a program set it, OSC 8, rather than the text showing it: a click spells its
+    address out first (D_terminal_links)."""
+    shown: bool = True
+    """Whether its text is its very address, as an address's is that the text shows."""
 
     def covers(self, column: int, line: int) -> bool:
         return any(at == line and start <= column < end for at, start, end in self.spans)
+
+
+def set_link_at(row: Row, address_at: AddressAt, lines: int, column: int, line: int) -> Link | None:
+    """The link that a program set on this cell, OSC 8, if any, with all of its cells: those
+    around it with the same address, also where they go on from the end of a line at the start of
+    the next, as a link does that wrapped."""
+    address = address_at(column, line)
+    if address is None:
+        return None
+    columns = len(row(line))
+    first = last = (column, line)
+    while True:
+        x, y = (first[0] - 1, first[1]) if first[0] else (columns - 1, first[1] - 1)
+        if y < 0 or address_at(x, y) != address:
+            break
+        first = (x, y)
+    while True:
+        x, y = (last[0] + 1, last[1]) if last[0] < columns - 1 else (0, last[1] + 1)
+        if y >= lines or address_at(x, y) != address:
+            break
+        last = (x, y)
+    spans = tuple(
+        (y, first[0] if y == first[1] else 0, last[0] + 1 if y == last[1] else columns)
+        for y in range(first[1], last[1] + 1)
+    )
+    text = "".join("".join(row(y)[start:end]) for y, start, end in spans)
+    return Link(address, spans, from_program=True, shown=text.strip() == address)
 
 
 def link_at(row: Row, lines: int, column: int, line: int) -> Link | None:

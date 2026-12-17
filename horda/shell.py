@@ -218,6 +218,10 @@ def attach(target: str) -> str:
     windows that no tab shows, or show another session in the tab. The table is the server's, so it
     goes to tmux at every attach; the options are the session's, and stay with it. As base64 for its
     quotes, which bash and fish read differently, see `ssh.in_sh`.
+
+    With the links that programs set, OSC 8, passed on to the terminal, which says it has them,
+    `-T hyperlinks`, for this client alone: unless tmux is older than 3.2 and refuses `-T`, which
+    `tmux -T hyperlinks -V` finds out first (R_tmux). See D_terminal_links.
     """
     keys = base64.b64encode(KEYS.read_bytes()).decode()
     return "; ".join(
@@ -225,7 +229,9 @@ def attach(target: str) -> str:
             _target(target),
             f'tmux has-session -t "$t" 2>/dev/null || exit {GONE}',
             f"echo {keys} | base64 -d | tmux source-file - || exit {TMUX_FAILED}",
-            'tmux attach-session -t "$t" ";" set status off ";" set mouse on'
+            "set --",
+            "if tmux -T hyperlinks -V >/dev/null 2>&1; then set -- -T hyperlinks; fi",
+            'tmux "$@" attach-session -t "$t" ";" set status off ";" set mouse on'
             ' ";" set detach-on-destroy on ";" set key-table horda ";" set prefix None'
             ' ";" set prefix2 None ";" set bell-action any ";" set visual-bell off'
             f' ";" set -w monitor-bell on ";" set set-titles on ";" set set-titles-string "{TITLE}"'

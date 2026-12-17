@@ -10,6 +10,8 @@ factory, so Horda needs no size of it.
 """
 
 import ctypes
+import functools
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -82,6 +84,58 @@ class HotSpot:
     column: int
     end_line: int
     end_column: int
+
+
+Width = Callable[[str], int]
+"""How many cells a character takes, as `wcwidth` says: 0 for a mark that joins the one before,
+less than 0 for one that can't be printed."""
+
+
+def screen_rows(text: str, columns: int, lines: int, width: Width) -> list[list[str]] | None:
+    """What the screen shows, line by line, each cell's text as horda.links.Row has it, from what
+    `QTermWidget.text` gives: the screen's lines and one more that qtermwidget keeps below them,
+    each as far as anything was drawn on it, ended by a line feed but one that wrapped, which goes
+    on in the next, and the last, which has one only where it doesn't fill its line; a wide
+    character once, for its cells; a mark that joins the character before it after it. The cells
+    are laid out again with the widths that qtermwidget gave the characters, `width`
+    (R_qtermwidget).
+
+    None where the cells can't be told for sure: a line that wrapped is seen only where it holds
+    more than a line's cells, and one that wrapped onto a line of spaces alone isn't, so the lines
+    laid out must be as many as there are."""
+    rows: list[list[str]] = []
+    for joined in text.split("\n"):
+        cells: list[str] = []
+        for character in joined:
+            taken = width(character)
+            if taken == 0 and cells:
+                cells[-1] += character
+                continue
+            if taken > 1 and len(cells) // columns != (len(cells) + taken - 1) // columns:
+                return None  # a wide character across a line's end, which never is
+            cells += [character] + [""] * (max(taken, 1) - 1)
+        rows += [cells[at : at + columns] for at in range(0, max(len(cells), 1), columns)]
+    # The line below the screen, and after a line feed that ends it, an empty one.
+    if len(rows) != lines + 1 + text.endswith("\n"):
+        return None
+    return [row + [" "] * (columns - len(row)) for row in rows[:lines]]
+
+
+@functools.cache
+def _glibc_width() -> Width | None:
+    """glibc's `wcwidth`, which qtermwidget measures the characters with, in the locale that it
+    measures them in, this process's; None where it measures them with utf8proc, a build option of
+    its, or where there is no glibc."""
+    try:
+        with open("/proc/self/maps", encoding="utf-8") as maps:
+            if "utf8proc" in maps.read():
+                return None
+        wcwidth = ctypes.CDLL(None).wcwidth
+    except (OSError, AttributeError) as e:
+        logging.getLogger(__name__).info("no wcwidth to lay qtermwidget's text out with: %s", e)
+        return None
+    wcwidth.restype, wcwidth.argtypes = _INT, [ctypes.c_wchar]
+    return lambda character: int(wcwidth(character))
 
 
 class _QPoint(ctypes.Structure):
@@ -225,8 +279,9 @@ class QTermWidget:
         self._call("set_history_size", lines)
 
     def turn_off_links_of_programs(self) -> None:
-        """A link that a program sets, OSC 8, opens nothing: its text may say another address. A
-        qtermwidget without the switch has no such links."""
+        """The links that programs set, OSC 8, off, as a qtermwidget needs them where it can't say
+        which hot spot is one, `knows_hot_spots`: a click on one would pass for a click on the
+        address that its text may not say. A qtermwidget without the switch has no such links."""
         if self._links_off is not None and not self.gone:
             self._links_off(self._this, False)
 
@@ -270,6 +325,16 @@ class QTermWidget:
         buffer.open(QIODevice.OpenModeFlag.WriteOnly)
         self._call("save_history", shiboken6.getCppPointer(buffer)[0])
         return bytes(buffer.data().data()).decode("utf-8", "replace")
+
+    def rows(self) -> list[list[str]] | None:
+        """What the screen shows, cell by cell, see `screen_rows`, where it keeps no history,
+        `set_history_size(0)`, which `text` would hold before it. None where that can't be told
+        for sure."""
+        width = _glibc_width()
+        columns, lines = self.screen_size()
+        if width is None or not lines:
+            return None
+        return screen_rows(self.text(), columns, lines, width)
 
     def screen_size(self) -> tuple[int, int]:
         """Its screen's columns and lines, as its emulation has them; none once Qt deleted it."""

@@ -1,7 +1,9 @@
 """Terminals that qtermwidget draws, in the whole window: what a terminal tab does, with
 qtermwidget's widget in place of Horda's own. See D_qtermwidget and horda.ui.qterm_view."""
 
+import ctypes
 import time
+import unicodedata
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -12,9 +14,10 @@ from PySide6.QtGui import QClipboard, QGuiApplication, QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QWidget
 
 from horda.ui.qterm_view import QTermView
+from horda.ui.qtermwidget import LIBRARY, screen_rows
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
-from tests.test_terminal_tab import report, ring
+from tests.test_terminal_tab import SET_LINKS, asks_before_a_link_opens, popup, report, ring
 from tests.window import (
     new_terminal,
     open_folder,
@@ -175,6 +178,50 @@ def test_shift_click_opens_a_link_in_the_normal_browser(boxes, open_window, desk
         desktop.button(False)
     pause(0.5)
     assert not opened.exists()
+
+
+def test_a_link_that_a_program_set_spells_its_address_out_before_it_opens(
+    boxes, open_window, desktop, code_server
+):
+    """As in Horda's own terminal. qtermwidget 2.3.0, Ubuntu's, has no links that programs set:
+    it shows their text alone, and a click on it asks nothing (R_qtermwidget)."""
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/work/shop/set-links.txt").write_text(SET_LINKS)
+    code_server(vm)
+    window = open_window(qtermwidget=True)
+    open_shell(window, desktop)
+    opened = boxes.root / "opened"
+    if hasattr(ctypes.CDLL(LIBRARY), "_ZTIN7Konsole15HyperlinkFilter7HotSpotE"):
+        asks_before_a_link_opens(window, desktop, opened, lambda shift: click(desktop, shift))
+        return
+    enter(desktop, "cat set-links.txt")
+    wait_until(lambda: "\nsee PR #11 now\nand the docs below\nor https" in terminal(window))
+    point_at_text(window, desktop, "PR #11")
+    click(desktop)
+    click(desktop, shift=True)
+    pause(0.5)
+    assert not popup(window).isVisible() and not opened.exists()
+
+
+def width(character: str) -> int:
+    """As wcwidth has it, for the characters below."""
+    if unicodedata.combining(character):
+        return 0
+    return 2 if unicodedata.east_asian_width(character) in "WF" else 1
+
+
+def test_lays_the_cells_of_qtermwidgets_text_out_again():
+    """3 lines of 4 columns, and the one below them, as QTermWidget.text has them (R_qtermwidget).
+    A line that wraps goes on in the next one, a wide character is written once, and a mark that
+    joins the character before it is the same cell's."""
+    shown = [["a", "b", " ", " "], ["漢", "", "e\u0301", "y"], ["z", " ", " ", " "]]
+    # The line below them empty, or full of spaces, as an erase leaves it.
+    assert screen_rows("ab\n漢e\u0301yz\n\n", 4, 3, width) == shown
+    assert screen_rows("ab\n漢e\u0301yz\n    ", 4, 3, width) == shown
+    # Unsure: a line that wrapped onto one of spaces alone, which the text doesn't show; and a
+    # wide character across a line's end, which there never is.
+    assert screen_rows("abcd\nx\n\n", 4, 3, width) is None
+    assert screen_rows("abc漢\nx\n\n", 4, 3, width) is None
 
 
 RAW = "stty -echo -icanon; echo ready; exec cat -v"

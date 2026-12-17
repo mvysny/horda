@@ -3,10 +3,11 @@
 that screen is painted, and how keys and the mouse become bytes, is horda.ui.terminal_view's;
 qtermwidget, which draws in C++ what a `Program` prints, is horda.ui.qterm_view's.
 
-What the program prints is the VM's. It moves the cursor, colours the cells, rings the bell and
-tells the window its title and whether it works or waits, and that is all: pyte has no clipboard,
-no links and no pictures, and what it answers goes back to the program alone. See
-D_terminal_escapes, D_bell, D_program_status and R_pyte. For qtermwidget, which keeps what it reads
+What the program prints is the VM's. It moves the cursor, colours the cells, rings the bell, puts
+a link behind its text, and tells the window its title and whether it works or waits, and that is
+all: pyte has no clipboard and no pictures, a link is the address in its cells, which nothing opens
+unasked, and what pyte answers goes back to the program alone. See D_terminal_escapes, D_bell,
+D_terminal_links, D_program_status and R_pyte. For qtermwidget, which keeps what it reads
 to itself, Horda reads the title and the modes out of the bytes, and makes the window operations
 nothing: `TitleReader`, `ModeReader`, `WindowOpsFilter`. For both, `StatusReader` reads what the
 program says it does.
@@ -23,12 +24,16 @@ import signal
 import struct
 import termios
 import unicodedata
-from collections.abc import Callable
+from collections import namedtuple
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, cast
 
 import pyte
 from gi.repository import GLib, GLibUnix
 from pyte import modes
+from pyte.screens import Char
 
 TERM = "xterm-256color"
 """What the terminal says it is, as VTE does: a name that every VM's terminfo knows."""
@@ -56,7 +61,7 @@ COLOURS = ("black", "red", "green", "brown", "blue", "magenta", "cyan", "white")
 """pyte's names of the 8 colours that SGR 30 to 37 give, `brown` for yellow. The bright ones, SGR
 90 to 97, are `bright` and the name: see `_Screen.select_graphic_rendition`."""
 
-_START = re.compile(r"[\x1b\x90\x98\x9b\x9e\x9f]")
+_START = re.compile(r"[\x1b\x90\x98\x9b\x9d\x9e\x9f]")
 """Where a sequence may start: ESC, or a C1 control that starts a control sequence or a string."""
 _CSI = re.compile(r"(?:\x1b\[|\x9b)([0-?]*)([ -/]*)[@-~]")
 """A whole control sequence: its parameter bytes, its intermediate bytes, its final byte."""
@@ -67,6 +72,22 @@ _UNFINISHED = re.compile(r"(?:\x1b\[?|\x9b)[0-?]*[ -/]*")
 """A control sequence that a piece of output ends before its final byte."""
 _READ_RIGHT = re.compile(r"\??[0-9;]*")
 """The parameters that pyte reads right: numbers, private or not."""
+
+_IN_OSC = r"(?:[^\x07\x1b\x9c]|\x1b[^\\])*"
+"""What an OSC holds, as pyte reads one: anything up to BEL or ST, an ESC before another
+character too."""
+_LINK = re.compile(r"(?:\x1b\]|\x9d)8;(" + _IN_OSC + r")(?:\x07|\x1b\\|\x9c)")
+"""`OSC 8 ; params ; address ST`, a link that the program sets, ended by BEL or ST."""
+_UNFINISHED_LINK = re.compile(
+    r"\x1b(?:\](?:8(?:;" + _IN_OSC + r"\x1b?)?)?)?|\x9d(?:8(?:;" + _IN_OSC + r"\x1b?)?)?"
+)
+"""What a piece of output may end in before the end of a link."""
+_OSC_END = re.compile(r"\x07|\x1b\\|\x9c")
+
+MOST_LINK = 8192
+"""How long a link that a program sets may be, OSC 8 whole, in characters: more than
+horda.links.MOST_ADDRESS, so that the popup says that one is too long. A longer one is dropped,
+and its text drawn plain."""
 
 
 MOST_TITLE_BYTES = 4096
@@ -601,8 +622,8 @@ class Terminal:
 
     def reset(self) -> None:
         """Turns off what the program switched on, as a lost connection leaves it: a hidden
-        cursor, the mouse sent to tmux, the title. What the screen shows stays, as VTE's reset
-        keeps it."""
+        cursor, the mouse sent to tmux, a link not yet ended, the title. What the screen shows
+        stays, its links too, as VTE's reset keeps it."""
         self.screen.soft_reset()
         self._stream = _Stream(self.screen)
         self._decoder.reset()
@@ -629,9 +650,13 @@ class Terminal:
         self._draw(data)
 
     def _draw(self, data: bytes) -> None:
-        text = self._filter(self._decoder.decode(data))
+        pieces = self._filter(self._decoder.decode(data))
         try:
-            self._stream.feed(text)
+            for piece in pieces:
+                if isinstance(piece, str):
+                    self._stream.feed(piece)
+                else:
+                    self.screen.set_link(piece.address)
         except Exception as e:  # pyte's own bug, which would end its parser for good
             logging.getLogger(__name__).warning("pyte failed, and starts over: %r", e)
             self._stream = _Stream(self.screen)
@@ -790,6 +815,24 @@ class _Pty:
         return False
 
 
+@dataclass(frozen=True)
+class _Linked:
+    """Where a link that the program sets, OSC 8, starts, with its `address`, or ends, None, among
+    what it printed."""
+
+    address: str | None
+
+
+def _linked(body: str) -> _Linked | None:
+    """What an OSC 8 says, its body `params ; address` as `_LINK` found it: a link to the address,
+    or the end of one, if the address is empty or the whole is longer than MOST_LINK. None if it
+    isn't OSC 8 as the spec has it, without the `;` after its params: it changes nothing."""
+    _, semicolon, address = body.partition(";")
+    if not semicolon:
+        return None
+    return _Linked(address if address and len(body) <= MOST_LINK else None)
+
+
 class _Filter:
     """Takes out of what a program prints the sequences that pyte would misread, so that they do
     nothing, as in a terminal that doesn't know them: a control sequence whose parameters are other
@@ -797,23 +840,30 @@ class _Filter:
     underlines all; one with intermediate bytes, such as `CSI 2 SP q`; and the strings of DCS, SOS,
     PM and APC, which pyte would print. See R_pyte.
 
-    A control sequence that a piece of output ends in the middle of waits for the next piece."""
+    And the links that the program sets, OSC 8, which pyte drops (R_pyte): each is handed on in
+    its place among the text, a `_Linked`, for the screen to keep in the cells drawn after it.
+
+    A control sequence or a link that a piece of output ends in the middle of waits for the next
+    piece; a link longer than MOST_LINK ends the one before, and is skipped."""
 
     def __init__(self) -> None:
         self._held = ""
-        self._in_string = False
+        self._skipping: re.Pattern[str] | None = None
+        """The end of the string or the link that is skipped, if one is."""
 
-    def __call__(self, text: str) -> str:
+    def __call__(self, text: str) -> list[str | _Linked]:
+        """What goes on to pyte, a piece at a time, with the links in their places."""
         text, self._held = self._held + text, ""
+        pieces: list[str | _Linked] = []
         kept: list[str] = []
         at = 0
         while at < len(text):
-            if self._in_string:
-                end = _TERMINATOR.search(text, at)
+            if self._skipping is not None:
+                end = self._skipping.search(text, at)
                 if end is None:
                     self._held = "\x1b" if text.endswith("\x1b") else ""
                     break
-                at, self._in_string = end.end(), False
+                at, self._skipping = end.end(), None
                 continue
             start = _START.search(text, at)
             if start is None:
@@ -822,20 +872,51 @@ class _Filter:
             kept.append(text[at : start.start()])
             at = start.start()
             if string := _STRING.match(text, at):
-                at, self._in_string = string.end(), True
+                at, self._skipping = string.end(), _TERMINATOR
             elif csi := _CSI.match(text, at):
                 parameters, intermediates = csi.groups()
                 if not intermediates and _READ_RIGHT.fullmatch(parameters):
                     kept.append(csi.group())
                 at = csi.end()
+            elif link := _LINK.match(text, at):
+                linked = _linked(link.group(1))
+                if linked is not None:
+                    pieces += ["".join(kept), linked]
+                    kept = []
+                at = link.end()
             elif _UNFINISHED.fullmatch(text, at):
                 if len(text) - at <= MOST_HELD:
                     self._held = text[at:]
                 break
+            elif _UNFINISHED_LINK.fullmatch(text, at):
+                if len(text) - at <= MOST_LINK:
+                    self._held = text[at:]
+                else:
+                    pieces += ["".join(kept), _Linked(None)]
+                    kept = []
+                    self._skipping = _OSC_END
+                    self._held = "\x1b" if text.endswith("\x1b") else ""
+                break
             else:  # any other escape: pyte's
                 kept.append(text[at])
                 at += 1
-        return "".join(kept)
+        pieces.append("".join(kept))
+        return [piece for piece in pieces if piece != ""]
+
+
+if TYPE_CHECKING:
+
+    class Cell(Char):
+        """A cell of the screen: what pyte keeps of it, a `Char`, and the address of the link that
+        a program set on it, OSC 8, or None. pyte's fields are pyte's own, whichever pyte it is:
+        0.8.2 has `blink`, 0.8.0 hasn't."""
+
+        link: str | None
+
+        def _replace(self, **changes: Any) -> "Cell": ...
+
+else:
+    Cell = namedtuple("Cell", [*Char._fields, "link"])
 
 
 class _Stream(pyte.Stream):
@@ -849,6 +930,11 @@ class _Screen(pyte.Screen):
     """pyte's screen, with what tmux needs that pyte lacks: SU and SD, and the background colour
     in the lines that scrolling brings in. Its answers to the program go to `answer`, and the
     titles it is given to `titled`. See R_pyte.
+
+    And the links that a program sets, OSC 8, which pyte lacks: each cell a `Cell`, which holds the
+    link that was set when it was drawn, `set_link`, so that scrolling, inserting and deleting
+    carry it as they carry the colours. SGR leaves it as it is; what is erased, and the lines that
+    scrolling brings in, have none.
     """
 
     def __init__(
@@ -863,6 +949,26 @@ class _Screen(pyte.Screen):
         self._titled = titled
         self.rang = False
         """Whether the program rang the bell since `Terminal` last looked."""
+
+    @property
+    def default_char(self) -> Cell:
+        """pyte's, with no link."""
+        cell: Cell = Cell._make((*super().default_char, None))  # Any where pyte has no types
+        return cell
+
+    def reset(self) -> None:
+        """pyte's, but the cursor's attributes a Cell, where pyte's cursor starts with a Char."""
+        super().reset()
+        self.cursor.attrs = self.default_char
+
+    def set_link(self, address: str | None) -> None:
+        """A link that the program set, OSC 8, to the address, which the cells drawn from now on
+        carry; or none, None."""
+        self.cursor.attrs = self._attrs()._replace(link=address)
+
+    def link_at(self, column: int, line: int) -> str | None:
+        """The address of the link on this cell, if a program set one."""
+        return cast(Cell, self.buffer[line][column]).link
 
     def write_process_input(self, data: str) -> None:
         self._answer(data)
@@ -885,9 +991,16 @@ class _Screen(pyte.Screen):
         Ubuntu's, makes them the normal colour and bold, also a bright background (R_pyte). In
         `38;5;n` and `38;2;r;g;b` the numbers are a colour's, never an attribute.
 
-        `CSI ? … m` is no colour: pyte's own takes no `private`, and would fail."""
+        `CSI ? … m` is no colour: pyte's own takes no `private`, and would fail. The link stays,
+        also through SGR 0, which resets all of pyte's."""
         if private:
             return
+        link = self._attrs().link
+        self._rendition(*attrs)
+        if link is not None:
+            self.set_link(link)
+
+    def _rendition(self, *attrs: int) -> None:
         pyte_s: list[int] = []
         at = 0
         while at < len(attrs):
@@ -919,6 +1032,18 @@ class _Screen(pyte.Screen):
         as by a terminal that doesn't know it: pyte's own takes no `private`, and would fail."""
         if not private:
             super().report_device_status(mode)
+
+    def erase_characters(self, count: int | None = None) -> None:
+        with self._unlinked():
+            super().erase_characters(count)
+
+    def erase_in_line(self, how: int = 0, private: bool = False) -> None:
+        with self._unlinked():
+            super().erase_in_line(how, private)
+
+    def erase_in_display(self, how: int = 0, *args: Any, **kwargs: Any) -> None:
+        with self._unlinked():
+            super().erase_in_display(how, *args, **kwargs)
 
     def scroll_up(self, count: int | None = None) -> None:
         """SU, `CSI n S`: the lines between the margins go up by `count`, and blank ones come in
@@ -978,6 +1103,23 @@ class _Screen(pyte.Screen):
     def _margins(self) -> tuple[int, int]:
         return (self.margins.top, self.margins.bottom) if self.margins else (0, self.lines - 1)
 
+    def _attrs(self) -> Cell:
+        """The cursor's attributes, which the cells drawn next take: a Cell, see `reset`."""
+        return cast(Cell, self.cursor.attrs)
+
+    @contextmanager
+    def _unlinked(self) -> Iterator[None]:
+        """Erasing takes the cursor's attributes, but not its link."""
+        attrs = self._attrs()
+        if attrs.link is None:
+            yield
+            return
+        self.cursor.attrs = attrs._replace(link=None)
+        try:
+            yield
+        finally:
+            self.cursor.attrs = attrs
+
     def _from_top(self, act: Callable[[int | None], None], count: int | None) -> None:
         x, y = self.cursor.x, self.cursor.y
         self.cursor.y = self._margins()[0]
@@ -989,7 +1131,7 @@ class _Screen(pyte.Screen):
         whose `bce` tmux counts on: pyte leaves them in the default one."""
         if self.cursor.attrs.bg == "default":
             return
-        blank = self.cursor.attrs._replace(data=" ")
+        blank = self._attrs()._replace(data=" ", link=None)
         for y in rows:
             line = self.buffer[y]
             for x in range(self.columns):

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from horda.links import MOST_ADDRESS, Link, judge, link_at, local_app
+from horda.links import MOST_ADDRESS, Link, judge, link_at, local_app, set_link_at
 
 
 def find(lines: Sequence[Sequence[str]], column: int, line: int, columns: int = 40) -> Link | None:
@@ -116,6 +116,39 @@ def test_a_wide_character_takes_two_cells():
     # Its right half is the character's.
     assert find([cells], 18, 0) == found
     assert find([cells], 1, 0) is None
+
+
+PR = "https://example.com/pull/11"
+
+
+def find_set(
+    lines: Sequence[str], spans: Sequence[tuple[int, int, int]], column: int, line: int
+) -> Link | None:
+    """In a screen of these lines, 10 columns wide, with a link to PR on the cells of `spans`."""
+    rows = [list(text.ljust(10)) for text in lines]
+    on = {(x, y) for y, start, end in spans for x in range(start, end)}
+    return set_link_at(
+        lambda at: rows[at],
+        lambda x, y: PR if (x, y) in on else None,
+        len(rows),
+        column,
+        line,
+    )
+
+
+def test_a_link_that_a_program_set_has_all_the_cells_with_its_address():
+    found = find_set(["see PR #11", "now"], [(0, 4, 10)], 6, 0)
+    assert found == Link(PR, ((0, 4, 10),), from_program=True, shown=False)
+    assert find_set(["see PR #11", "now"], [(0, 4, 10)], 3, 0) is None
+    # Wrapped: from the end of a line on at the start of the next, as far as it goes.
+    lines = ["see https:", "//example.", "com/pull/1", "1 now"]
+    spans = [(0, 4, 10), (1, 0, 10), (2, 0, 10), (3, 0, 1)]
+    for column, line in ((4, 0), (5, 1), (0, 3)):
+        found = find_set(lines, spans, column, line)
+        assert found == Link(PR, tuple(spans), from_program=True, shown=True)
+    # Cells apart are links of their own, also with the same address.
+    found = find_set(["PR and PR"], [(0, 0, 2), (0, 7, 9)], 8, 0)
+    assert found is not None and found.spans == ((0, 7, 9),)
 
 
 @pytest.mark.parametrize(

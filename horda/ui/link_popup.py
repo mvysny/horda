@@ -3,7 +3,7 @@ hides, spelled out, with its host set apart, and a button that opens it; or what
 address, and nothing to open. See D_terminal_links and horda.links.judge."""
 
 from PySide6.QtCore import QElapsedTimer, QPoint, Qt, Signal
-from PySide6.QtGui import QFontMetrics, QGuiApplication
+from PySide6.QtGui import QFontMetrics, QGuiApplication, QMouseEvent
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from horda import links
@@ -90,6 +90,16 @@ class LinkPopup(QFrame):
     def dismiss(self) -> None:
         self.hide()
         self._judged = None
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        """A press beside the button is the popup's: else the terminal below it would take it."""
+        event.accept()
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        event.accept()
 
     def _opened(self) -> None:
         address = self.address
