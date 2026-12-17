@@ -78,6 +78,20 @@ in the container or a folder of its own, with the change undone there by `sed` b
 test imports kept: it must fail, and for the reason it is about. The test of the tabs' icons failed on Adwaita's own
 `#2e3436` before their colour was fixed, and passed after.
 
+## Flakes
+
+Each seen natively on Ubuntu, never alone and never in CI. If one comes back, catch what the window
+showed as the test waited, in a copy of the checkout, before changing anything.
+
+- `test_alt_and_a_digit_go_to_the_folder_that_has_it_and_open_it_if_it_has_no_tabs`: 2 of 4 full
+  runs on 2026-12-17, waiting for the terminal that comes back once the window opens again; then
+  none in 6, where it came back within half a second of the 10 that the test waits.
+- `test_the_recent_matches_come_first_and_not_again_after_them`: once in those 6, beside a gate
+  in a container.
+- `test_a_page_asks_nobody_while_ssh_is_down`: once in those 6, something connected to the test's
+  listener on the page's port while ssh was down, which would have got the page's cookie. Who is
+  still unseen.
+
 ## What the tests' desktop lacks
 
 - **No icon theme.** Qt there takes `hicolor`, which has none of Adwaita's icons, so
