@@ -387,6 +387,14 @@ as they change by the week.
 - Idle, also with a diff of 20,000 lines shown, it has no processes under it. **[verified 2026-12-15, same]**
 - `q` ends it with 0. **[verified 2026-12-15, same, by the session that ended with it]**
 
+## R_opencode_path — Where does OpenCode's installer put it, and which login shells find it there?
+
+- It installs into `~/.opencode/bin`, and adds that folder to the PATH in the first file of the user's shell, by `$SHELL`, that exists: for bash `~/.bashrc`, `~/.bash_profile`, `~/.profile` and then XDG's; for zsh `~/.zshrc` and the like; for fish `fish_add_path` in `~/.config/fish/config.fish`. **[src, opencode.ai/install, read 2026-12-17]**
+- Ubuntu's `~/.bashrc` returns at its start unless the shell is interactive, and its `~/.profile` reads it: with that line at its end, `bash -l -c "command -v opencode"` finds none, `bash -i -c` finds it. **[verified 2026-12-17, Ubuntu 26.04's `/etc/skel`]**
+- Fedora's `~/.bashrc` has no such return, and its `~/.bash_profile` reads it: a login bash finds it. **[verified 2026-12-17, Fedora 45's `/etc/skel`, in a container]**
+- fish finds it as a login shell, also when the folder is in `fish_user_paths` rather than `config.fish`. **[verified 2026-12-17, fish 4.2.1]**
+- `opencode --continue` takes up the last session. **[verified 2026-12-17, OpenCode 2.5.1, `--help`]**
+
 ## R_touchpad_scrolling — What do GTK, VTE, WebKit, Qt and VS Code make of a touchpad's scroll?
 
 - GTK gives a touchpad's scroll in pixels, and a mouse wheel's in clicks: `Gtk.EventControllerScroll.get_unit()` is `SURFACE` or `WHEEL`. **[docs, `GdkScrollUnit`; verified 2026-12-14, GTK 4.24.2, mutter 51.2]**
