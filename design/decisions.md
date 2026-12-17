@@ -353,7 +353,7 @@ qtermwidget reads them (`D_qtermwidget`).
 
 The clipboard is no VM's, but what a VM's page put there may be in it: a paste can't end bracketed
 paste early, and run what follows as typed, in either terminal
-(`horda.ui.terminal_view.paste_text`).
+(`horda.ui.terminal_input.paste_text`).
 
 A title is the VM's words, as the name of a session made by hand is (`D_terminal_tmux`): shown as
 text, without controls or the marks that turn text around, and cut short (`Terminal.title`). A VM
