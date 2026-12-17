@@ -65,8 +65,10 @@ def tmux(monkeypatch: pytest.MonkeyPatch) -> Iterator[Tmux]:
 
 def attached(tmux: Tmux, *options: str, on_outdated: Callable[[], None] = lambda: None) -> Terminal:
     """A terminal that shows the session `t`, attached as Horda attaches; `options` are tmux's
-    server's."""
-    tmux("-f", "/dev/null", "new-session", "-d", "-s", "t", "-x", str(COLUMNS), "-y", str(LINES))
+    server's. Its shell starts in `/`, so that its prompt is one line, wherever the tests run:
+    the path of a worktree wraps it."""
+    size = ["-x", str(COLUMNS), "-y", str(LINES)]
+    tmux("-f", "/dev/null", "new-session", "-d", "-s", "t", "-c", "/", *size)
     for option in options:
         tmux("set", "-s", *option.split())
     terminal = Terminal(COLUMNS, LINES, lambda: None, lambda status: None, on_outdated=on_outdated)
