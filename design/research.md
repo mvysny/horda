@@ -217,26 +217,12 @@ as they change by the week.
 - Enter in its size field takes no font either. **[verified 2026-12-14, same]**
 - Once the dialog of a `Gtk.FontDialogButton` closed, its window has no focus at all: keys go nowhere, and Escape no longer reaches an `Adw.Dialog` that holds the button. **[verified 2026-12-14, GTK 4.24.2, libadwaita 1.10.0]**
 
-## R_vte — What does VTE do with the program it runs, and with what that program prints?
+## R_vte — What does VTE, GNOME's terminal widget, give the program that it runs?
 
-- OSC 52, which asks the terminal to set or read the clipboard, is ignored, for the primary selection too: nothing is set, and a request to read gets no answer. **[verified 2026-12-14, VTE 0.84.1]**
-- `CSI 21 t` and `CSI 20 t`, which ask for the title, get an empty one back, `ESC ] l ESC \`, whatever the program set. **[verified 2026-12-14, same]**
-- Links (OSC 8), sixel pictures and OSC 777's notifications are off until the app turns them on: `allow-hyperlink`, `enable-sixel` and `enable-legacy-osc777` are false. **[verified 2026-12-14, same]**
-- The title (OSC 2) and the folder (OSC 7) that a program sets are kept as properties, and `termprop-changed` tells of them. **[verified 2026-12-14, same]**
-- Questions about the terminal itself are answered to the program: its kind (`CSI c`), its colours (OSC 10), its settings (DECRQSS). **[verified 2026-12-14, same]**
-- `child-exited` gives the status as waitpid() does: `exit 255` is 65280, an end by SIGTERM is 15. **[verified 2026-12-14, same]**
-- `spawn_async` gives the program `TERM=xterm-256color`, `COLORTERM=truecolor` and `VTE_VERSION`, and the rest of the app's environment. **[verified 2026-12-14, same]**
+- `spawn_async` gives the program `TERM=xterm-256color`, `COLORTERM=truecolor` and `VTE_VERSION`, and the rest of the app's environment. **[verified 2026-12-14, VTE 0.84.1]**
 - Unless told otherwise it keeps 512 lines to scroll back through, and its font is `monospace` at 10 points. **[verified 2026-12-14, same]**
-- `set_font_scale()` multiplies the font's size, and each cell grows with it. **[verified 2026-12-14, same]**
 - `reset(False, False)` turns off what a program switched on, as DECRQM (`CSI ? Pm $ p`) answers: the cursor shows again, the mouse (1000, 1006) and the cursor keys' application mode go off. **[verified 2026-12-14, same]**
-- It keeps the screen of its own that a program switched to with `CSI ? 1049 h`, though DECRQM says 1049 is off. `CSI ? 1049 l` goes back to the normal screen, to where the cursor was before; on the normal screen it changes nothing. `47` and `1047` go back too, but keep the column of the program's cursor. **[verified 2026-12-14, same]**
-- `feed()` takes the text in a moment later, on the main loop; `reset()` acts at once. **[verified 2026-12-14, same]**
-- Shift+Page Up and Shift+Page Down go to a program on the screen of its own, as tmux is, which reads them as `S-PPage` and `S-NPage`. **[verified 2026-12-15, VTE 0.84.1, tmux 3.8]**
-- A terminal has no pty until `spawn_async` makes one, and drops the keys typed before that, focused or not: no `commit` signal, nothing reaches any program. **[verified 2026-12-15, VTE 0.84.1]**
-- Given one with `pty_new_sync` and `set_pty`, it writes the keys typed there; `Vte.Pty.spawn_async` starts a program in that pty, which reads them once it runs, and `watch_child` then brings `child-exited`. The program's environment is as with `spawn_async`: `TERM=xterm-256color`, `COLORTERM=truecolor`, `VTE_VERSION`. **[verified 2026-12-15, same]**
-- In Python, `Vte.Pty.spawn_async` takes the child setup's data after the function, as `spawn_async` does, though its signature as PyGObject prints it leaves it out. **[verified 2026-12-15, same]**
-- `set_pty(None)` on a terminal that has a pty and runs nothing in it crashes the app, in `vte_terminal_set_pty`. **[verified 2026-12-15, same]**
-- A pty that is canonical, with `ECHO` off, keeps a line typed into it before any program reads; a program that switches it to raw mode then reads the line, Enter as `\n`, and also half a line. **[verified 2026-12-15, same, Linux 7.0]**
+- A terminal has no pty until `spawn_async` makes one, and drops the keys typed before that, focused or not: no `commit` signal, nothing reaches any program. **[verified 2026-12-15, same]**
 
 ## R_pyte — What does pyte make of what tmux sends a terminal, and how quickly?
 
@@ -255,6 +241,8 @@ as they change by the week.
 - It answers DA with `CSI ? 6 c`, a VT102, also to `CSI > c`, and DSR 5 and 6. OSC 10 and 11, which ask for the colours, it leaves unanswered. **[src: pyte 0.8.2]**
 - Of an OSC's number it reads the first digit alone: OSC 0 and 2 go to `Screen.set_title`, OSC 0 and 1 to `Screen.set_icon_name`, and so do OSC 10 and 11, with what follows the second digit, `;?`. The title is what comes before BEL or ST, control characters and all. **[src: pyte 0.8.0 and 0.8.2, `Stream._parser_fsm`]**
 - OSC 8, a link that a program sets, it drops whole, ended by BEL or by ST: `ESC ] 8 ; ; https://… BEL PR #11 ESC ] 8 ; ; BEL` leaves `PR #11` and nothing of the link. **[verified 2026-12-17, pyte 0.8.2]**
+- OSC 52, which asks to set or read the clipboard, the primary selection too, and OSC 9 and OSC 777, which ask for a desktop notification, it drops whole: nothing is drawn, and nothing answered. **[src: pyte 0.8.0 and 0.8.2, `Stream._parser_fsm`; verified 2026-12-17, pyte 0.8.0 and 0.8.2]**
+- It has none of xterm's window operations, `CSI … t`, which go to `Screen.debug`, a no-op: a request for the title, `CSI 21 t` or `CSI 20 t`, or for the size, `CSI 18 t` or `CSI 14 t`, gets no answer, and after `CSI 8 ; 50 ; 200 t` the screen is the size it was. **[src: pyte 0.8.0 and 0.8.2, `Stream.csi`, `Screen.debug`; verified 2026-12-17, same]**
 - A BEL on its own it hands to `Screen.bell`, which does nothing; one that ends an OSC, such as a title, ends it and rings nothing. **[src: pyte 0.8.2, `Stream._parser_fsm`; verified 2026-12-16, pyte 0.8.0 and 0.8.2]**
 - As it attaches to a terminal that says it is `xterm-256color`, tmux sends: its screen of its own (1049), DECCKM and DECKPAM, bracketed paste (2004), the dark-or-light reports (2031, `CSI ? 996 n`), DA, DA2, XTVERSION, DECRQM for synchronized output (2026), OSC 10 and 11, and with `mouse` on, 1000, 1002 and 1006. **[verified 2026-12-16, tmux 3.8]**
 - A sixel picture in a pane, tmux shows a terminal without sixel as `SIXEL IMAGE (1x1)`, written to that terminal alone, not into the pane. **[verified 2026-12-16, tmux 3.8]**
@@ -308,6 +296,7 @@ as they change by the week.
 - `posix_spawn` carries out the attributes, `POSIX_SPAWN_SETSID` among them, before the file actions. **[docs: posix_spawn(3), which lists the session among neither]** A pty's other side that a file action opens by its name is then the program's terminal: it gets SIGWINCH when the pty's size changes, and `ps -o tty=` names it. **[verified 2026-12-16, glibc on Fedora 45, `tests/test_terminal.py`]**
 - Python ignores SIGPIPE and SIGXFSZ, and a program that it starts inherits that unless they are set back to their defaults, as subprocess's `restore_signals` does. **[docs: Python's `subprocess`]**
 - `GLibUnix.fd_add_full` is there in GLib 2.88 and 2.90; `GLib.unix_fd_add_full` warns that it is deprecated in PyGObject 3.58. **[verified 2026-12-16, Ubuntu 26.04, Fedora 45]**
+- A pty that is canonical, with `ECHO` off, keeps a line typed into it before any program reads; a program that switches it to raw mode then reads the line, Enter as `\n`, and also half a line. **[verified 2026-12-15, Linux 7.0]**
 
 ## R_shell_folder — How can a program find out where a shell in another terminal is?
 
@@ -396,10 +385,10 @@ as they change by the week.
 
 ## R_tmux_scrolling — How does a terminal that shows tmux scroll back?
 
-- tmux draws on the terminal's own screen for programs (`smcup`), which in VTE has no scrollback. **[verified 2026-12-14, tmux 3.8, VTE 0.84.1]**
-- With `mouse on`, the wheel over VTE puts tmux into copy mode, scrolled back through the pane's history. **[verified 2026-12-14, same]**
+- tmux draws on the terminal's screen for programs (`smcup`), of which qtermwidget keeps no history: of `seq 1 300` in a pane, nothing reached it, nor at the next attach. **[verified 2026-12-17, tmux 3.8, qtermwidget 2.5.0, in a Fedora 45 container, offscreen]**
+- With `mouse on`, a wheel event that the terminal sends tmux puts it into copy mode, scrolled back through the pane's history. **[verified 2026-12-14, tmux 3.8, in VTE 0.84.1]**
 - There each wheel event that tmux gets scrolls 5 lines: `send-keys -X -N 5 scroll-up`. **[verified 2026-12-14, tmux 3.8, `list-keys -T copy-mode`]**
-- With `terminal-overrides ',xterm-256color:smcup@:rmcup@'` and the status bar off, tmux draws on the normal screen, and the lines that scroll off go into VTE's scrollback; but not all of them, as tmux redraws the screen rather than scrolling it line by line. Of the 277 lines that `seq 1 300` scrolled off in one go, 25 got there. Each attach puts the whole screen there once more. **[verified 2026-12-14, same]**
+- With `terminal-overrides ',xterm-256color:smcup@:rmcup@'` and the status bar off, tmux draws on the normal screen, and the lines that scroll off go into the terminal's history only where tmux scrolls the screen line by line; a fast output it redraws instead. Of the 270 lines that `seq 1 300` scrolled off in one go, none reached qtermwidget's history; printed one every 20 ms, every one did. Each attach puts the whole screen there once more. **[verified 2026-12-17, tmux 3.8, qtermwidget 2.5.0, in a Fedora 45 container, offscreen]**
 
 ## R_lazygit — What does lazygit do with its folder, its processes and its end?
 

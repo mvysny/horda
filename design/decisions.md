@@ -507,7 +507,8 @@ outlive the connection: a suspend of this computer, a crash of the network, Hord
 makes the session first, without a terminal, and then attaches to it, at first as at every later
 connection; that way it knows a session that is gone, after a restart of the VM, from one that was
 never made, and says so instead of making another one. The tab bar lists the sessions, so tmux's
-status bar is off; its mouse is on, as the wheel would otherwise not scroll back at all
+status bar is off; its mouse is on, as the wheel would otherwise not scroll back at all: tmux keeps
+what scrolled off, not the terminal, see below, and the wheel scrolls back through it
 (`R_tmux_scrolling`).
 
 The session takes only the keys of `horda/tmux.conf`, a key table that it names, without a prefix:
@@ -544,9 +545,11 @@ behind the tab bar's back (`R_tmux`). A grouped session for each tab has a curre
 own, but that is a session a tab again, with a list of windows shared besides.
 Why not tmux's control mode (`-CC`), with which iTerm2 shows tmux's windows as tabs of its own: Horda
 would read what the VM prints, on the host, as a terminal does, which `D_terminal_escapes` rules
-out. Why not let VTE scroll back, with tmux drawing on the normal screen (`smcup@:rmcup@`): tmux
-redraws the screen rather than passing the output on, so VTE's scrollback loses most of a fast
-output and gets the whole screen once more at every attach (`R_tmux_scrolling`).
+out. Why not let the terminal keep what scrolled off, as qtermwidget could, with tmux drawing on
+the normal screen (`smcup@:rmcup@`): tmux redraws the screen rather than passing the output on, so
+the history gets none of a fast output, and the whole screen once more at every attach
+(`R_tmux_scrolling`); Horda's own drawing would need a history of its own besides. So
+qtermwidget's history is off.
 
 ## D_terminal_folder — Why does a new terminal look in the VM for its folder rather than hear it from the shell?
 
@@ -556,12 +559,12 @@ for a VM's row, and its Terminal button, in the VM's home folder: where the owne
 VM, and where a script there may call its neighbours as `./other`. Each session's shell has a mark of Horda's own in its environment, and the
 new terminal's command looks in the VM for the oldest process with that mark, which is the shell, and
 goes to its folder (`R_shell_folder`). Where the shell is never leaves the VM, and the command holds
-nothing of it. Why not the folder that the shell reports (OSC 7), which VTE keeps: fish 4 reports it,
-but bash only with VTE's script in the VM, a desktop package, and with `VTE_VERSION`, which ssh
-doesn't pass on, so Horda would depend on how each VM is set up. That folder would also be the VM's
-word, so it would have to go into the command as base64 as well. Why not the folder of the program
-the shell runs, as tmux does: an agent stays where it was started, and a build tool's folder would
-be a surprise. Why not ask the VM over a connection of its own: one more ssh for each terminal, and
+nothing of it. Why not the folder that the shell reports (OSC 7), which Horda could read from what
+the shell prints, as it reads the title: fish 4 reports it, but bash only with VTE's script in the
+VM, a desktop package, and with `VTE_VERSION`, which ssh doesn't pass on, so Horda would depend on
+how each VM is set up. That folder would also be the VM's word, so it would have to go into the
+command as base64 as well. Why not the folder of the program the shell runs, as tmux does: an agent
+stays where it was started, and a build tool's folder would be a surprise. Why not ask the VM over a connection of its own: one more ssh for each terminal, and
 the answer would again be the VM's word.
 
 A code tab's folder, from the page's address or from the list of folders, comes from the VM and
@@ -609,8 +612,8 @@ in sight (`R_tmux`). Why not `lazygit -p` and the folder: it refuses a folder in
 where lazygit run from that folder finds it (`R_lazygit`).
 
 lazygit's copying to the clipboard and its opening of links in a browser don't reach the host:
-VTE ignores the one (`R_vte`) and the VM has no screen for a browser. They stay off, as every
-terminal's do (`D_terminal_escapes`).
+neither terminal takes the one (`R_qtermwidget`, `R_pyte`) and the VM has no screen for a browser.
+They stay off, as every terminal's do (`D_terminal_escapes`).
 
 ## D_claude — Why does Alt+T C open Claude Code in a tab as lazygit's is, another each time, with nothing of Claude Code's own but its name and an icon?
 

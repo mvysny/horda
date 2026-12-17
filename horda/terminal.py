@@ -455,7 +455,7 @@ class Program:
 
     def hold_keys(self) -> None:
         """Makes the pty that the program will run in now, so that keys typed meanwhile wait
-        there, unechoed, as the program shows them once it reads them (R_vte). Raises OSError."""
+        there, unechoed, as the program shows them once it reads them (R_pty). Raises OSError."""
         if self._pty is None:
             self._pty = _Pty(self._size, self._readable, self._on_dropped, quiet=True)
             self._pty.pause(self._paused)

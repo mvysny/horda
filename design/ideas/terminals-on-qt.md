@@ -9,7 +9,6 @@ the last commit before the move.
 2. The tests of `test_terminal_tab.py` run against both drawings; today they run against Horda's
    own, and `test_qterm_view.py` has a few of qtermwidget's. The colours and the font of the
    preferences among them: `background` reads a pixel of Horda's own.
-3. What D_terminal_tmux and R_vte say of VTE, rewritten for qtermwidget and pyte.
 
 To see on the laptop: lazygit's diff scrolled with the touchpad, a long Claude Code chat, an input
 method and dead keys, a display scaled up; in both drawings. The preferences' Terminal tab: a font
