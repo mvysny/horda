@@ -1,12 +1,12 @@
 """One box: how busy it is, and its VMs."""
 
-import logging
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QMenu, QProgressBar, QWidget
 
-from horda import boxes, process, shell, ssh, wake
+from horda import shell
+from horda.box_watch import BoxWatch
 from horda.boxes import VM, Box, Report
 from horda.colours import Colours
 from horda.folders import Listing
@@ -14,21 +14,13 @@ from horda.guard import Guard
 from horda.ui.rows import Group, MenuButton, dim, label, tooltip
 from horda.ui.vm_row import VMRow
 
-RECONNECT_SECONDS = 5
 METER = 1000
 """What a full meter counts."""
 
-QUIET_SECONDS = 5
-"""How long the box's connection may say nothing after this computer woke up, with a report due
-every two seconds, before it is taken for dead and made anew. Its clients would otherwise wait for
-it until ssh noticed, 15 seconds, before connecting by themselves (R_ssh_master)."""
-
 
 class BoxGroup(Group):
-    """Watches its box from the start until `stop`, and connects again if that breaks.
-
-    The connection that brings the reports is the box's master, which every other connection to the
-    box goes through, and those to its VMs: see D_shared_connections.
+    """Its box's reports, from the start until `stop`, which a BoxWatch brings: how busy the box
+    is, its VMs, and why there is no report, if there isn't.
 
     `on_folders` is called when a VM's folders changed, or `vms`, `problems` or `looking`;
     `on_sessions` gets a VM's tmux sessions, `on_terminal` a VM for a terminal, see VMRow;
@@ -56,13 +48,6 @@ class BoxGroup(Group):
         self._rows: dict[str, VMRow] = {}
         self._shown: list[str] = []
         self._last: Report | None = None
-        self._lines: list[str] = []
-        self._stop: Callable[[], None] | None = None
-        self._stopped = False
-        self._quiet = QTimer(self, singleShot=True, interval=QUIET_SECONDS * 1000)
-        """After a wake, makes the connection anew unless a report comes first."""
-        self._quiet.timeout.connect(self._too_quiet)
-        self._unwake = wake.watch(self._woken)
 
         self._cpu = _meter("CPU")
         self._memory = _meter("RAM")
@@ -84,7 +69,7 @@ class BoxGroup(Group):
         dim(self._note)
         self.add(self._problem)
         self.add(self._note)
-        self._watch()
+        self._watch = BoxWatch(box, self._show, self._complain, self._lost)
 
     @property
     def vms(self) -> list[VM]:
@@ -128,76 +113,19 @@ class BoxGroup(Group):
 
     def stop(self) -> None:
         """The box is gone from the list, or the window closed: no more watching."""
-        self._stopped = True
-        self._unwake()
-        self._unwake = lambda: None
-        self._unwatch()
+        self._watch.stop()
         for row in self._rows.values():
             row.stop()
 
-    def _watch(self) -> None:
-        if self._stopped:
-            return
-        socket = ssh.box_socket(self.box)
-        if socket is not None:
-            try:
-                ssh.fresh_socket(socket)
-            except OSError as e:
-                # The other connections then go alone, as each would without a master.
-                logging.getLogger(__name__).warning("%s shares no connection: %s", self.box.name, e)
-        command = ssh.on_box(self.box, boxes.REPORT_COMMAND, master=True)
-        self._stop = process.follow(command, self._got_line, self._lost)
-
-    def _unwatch(self) -> None:
-        if self._stop is not None:
-            self._stop()
-            self._stop = None
-        self._forget_socket()
-        self._quiet.stop()
-
-    def _forget_socket(self) -> None:
-        """A killed ssh leaves its socket behind, and the clients would say so in their output
-        before connecting by themselves (R_ssh_master)."""
-        socket = ssh.box_socket(self.box)
-        if socket is not None:
-            socket.unlink(missing_ok=True)
-
-    def _woken(self) -> None:
-        """The connection may be dead, and ssh would take a while to notice."""
-        if self._stop is not None and not self._quiet.isActive():
-            self._quiet.start()
-
-    def _too_quiet(self) -> None:
-        """Its clients that wait for it connect by themselves once it is gone. A connection that
-        lasted the suspend is kept, with the pages that go through it."""
-        self._unwatch()
-        self._watch()
-
-    def _got_line(self, line: str) -> None:
-        self._quiet.stop()  # it still answers
-        if line == "report":
-            self._lines = []
-        elif line == "end":
-            try:
-                self._show(boxes.parse_report(self.box, self._lines))
-            except ValueError as e:
-                self._complain(str(e))
-        else:
-            self._lines.append(line)
-
-    def _lost(self, reason: str) -> None:
-        """The connection ended: say why, and drop what may no longer be true."""
-        self._stop = None
-        self._forget_socket()
-        self._quiet.stop()
+    def _lost(self, problem: str) -> None:
+        """The connection ended: says why, and drops what may no longer be true."""
         self._last = None
         for bar, name in ((self._cpu, "CPU"), (self._memory, "RAM")):
             bar.setValue(0)
             bar.setFormat(name)
         self._show_vms(())
         self._note.setVisible(False)
-        self._complain(ssh.advice_for_box(self.box, reason))
-        QTimer.singleShot(RECONNECT_SECONDS * 1000, self, self._watch)
+        self._complain(problem)
 
     def _show(self, report: Report) -> None:
         first = self._last is None

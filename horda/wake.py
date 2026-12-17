@@ -1,4 +1,5 @@
-"""This computer waking up from a suspend, as logind tells of it."""
+"""This computer waking up from a suspend, as logind tells of it, and whether a connection still
+answers after it."""
 
 import logging
 from collections.abc import Callable
@@ -29,3 +30,36 @@ def watch(on_woken: Callable[[], None]) -> Callable[[], None]:
         None, Gio.DBusSignalFlags.NONE, signalled,
     )  # fmt: skip
     return lambda: bus.signal_unsubscribe(subscription)
+
+
+class Quiet:
+    """Whether a connection still answers after this computer woke up: `woken` gives it `seconds`,
+    unless it has them already, and `heard`, which its next line calls, ends them; once they
+    passed with nothing heard, `on_quiet` is called, to make the connection anew. A connection
+    that died in the suspend would otherwise keep those that wait for it until ssh noticed, 15
+    seconds (R_ssh_master). Every callback is on the main loop."""
+
+    def __init__(self, seconds: int, on_quiet: Callable[[], None]) -> None:
+        self._seconds = seconds
+        self._on_quiet = on_quiet
+        self._source = 0
+
+    @property
+    def waiting(self) -> bool:
+        """Whether it waits for the connection to say something."""
+        return bool(self._source)
+
+    def woken(self) -> None:
+        if not self._source:
+            self._source = GLib.timeout_add_seconds(self._seconds, self._quiet)
+
+    def heard(self) -> None:
+        """The connection said something, or is gone: nothing more to wait for."""
+        if self._source:
+            GLib.source_remove(self._source)
+            self._source = 0
+
+    def _quiet(self) -> bool:
+        self._source = 0
+        self._on_quiet()
+        return False  # once

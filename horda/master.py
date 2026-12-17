@@ -54,8 +54,8 @@ class Master:
         self._retired: list[Callable[[], None]] = []
         """What ends the connections that take no new sessions, ended with the last terminal."""
         self._waiting: list[tuple[OnReady, Callable[[str], None]]] = []
-        self._quiet = 0
-        """After a wake, the timer that makes the connection anew unless it says something first."""
+        self._quiet = wake.Quiet(QUIET_SECONDS, self._too_quiet)
+        """After a wake, makes the connection anew unless it says something first."""
         self._unwake: Callable[[], None] = lambda: None
 
     def hold(self) -> Callable[[], None]:
@@ -89,7 +89,7 @@ class Master:
         answers, or once it was made anew. Only while held."""
         if self._route is not None and self._guard.only_clean and not self._route.clean:
             self._retire()
-        if self._route is not None and not self._quiet:
+        if self._route is not None and not self._quiet.waiting:
             route, socket = self._route, str(self._socket)
 
             def answer() -> bool:
@@ -138,7 +138,7 @@ class Master:
             nonlocal up
             if attempt != self._attempt:
                 return
-            self._stop_waiting()
+            self._quiet.heard()
             if not up:
                 up = True
                 self._connecting = False
@@ -189,23 +189,16 @@ class Master:
         if self._socket is not None:
             self._socket.unlink(missing_ok=True)
         self._route = self._socket = None
-        self._stop_waiting()
+        self._quiet.heard()
 
     def _woken(self) -> None:
         """The connection may be dead, and ssh would take a while to notice."""
-        if self._stop is not None and not self._quiet:
-            self._quiet = GLib.timeout_add_seconds(QUIET_SECONDS, self._too_quiet)
+        if self._stop is not None:
+            self._quiet.woken()
 
-    def _too_quiet(self) -> bool:
+    def _too_quiet(self) -> None:
         """The sessions that went through it connect by themselves once it is gone; those that
         asked for it since the wake get a new one."""
-        self._quiet = 0
         self._end()
         if self._waiting:
             self._connect()
-        return False  # once
-
-    def _stop_waiting(self) -> None:
-        if self._quiet:
-            GLib.source_remove(self._quiet)
-            self._quiet = 0
