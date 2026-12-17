@@ -36,10 +36,11 @@ from horda.folders import Folder
 from horda.gpu import Gpu
 from horda.guard import Guard
 from horda.master import Master
-from horda.shell import MOST_SESSIONS, Session
+from horda.shell import MOST_SESSIONS, Program, Session
 from horda.state import StateError
 from horda.tab_groups import Group, arranged
 from horda.tab_keys import TabKeys
+from horda.terminal import Status
 from horda.terminal_drawing import TerminalDrawing
 from horda.terminal_style import TerminalStyle
 from horda.ui.action_menu import Action, ActionMenu, Run
@@ -56,6 +57,7 @@ from horda.ui.watch import follow_window
 
 ICON = Path(__file__).parent / "icon.svg"
 LAZYGIT = Path(__file__).parent / "lazygit-symbolic.svg"
+CLAUDE = Path(__file__).parent / "claude-symbolic.svg"
 
 DIGIT_KEYS = range(10, 19)
 """The keys 1 to 9 by their place, whatever the layout: Linux's key codes plus 8, as XKB has
@@ -68,8 +70,11 @@ PAGE_KEYS = (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown)
 ARROWS = (Qt.Key.Key_Left, Qt.Key.Key_Right)
 """The keys that, with Alt, go to the tab before and after, as the preferences say: D_keys."""
 
-IDE_RANK, LAZYGIT_RANK, TERMINAL_RANK = range(3)
-"""The ranks of a group's pages: code-server first, then lazygit, then the terminals."""
+IDE_RANK, LAZYGIT_RANK, CLAUDE_RANK, TERMINAL_RANK = range(4)
+"""The ranks of a group's pages: code-server first, then lazygit, Claude Code, the terminals."""
+
+CLAUDE_APP = "claude-code"
+"""What Claude Code calls itself when it says what it does, see D_claude."""
 
 ZOOM_IN = (Qt.Key.Key_Equal, Qt.Key.Key_Plus)
 ZOOM_OUT = (Qt.Key.Key_Minus,)
@@ -102,16 +107,33 @@ def lazygit_icon() -> QIcon:
     return symbolic(QIcon(str(LAZYGIT)).pixmap(32, 32))
 
 
+@cache
+def claude_icon() -> QIcon:
+    """Horda's own: an asterisk, as Claude Code's title has, in the colour of the window's text."""
+    return symbolic(QIcon(str(CLAUDE)).pixmap(32, 32))
+
+
+def terminal_page_icon(terminal: TerminalTab) -> QIcon:
+    """lazygit's or Claude Code's for a session made for it; else Claude Code's while the program
+    in the session says it is Claude Code, and a terminal's. See D_claude."""
+    if terminal.program is Program.LAZYGIT:
+        return lazygit_icon()
+    status = terminal.status
+    if terminal.program is Program.CLAUDE or (status is not None and status.app == CLAUDE_APP):
+        return claude_icon()
+    return terminal_icon()
+
+
 class Window(QWidget):
     """Tabs in the title bar, the projects first; or what is wrong if the saved state is unusable.
 
     The other tabs come in groups, each a folder's, or a VM's own, its label first: code-server's
-    tab says `IDE`, lazygit's has a branch alone, and a terminal's has a terminal's icon and the
-    title its program set, or else its folder's name. Each tab is tinted with the colour of its VM.
-    See D_tab_groups. Every page and every terminal is zoomed as far as the others, and every
-    terminal has the theme and the font of the preferences. The window draws its own frame, with
-    the title bar, so that the tabs take no row of their own: dragging the bar moves the window,
-    and its edge resizes it.
+    tab says `IDE`, lazygit's has a branch alone, and a terminal's has a terminal's icon, or Claude
+    Code's, and the title its program set, or else its folder's name. Each tab is tinted with the
+    colour of its VM. See D_tab_groups. Every page and every terminal is zoomed as far as the
+    others, and every terminal has the theme and the font of the preferences. The window draws its
+    own frame, with the title bar, so that the tabs take no row of their own: dragging the bar
+    moves the window, and its edge resizes it.
     """
 
     def __init__(self, state_path: Path) -> None:
@@ -441,17 +463,17 @@ class Window(QWidget):
             )
             return given.get(vm.id) or local_port(vm, given.values()), problem
 
-    def _open_terminal(self, lazygit: bool = False) -> None:
+    def _open_terminal(self, program: Program | None = None) -> None:
         """In the VM and the folder of the tab that is shown, in its group, whatever folder the
         terminal starts in; from a terminal, where its shell is now. From Projects, at the row that
-        has the focus, see ProjectsTab.chosen, and lazygit never: it would be in the home folder of
-        a VM's row. With `lazygit`, lazygit runs there rather than a shell.
+        has the focus, see ProjectsTab.chosen, and a program never: it would be in the home folder
+        of a VM's row. With a `program`, lazygit or Claude Code runs there rather than a shell.
         """
         shown = self._tabs.selected()
         tab = None if shown is None else shown.widget
         if tab is self._projects:
             chosen = self._projects.chosen()
-            if chosen is not None and not lazygit:
+            if chosen is not None and program is None:
                 self._open_terminal_in(*chosen)
             return
         if shown is None or not isinstance(shown.group, Group):
@@ -464,7 +486,7 @@ class Window(QWidget):
                 tab.shown_folder(),
                 self._master(vm),
                 self._apps_of(vm),
-                lazygit=lazygit,
+                program=program,
                 group=group.folder,
                 qtermwidget=self._drawing.qtermwidget,
             )
@@ -475,7 +497,7 @@ class Window(QWidget):
                 self._master(tab.vm),
                 self._apps_of(tab.vm),
                 follow=tab.mark,
-                lazygit=lazygit,
+                program=program,
                 group=group.folder,
                 qtermwidget=self._drawing.qtermwidget,
             )
@@ -499,7 +521,11 @@ class Window(QWidget):
 
     def _open_lazygit(self) -> None:
         """Alt+A's G alone: no key of its own, see D_lazygit."""
-        self._open_terminal(lazygit=True)
+        self._open_terminal(Program.LAZYGIT)
+
+    def _open_claude(self) -> None:
+        """Alt+A's C alone, another each time: no key of its own, see D_claude."""
+        self._open_terminal(Program.CLAUDE)
 
     def _open_code(self) -> None:
         """From a terminal, shows its group's code-server, as after its tab was closed, and opens
@@ -553,6 +579,7 @@ class Window(QWidget):
             Action("New Terminal", self._open_terminal if in_vm or at_row else None, "Alt+T"),
             Action("Open in code-server", self._open_code if in_terminal else None, "Alt+I"),
             Action("Open in lazygit", self._open_lazygit if in_vm else None, "G"),
+            Action("Open in Claude Code", self._open_claude if in_vm else None, "C"),
             Action("Close Tab", self._close_shown if in_vm else None, "Ctrl+Alt+W"),
             Action("Close Project", self._close_group if in_vm else None, "P"),
             Action("Go to Projects", self._show_projects if in_vm else None, "Alt+0"),
@@ -618,11 +645,12 @@ class Window(QWidget):
 
     def _add_terminal(self, terminal: TerminalTab, group: Group) -> Page:
         """In `group`. Its title names the folder it started in, which it keeps, and its icon says
-        it is a terminal, or lazygit, as its tooltip does too; its subtitle, which its tab shows in
-        place of the title, is the terminal's title, see D_terminal_escapes. lazygit's tab has its
-        icon alone. A bell rung in it marks its tab until it is seen, see TabView.ring, and what
-        the program in it says it does shows on its tab, see TabView.report; the first terminal
-        whose VM's tmux passes on nothing of it says so in a toast, once a run (D_program_status).
+        it is a terminal, lazygit or Claude Code, as its tooltip does too for a session made for a
+        program; its subtitle, which its tab shows in place of the title, is the terminal's title,
+        see D_terminal_escapes. lazygit's tab has its icon alone. A bell rung in it marks its tab
+        until it is seen, see TabView.ring, and what the program in it says it does shows on its
+        tab, see TabView.report; the first terminal whose VM's tmux passes on nothing of it says so
+        in a toast, once a run (D_program_status).
         It closes once its session ended, and before that, ends the session, see
         TerminalTab.end."""
         if terminal.fallback is not None and not self._said_fallback:
@@ -633,32 +661,49 @@ class Window(QWidget):
         terminal.set_theme(self._style.theme)
         terminal.set_font(self._style.font)
         vm = terminal.vm
-        program = " · lazygit" if terminal.lazygit else ""
+        lazygit = terminal.program is Program.LAZYGIT
+        program: dict[Program | None, str] = {
+            Program.LAZYGIT: " · lazygit",
+            Program.CLAUDE: " · Claude Code",
+        }
+        rank: dict[Program | None, int] = {
+            Program.LAZYGIT: LAZYGIT_RANK,
+            Program.CLAUDE: CLAUDE_RANK,
+        }
         page = Page(
             terminal,
-            "" if terminal.lazygit else terminal.name,
-            tooltip=f"{vm.label} · {terminal.where}{program}",
-            icon=lazygit_icon() if terminal.lazygit else terminal_icon(),
+            "" if lazygit else terminal.name,
+            tooltip=f"{vm.label} · {terminal.where}{program.get(terminal.program, '')}",
+            icon=terminal_page_icon(terminal),
             closing=terminal.end,
             group=group,
-            rank=LAZYGIT_RANK if terminal.lazygit else TERMINAL_RANK,
-            changing=not terminal.lazygit,
+            rank=rank.get(terminal.program, TERMINAL_RANK),
+            changing=not lazygit,
         )
         terminal.ended.connect(lambda: self._tabs.close_page(page))
         terminal.told.connect(lambda said: self._toasts.say(said, 0))
         terminal.rang.connect(lambda: self._tabs.ring(page))
-        terminal.reported.connect(lambda status: self._tabs.report(page, status))
+        terminal.reported.connect(lambda status: self._reported(page, terminal, status))
         terminal.outdated.connect(lambda: self._say_outdated(vm))
 
         def titled(title: str) -> None:
             page.subtitle = title
             self._tabs.retab(page)
 
-        if not terminal.lazygit:
+        if not lazygit:
             terminal.titled.connect(titled)
         self._tabs.add(page)
         self._paint(vm)
         return page
+
+    def _reported(self, page: Page, terminal: TerminalTab, status: Status | None) -> None:
+        """What the program in a terminal says it does: on its tab, and Claude Code's icon while it
+        says it is Claude Code (D_claude)."""
+        icon = terminal_page_icon(terminal)
+        if icon is not page.icon:
+            page.icon = icon
+            self._tabs.retab(page)
+        self._tabs.report(page, status)
 
     def _say_outdated(self, vm: VM) -> None:
         """That the VM's tmux passes on nothing of what a program says it does: once a run, as a

@@ -12,8 +12,9 @@ from horda.boxes import LOCAL, VM, State
 from horda.shell import (
     LIST_COMMAND,
     MARK,
-    NO_LAZYGIT,
+    NO_PROGRAM,
     NO_TMUX,
+    Program,
     Session,
     create,
     parse_sessions,
@@ -145,7 +146,7 @@ def test_lazygit_is_where_the_login_shell_finds_it_and_takes_its_place(tmp_path,
     (home / ".profile").write_text('PATH="$HOME/.local/bin:$PATH"\n')
     (home / ".config/fish").mkdir(parents=True)
     (home / ".config/fish/config.fish").write_text("set -gx PATH $HOME/.local/bin $PATH\n")
-    command = create("work/shop", None, "7a", lazygit=True)
+    command = create("work/shop", None, "7a", Program.LAZYGIT)
     # Only what the command and the stand-in run: a lazygit of this computer's own isn't the VM's.
     tools = tmp_path / "tools"
     tools.mkdir()
@@ -157,7 +158,7 @@ def test_lazygit_is_where_the_login_shell_finds_it_and_takes_its_place(tmp_path,
     # of its own: then only CI, whose images have none, sees fish find none.
     fish_adds = "/usr/local/bin:/usr/bin:/bin"
     if shell != "fish" or shutil.which("lazygit", path=fish_adds) is None:
-        assert run_in_vm(shell, command, home, tmux, path=str(tools), same_login=True) == NO_LAZYGIT
+        assert run_in_vm(shell, command, home, tmux, path=str(tools), same_login=True) == NO_PROGRAM
     said = home.parent / "said"
     lazygit = home / ".local/bin/lazygit"
     lazygit.parent.mkdir(parents=True)
@@ -184,6 +185,7 @@ def test_reads_the_sessions_the_oldest_first():
             "$3 1700000000  my notes:/srv/notes",
             "$4 1700000000 g home:/home/me",
             "$7 1700000300 g!notbase64 horda-4e5f:/home/me/work/api",
+            "$8 1700000400 gd29yay9zaG9w horda-claude-6a7b:/home/me/work/shop",
             # The rest of a folder with a line break in its name, and what isn't tmux's.
             "and more:/x",
             "3 1700000000  no id:/x",
@@ -198,10 +200,12 @@ def test_reads_the_sessions_the_oldest_first():
         Session("$12", 1700000100, "horda-0a1b", "work/shop", group="work/shop"),
         Session("$13", 1700000200, "horda-git-2c3d", "work/shop", group="work/shop"),
         Session("$7", 1700000300, "horda-4e5f", "work/api"),
+        Session("$8", 1700000400, "horda-claude-6a7b", "work/shop", group="work/shop"),
     ]
     sessions = parse_sessions(listed)
-    assert [session.mark for session in sessions] == [None, None, "0a1b", "2c3d", "4e5f"]
-    assert [session.lazygit for session in sessions] == [False, False, False, True, False]
+    assert [session.mark for session in sessions] == [None, None, "0a1b", "2c3d", "4e5f", "6a7b"]
+    lazygit, claude = Program.LAZYGIT, Program.CLAUDE
+    assert [session.program for session in sessions] == [None, None, None, lazygit, None, claude]
     # No tmux, or no server.
     assert parse_sessions("") == []
 
