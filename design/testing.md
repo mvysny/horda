@@ -29,6 +29,10 @@ by its heading.
   of four tools in `tests/test_shell.py` did so: the OOM killer ended the user's whole login,
   ssh sessions too. CI's containers have no PackageKit. A test that gives a login shell a PATH of
   its own puts `gettext` on it.
+- **Runs at the same time don't disturb each other,** such as the gate, another agent's tests and
+  `bin/testbed`: each has its own compositor, buses and tmux, and its stand-in VMs their own ports
+  (`tests.boxes.Boxes.vm`). Until 2026-12-18 every run's first VM had the same port, 25133, and one
+  of two runs failed at a page that never came, its tab saying that the port is taken.
 - The whole gate takes about five minutes in the container, nearly all of it pytest: while working,
   `-k` with the tests at hand, and the gate once at the end.
 
@@ -94,7 +98,7 @@ test waited, in a copy of the checkout, before changing anything.
   full runs on 2026-12-17, beside a gate in a container.
 - `test_a_page_asks_nobody_while_ssh_is_down`: once in those 6, something connected to the test's
   listener on the page's port while ssh was down, which would have got the page's cookie. Who is
-  still unseen.
+  still unseen: maybe a page of another run, as all runs' VMs had the same ports then.
 - `test_enter_picks_a_line_and_the_menu_opens_the_preferences`: in CI's Fedora job on 2026-12-17,
   the `x` typed once the preferences were closed never reached the page. Alt+T's menu had opened
   them over the page. It didn't happen again in 37 runs in CI's image on two CPUs, nor in 50

@@ -1,9 +1,7 @@
 """A real GNOME compositor without a screen, so the tests press real keys in real windows."""
 
 import contextlib
-import ctypes
 import os
-import signal
 import subprocess
 import tempfile
 import time
@@ -15,8 +13,6 @@ from PySide6.QtCore import QEventLoop, QTimer
 
 REMOTE = "org.gnome.Mutter.RemoteDesktop"
 _LOGIND = "org.freedesktop.login1"
-_PR_SET_PDEATHSIG = 1
-"""From linux/prctl.h."""
 
 # A bus that can start nothing: with the usual service folders, GNOME's portals and gvfs would come
 # up and leave mounts behind.
@@ -75,10 +71,9 @@ class Desktop:
         self._bus = self._start("dbus-daemon", "--nofork", f"--config-file={runtime}/bus.conf")
         (runtime / "system-bus.conf").write_text(_BUS.format(address=system))
         # Chromium connects to it, and aborts if it ends first: so it ends with this process.
-        subprocess.Popen(
-            ["dbus-daemon", "--nofork", f"--config-file={runtime}/system-bus.conf"],
-            stdout=self._log, stderr=self._log, preexec_fn=_end_with_parent,
-        )  # fmt: skip
+        self._start_until_we_end(
+            "dbus-daemon", "--nofork", f"--config-file={runtime}/system-bus.conf"
+        )
         self._wait_for(runtime / "bus")
         self._wait_for(runtime / "system-bus")
         self._mutter = self._start(
@@ -219,6 +214,21 @@ class Desktop:
     def _start(self, *command: str) -> subprocess.Popen[bytes]:
         return subprocess.Popen(command, stdout=self._log, stderr=self._log)
 
+    def _start_until_we_end(self, *command: str) -> None:
+        """Starts a program that ends once this process has, however it ends: a shell beside it
+        waits for the end of a pipe, whose other end this process holds and never closes. In a
+        session of its own, so that a Ctrl+C in the terminal ends it no earlier.
+
+        Not with prctl's PR_SET_PDEATHSIG: natively on Fedora, SELinux gives dbus-daemon a domain
+        of its own as it starts, with which the kernel forgets that signal, so a bus stayed behind
+        after every run."""
+        held, _ = os.pipe()
+        subprocess.Popen(
+            ["sh", "-c", '"$@" & read -r _; kill $!', "sh", *command],
+            stdin=held, stdout=self._log, stderr=self._log, start_new_session=True,
+        )  # fmt: skip
+        os.close(held)
+
     def _wait_for(self, path: Path) -> None:
         deadline = time.monotonic() + 10
         while not path.exists():
@@ -226,11 +236,6 @@ class Desktop:
                 log = Path(self._folder.name, "log").read_text(errors="replace")
                 raise TimeoutError(f"{path.name} didn't come up:\n{log}")
             time.sleep(0.05)
-
-
-def _end_with_parent() -> None:
-    """In a child that is about to run: SIGTERM once the thread that started it has ended."""
-    ctypes.CDLL(None, use_errno=True).prctl(_PR_SET_PDEATHSIG, signal.SIGTERM)
 
 
 def wait_until(
