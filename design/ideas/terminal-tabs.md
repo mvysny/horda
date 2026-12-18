@@ -2,10 +2,6 @@
 
 Alt+T and then T open a terminal tab today: a tmux session in the VM, its login shell in the folder of the tab
 it was opened from, or where that terminal's shell is; every session is a tab once Horda starts.
-Next:
-
-- **Code tabs back after a restart**, as the terminals are. They have no session in the VM to find,
-  so they would come from the saved state.
 
 ## Further out
 

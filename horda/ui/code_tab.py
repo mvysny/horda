@@ -45,6 +45,9 @@ class CodeTab(QWidget):
     until it answers. At once rather than once the VM answers, as a tab that came by itself later
     would take the keys typed in another one.
 
+    It connects once it is first shown: a tab that comes back with its project's terminals, in the
+    background, costs neither a page nor a connection until then, see D_tab_groups.
+
     The page comes from the VM, so it gets nothing from Horda but the keys pressed in it: no
     downloads, and a link opens in the normal browser, or, to a folder of the VM's own
     code-server, in another tab, see D_links; an app's page that code-server passes on opens at a
@@ -57,12 +60,14 @@ class CodeTab(QWidget):
         folder: Folder,
         server: CodeServer,
         apps: Apps,
-        profile: QWebEngineProfile,
+        profile: Callable[[], QWebEngineProfile],
         on_open: Callable[[Folder], None],
         on_unsandboxed: Callable[[str], None],
         zoom: float,
     ) -> None:
-        """`on_open` gets a folder of the same VM that the page opened, as a window of its own.
+        """`profile` gives the VM's browser_profile, the same each time; it isn't asked until the
+        tab is shown, as the first of a run starts Chromium, which takes a quarter of a second.
+        `on_open` gets a folder of the same VM that the page opened, as a window of its own.
         `on_unsandboxed` gets what the process of the tab's first page lacks of Chromium's
         sandbox, if anything, see horda.sandbox. `apps` are the VM's, which the tab holds while it
         is open."""
@@ -79,6 +84,8 @@ class CodeTab(QWidget):
         self._zoom = zoom
         self._loaded = False
         self._ended = False
+        self._seen = False
+        """Whether the tab was shown yet, and so connects."""
         self._stop: Callable[[], None] | None = None
         self._starting = folder.vm.state is State.OFF
         """The VM is off, and the tab has yet to start it."""
@@ -119,7 +126,6 @@ class CodeTab(QWidget):
         """Until when the page may open a window, by time.monotonic(); see _new_window."""
         self._watched: QWindow | None = None
         """The window whose keys and clicks the tab watches, once it is in one."""
-        self._listen()
 
     @property
     def vm(self) -> VM:
@@ -167,10 +173,15 @@ class CodeTab(QWidget):
 
     def showEvent(self, event: QShowEvent) -> None:
         """Watches the keys and the clicks of its window, which come there before they come to
-        a widget, and go on to the page all the same."""
+        a widget, and go on to the page all the same. The first time, connects."""
         super().showEvent(event)
-        if not self._ended:
-            self._watched = follow_window(self, self, self._watched)
+        if self._ended:
+            return
+        self._watched = follow_window(self, self, self._watched)
+        if not self._seen:
+            self._seen = True
+            self._listen()
+            self._profile()  # Chromium starts while ssh connects
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if event.type() == QEvent.Type.KeyPress:
@@ -293,7 +304,7 @@ class CodeTab(QWidget):
         """In place of the page of the last connection, if any."""
         self._end_page()
         web = QWebEngineView()
-        page = _Page(self._profile, web, self._new_window, self.warn)
+        page = _Page(self._profile(), web, self._new_window, self.warn)
         web.setPage(page)
         settings = page.settings()
         # Every window the page opens comes to _new_window, which decides; see D_links.
@@ -369,7 +380,7 @@ class CodeTab(QWidget):
         if time.monotonic() > self._may_open_until:
             return None  # and the page's window.open() gets null
         self._may_open_until = 0.0
-        return _Window(self._profile, opener, self._follow)
+        return _Window(self._profile(), opener, self._follow)
 
     def _follow(self, uri: str) -> None:
         """A folder of this VM's code-server in a tab of its own, an app's page that it passes on

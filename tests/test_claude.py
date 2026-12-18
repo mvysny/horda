@@ -107,7 +107,7 @@ def test_a_claude_code_tab_is_claude_codes_again_once_horda_starts_again(
     wait_until(lambda: "claude in shop" in terminal(window))
     close(window)
     window = open_window()
-    wait_until(lambda: tab_order(window) == ["[Projects]", "✳ shop"], 10)
+    wait_until(lambda: tab_order(window) == ["[Projects]", "shop", "✳ shop"], 10)
     assert len(started(vm)) == 1
 
 
