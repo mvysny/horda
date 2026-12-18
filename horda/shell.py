@@ -4,6 +4,7 @@ shell went, and how it ends. And the sessions that a VM has, each a terminal's."
 
 import base64
 import binascii
+import os
 import re
 import secrets
 from dataclasses import dataclass
@@ -133,8 +134,8 @@ def _group(said: str) -> str | None:
     if not said.startswith("g"):
         return None
     try:
-        return base64.b64decode(said[1:], validate=True).decode()
-    except (binascii.Error, UnicodeDecodeError):
+        return os.fsdecode(base64.b64decode(said[1:], validate=True))
+    except binascii.Error:
         return None
 
 
@@ -152,6 +153,35 @@ def _name(mark: str, program: Program | None) -> str:
     return f"horda-{program.tag}-{mark}" if program else f"horda-{mark}"
 
 
+def _into(folder: str, follow: str | None) -> list[str]:
+    """The steps of a `sh` command that go to `folder`, or to where the shell marked `follow` is if
+    it still runs; see `create`."""
+    assert follow is None or re.fullmatch("[0-9a-f]+", follow)
+    encoded = base64.b64encode(os.fsencode(folder)).decode()
+    home = "" if folder.startswith("/") else "$HOME/"
+    steps = [f'cd "{home}$(echo {encoded} | base64 -d)"']
+    if follow is not None:
+        steps += [
+            # The environment of every process at once: one by one takes ten times as long.
+            f"marked=$(grep -lzx {MARK}={follow} /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3)",
+            'for p in $(ps -o pid= --sort=start_time -p "$(echo $marked)" 2>/dev/null); do'
+            " cd -P /proc/$p/cwd 2>/dev/null; break; done",
+        ]
+    return steps
+
+
+def whereabouts(folder: str, follow: str | None) -> str:
+    """A `sh` command that prints the home folder, and then the folder that `create` would start a
+    shell in, each whole, with no link in it, and ended by a NUL."""
+    steps = [
+        'cd "$HOME"',
+        'home="$(pwd -P)"',
+        *_into(folder, follow),
+        'find "$home" "$(pwd -P)" -maxdepth 0 -print0',
+    ]
+    return "; ".join(steps)
+
+
 def create(
     folder: str, follow: str | None, mark: str, program: Program | None = None, group: str = ""
 ) -> str:
@@ -163,8 +193,9 @@ def create(
     folder, or empty for the VM's own, so that its tab comes back to that group: in its option
     GROUP, as `g` and base64, which has no space for the listing to split at. See D_tab_groups.
 
-    `folder` is below the home folder, or from the root if it starts with `/`. It comes from the VM,
-    so it goes as base64, in which no shell reads anything, and the VM decodes it. Where the other
+    `folder` is below the home folder, or from the root if it starts with `/`; as os.fsdecode() has
+    it, whose bytes need not be UTF-8, and so is `group`. It comes from the VM, so it goes as
+    base64, in which no shell reads anything, and the VM decodes it. Where the other
     shell is never leaves the VM: the folder of the oldest process with its mark, as the shell
     starts before all that it runs, which have the mark too.
 
@@ -174,21 +205,12 @@ def create(
     With a `program`, the login shell only finds it, as a terminal's shell would, and gives its
     place to it; the session ends with the program, unless it failed. See D_lazygit and D_claude.
     """
-    assert all(re.fullmatch("[0-9a-f]+", each) for each in (follow or "0", mark))
-    encoded = base64.b64encode(folder.encode()).decode()
-    home = "" if folder.startswith("/") else "$HOME/"
+    assert re.fullmatch("[0-9a-f]+", mark)
     steps = [f"command -v tmux >/dev/null || exit {NO_TMUX}"]
     if program:
         found = f'"$SHELL" -l -c "command -v {program.value}" >/dev/null 2>&1'
         steps.append(f"{found} || exit {NO_PROGRAM}")
-    steps.append(f'cd "{home}$(echo {encoded} | base64 -d)"')
-    if follow is not None:
-        steps += [
-            # The environment of every process at once: one by one takes ten times as long.
-            f"marked=$(grep -lzx {MARK}={follow} /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3)",
-            'for p in $(ps -o pid= --sort=start_time -p "$(echo $marked)" 2>/dev/null); do'
-            " cd -P /proc/$p/cwd 2>/dev/null; break; done",
-        ]
+    steps += _into(folder, follow)
     name = _name(mark, program)
     new = f'exec tmux new-session -d -s {name} -c "$PWD" -e {MARK}={mark}'
     if program:
@@ -196,7 +218,7 @@ def create(
         # (R_tmux). The empty line keeps what a failed program said in sight, see R_tmux.
         run = f'"$SHELL" -l -c "echo; exec {program.value}"'
         new += f' {run} ";" set -t ={name}: remain-on-exit failed'
-    kept = base64.b64encode(group.encode()).decode()
+    kept = base64.b64encode(os.fsencode(group)).decode()
     # A pane of the session as the target, whose session takes the option: see R_tmux.
     new += f' ";" set -t ={name}: {GROUP} g{kept}'
     steps.append(new)

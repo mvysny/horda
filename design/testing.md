@@ -78,6 +78,8 @@ For CI's exact packages, or to reproduce a failure of its Fedora job, the gate r
   <worktree>`. A worktree's `.git` is a file that names the repository by that path; under any
   other, the doc tripwires die with "gitfile does not point to a valid repository".
 - `--network=none`: nothing in the gate needs one.
+- `--security-opt label=disable` on a Fedora host: SELinux keeps the container from the mounts
+  otherwise, and `:z` would relabel the checkout.
 - **An image grown by layering keeps what ci.yml dropped.** When CI fails and the container
   passes, diff ci.yml's list against `rpm -qa` in the image first: on 2026-12-16 a container that
   still had the monospace fonts passed three terminal tests that CI, without them, failed.
@@ -113,6 +115,12 @@ test waited, in a copy of the checkout, before changing anything.
   both in one gate in CI's image on 2026-12-17, beside other projects' work on the box, the
   change above just made: Alt+T and T over a code tab, and the new terminal wasn't shown with the
   keyboard 5 s later. Not again in 8 runs of the two, 2 of their file and a whole gate.
+  On 2026-12-18 the tests of Files did so twice in some 60 tries, each Alt+T and F over a code tab
+  whose page had its title: the window had the keyboard, the menu was closed with nothing picked,
+  and the F had gone to the page. What closes the menu is unseen; those tests now wait until the
+  page has loaded (`loaded`). The same day, with two whole suites side by side in two containers,
+  four more tests failed at the menu, once as the window never had the keyboard back after it. One
+  suite at a time, none did in 465 tests, master's and Files' together.
 
 ## What the tests' desktop lacks
 

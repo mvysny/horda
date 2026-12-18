@@ -145,8 +145,8 @@ to the dash. If you move the checkout, start `bin/horda` from its new place once
 make the profile again from there.
 
 There is no config file. Horda remembers the boxes you add, the port on your computer and the
-colour it gave each VM, how far the pages are zoomed, the terminals' theme and font, and the
-folders you opened last, in `~/.local/state/horda/state.json`. What ssh should know about a box or a VM goes
+colour it gave each VM, how far the pages are zoomed, the terminals' theme and font, the folder of
+this computer that Files showed last, and the folders you opened last, in `~/.local/state/horda/state.json`. What ssh should know about a box or a VM goes
 into `~/.ssh/config`, where a VM goes by its name in `virsh`; Horda leaves out its port
 forwards, `RemoteCommand` and `RequestTTY`. If your user is called differently in the VM `web`, for
 example:
@@ -182,7 +182,8 @@ Host web
   app opens as it starts, opens there too, at a port of Horda's that leads to the app: between
   10000 and 19999, the same one each time, and open to the other users of your computer, as with
   `ssh -L`. A folder that code-server opens in a new window, such as a worktree's, opens in a tab of
-  its own group. A download is refused: use `scp`.
+  its own group. A download is refused: copy the
+  file with Files.
 - **A web address in a terminal** opens in your normal browser with Shift and a click, as in
   Alacritty: with Shift held, the one under the pointer is underlined and the pointer becomes a
   hand. Only `http` and `https`; a full stop or a bracket after it stays out. One at the VM's
@@ -242,9 +243,17 @@ Host web
   are in, each in a tab of its own, another with each C; the VM's login shell has to find them, as
   `~/.local/bin` is for Ubuntu's. Claude Code starts as it is, with the VM's own settings, and a
   terminal where you start it by hand gets its icon too, with tmux 3.9.
+- **Files**, F in the action menu, copies files between this computer and a VM, as Krusader or
+  Midnight Commander does: the VM on the left, this computer on the right, in the folder of the tab
+  you are in, or in the VM's home folder from its row in Projects. F5 copies to the other pane what
+  is marked, or else what the cursor is on, F6 moves it, and F8 deletes it, on this computer into
+  the Trash. F3 shows a file's text; Horda opens no file. The `⇄` turns the right pane to the VM
+  too, and the VM then copies by itself. Files dropped on the VM's pane from another app are copied
+  there. Links stay behind on the way to or from this computer, and no file from a VM is executable
+  here. To copy from one VM to another, copy to this computer first.
 - **The action menu**, Alt+T, opens under the tab you are in; a right click on a tab shows that tab
   and opens the menu under it. Its keys open each kind of tab: T a terminal, in the folder of the
-  tab you are in, I the code-server of a terminal's project, G lazygit and C Claude Code. It also
+  tab you are in, I the code-server of a terminal's project, G lazygit, C Claude Code and F Files. It also
   closes the tab or its project, goes to Projects and opens the preferences, each with its keys, so
   it reminds you of them. What the tab can't do is greyed out. In the menu, the last of an action's
   keys alone does it, with Alt held or without, so Alt+T twice opens a terminal; W does
@@ -268,6 +277,10 @@ Host web
 | Delete | a recent folder | takes it off Recent, as its `×` does |
 | Alt+T, then T | a folder or a VM in Projects | opens a terminal in that folder, or in the VM's home folder, in its group |
 | Escape | Projects | empties the search and goes back to the recent folders |
+| Tab, Enter, Backspace | Files | go to the other pane, into the folder or to the file's text, and to the folder above |
+| Insert, Space, Shift+Up, Shift+Down | Files | mark the file, or take the mark away, and go on; Ctrl+A marks all, and Escape none |
+| F2, F3, F5, F6, F7, F8 | Files | rename, view, copy, move, make a folder, delete |
+| Alt+., Ctrl+R | Files | hide or show the hidden files; list both folders again |
 | Alt+T | any tab | opens the action menu under the tab: what can be done there, each with its key, such as T for a terminal and I for code-server |
 
 Horda takes these keys and no others. Every other key goes to the page in the tab, so Ctrl+Tab,

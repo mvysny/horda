@@ -18,6 +18,16 @@ from tests.boxes import Boxes, own_tmux
 # Not the PATH, where `ssh` is the stand-in.
 _REAL = "/usr/bin:/usr/sbin"
 
+SFTP_SERVER = next(
+    (
+        path
+        for path in ("/usr/libexec/openssh/sftp-server", "/usr/lib/openssh/sftp-server")
+        if Path(path).exists()
+    ),
+    "sftp-server",
+)
+"""Where Fedora and Ubuntu have what sshd runs for SFTP."""
+
 # The address that virsh reports for a VM here. To connect to it is to connect to this computer, and
 # unlike 127.0.0.1, which Horda rightly refuses, it could be another machine's.
 _THIS_COMPUTER = "0.0.0.0"
@@ -37,6 +47,7 @@ StrictModes no
 PerSourcePenalties no
 Banner {greeting}
 SetEnv {environment}
+Subsystem sftp {sftp_server}
 """
 
 _SSH = """
@@ -152,6 +163,7 @@ class RealSsh:
                 key=key,
                 authorized=self._folder / "key.pub" if lets_in else "none",
                 greeting=banner if greeting else "none",
+                sftp_server=SFTP_SERVER,
                 environment=" ".join(f'"{name}={value}"' for name, value in environment.items()),
             )
         )

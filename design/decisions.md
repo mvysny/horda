@@ -644,6 +644,69 @@ terminal where Claude Code was started by hand gets it too, while what the progr
 itself `claude-code`: a name from the VM chooses among Horda's own icons, and brings none, so a VM
 can at most give a tab Claude Code's icon, as a session named by hand gets lazygit's.
 
+## D_files_tab — Why does Horda copy files in a tab of its own, as a commander does, rather than leave it to a file manager on the host or to a program in the VM?
+
+Copying a file between this computer and a VM needs both sides, and a program in the VM has only the
+VM's, so no tab that shows one can do it: until then it took `scp` by hand. The owner's call,
+2026-12-18, and so are the shape and the limits below. Tidying up a VM's home folder comes along
+with it, which code-server is poor at.
+
+**The shape** is Krusader's, two panes of plain lists, hidden files among them, and the F keys. The
+tab belongs to one VM, as every other tab does. The left pane is always the VM's, so the hands
+learn which side is which; the right one is this computer's, where it was last, and turns to the VM
+and back. A pane's title bar is in the VM's colour, or grey for this computer, and only outlined for
+a VM with no colour, as deleting on the wrong side is the mistake to guard against. It opens no file
+and edits none: opening is how something from a VM would reach a program on the host. F3 shows a
+file's text, to see whether it is the right one; a terminal is Alt+T and then T, in the folder of
+the VM's pane. Why not both panes local: Krusader does that, and far more. Why not a pane for any VM:
+two VMs have no way to log in to each other, and Horda gives them none (`D_vm_keys`), so each copy
+would go through Horda, and the tab would belong to no VM; two copies by way of this computer do the
+same.
+
+**While it copies, a card lies over the panes,** for that tab alone: a `QDialog` would hold up every
+tab. So one copy at a time in a tab, with no queue. Enter doesn't stop it, and at the question
+whether to replace a file Enter skips: one Enter too many loses nothing. A file is written under a
+name of its own beside its place and renamed at the end, so nothing ever has half of it. Stopped, or
+with its tab or the window closed, it takes that away again, for which the connections stay up a few
+seconds more, the box's too; where it can't, the card says so.
+
+**The host stays out of reach.** The VM says what its files are called and how long they are, and may
+lie. A name with a `/` in it is refused as the folder is listed, so none leads out of the folder that
+the user copies to. Links stay behind, and the card says which, as one would lead elsewhere on this
+computer than in the VM; so do pipes and devices. No file from a VM is executable here. Else a file
+keeps who may read and write it, both ways, less the umask: an ssh key is nobody else's on the other
+side either. Nothing is
+replaced without a question. A file that goes on past the length it had, and a listing without end,
+are stopped.
+
+**Between this computer and the VM it speaks SFTP,** through the connection that the VM's terminals
+share (`D_shared_connections`). A name is bytes with their length there, so the VM's words never
+become part of a command, without base64 too (`R_sftp`). The client is Horda's own, `horda.sftp`:
+Fedora has Paramiko, but it brings an ssh of its own, which would log in beside Horda's and knows
+nothing of the box's checked key.
+
+**Inside the VM, its own `cp` and `rm` do the work,** as fixed commands that take the names on
+stdin, each ended by a NUL: nothing comes through this computer, links go along, and a
+`node_modules` is gone at once, where SFTP deletes a file at a time. A move there is a rename, over
+SFTP, and between two of the VM's disks a copy, whose source goes once all of it is in its place.
+Why not `mv`: between two disks it copies too, under the real name, where Stop or a full disk leaves
+half a file; and under another name first, what was stopped may be the only whole copy, as `mv` was
+taking the source away by then, so nobody could tell whether to clean it up. Stop ends such a command in the
+VM too, by a mark in its environment, as a terminal's shell is found (`D_terminal_folder`).
+
+**A thread of the tab's own does what waits,** `horda.worker`, one thing after the other. Everywhere
+else a callback follows `process.ask`; but a copy walks folders inside folders, has dozens of
+requests under way and asks the user in the middle, which as callbacks is a machine of states, and
+as plain code reads from top to bottom.
+
+Why not a tab that only makes the VM reachable for Krusader or Nautilus. Over sshfs, the VM's files
+would be a folder on this computer: a lost connection can hang whatever looks into it, a double
+click opens a VM's file in a program on the host, and git run in there obeys the repository's own
+`.git/config`, which can name a program to run. Over a forwarded port, the file manager would log in
+again by itself and ask about each port's host key. Why not Krusader inside the tab: on Wayland one
+program can't put another's window into its own. Why not Midnight Commander in the VM, as lazygit's
+tab is: it has only the VM's side.
+
 ## D_vm_upkeep — Why does a VM get a terminal in its home folder, rather than Horda updating the VMs itself?
 
 The VMs need looking after by hand: their updates, a login, the dotfiles. Horda gives that a
@@ -848,7 +911,8 @@ were opened, a project's ended up apart, so the user dragged them together by ha
 call, 2026-12-17.
 
 So each tab is in a group, for good: a folder's, its code-server first, then its terminals,
-lazygit's and Claude Code's (`D_claude`) among them (`title_bar.TitleBar`, `tab_view.TabView`). Or
+lazygit's, Claude Code's (`D_claude`) and the files (`D_files_tab`) among them
+(`title_bar.TitleBar`, `tab_view.TabView`). Or
 a VM's own: its terminals in the home folder (`D_vm_upkeep`) and from the root. A tab stays in the
 group it was opened in: a terminal opened from any tab of `shop` is in `shop`'s group, also when
 the shell it follows has gone to another project, and a `cd` later moves nothing. From Projects, a
@@ -945,8 +1009,8 @@ Project", P in Alt+T's menu, closes every tab of the group so, and has no key of
 Alt+T opens a menu under the tab, the one way in to what opens a tab or acts on one: what can be
 done there, each with its key, as keys used once a week are forgotten. In it, T opens a terminal;
 I, for IDE, shows the code-server of a terminal's group, opening it if the group has none; G opens
-lazygit (`D_lazygit`), C Claude Code (`D_claude`), and `,` the preferences, as GNOME's apps have
-Ctrl+,. In the menu an action's last key alone does it, and with Alt held as well, so Alt+T twice
+lazygit (`D_lazygit`), C Claude Code (`D_claude`), F the files (`D_files_tab`), and `,` the
+preferences, as GNOME's apps have Ctrl+,. In the menu an action's last key alone does it, and with Alt held as well, so Alt+T twice
 opens a terminal; where none can open, as in Projects' search, Alt+T again only closes the menu.
 A held key's repeats pick nothing: Alt+T held a moment too long opens the menu alone. Alt+T takes
 Claude Code's extended thinking, bash's and fish's transpose words and code-server's Terminal

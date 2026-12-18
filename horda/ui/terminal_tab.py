@@ -8,9 +8,9 @@ from functools import cache
 from pathlib import Path
 from typing import Protocol
 
-from PySide6.QtCore import Qt, QTimer, Signal, SignalInstance
+from PySide6.QtCore import QTimer, Signal, SignalInstance
 from PySide6.QtGui import QCloseEvent, QIcon
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from horda import links, process, shell, ssh, wake
 from horda.apps import Apps, browse
@@ -18,9 +18,9 @@ from horda.boxes import VM
 from horda.master import Master
 from horda.terminal import Status
 from horda.themes import Theme
+from horda.ui.ask_to_end import ask_to_end
 from horda.ui.banner import Banner
 from horda.ui.qterm_view import QTermView
-from horda.ui.rows import heading, label
 from horda.ui.terminal_view import TerminalView
 from horda.ui.tint import symbolic
 
@@ -373,26 +373,11 @@ class TerminalTab(QWidget):
         """Whether to end the session all the same. The names are the VM's: plain text."""
         names = list(dict.fromkeys(running))
         listed = ", ".join(names[:MOST_NAMES]) + (", …" if len(names) > MOST_NAMES else "")
-        dialog = QDialog(self)
-        dialog.setWindowTitle("End the session?")
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        lines = QVBoxLayout(dialog)
-        lines.setContentsMargins(24, 24, 24, 18)
-        lines.setSpacing(12)
-        lines.addWidget(heading(f"End the session in {self.vm.label}?"))
-        lines.addWidget(label(f"Still running: {listed}", wrap=True))
-        buttons = QDialogButtonBox()
-        cancel = buttons.addButton("Cancel", QDialogButtonBox.ButtonRole.RejectRole)
-        end = buttons.addButton("End the session", QDialogButtonBox.ButtonRole.DestructiveRole)
-        cancel.setDefault(True)
-        cancel.clicked.connect(dialog.reject)
-        end.clicked.connect(dialog.accept)
-        lines.addWidget(buttons)
 
-        def chosen(result: int) -> None:
+        def chosen(end: bool) -> None:
             if self._closed:
                 return
-            if result == QDialog.DialogCode.Accepted:
+            if end:
                 self._end(True, done)
                 return
             self._ending = False
@@ -400,8 +385,8 @@ class TerminalTab(QWidget):
             if not self._terminal.running and not self._lost:
                 self._connect()  # the session may have ended meanwhile, or ssh lost it
 
-        dialog.finished.connect(chosen)
-        dialog.open()
+        question = f"End the session in {self.vm.label}?"
+        ask_to_end(self, question, f"Still running: {listed}", "End the session", chosen)
 
     def _wait_for_keys(self) -> None:
         """Gives the terminal its pty before ssh runs, so that the keys typed meanwhile wait there

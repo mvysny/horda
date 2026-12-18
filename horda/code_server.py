@@ -3,6 +3,7 @@ passes on, and the ports of Horda's for it and for them (horda.apps forwards tho
 
 import hashlib
 import ipaddress
+import os
 import posixpath
 import re
 import socket
@@ -166,9 +167,10 @@ class CodeServer:
         return f"http://127.0.0.1:{self.port}"
 
     def query(self, folder: Folder) -> str:
-        """The part of the address that makes code-server open a folder."""
+        """The part of the address that makes code-server open a folder, whose name need not be
+        UTF-8, see `shell.create`."""
         assert self.settings is not None
-        return "?folder=" + quote(f"{self.settings.home}/{folder.path}")
+        return "?folder=" + quote(os.fsencode(f"{self.settings.home}/{folder.path}"))
 
     def folder_at(self, address: str) -> str | None:
         """The folder that code-server's page opens at this address, as a Folder's `path`:

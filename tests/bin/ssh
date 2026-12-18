@@ -10,7 +10,9 @@
 # it knows no VM's key, so it refuses a VM unless told StrictHostKeyChecking=no first; nor the key
 # of a box with a file `unknown-key`, so it refuses that box and every VM through it. A VM with a
 # file `refuses-login` refuses the login, as when ssh's key isn't among the VM's authorized keys.
-address="" box="" control="" master="" operation="" forward="" terminal="" strict=""
+# With -s it runs OpenSSH's own SFTP server, and writes its process number into the file `sftp`;
+# with a file `sftp-fails` in the VM's folder, one that greets and then ends, and adds a line to it.
+address="" box="" control="" master="" operation="" forward="" terminal="" strict="" subsystem=""
 while [ "$1" != "--" ]; do
   case "$1" in
     HostName=*) address="${1#HostName=}" ;;
@@ -21,6 +23,7 @@ while [ "$1" != "--" ]; do
     -O) operation="$2" ;;
     -L) forward="$2" ;;
     -t) terminal=yes ;;
+    -s) subsystem=yes ;;
   esac
   shift
 done
@@ -70,6 +73,17 @@ for vm in "$FAKE_BOXES/${box:-local}"/*/; do
         exit 255
       fi
       exit $status
+    fi
+    if [ -n "$subsystem" ]; then
+      if [ -e "$vm/sftp-fails" ]; then
+        head -c 9 > /dev/null
+        echo tried >> "$vm/sftp-fails"
+        printf '\0\0\0\5\2\0\0\0\3'
+        exit 1
+      fi
+      echo $$ > "$vm/sftp"
+      [ ! -x /usr/libexec/openssh/sftp-server ] || exec /usr/libexec/openssh/sftp-server
+      exec /usr/lib/openssh/sftp-server
     fi
     [ -n "$master" ] || exec bash -c "$3"
     echo $$ > "$vm/forwarding"

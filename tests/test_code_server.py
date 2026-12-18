@@ -1,3 +1,4 @@
+import os
 import time
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from horda.code_server import (
     local_port,
     parse_settings,
 )
+from horda.folders import Folder
 from horda.guard import Guard
 
 WEB = VM(LOCAL, "00000001-0000-0000-0000-000000000000", "web", State.RUNNING)
@@ -138,6 +140,13 @@ def test_finds_the_folder_of_its_own_page_only(address, folder):
     server = CodeServer(WEB, 20001, GUARD)
     server.settings = settings("bind-addr: 127.0.0.1:8080")
     assert server.folder_at(address) == folder
+
+
+def test_opens_a_folder_whose_name_is_not_utf_8():
+    server = CodeServer(WEB, 20001, GUARD)
+    server.settings = settings("bind-addr: 127.0.0.1:8080")
+    query = server.query(Folder(WEB, os.fsdecode(b"\xff shop")))
+    assert query == f"?folder={server.settings.home}/%FF%20shop"
 
 
 def test_finds_no_folder_before_it_connected():

@@ -1,3 +1,9 @@
 #!/bin/bash
-# Stands in for `gio open <address>`, which would start the normal browser.
+# Stands in for `gio open <address>`, which would start the normal browser, and for `gio trash --
+# <file>…`, which would fill the Trash of whoever runs the tests: the files go to the folder `trash`.
+if [ "$1" = trash ]; then
+  shift 2
+  [ -d "$FAKE_BOXES/trash" ] || python3 -c "import os, sys; os.mkdir(sys.argv[1])" "$FAKE_BOXES/trash"
+  exec mv -- "$@" "$FAKE_BOXES/trash"
+fi
 echo "$*" >> "$FAKE_BOXES/opened"

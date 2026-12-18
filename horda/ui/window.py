@@ -48,6 +48,7 @@ from horda.terminal_drawing import TerminalDrawing
 from horda.terminal_style import TerminalStyle
 from horda.ui.action_menu import Action, ActionMenu, Run
 from horda.ui.code_tab import CodeTab, browser_profile
+from horda.ui.files_tab import FilesTab
 from horda.ui.preferences import Preferences
 from horda.ui.projects_tab import ProjectsTab
 from horda.ui.rows import STYLE, heading, label
@@ -73,8 +74,8 @@ ARROWS = (Qt.Key.Key_Left, Qt.Key.Key_Right)
 """The keys that, with Alt, go to the tab before and after, as the preferences say: D_keys."""
 
 IDE_RANK, TERMINAL_RANK = range(2)
-"""The ranks of a group's pages: code-server first, then the terminals, lazygit's and Claude
-Code's too, each where it was opened, see D_tab_groups."""
+"""The ranks of a group's pages: code-server first, then the terminals, lazygit's, Claude Code's
+and the files too, each where it was opened, see D_tab_groups."""
 
 ZOOM_IN = (Qt.Key.Key_Equal, Qt.Key.Key_Plus)
 ZOOM_OUT = (Qt.Key.Key_Minus,)
@@ -95,8 +96,8 @@ HELD = ALT | CTRL | SHIFT | Qt.KeyboardModifier.MetaModifier
 
 
 class VmTab(Protocol):
-    """What the window needs of a tab of a VM, a CodeTab or a TerminalTab: its VM, what its tab
-    says, as plain text, and its zoom."""
+    """What the window needs of a tab of a VM, a CodeTab, a TerminalTab or a FilesTab: its VM, what
+    its tab says, as plain text, and its zoom."""
 
     @property
     def vm(self) -> VM: ...
@@ -306,16 +307,29 @@ class Window(QWidget):
         self.activateWindow()
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        """Ends every page, then the profiles they used, and stops watching the boxes. A terminal
-        only detaches from its session. The notifications of the bells go too."""
+        """Ends every page, then the profiles they used, and stops watching the boxes, but only once
+        what was being copied has cleaned up after itself: the connections to the VMs go through
+        those to their boxes. A terminal only detaches from its session. The notifications of the
+        bells go too."""
         if self._watching:
             self._notices.end()
         self._watching = False
         if self._watched is not None and shiboken6.isValid(self._watched):
             self._watched.removeEventFilter(self)
         self._watched = None
-        for page in self._tabs.pages():
-            page.widget.close()
+        pages = self._tabs.pages()
+        files = [page.widget for page in pages if isinstance(page.widget, FilesTab)]
+        for page in pages:
+            if not page.pinned:
+                page.widget.close()
+
+        def close_projects() -> None:
+            if files:
+                files.pop().when_over(close_projects)
+            elif pages:
+                self._projects.stop()
+
+        close_projects()
         for profile in self._profiles.values():
             shiboken6.delete(profile)
         self._profiles.clear()
@@ -461,6 +475,8 @@ class Window(QWidget):
         for page in self._tabs.pages():
             if isinstance(page.group, Group) and page.group.vm == vm.id:
                 page.colour = self._colours.of(vm)
+                if isinstance(page.widget, FilesTab):
+                    page.widget.paint(page.colour)
                 self._tabs.retab(page)
 
     def _port(self, vm: VM) -> tuple[int, str | None]:
@@ -495,32 +511,21 @@ class Window(QWidget):
             return
         if shown is None or not isinstance(shown.group, Group):
             return
-        group = shown.group
-        if isinstance(tab, CodeTab):
-            vm = tab.folder.vm
-            terminal = TerminalTab(
-                vm,
-                tab.shown_folder(),
-                self._master(vm),
-                self._apps_of(vm),
-                program=program,
-                group=group.folder,
-                qtermwidget=self._drawing.qtermwidget,
-            )
-        elif isinstance(tab, TerminalTab):
-            terminal = TerminalTab(
-                tab.vm,
-                tab.folder,
-                self._master(tab.vm),
-                self._apps_of(tab.vm),
-                follow=tab.mark,
-                program=program,
-                group=group.folder,
-                qtermwidget=self._drawing.qtermwidget,
-            )
-        else:
+        place = _place(shown.widget)
+        if place is None:
             return
-        self._tabs.select(self._add_terminal(terminal, group, after=shown))
+        vm, folder, follow = place
+        terminal = TerminalTab(
+            vm,
+            folder,
+            self._master(vm),
+            self._apps_of(vm),
+            follow=follow,
+            program=program,
+            group=shown.group.folder,
+            qtermwidget=self._drawing.qtermwidget,
+        )
+        self._tabs.select(self._add_terminal(terminal, shown.group, after=shown))
 
     def _open_terminal_in(self, vm: VM, folder: str) -> None:
         """From Projects: last in the folder's group, or the VM's own for its home folder. Not in
@@ -544,12 +549,49 @@ class Window(QWidget):
         """Alt+T's C alone, another each time: no key of its own, see D_claude."""
         self._open_terminal(Program.CLAUDE)
 
-    def _open_code(self) -> None:
-        """From a terminal, shows its group's code-server, as after its tab was closed, and opens
-        it if the group has none. In a VM's own group, the code-server of the folder the terminal
-        started in."""
+    def _open_files(self) -> None:
+        """Alt+T's F alone: this computer's files beside the VM's, in the folder where a terminal
+        would open, right after the tab that is shown; or from Projects, where a VM's row gives its
+        home folder. See D_files_tab."""
         shown = self._tabs.selected()
-        if shown is None or not isinstance(shown.widget, TerminalTab):
+        if shown is None:
+            return
+        follow, after = None, None
+        if shown.widget is self._projects:
+            chosen = self._projects.chosen()
+            if chosen is None:
+                return
+            vm, folder = chosen
+            if vm.state is not State.RUNNING:
+                self._toasts.say(f"No files of {vm.label}: it is {vm.state.value}")
+                return
+            group = Group.of(vm.id, folder)
+        else:
+            place = _place(shown.widget)
+            if place is None or not isinstance(shown.group, Group):
+                return
+            (vm, folder, follow), group, after = place, shown.group, shown
+        tab = FilesTab(vm, folder, self._master(vm), self._state_path, follow)
+        tab.zoom(self._zoom)
+        page = Page(
+            tab,
+            tab.tab_title,
+            tooltip=tab.tab_tooltip,
+            icon=tab.tab_icon,
+            closing=tab.end,
+            group=group,
+            rank=TERMINAL_RANK,
+        )
+        self._tabs.add(page, after)
+        self._paint(vm)
+        self._tabs.select(page)
+
+    def _open_code(self) -> None:
+        """From a terminal or the files, shows its group's code-server, as after its tab was closed,
+        and opens it if the group has none. In a VM's own group, the code-server of the folder the
+        terminal started in, or the files show."""
+        shown = self._tabs.selected()
+        if shown is None or not isinstance(shown.widget, TerminalTab | FilesTab):
             return
         group = shown.group
         assert isinstance(group, Group)
@@ -590,13 +632,14 @@ class Window(QWidget):
         if shown is None:
             return
         in_vm = _vm_tab(shown.widget) is not None
-        in_terminal = isinstance(shown.widget, TerminalTab)
+        no_ide = isinstance(shown.widget, TerminalTab | FilesTab)
         at_row = shown.widget is self._projects and self._projects.chosen() is not None
         actions = [
             Action("New Terminal", self._open_terminal if in_vm or at_row else None, "T"),
-            Action("Open in code-server", self._open_code if in_terminal else None, "I"),
+            Action("Open in code-server", self._open_code if no_ide else None, "I"),
             Action("Open in lazygit", self._open_lazygit if in_vm else None, "G"),
             Action("Open in Claude Code", self._open_claude if in_vm else None, "C"),
+            Action("Open in Files", self._open_files if in_vm or at_row else None, "F"),
             Action("Close Tab", self._close_shown if in_vm else None, "Ctrl+Alt+W"),
             Action("Close Project", self._close_group if in_vm else None, "P"),
             Action("Go to Projects", self._show_projects if in_vm else None, "Alt+0"),
@@ -911,7 +954,20 @@ class Window(QWidget):
 
 def _vm_tab(widget: QWidget) -> VmTab | None:
     """The page as a tab of a VM; None for the projects."""
-    return widget if isinstance(widget, CodeTab | TerminalTab) else None
+    return widget if isinstance(widget, CodeTab | TerminalTab | FilesTab) else None
+
+
+def _place(widget: QWidget) -> tuple[VM, str, str | None] | None:
+    """Where a tab opened from this one starts: the VM, the folder there, as a TerminalTab has it,
+    and the mark of the shell whose folder it is rather, if any, see D_terminal_folder. None for
+    the projects."""
+    if isinstance(widget, CodeTab):
+        return widget.vm, widget.shown_folder(), None
+    if isinstance(widget, TerminalTab):
+        return widget.vm, widget.folder, widget.mark
+    if isinstance(widget, FilesTab):
+        return widget.vm, widget.folder, None
+    return None
 
 
 def _status_page(title: str, description: str) -> QWidget:

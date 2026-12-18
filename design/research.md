@@ -607,6 +607,18 @@ What the checks of `R_libvirt_spoofing` took, on the VMs of `bin/vms`, both on `
 - Of 12 connections at once to Ubuntu 26.04's VM, each through one master of its box, one ended with 255 and printed nothing with `LogLevel=ERROR`; all 12 to Fedora 45's got in. **[verified 2026-12-15, OpenSSH 10.2p1]**
 - What dropped that one was `MaxStartups`. **[unverified]**
 
+## R_sftp — What does OpenSSH's SFTP server offer, and what does it leave to its client?
+
+- It speaks version 3, and offers `posix-rename@openssh.com`, `copy-data`, `home-directory`, `limits@openssh.com` and seven more extensions. **[verified 2026-12-18, OpenSSH 10.6p1, its answer to `SSH_FXP_INIT`]**
+- Fedora 45's and Ubuntu 26.04's `openssh-server` have `Subsystem sftp` in their `sshd_config`, at `/usr/libexec/openssh/sftp-server` and `/usr/lib/openssh/sftp-server`. **[verified 2026-12-18, both packages, in containers]** The cloud images have it on too. **[unverified]**
+- Names go through as they are: with quotes, `$`, backquotes, line ends, a leading `-`, or bytes that aren't UTF-8. **[verified 2026-12-18, same]**
+- `posix-rename@openssh.com` replaces a file that is there. **[verified 2026-12-18, same]** To another file system it says only `SSH_FX_FAILURE`. **[verified 2026-12-18, same, from `/tmp` to `/dev/shm`]**
+- It makes a file or a folder with the permissions that `OPEN` or `MKDIR` gives, less its umask; a file that is there keeps its own. **[verified 2026-12-18, same]**
+- It gives `STAT` size 0 for a file in `/proc`, and then its content all the same. **[verified 2026-12-18, same]**
+- It runs through the login shell, so whatever that prints as it starts comes before its first answer. **[unverified]** Text before the first answer reads as an absurd length of it. **[verified 2026-12-18, `echo` before the server]**
+- As one more session on a shared connection to an sshd on the same computer, 300 MiB came through at about 350 MiB/s, with 64 requests of 32 KiB under way; over a pipe, without ssh, at about 410 MiB/s. **[verified 2026-12-18, a client in Python]**
+- Ubuntu 26.04's `cp`, `mv` and `rm` are GNU coreutils 9.7, and its `rmdir` is uutils 0.10.0, which has `--ignore-fail-on-non-empty` too. **[verified 2026-12-18, in a container]**
+
 ## R_sshd_boot — What does a VM's sshd do with a login while the VM boots, and after one fails?
 
 - In Ubuntu 26.04's cloud image, sshd takes connections before anybody may log in: until `systemd-user-sessions` has run, `/run/nologin` exists, and a login ends in the VM's log with `fatal: Access denied for user <user> by PAM account configuration [preauth]`. With `BatchMode=yes` and `LogLevel=ERROR`, ssh prints nothing for it. **[verified 2026-12-15, Ubuntu 26.04's cloud image, OpenSSH 10.2p1]**
