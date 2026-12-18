@@ -652,8 +652,8 @@ VM's, so no tab that shows one can do it: until then it took `scp` by hand. The 
 with it, which code-server is poor at.
 
 **The shape** is Krusader's, two panes of plain lists, hidden files among them, and the F keys. The
-tab belongs to one VM, as every other tab does. The right pane is always the VM's, so the hands
-learn which side is which; the left one is this computer's, where it was last, and turns to the VM
+tab belongs to one VM, as every other tab does. The left pane is always the VM's, so the hands
+learn which side is which; the right one is this computer's, where it was last, and turns to the VM
 and back. A pane's title bar is in the VM's colour, or grey for this computer, and only outlined for
 a VM with no colour, as deleting on the wrong side is the mistake to guard against. It opens no file
 and edits none: opening is how something from a VM would reach a program on the host. F3 shows a

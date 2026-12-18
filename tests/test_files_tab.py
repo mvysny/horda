@@ -77,17 +77,17 @@ def open_files(window: Window, desktop: Desktop) -> FilesTab:
     def there() -> bool:
         shown = window.tabs.selected()
         tab = None if shown is None else shown.widget
-        return isinstance(tab, FilesTab) and bool(tab.left.folder and tab.right.folder)
+        return isinstance(tab, FilesTab) and bool(tab.right.folder and tab.left.folder)
 
     def instead() -> object:
         tabs = [page.widget for page in window.tabs.pages() if isinstance(page.widget, FilesTab)]
-        folders = [(tab.left.folder, tab.right.folder) for tab in tabs]
+        folders = [(tab.right.folder, tab.left.folder) for tab in tabs]
         return has_keys(window), menu(window), tab_order(window), folders, labels(window)
 
     wait_until(lambda: there() and has_keys(window), 10, instead)
     wait_until(
-        lambda: focus() is files(window).right.list,
-        instead=lambda: (focus(), files(window).left.list, files(window).cover.isHidden()),
+        lambda: focus() is files(window).left.list,
+        instead=lambda: (focus(), files(window).right.list, files(window).cover.isHidden()),
     )
     return files(window)
 
@@ -128,27 +128,28 @@ def test_f5_copies_from_the_pane_with_the_keys_to_the_other(
     tab = open_shop(window, desktop)
     assert tab_order(window) == ["Projects", "shop", "[Files]"]
     # Folders first, and the hidden files too.
-    assert names(tab.right) == ["src/", ".env", "README.md"]
-    assert (tab.right.who, tab.right.where) == ("web", "~/work/shop")
-    assert names(tab.left) == ["logo.png"] and tab.left.who == "This computer"
+    assert names(tab.left) == ["src/", ".env", "README.md"]
+    assert (tab.left.who, tab.left.where) == ("web", "~/work/shop")
+    assert tab.left.x() < tab.right.x()
+    assert names(tab.right) == ["logo.png"] and tab.right.who == "This computer"
     # From the VM, the folder and a file: marked, as Insert steps down.
-    put_on(tab.right, "src/")
+    put_on(tab.left, "src/")
     desktop.press("Insert")
     desktop.press("Down")
     desktop.press("Insert")
-    wait_until(lambda: [each.name for each in tab.right.chosen] == [b"src", b"README.md"])
+    wait_until(lambda: [each.name for each in tab.left.chosen] == [b"src", b"README.md"])
     desktop.press("F5")
     confirm(window, desktop, "Copy 1 file and 1 folder to this computer?")
-    wait_until(lambda: names(tab.left) == ["src/", "logo.png", "README.md"])
+    wait_until(lambda: names(tab.right) == ["src/", "logo.png", "README.md"])
     assert (here / "src/main.py").read_text() == "print()"
-    assert card(window) == "" and tab.right.chosen[0].name != b"src"
+    assert card(window) == "" and tab.left.chosen[0].name != b"src"
     # And back the other way.
     desktop.press("Tab")
-    wait_until(lambda: focus() is tab.left.list)
-    put_on(tab.left, "logo.png")
+    wait_until(lambda: focus() is tab.right.list)
+    put_on(tab.right, "logo.png")
     desktop.press("F5")
     confirm(window, desktop, "Copy logo.png to web?")
-    wait_until(lambda: "logo.png" in names(tab.right))
+    wait_until(lambda: "logo.png" in names(tab.left))
     assert (shop / "logo.png").read_bytes() == b"\0" * 5000
 
 
@@ -162,20 +163,20 @@ def test_walks_the_folders_and_remembers_this_computer_s(
     tab = open_shop(window, desktop)
     desktop.type("sr")
     desktop.press("Enter")
-    wait_until(lambda: tab.right.where == "~/work/shop/src")
+    wait_until(lambda: tab.left.where == "~/work/shop/src")
     desktop.press("Backspace")
     # The cursor is on the folder it came from.
-    wait_until(lambda: tab.right.where == "~/work/shop")
-    assert tab.right.current is not None and tab.right.current.name == b"src"
+    wait_until(lambda: tab.left.where == "~/work/shop")
+    assert tab.left.current is not None and tab.left.current.name == b"src"
     for _ in range(2):
-        before = tab.right.where
+        before = tab.left.where
         desktop.press("Backspace")
-        wait_until(lambda before=before: tab.right.where != before)
-    assert tab.right.where == "~"
+        wait_until(lambda before=before: tab.left.where != before)
+    assert tab.left.where == "~"
     desktop.press("Tab")
-    put_on(tab.left, "inner/")
+    put_on(tab.right, "inner/")
     desktop.press("Enter")
-    wait_until(lambda: tab.left.folder == os.fsencode(here / "inner"))
+    wait_until(lambda: tab.right.folder == os.fsencode(here / "inner"))
     assert state.read(state_path).files_here == str(here / "inner")
 
 
@@ -188,12 +189,12 @@ def test_hides_the_hidden_files_and_shows_them_again(
     code_server(vm)
     window = open_window()
     tab = open_shop(window, desktop)
-    assert names(tab.right) == [".env", "main.py"]
+    assert names(tab.left) == [".env", "main.py"]
     desktop.press("Alt+.")
-    wait_until(lambda: names(tab.right) == ["main.py"])
+    wait_until(lambda: names(tab.left) == ["main.py"])
     assert "1 entry, 1 hidden" in labels(window)
     desktop.press("Alt+.")
-    wait_until(lambda: names(tab.right) == [".env", "main.py"])
+    wait_until(lambda: names(tab.left) == [".env", "main.py"])
 
 
 def test_asks_before_it_replaces_a_file_and_enter_skips(
@@ -218,7 +219,7 @@ def test_asks_before_it_replaces_a_file_and_enter_skips(
     button(window, "Replace").click()
     wait_until(lambda: card(window) == "")
     assert [(here / name).read_text() for name in "abc"] == ["mine", "theirs", "theirs"]
-    assert focus() is tab.right.list
+    assert focus() is tab.left.list
 
 
 def test_with_both_panes_the_vm_s_its_own_programs_move_the_files(
@@ -232,30 +233,30 @@ def test_with_both_panes_the_vm_s_its_own_programs_move_the_files(
     window = open_window()
     tab = open_shop(window, desktop)
     button(window, "This computer or the VM").click()
-    wait_until(lambda: tab.left.where == "~/work/shop" and tab.left.who == "web")
-    assert focus() is tab.left.list
+    wait_until(lambda: tab.right.where == "~/work/shop" and tab.right.who == "web")
+    assert focus() is tab.right.list
     desktop.press("F5")
     # Both show the same folder, and `..` has the cursor: there is nothing to copy.
-    put_on(tab.left, "old/")
+    put_on(tab.right, "old/")
     desktop.press("F5")
     wait_until(lambda: "Both panes show the same folder" in card(window))
     desktop.press("Escape")
     wait_until(lambda: card(window) == "")
     desktop.press("Enter")
-    wait_until(lambda: names(tab.left) == ["link", "notes"])
+    wait_until(lambda: names(tab.right) == ["link", "notes"])
     desktop.press("Tab")
-    put_on(tab.right, "new/")
+    put_on(tab.left, "new/")
     desktop.press("Enter")
-    wait_until(lambda: tab.right.where == "~/work/shop/new")
+    wait_until(lambda: tab.left.where == "~/work/shop/new")
     desktop.press("Tab")
     desktop.press("Ctrl+a")
     desktop.press("F6")
     confirm(window, desktop, "Move 2 files to web?")
-    wait_until(lambda: names(tab.right) == ["link", "notes"] and names(tab.left) == [])
+    wait_until(lambda: names(tab.left) == ["link", "notes"] and names(tab.right) == [])
     assert (new / "link").is_symlink() and (new / "notes").read_text() == "x"
     # Back to this computer, where it was.
     button(window, "This computer or the VM").click()
-    wait_until(lambda: tab.left.folder == os.fsencode(here))
+    wait_until(lambda: tab.right.folder == os.fsencode(here))
 
 
 def test_renames_makes_folders_and_deletes(boxes, open_window, desktop, code_server, here):
@@ -267,13 +268,13 @@ def test_renames_makes_folders_and_deletes(boxes, open_window, desktop, code_ser
     code_server(vm)
     window = open_window()
     tab = open_shop(window, desktop)
-    put_on(tab.right, "draft")
+    put_on(tab.left, "draft")
     desktop.press("F2")
     wait_until(lambda: "Rename draft" in card(window))
     desktop.type("final")
     desktop.press("Enter")
-    wait_until(lambda: names(tab.right) == ["final", "taken"])
-    assert tab.right.current is not None and tab.right.current.name == b"final"
+    wait_until(lambda: names(tab.left) == ["final", "taken"])
+    assert tab.left.current is not None and tab.left.current.name == b"final"
     desktop.press("F2")
     wait_until(lambda: "Rename final" in card(window))
     desktop.type("taken")
@@ -284,18 +285,18 @@ def test_renames_makes_folders_and_deletes(boxes, open_window, desktop, code_ser
     wait_until(lambda: "New folder in ~/work/shop" in card(window))
     desktop.type("docs")
     desktop.press("Enter")
-    wait_until(lambda: names(tab.right) == ["docs/", "final", "taken"])
+    wait_until(lambda: names(tab.left) == ["docs/", "final", "taken"])
     (shop / "docs/in").touch()
     desktop.press("F8")
     confirm(window, desktop, "Delete docs in web?")
-    wait_until(lambda: names(tab.right) == ["final", "taken"])
+    wait_until(lambda: names(tab.left) == ["final", "taken"])
     assert not (shop / "docs").exists()
     # On this computer, into the Trash.
     desktop.press("Tab")
-    put_on(tab.left, "old")
+    put_on(tab.right, "old")
     desktop.press("F8")
     confirm(window, desktop, "Move old to the Trash?")
-    wait_until(lambda: names(tab.left) == [])
+    wait_until(lambda: names(tab.right) == [])
     assert (boxes.root / "trash/old").read_text() == "z"
 
 
@@ -306,13 +307,13 @@ def test_f3_shows_text_and_refuses_what_is_binary(boxes, open_window, desktop, c
     code_server(vm)
     window = open_window()
     tab = open_shop(window, desktop)
-    put_on(tab.right, "a.txt")
+    put_on(tab.left, "a.txt")
     desktop.press("F3")
     wait_until(lambda: isinstance(tab.cover.card, Viewer))
     shown = tab.cover.card
     assert isinstance(shown, Viewer) and shown.text == "<b>käse</b>\n"
     desktop.press("Escape")
-    wait_until(lambda: tab.cover.card is None and focus() is tab.right.list)
+    wait_until(lambda: tab.cover.card is None and focus() is tab.left.list)
     desktop.press("Down")
     desktop.press("Enter")
     wait_until(lambda: "b.bin is binary" in card(window))
@@ -330,12 +331,12 @@ def test_a_terminal_and_code_server_open_where_the_vm_s_pane_is(
     # From the VM's row, in its home folder.
     row(window, "web").setFocus()
     tab = open_files(window, desktop)
-    assert tab.right.where == "~" and tab_order(window) == ["Projects", "[Files]"]
+    assert tab.left.where == "~" and tab_order(window) == ["Projects", "[Files]"]
     for name in ("work/", "shop/", "src/"):
-        wait_until(lambda name=name: name in names(tab.right))
-        put_on(tab.right, name)
+        wait_until(lambda name=name: name in names(tab.left))
+        put_on(tab.left, name)
         desktop.press("Enter")
-    wait_until(lambda: tab.right.where == "~/work/shop/src")
+    wait_until(lambda: tab.left.where == "~/work/shop/src")
     # Also while this computer's pane has the keys.
     desktop.press("Tab")
     new_terminal(window, desktop)
@@ -346,7 +347,7 @@ def test_a_terminal_and_code_server_open_where_the_vm_s_pane_is(
     # From the terminal, where its shell went.
     desktop.type("cd ..")
     desktop.press("Enter")
-    assert open_files(window, desktop).right.where == "~/work/shop"
+    assert open_files(window, desktop).left.where == "~/work/shop"
 
 
 def test_a_copy_holds_up_its_own_tab_alone_and_stops(
@@ -357,7 +358,7 @@ def test_a_copy_holds_up_its_own_tab_alone_and_stops(
     code_server(vm)
     window = open_window()
     tab = open_shop(window, desktop)
-    put_on(tab.right, "big")
+    put_on(tab.left, "big")
     # The VM stops answering.
     os.kill(int((vm / "sftp").read_text()), signal.SIGSTOP)
     desktop.press("F5")
@@ -386,7 +387,7 @@ def test_a_copy_holds_up_its_own_tab_alone_and_stops(
     desktop.press("Enter")
     wait_until(lambda: card(window) == "")
     assert list(here.iterdir()) == []
-    wait_until(lambda: tab.right.isEnabled() and tab._there is not None, 10)
+    wait_until(lambda: tab.left.isEnabled() and tab._there is not None, 10)
     desktop.press("F5")
     confirm(window, desktop, "Copy big to this computer?")
     wait_until(lambda: (here / "big").exists())
@@ -401,7 +402,7 @@ def test_connects_again_after_the_connection_ended(boxes, open_window, desktop, 
     os.kill(before, signal.SIGKILL)
     (vm / "home/work/shop/new").touch()
     desktop.press("Ctrl+r")
-    wait_until(lambda: names(tab.right) == ["new"], 10)
+    wait_until(lambda: names(tab.left) == ["new"], 10)
     assert int((vm / "sftp").read_text()) != before
     wait_until(lambda: "Connecting again" not in labels(window))
 
@@ -415,7 +416,7 @@ def test_files_dropped_on_the_vm_s_pane_are_copied_and_on_this_computer_s_are_no
     code_server(vm)
     window = open_window()
     tab = open_shop(window, desktop)
-    for pane in (tab.left, tab.right):
+    for pane in (tab.right, tab.left):
         data = QMimeData()
         data.setUrls([QUrl.fromLocalFile(str(dropped))])
         offered = Qt.DropAction.MoveAction | Qt.DropAction.CopyAction
@@ -425,9 +426,9 @@ def test_files_dropped_on_the_vm_s_pane_are_copied_and_on_this_computer_s_are_no
         QApplication.sendEvent(pane, entered)
         assert entered.isAccepted() == pane.remote
         QApplication.sendEvent(pane, QDropEvent(QPointF(20, 60), offered, data, left, none))
-    wait_until(lambda: names(tab.right) == ["photo.jpg"])
+    wait_until(lambda: names(tab.left) == ["photo.jpg"])
     assert (vm / "home/work/shop/photo.jpg").read_text() == "photo"
-    assert names(tab.left) == [] and dropped.exists()
+    assert names(tab.right) == [] and dropped.exists()
 
 
 def bar_colour(tab: FilesTab, pane: Pane) -> QColor:
@@ -443,14 +444,14 @@ def test_the_title_bar_says_by_its_colour_whose_the_pane_is(
     window = open_window()
     tab = open_shop(window, desktop)
     # Grey for this computer, and the VM's first colour, a blue.
-    assert bar_colour(tab, tab.left).hslSaturation() < 10
-    assert 200 < bar_colour(tab, tab.right).hslHue() < 225
+    assert bar_colour(tab, tab.right).hslSaturation() < 10
+    assert 200 < bar_colour(tab, tab.left).hslHue() < 225
     desktop.press("Alt+Home")
     wait_until(lambda: "web" in rows(window))
     pick_colour(window, desktop, "web", "No colour")
     # With no colour, an outline, and not the grey of this computer's.
-    wait_until(lambda: bar_colour(tab, tab.right) == tab.palette().window().color())
-    assert bar_colour(tab, tab.left) != bar_colour(tab, tab.right)
+    wait_until(lambda: bar_colour(tab, tab.left) == tab.palette().window().color())
+    assert bar_colour(tab, tab.right) != bar_colour(tab, tab.left)
 
 
 def test_a_click_marks_with_ctrl_and_a_second_one_opens(
@@ -465,4 +466,4 @@ def test_a_click_marks_with_ctrl_and_a_second_one_opens(
     click(window, desktop, button(window, "F7 New Folder"))
     wait_until(lambda: "New folder in" in card(window))
     desktop.press("Escape")
-    wait_until(lambda: card(window) == "" and focus() is tab.right.list)
+    wait_until(lambda: card(window) == "" and focus() is tab.left.list)

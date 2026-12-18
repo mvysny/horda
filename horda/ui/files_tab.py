@@ -59,7 +59,7 @@ def files_icon() -> QIcon:
 
 class FilesTab(QWidget):
     """This computer's files beside a VM's, to copy them both ways, as Krusader does: lists of names
-    and the F keys. The right pane is always the VM's, and the left one turns to it and back. The
+    and the F keys. The left pane is always the VM's, and the right one turns to it and back. The
     VM's starts in `folder`, below the home folder there or from the root if it starts with `/`, or
     where the shell of the terminal marked `follow` is; this computer's where it was last. See
     D_files_tab.
@@ -101,9 +101,9 @@ class FilesTab(QWidget):
         self._closed = False
 
         self._banner = Banner()
-        self.left = Pane(remote=False, turns=True)
-        self.right = Pane(remote=True, turns=False)
-        self.active = self.right
+        self.left = Pane(remote=True, turns=False)
+        self.right = Pane(remote=False, turns=True)
+        self.active = self.left
         self._local_folder = b""
         panes = QHBoxLayout()
         panes.setSpacing(1)
@@ -114,7 +114,7 @@ class FilesTab(QWidget):
             pane.left.connect(self._other_pane)
             pane.focused.connect(partial(self._activate, pane))
             pane.dropped.connect(partial(self._dropped, pane))
-        self.left.turned.connect(self._turn)
+        self.right.turned.connect(self._turn)
         self._keys: dict[Qt.Key, Callable[[], None]] = {}
         keys = QHBoxLayout()
         keys.setContentsMargins(6, 4, 6, 4)
@@ -142,13 +142,13 @@ class FilesTab(QWidget):
         whole.setContentsMargins(0, 0, 0, 0)
         whole.addWidget(self._page)
         self.cover = Cover(self)
-        self.setFocusProxy(self.right)
+        self.setFocusProxy(self.left)
 
         self._let_go = master.hold()
         self._unwatch = wake.watch(self._woken)
         self._paint_panes()
-        self._activate(self.right)
-        self._list(self.left, self._last_here())
+        self._activate(self.left)
+        self._list(self.right, self._last_here())
         self._connect()
 
     @property
@@ -167,7 +167,7 @@ class FilesTab(QWidget):
     def folder(self) -> str:
         """The folder that the VM's pane shows, the one with the keys if both are the VM's: where a
         terminal opens from this tab, as a TerminalTab's `folder`."""
-        pane = self.active if self.active.remote else self.right
+        pane = self.active if self.active.remote else self.left
         if not pane.folder:
             return self._start_in
         if pane.folder == self._home:
@@ -305,14 +305,14 @@ class FilesTab(QWidget):
             each.activate(each is pane)
 
     def _other(self, pane: Pane) -> Pane:
-        return self.right if pane is self.left else self.left
+        return self.left if pane is self.right else self.right
 
     def _other_pane(self) -> None:
         self._other(self.active).setFocus(Qt.FocusReason.TabFocusReason)
 
     def _turn(self) -> None:
-        """The left pane to the VM, where the right one is, or back to this computer."""
-        pane = self.left
+        """The right pane to the VM, where the left one is, or back to this computer."""
+        pane = self.right
         self._asked[pane] = self._asked.get(pane, 0) + 1
         if not pane.remote:
             self._local_folder = pane.folder
@@ -320,7 +320,7 @@ class FilesTab(QWidget):
         pane.clear()
         self._paint_panes()
         if pane.remote:
-            self._list(pane, self.right.folder or self._vm_folder)
+            self._list(pane, self.left.folder or self._vm_folder)
         else:
             self._list_nearest(pane, self._local_folder or self._last_here())
         pane.setFocus(Qt.FocusReason.OtherFocusReason)

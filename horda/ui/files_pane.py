@@ -35,7 +35,7 @@ UP = Entry(b"..", Kind.FOLDER, opens=True)
 """The first line of every folder but the root."""
 
 TURN = "\u21c4"
-"""The sign on the button that turns the left pane."""
+"""The sign on the button that turns the right pane."""
 
 _HEADERS = ("Name", "Size", "Modified")
 _NOWHERE = QModelIndex()
