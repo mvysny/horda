@@ -11,11 +11,13 @@ from horda.boxes import VM, Box, Report
 from horda.colours import Colours
 from horda.folders import Listing
 from horda.guard import Guard
+from horda.ui.cpu_meter import CpuMeter
 from horda.ui.rows import Group, MenuButton, dim, label, tooltip
 from horda.ui.vm_row import VMRow
 
 METER = 1000
-"""What a full meter counts."""
+"""What a full memory meter counts."""
+METER_WIDTH = 160
 
 
 class BoxGroup(Group):
@@ -49,8 +51,12 @@ class BoxGroup(Group):
         self._shown: list[str] = []
         self._last: Report | None = None
 
-        self._cpu = _meter("CPU")
-        self._memory = _meter("RAM")
+        self._cpu = CpuMeter()
+        self._memory = QProgressBar()
+        self._memory.setRange(0, METER)
+        self._clear_memory()
+        for meter in (self._cpu, self._memory):
+            meter.setFixedWidth(METER_WIDTH)
         beside_title = QWidget()
         line = QHBoxLayout(beside_title)
         line.setContentsMargins(0, 0, 0, 0)
@@ -120,9 +126,8 @@ class BoxGroup(Group):
     def _lost(self, problem: str) -> None:
         """The connection ended: says why, and drops what may no longer be true."""
         self._last = None
-        for bar, name in ((self._cpu, "CPU"), (self._memory, "RAM")):
-            bar.setValue(0)
-            bar.setFormat(name)
+        self._cpu.clear()
+        self._clear_memory()
         self._show_vms(())
         self._note.setVisible(False)
         self._complain(problem)
@@ -130,9 +135,7 @@ class BoxGroup(Group):
     def _show(self, report: Report) -> None:
         first = self._last is None
         if self._last is not None:
-            cpu = report.cpu_since(self._last)
-            self._cpu.setValue(round(cpu * METER))
-            self._cpu.setFormat(f"CPU {cpu:.0%}")
+            self._cpu.show_use(report.cores_since(self._last), report.cores)
         self._last = report
         self._memory.setValue(round(report.memory_used / report.memory_total * METER))
         used, total = (size / 2**30 for size in (report.memory_used, report.memory_total))
@@ -178,12 +181,6 @@ class BoxGroup(Group):
         self._problem.setVisible(bool(problem))
         self._on_folders()
 
-
-def _meter(name: str) -> QProgressBar:
-    """A meter that says what it measures and how far it is in its text."""
-    meter = QProgressBar()
-    meter.setRange(0, METER)
-    meter.setValue(0)  # with no value, it would show no text at all
-    meter.setFormat(name)
-    meter.setFixedWidth(160)
-    return meter
+    def _clear_memory(self) -> None:
+        self._memory.setValue(0)  # with no value, it would show no text at all
+        self._memory.setFormat("RAM")

@@ -17,7 +17,7 @@ WEB, PHONE, OLD = (f"00000000-0000-0000-0000-00000000000{i}" for i in (1, 2, 3))
 
 
 def report(*lines: str, cpu: str = "10 0 10 70 10 0 0 0 5 0"):
-    numbers = [f"cpu  {cpu}", "MemTotal:       4096 kB", "MemAvailable:   1024 kB"]
+    numbers = [f"cpu  {cpu}", "cores 8", "MemTotal:       4096 kB", "MemAvailable:   1024 kB"]
     return parse_report(TOWER, [*numbers, *lines])
 
 
@@ -39,11 +39,11 @@ def test_whatever_is_not_a_vm_is_a_complaint():
     assert answer.problem == "error: failed to connect to the hypervisor"
 
 
-def test_cpu_is_the_share_between_two_reports():
+def test_cpu_is_the_cores_at_work_between_two_reports():
     # Of 100 more ticks, 25 were busy; guest time is in user time already.
     later = report(cpu="30 0 15 135 20 0 0 0 25 0")
-    assert later.cpu_since(report()) == 0.25
-    assert later.cpu_since(later) == 0
+    assert later.cores_since(report()) == 0.25 * 8
+    assert later.cores_since(later) == 0
 
 
 def test_memory_that_programs_could_get_is_not_used():

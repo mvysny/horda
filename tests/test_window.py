@@ -131,7 +131,8 @@ def test_the_projects_stay_in_the_middle_as_wide_as_they_read_well(boxes, open_w
 def test_shows_how_busy_a_box_is(boxes, open_window):
     boxes.box("tower")
     window = open_window("tower")
-    wait_until(lambda: re.fullmatch(r"CPU \d+% RAM [\d.]+ of \d+ GiB", meters(window)))
+    said = rf"CPU [\d.]+ of {os.cpu_count()} cores? RAM [\d.]+ of \d+ GiB"
+    wait_until(lambda: re.fullmatch(said, meters(window)))
     assert "No VMs" in labels(window)
 
 

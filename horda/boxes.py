@@ -73,6 +73,7 @@ class VM:
 REPORT_COMMAND = """
 while echo report; do
   head -n 1 /proc/stat
+  echo cores $(grep -c "^cpu[0-9]" /proc/stat)
   grep -E "^Mem(Total|Available):" /proc/meminfo
   virsh list --all --uuid --name 2>&1 | sed "s/^/vm /"
   virsh list --inactive --uuid 2>/dev/null | sed "s/^/off /"
@@ -94,14 +95,18 @@ class Report:
     cpu_busy: int
     """Clock ticks since the box booted, all processors together, as is `cpu_total`."""
     cpu_total: int
+    cores: int
+    """As Linux counts them: a core that runs two threads at once is two."""
     memory_used: int
     """In bytes, as is `memory_total`. What programs could get at once doesn't count as used."""
     memory_total: int
 
-    def cpu_since(self, earlier: "Report") -> float:
-        """The share of its processors that the box used between two reports, 0 to 1."""
+    def cores_since(self, earlier: "Report") -> float:
+        """How many of its cores the box used between two reports: 1.0 is one that was busy all
+        the time, or two that were half of it."""
         total = self.cpu_total - earlier.cpu_total
-        return (self.cpu_busy - earlier.cpu_busy) / total if total > 0 else 0.0
+        busy = self.cpu_busy - earlier.cpu_busy
+        return busy / total * self.cores if total > 0 else 0.0
 
 
 def parse_report(box: Box, lines: list[str]) -> Report:
@@ -113,7 +118,7 @@ def parse_report(box: Box, lines: list[str]) -> Report:
     for line in lines:
         key, _, rest = line.partition(" ")
         rest = rest.strip()
-        if key in ("cpu", "MemTotal:", "MemAvailable:"):
+        if key in ("cpu", "cores", "MemTotal:", "MemAvailable:"):
             numbers[key] = [int(word) for word in rest.split() if word.isdigit()]
         elif key in uuids and rest:
             uuids[key].add(rest)
@@ -127,6 +132,7 @@ def parse_report(box: Box, lines: list[str]) -> Report:
         # user nice system idle iowait irq softirq steal; guest time is part of user already.
         cpu = numbers["cpu"][:8]
         idle = cpu[3] + cpu[4]
+        cores = numbers["cores"][0]
         total, available = (numbers[key][0] * 1024 for key in ("MemTotal:", "MemAvailable:"))
     except (KeyError, IndexError):
         raise ValueError("it doesn't report its CPU and memory the way Linux does") from None
@@ -139,7 +145,13 @@ def parse_report(box: Box, lines: list[str]) -> Report:
     vms = [VM(box, uuid, name, state(uuid)) for uuid, name in names.items()]
     vms.sort(key=lambda vm: (vm.name.casefold(), vm.uuid))
     return Report(
-        tuple(vms), "\n".join(complaints), sum(cpu) - idle, sum(cpu), total - available, total
+        vms=tuple(vms),
+        problem="\n".join(complaints),
+        cpu_busy=sum(cpu) - idle,
+        cpu_total=sum(cpu),
+        cores=cores,
+        memory_used=total - available,
+        memory_total=total,
     )
 
 

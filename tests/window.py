@@ -103,7 +103,8 @@ def labels(window: Window) -> str:
 
 
 def meters(window: Window) -> str:
-    return " ".join(w.text() for w in widgets(window) if type(w) is QProgressBar)
+    shown = (w for w in widgets(window) if isinstance(w, QProgressBar))
+    return " ".join(w.text() for w in shown if not isinstance(w, Spinner))
 
 
 def waiting(window: Window) -> bool:
