@@ -25,8 +25,8 @@ Links that open in the browser, an app's port and a bell's notification are of t
 - **Two panes of plain lists,** as a commander has, not Nautilus's icons.
 - **The tab belongs to one VM,** as every other tab does, and copies to and from that VM alone. To
   another VM, a file is copied to this computer first, and from there in the other VM's tab.
-- **The right pane is always the VM's,** so the hands learn which side is which. The left one is this
-  computer's at first, and turns to the VM and back. Both local can't be, and makes no sense:
+- **The right pane is always the VM's,** so the hands learn which side is which. The left one is
+  this computer's at first, and turns to the VM and back. Both local can't be, and makes no sense:
   Krusader does that, and far more.
 - **The title bar of a pane shows its path, and its colour says whose it is:** the VM's colour, or a
   neutral grey for this computer.
@@ -34,8 +34,12 @@ Links that open in the browser, an app's port and a bell's notification are of t
 - **It copies, moves, renames, makes folders and deletes.** Perhaps it views a file as text, and
   refuses a binary one.
 - **It opens no file,** but starts a terminal in the folder it shows.
-- **Two kinds of copy:** between this computer and the VM over SFTP; and with both panes the VM's, the
-  VM does the work itself, and the files don't come through this computer.
+- **Two kinds of copy:** between this computer and the VM over SFTP; and with both panes the VM's,
+  the VM does the work itself, and the files don't come through this computer.
+- **A simple dialog while it copies, modal for the tab alone:** the panes wait, the other tabs go
+  on. So one copy at a time in a tab, with no queue and none in the background.
+- **Whether typing in a terminal lags meanwhile is not measured first.** If it bites, see "If typing
+  lags" below.
 
 ## Proposed
 
@@ -74,8 +78,15 @@ Links that open in the browser, an app's port and a bell's notification are of t
   question says so.
 - **Files dropped** from Nautilus onto the VM's pane are copied there. Not the other way: the file
   would have to be on this computer by the time it is dropped; the local pane is for that.
-- **A copy shows how far it is, and can be stopped.** It goes to a name of its own next to the
-  target and is renamed at the end, so a lost connection leaves no half a file under the real name.
+- **The dialog** names the file, shows how far the copy is, and has a Stop button. It asks in the
+  same place before it overwrites, and stays to say what went wrong, as after a lost connection, and
+  which files were copied. `cp` in the VM doesn't say how far it is, so there it only says that it
+  copies. Moving and deleting show it too, as they can take as long.
+- **It is a widget over the two panes, not a `QDialog`:** that one, window-modal as the preferences
+  are, would hold up every tab.
+- **A copy goes to a name of its own** next to the target and is renamed at the end, so a lost
+  connection or Stop leaves no half a file under the real name.
+- **Closing the tab while it copies asks first,** as a terminal's does while something runs.
 
 ## Keeping the host out of reach
 
@@ -129,6 +140,10 @@ the main loop's way: `process.ask` and `process.follow` can't write to a program
 `sftp-server` here, though it would make both panes one thing: Fedora has it in `openssh-server`,
 which Horda needs only for its tests.
 
+**If typing lags:** the copy shares one connection with the VM's terminals, and one of its own would
+help only in part, as all of a box's go through the box's (`D_shared_connections`). Fewer requests
+under way, or a limit to the speed, come first.
+
 Not checked yet:
 
 - Whether the cloud images' sshd has the `sftp` subsystem on, as Fedora's and Ubuntu's packages are
@@ -159,10 +174,6 @@ Not checked yet:
 
 ## Open
 
-- `Q_lag`: does typing in a terminal lag while a big file is copied? They share one connection, and
-  one of their own for the copies would help only in part, as all of a box's go through the box's
-  (`D_shared_connections`). To be measured over a real network, before anything else is built. Fewer
-  requests under way, or a limit to the speed, may be enough.
 - `Q_no_colour`: a VM's menu has "No colour" (`colours.Colours`). Its title bar must not be the grey
   of this computer's: a bar with only an outline, or the window's own background?
 - `Q_local`: where does the local pane start: in Downloads, or where it was last?
