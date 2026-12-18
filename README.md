@@ -225,10 +225,11 @@ Host web
   bell, as Claude Code does when it waits for you, once it is told to: put
   `"preferredNotifChannel": "terminal_bell"` into the VM's `~/.claude/settings.json`, or pick it in
   Claude Code's `/config`. The bell stays until you look at the tab: until it is shown while
-  Horda's window has the focus. While another app has the focus, a desktop notification tells of
-  it too, one for each tab, titled as the tab is; they go once Horda has the focus again, and a
-  click on one shows its tab. GNOME holds a notification back while a full-screen app, such as a
-  video, is in front, until it leaves full screen; the preferences can make it a critical one,
+  Horda's window has the focus. One rung while Horda was closed shows once it starts again; one
+  rung early in a suspend is lost. While another app has the focus, a desktop notification tells of
+  it too, one for each tab, titled as the tab is; they go once Horda has the focus again,
+  and a click on one shows its tab. GNOME holds a notification back while a full-screen app, such
+  as a video, is in front, until it leaves full screen; the preferences can make it a critical one,
   which GNOME shows over the video, and through Do Not Disturb.
 - **Working, waiting or done:** an icon after a terminal's title says what its program says it
   does, as Claude Code, OpenCode and Codex do with the Program Status Protocol, OSC 7501; its

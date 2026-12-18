@@ -685,8 +685,14 @@ focus, a desktop notification tells of it too (`D_bell_notices`).
 
 tmux passes the bell on only as three of its options allow, which a user's config may set
 otherwise (`R_tmux`); Horda sets them for its sessions as it attaches, as it turns the status bar
-off. A bell rung while no Horda is attached, as during a suspend, is lost: tmux rings no client
-that attaches later.
+off. A bell rung while no Horda is attached, as while Horda is closed, tmux keeps as a flag that the
+next attach clears, and rings no client for it (`R_tmux`). So the command that attaches reads the
+flag just before and rings the terminal itself (`shell.attach`): to Horda it is a bell like any
+other, with its notification, though mostly titled with the folder's name, as the tab is until tmux
+has sent the title. Why not read the flag with the list of sessions: that is read as Horda starts,
+not as a lost connection comes back. One rung while tmux still counts a dead connection as
+attached, as early in a suspend or after the network went down, is lost: tmux rang that one, and
+keeps no flag.
 
 ## D_bell_notices — Why does a bell show a desktop notification only while Horda's window doesn't have the focus, through `org.freedesktop.Notifications` rather than `Gio.Notification`?
 

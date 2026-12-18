@@ -6,9 +6,11 @@ Next:
 
 - **Code tabs back after a restart**, as the terminals are. They have no session in the VM to find,
   so they would come from the saved state.
-- **A bell rung while no Horda was attached** marks its tab too, as after a suspend; D_bell says it
-  is lost today. tmux keeps it as `#{window_bell_flag}` until an attach clears it (R_tmux), so
-  Horda would read it just before, and its desktop notification follows (D_bell_notices).
+- **A bell rung early in a suspend** marks its tab too; D_bell says it is lost today. tmux counts
+  the dead connection as attached until the VM's sshd gives it up, so it keeps no flag (R_tmux).
+  Horda would let go of its terminals as logind says that the suspend comes, `PrepareForSleep` with
+  true (R_logind_sleep), and connect again on waking. To be in time, it would hold a delay lock of
+  logind's, which puts each suspend off by a moment.
 - **Files:** a key that starts a file manager on the host in the project's folder, over `sftp://`.
 
 ## Further out

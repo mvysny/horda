@@ -9,10 +9,11 @@ from horda.notices import Notices
 from horda.ui import preferences
 from horda.unique import TOKEN
 from tests.desktop import wait_until
-from tests.test_terminal_tab import enter, open_shop, ring
+from tests.test_terminal_tab import cut, enter, open_shop, ring, ring_unheard
 from tests.test_window import preferences_switch, shown_switch
 from tests.window import (
     has_keys,
+    labels,
     new_terminal,
     preferences_closed,
     prompted,
@@ -114,6 +115,32 @@ def test_a_bell_while_another_app_has_the_focus_shows_a_notification_until_horda
     # The server had a second one before the close: the bus keeps their order.
     assert (notification_server.sent, notification_server.shown) == (1, {})
     assert ringing(window) == []
+
+
+def test_a_bell_rung_while_the_connection_was_lost_shows_a_notification_once_it_is_back(
+    boxes, open_window, desktop, code_server, notification_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    other = QWidget()
+    other.show()
+    wait_until(lambda: QGuiApplication.focusWindow() is other.windowHandle())
+    (vm / "refuses-login").touch()
+    cut(boxes, vm)
+    wait_until(lambda: "Connecting again…" in labels(window))
+    ring_unheard(boxes, vm)
+    assert (notification_server.sent, ringing(window)) == (0, [])
+    (vm / "refuses-login").unlink()
+    wait_until(lambda: notification_server.shown, 20)
+    assert notification_server.only().body == "web · ~/work/shop"
+    assert ringing(window) == [">_ shop"]
+    other.close()
+    wait_until(lambda: has_keys(window))
+    wait_until(lambda: not notification_server.shown and ringing(window) == [])
 
 
 def test_a_click_on_the_notification_shows_its_tab_and_asks_for_the_focus_with_its_token(

@@ -53,6 +53,9 @@ MOST_SESSIONS = 30
 KEYS = Path(__file__).parent / "tmux.conf"
 """The keys of the terminals, tmux's key table `horda`; `attach` hands it to the VM's tmux."""
 
+BELL = base64.b64encode(b"\a").decode()
+"""What rings a terminal, for a command that can't hold a backslash, see `ssh.in_sh`."""
+
 TITLE = "#{?#{==:#{pane_title},#{host}},,#{pane_title}}"
 """The terminal's title, tmux's format: the pane's title, empty while it is the host name."""
 
@@ -208,7 +211,9 @@ def attach(target: str) -> str:
     scrolls back through what the session showed (R_tmux_scrolling). And detached once the session
     ends, whatever the user's config says: else tmux would show another session, which another tab
     shows already (R_tmux). The bell goes on to the terminal, whatever that config says, as it
-    marks the tab (D_bell).
+    marks the tab (D_bell). One rung while no client was attached rings the terminal just before
+    the attach, which makes tmux forget it: only the current window's, the one that the attach
+    shows, as tmux would keep another's and it would ring at every attach (R_tmux).
 
     With the title of the session's pane passed on to the terminal, as a program in it set it,
     once at the attach and again at every change, but not the VM's host name, which is a pane's
@@ -229,6 +234,8 @@ def attach(target: str) -> str:
             _target(target),
             f'tmux has-session -t "$t" 2>/dev/null || exit {GONE}',
             f"echo {keys} | base64 -d | tmux source-file - || exit {TMUX_FAILED}",
+            'rang=$(tmux display-message -p -t "$t:" "#{window_bell_flag}")',
+            f'if [ "$rang" = 1 ]; then echo {BELL} | base64 -d; fi',
             "set --",
             "if tmux -T hyperlinks -V >/dev/null 2>&1; then set -- -T hyperlinks; fi",
             'tmux "$@" attach-session -t "$t" ";" set status off ";" set mouse on'

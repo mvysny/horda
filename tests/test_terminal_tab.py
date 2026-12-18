@@ -1219,6 +1219,14 @@ def ring(boxes: Boxes, vm: Path) -> None:
     boxes.tmux_in(vm, "send-keys", "-t", f"={session}:", "Enter")
 
 
+def ring_unheard(boxes: Boxes, vm: Path) -> None:
+    """Rings the bell in the VM's only session once nothing is attached to it, as after Horda
+    closed, and waits until tmux has it."""
+    wait_until(lambda: boxes.tmux_in(vm, "list-clients") == "")
+    ring(boxes, vm)
+    wait_until(lambda: "\n42" in boxes.tmux_in(vm, "capture-pane", "-p"))
+
+
 def report(boxes: Boxes, vm: Path, body: str, count: int) -> None:
     """Says in the VM's only session what its program does, OSC 7501 with `body`, as Claude Code
     does: wrapped for tmux to pass it on as it is, as tmux 3.9 passes it on by itself, and older
@@ -1338,3 +1346,32 @@ def test_a_bell_marks_the_tab_until_it_is_seen_whatever_tmux_is_told(
     other.close()
     wait_until(lambda: has_keys(window))
     wait_until(lambda: ringing(window) == [])
+
+
+@pytest.mark.parametrize("qtermwidget", [False, True])
+def test_a_bell_rung_while_horda_was_closed_marks_the_tab_once_it_starts(
+    boxes, open_window, desktop, code_server, qtermwidget
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    # The user's own: Horda had it on for the session since it first attached.
+    (vm / "home/.tmux.conf").write_text("setw -g monitor-bell off\n")
+    code_server(vm)
+    window = open_window(qtermwidget=qtermwidget)
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    close(window)
+    ring_unheard(boxes, vm)
+    window = open_window(qtermwidget=qtermwidget)
+    wait_until(lambda: tab_order(window) == ["[Projects]", ">_ shop"], 10)
+    wait_until(lambda: ringing(window) == [">_ shop"])
+    desktop.press("Alt+1")
+    wait_until(lambda: prompted(window) and ringing(window) == [])
+    # Told once: the next start has nothing to tell.
+    close(window)
+    wait_until(lambda: boxes.tmux_in(vm, "list-clients") == "")
+    window = open_window(qtermwidget=qtermwidget)
+    wait_until(lambda: len(tab_order(window)) == 2, 10)
+    wait_until(lambda: boxes.tmux_in(vm, "list-clients") != "")
+    ended = boxes.tmux_in(vm, "display-message", "-p", "#{window_bell_flag}")
+    assert (ended, ringing(window)) == ("0\n", [])
