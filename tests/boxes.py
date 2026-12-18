@@ -8,7 +8,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from uuid import UUID
+from uuid import uuid4
 
 _BIN = Path(__file__).parent / "bin"
 
@@ -49,13 +49,16 @@ class Boxes:
     ) -> Path:
         """`vm("tower", "web", "work/shop")` is a running VM with one project, on its box's bridge
         with no filter, as libvirt's default network has it. With `lazygit`, the stand-in for
-        lazygit; with `claude`, the one for Claude Code."""
+        lazygit; with `claude`, the one for Claude Code.
+
+        Its UUID is another in each run, as Horda picks the VM's port on this computer by it: runs
+        at the same time, such as two agents', would want the same port."""
         self._vms += 1
         vm = self.box(host) / name
         (vm / "home").mkdir(parents=True)
         for folder in folders:
             (vm / "home" / folder).mkdir(parents=True)
-        (vm / "uuid").write_text(f"{UUID(int=self._vms)}\n")
+        (vm / "uuid").write_text(f"{uuid4()}\n")
         (vm / "state").write_text(f"{state}\n")
         (vm / "address").write_text(f"192.168.122.{self._vms}")
         tmux = self.tmux / str(self._vms)
