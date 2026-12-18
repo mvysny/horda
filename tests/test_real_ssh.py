@@ -19,6 +19,7 @@ from tests.window import (
     button,
     fetch,
     labels,
+    loaded,
     new_terminal,
     open_folder,
     open_terminal,
@@ -332,6 +333,31 @@ def test_a_forward_of_the_users_own_whose_port_is_taken_changes_nothing(
         window = open_window("tower")
         open_folder(window, desktop, "shop")
         wait_until(lambda: page(window) == "/home/work/shop:", 10)
+
+
+def test_a_window_closed_in_the_middle_of_a_copy_leaves_no_half_a_file(
+    boxes, real_ssh, open_window, desktop, code_server, state_path, tmp_path
+):
+    """The connection to the VM goes through the one to its box, which has to outlast the copy."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    shop, here = vm / "home/work/shop", tmp_path / "here"
+    here.mkdir()
+    with (here / "big").open("wb") as big:
+        big.truncate(2**30)  # takes no room here, nor much there: the copy is stopped at once
+    state.update(state_path, lambda saved: replace(saved, files_here=str(here)))
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:" and loaded(window), 10)
+    tab = open_files(window, desktop)
+    tab.right.setFocus()
+    put_on(tab.right, "big")
+    desktop.press("F5")
+    confirm(window, desktop, "Copy big to web on tower?")
+    wait_until(lambda: list(shop.iterdir()))
+    window.close()
+    wait_until(lambda: list(shop.iterdir()) == [])
 
 
 def test_the_files_go_through_the_terminals_connection(

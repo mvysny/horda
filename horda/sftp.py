@@ -8,12 +8,24 @@ import secrets
 import struct
 import subprocess
 from collections import deque
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable
 from contextlib import suppress
+from dataclasses import replace
 from threading import Lock
 
 from horda import process
-from horda.files import CHUNK, MOST_ENTRIES, Entry, FilesError, Kind, Lost, entry, readable, split
+from horda.files import (
+    CHUNK,
+    LONGEST_NAME,
+    MOST_ENTRIES,
+    Entry,
+    FilesError,
+    Kind,
+    Lost,
+    entry,
+    readable,
+    split,
+)
 from horda.ssh import in_sh
 
 VERSION = 3
@@ -24,8 +36,8 @@ VERSION = 3
 ) = range(1, 19)  # fmt: skip
 _STATUS, _HANDLE, _DATA, _NAME, _ATTRS = range(101, 106)
 _EXTENDED = 200
-_OK, _EOF, _NO_SUCH_FILE = range(3)
-_TO_READ, _TO_WRITE, _CREATE, _TRUNCATE = 1, 2, 8, 16
+_OK, _EOF, _NO_SUCH_FILE, _NOT_ALLOWED, _FAILURE = range(5)
+_TO_READ, _TO_WRITE, _CREATE, _NEW_ALONE = 1, 2, 8, 32
 _SIZE, _OWNER, _PERMISSIONS, _TIMES, _MORE = 1, 2, 4, 8, 0x80000000
 
 AHEAD = 64
@@ -64,7 +76,9 @@ class There:
         """The requests whose answers nobody waits for any more."""
         self._running: set[subprocess.Popen[bytes]] = set()
         self._mark = ""
-        """What marks the command under way in the VM; empty if none is."""
+        """What marks the command under way in the VM; empty if none is that may be interrupted."""
+        self._why = ""
+        """Why the connection ended, once it did."""
         self._stopped = False
         self._lock = Lock()
 
@@ -99,25 +113,27 @@ class There:
 
         process.ask(self._in_vm(in_sh(command)), answered)
 
-    def run(self, command: str, names: Iterable[bytes]) -> str | None:
+    def run(self, command: str, names: Iterable[bytes], *, to_the_end: bool = False) -> str | None:
         """Runs a `sh` command in the VM that takes names on stdin, each ended by a NUL, as
-        `xargs -0` does. Returns what went wrong, if anything, in the command's own words."""
-        self._mark = secrets.token_hex(8)
+        `xargs -0` does. Returns what went wrong, if anything, in the command's own words. With
+        `to_the_end`, `interrupt` leaves it alone."""
+        mark = secrets.token_hex(8)
         fd = os.memfd_create("names")
         try:
             with open(fd, "wb", closefd=False) as file:
                 file.writelines(name + b"\0" for name in names)
             os.lseek(fd, 0, os.SEEK_SET)
-            marked = in_sh(f"export {WORK}={self._mark}; {command}")
+            marked = in_sh(f"export {WORK}={mark}; {command}")
+            self._mark = "" if to_the_end else mark
             running = self._start(self._in_vm(marked), fd, subprocess.STDOUT)
+            assert running.stdout is not None
+            said = running.stdout.read(MOST_SAID)
+            while running.stdout.read(MOST_SAID):
+                pass  # without end, until the user stops it
+            status = running.wait()
         finally:
+            self._mark = ""
             os.close(fd)
-        assert running.stdout is not None
-        said = running.stdout.read(MOST_SAID)
-        while running.stdout.read(MOST_SAID):
-            pass  # without end, until the user stops it
-        status = running.wait()
-        self._mark = ""
         self._forget(running)
         if self._stopped:
             raise Lost("the connection was ended")
@@ -156,7 +172,7 @@ class There:
             return None
         raise FilesError(f"{_name(path)}: {said}")
 
-    def read(self, path: bytes) -> Iterator[bytes]:
+    def read(self, path: bytes) -> Generator[bytes, None, None]:
         _, about = self._attributes(_STAT, path)
         # The server would wait for whoever writes to a pipe, and Horda for the server.
         if about.kind is not Kind.FILE:
@@ -188,10 +204,18 @@ class There:
             self._unwanted.update(under_way)
             self._close_quietly(handle)
 
-    def write(self, path: bytes, pieces: Iterable[bytes], executable: bool) -> None:
-        mode = 0o777 if executable else 0o666  # less the VM's umask
-        how = struct.pack(">III", _TO_WRITE | _CREATE | _TRUNCATE, _PERMISSIONS, mode)
-        handle = self._open(_OPEN, path, how)
+    def write(self, path: bytes, pieces: Iterable[bytes], permissions: int) -> None:
+        # New, as one that is there would keep its own permissions, which may let others read it.
+        how = struct.pack(">III", _TO_WRITE | _CREATE | _NEW_ALONE, _PERMISSIONS, permissions)
+        try:
+            handle = self._open(_OPEN, path, how)
+        except Lost:
+            raise
+        except FilesError:
+            if self.look(path) is None:
+                raise
+            self.remove(path)
+            handle = self._open(_OPEN, path, how)
         under_way: deque[int] = deque()
         at = 0
         try:
@@ -209,14 +233,22 @@ class There:
         self._done(self._send(_CLOSE, handle), path)
 
     def put(self, path: bytes, target: bytes) -> None:
-        # OpenSSH's own: the protocol's never replaces a file.
-        wanted = _text(b"posix-rename@openssh.com") + _text(path) + _text(target)
-        self._done(self._send(_EXTENDED, wanted), target)
+        self._done(self._rename(path, target), target)
 
-    def make_folder(self, path: bytes) -> None:
+    def moved(self, path: bytes, target: bytes) -> bool:
+        """As `put`, but returns False where the server says only that it failed, as it does of a
+        target on another disk, for which it has no word of its own."""
+        kind, answer = self._result(self._rename(path, target))
+        code, said = answer.status(kind)
+        if code not in (_OK, _FAILURE):
+            raise FilesError(f"{_name(target)}: {said}")
+        return code == _OK
+
+    def make_folder(self, path: bytes, permissions: int = 0o777) -> None:
         if self.look(path) is not None:
             raise FilesError(f"{_name(path)}: it is there already")  # the server says "Failure"
-        self._done(self._send(_MKDIR, _text(path) + struct.pack(">I", 0)), path)
+        how = struct.pack(">II", _PERMISSIONS, permissions)
+        self._done(self._send(_MKDIR, _text(path) + how), path)
 
     def remove(self, path: bytes) -> None:
         self._done(self._send(_REMOVE, _text(path)), path)
@@ -234,8 +266,7 @@ class There:
             for place, number in zip(some, asked, strict=True):
                 kind, answer = self._result(number)
                 if kind == _ATTRS and answer.entry(b"").kind is Kind.FOLDER:
-                    link = found[place]
-                    found[place] = Entry(link.name, link.kind, link.size, link.modified, opens=True)
+                    found[place] = replace(found[place], opens=True)
         return found
 
     def _attributes(self, kind: int, path: bytes) -> tuple[int, Entry]:
@@ -244,6 +275,11 @@ class There:
         if answer is None:
             raise self._garbled()
         return number, answer.entry(split(path)[1])
+
+    def _rename(self, path: bytes, target: bytes) -> int:
+        """Asks for it in OpenSSH's own way: the protocol's never replaces a file."""
+        wanted = _text(b"posix-rename@openssh.com") + _text(path) + _text(target)
+        return self._send(_EXTENDED, wanted)
 
     def _open(self, kind: int, path: bytes, how: bytes) -> bytes:
         """Opens a file or a folder; returns its handle, as a request has it."""
@@ -295,6 +331,8 @@ class There:
     def _write(self, packet: bytes) -> None:
         if self._ssh is None or self._stopped:
             raise Lost("the connection was ended")
+        if self._why:
+            raise self._lost()
         assert self._ssh.stdin is not None
         try:
             self._ssh.stdin.write(struct.pack(">I", len(packet)) + packet)
@@ -317,19 +355,20 @@ class There:
         return got
 
     def _lost(self) -> Lost:
-        """The connection ended: with what ssh said of it, unless Horda ended it."""
+        """The connection ended: with what ssh said of it, unless Horda ended it. The same each
+        time."""
         if self._ssh is None:
             return Lost("the connection was ended")
-        self._ssh.kill()  # it has closed one of its ends already
-        assert self._ssh.stdin is not None and self._ssh.stderr is not None
-        with suppress(OSError):  # a request that it never read
-            self._ssh.stdin.close()
-        said = self._ssh.stderr.read(MOST_SAID).decode(errors="replace").strip()
-        self._ssh.wait()
-        self._forget(self._ssh)
-        if self._stopped:
-            return Lost("the connection was ended")
-        return Lost(said or "the connection ended")
+        if not self._why:
+            self._ssh.kill()  # it has closed one of its ends already
+            assert self._ssh.stdin is not None and self._ssh.stderr is not None
+            with suppress(OSError):  # a request that it never read
+                self._ssh.stdin.close()
+            said = self._ssh.stderr.read(MOST_SAID).decode(errors="replace").strip()
+            self._ssh.wait()
+            self._forget(self._ssh)
+            self._why = said or "the connection ended"
+        return Lost("the connection was ended" if self._stopped else self._why)
 
     def _garbled(self) -> Lost:
         """What came is no SFTP, so nothing after it can be read either."""
@@ -410,7 +449,12 @@ def _name(path: bytes) -> str:
 
 def _checked(each: Entry) -> Entry:
     """Refuses a name that no file can have: on this computer it would lead out of the folder that
-    the user copies to."""
+    the user copies to; or names of half a MiB each would fill the memory."""
+    if len(each.name) > LONGEST_NAME:
+        start, size = readable(each.name[:50]), len(each.name)
+        raise FilesError(
+            f"the VM says that a file is called {start!r}… of {size} bytes: none can be"
+        )
     if not each.name or b"/" in each.name or b"\0" in each.name:
         raise FilesError(f"the VM says that a file is called {readable(each.name)!r}: none can be")
     return each

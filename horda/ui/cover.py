@@ -221,7 +221,8 @@ class Cover(QFrame):
         self.hide()
 
     def focus_card(self) -> None:
-        if self.card is not None:
+        """Not while another tab is shown: the keys would go from there into what nobody sees."""
+        if self.card is not None and self.isVisible():
             self.card.first().setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _take_away(self) -> None:

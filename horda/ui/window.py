@@ -307,16 +307,29 @@ class Window(QWidget):
         self.activateWindow()
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        """Ends every page, then the profiles they used, and stops watching the boxes. A terminal
-        only detaches from its session. The notifications of the bells go too."""
+        """Ends every page, then the profiles they used, and stops watching the boxes, but only once
+        what was being copied has cleaned up after itself: the connections to the VMs go through
+        those to their boxes. A terminal only detaches from its session. The notifications of the
+        bells go too."""
         if self._watching:
             self._notices.end()
         self._watching = False
         if self._watched is not None and shiboken6.isValid(self._watched):
             self._watched.removeEventFilter(self)
         self._watched = None
-        for page in self._tabs.pages():
-            page.widget.close()
+        pages = self._tabs.pages()
+        files = [page.widget for page in pages if isinstance(page.widget, FilesTab)]
+        for page in pages:
+            if not page.pinned:
+                page.widget.close()
+
+        def close_projects() -> None:
+            if files:
+                files.pop().when_over(close_projects)
+            elif pages:
+                self._projects.stop()
+
+        close_projects()
         for profile in self._profiles.values():
             shiboken6.delete(profile)
         self._profiles.clear()

@@ -3,6 +3,7 @@ computer and of a VM, through the stand-in for ssh and OpenSSH's own SFTP server
 
 import os
 import signal
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from horda.ui.cover import Question, Underway, Viewer
 from horda.ui.files_pane import Pane
 from horda.ui.files_tab import FilesTab
 from horda.ui.window import Window
+from tests.boxes import Boxes
 from tests.desktop import Desktop, wait_until
 from tests.window import (
     button,
@@ -111,6 +113,39 @@ def confirm(window: Window, desktop: Desktop, question: str) -> None:
     """Enter, once the question is asked."""
     wait_until(lambda: question in card(window), instead=lambda: card(window))
     desktop.press("Enter")
+
+
+def signal_sftp(vm: Path, number: signal.Signals) -> None:
+    """To the VM's SFTP server: SIGSTOP is a network that takes its time, until SIGCONT."""
+    os.kill(int((vm / "sftp").read_text()), number)
+
+
+def replace_tool(boxes: Boxes, name: str, script: str) -> None:
+    """Another program in the place of the VM's own, such as of its `cp`."""
+    tool = boxes.bin / name
+    tool.unlink()  # a link, and writing would go through it
+    tool.write_text(f"#!/bin/sh\n{script}\n")
+    tool.chmod(0o755)
+
+
+HALF_A_COPY = 'for into; do :; done; echo half > "$into"; exec sleep 60'
+"""A `cp` that is in the middle of it until something ends it."""
+
+
+def copying_inside(window: Window, desktop: Desktop, vm: Path) -> FilesTab:
+    """Both panes the VM's, and `notes` on its way from `shop` to `shop/new`."""
+    tab = open_shop(window, desktop)
+    button(window, "This computer or the VM").click()
+    wait_until(lambda: tab.right.where == "~/work/shop")
+    put_on(tab.right, "new/")
+    desktop.press("Enter")
+    wait_until(lambda: tab.right.where == "~/work/shop/new")
+    desktop.press("Tab")
+    put_on(tab.left, "notes")
+    desktop.press("F5")
+    confirm(window, desktop, "Copy notes to web?")
+    wait_until(lambda: list((vm / "home/work/shop/new").iterdir()))
+    return tab
 
 
 def test_f5_copies_from_the_pane_with_the_keys_to_the_other(
@@ -391,6 +426,234 @@ def test_a_copy_holds_up_its_own_tab_alone_and_stops(
     desktop.press("F5")
     confirm(window, desktop, "Copy big to this computer?")
     wait_until(lambda: (here / "big").exists())
+
+
+def test_a_connection_lost_in_a_copy_is_said_and_the_tab_goes_on(
+    boxes, open_window, desktop, code_server, here
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    big = vm / "home/work/shop/big"
+    big.touch()
+    os.truncate(big, 2**30)  # takes no room, and the copy not much: the connection ends at once
+    code_server(vm)
+    window = open_window()
+    tab = open_shop(window, desktop)
+    put_on(tab.left, "big")
+    desktop.press("F5")
+    confirm(window, desktop, "Copy big to this computer?")
+    wait_until(lambda: list(here.iterdir()))
+    signal_sftp(vm, signal.SIGKILL)
+    wait_until(lambda: "Not everything was copied" in card(window), instead=lambda: card(window))
+    assert "the connection ended" in card(window)
+    desktop.press("Enter")
+    wait_until(lambda: card(window) == "" and tab._there is not None, 10)
+    assert list(here.iterdir()) == []
+    os.truncate(big, 3_000_000)
+    desktop.press("F5")
+    confirm(window, desktop, "Copy big to this computer?")
+    wait_until(lambda: names(tab.right) == ["big"], 10)
+    assert (here / "big").stat().st_size == 3_000_000
+
+
+@pytest.mark.parametrize("says", [True, False])
+def test_a_copy_that_ends_behind_another_tab_leaves_it_the_keys(
+    boxes, open_window, desktop, code_server, here, says
+):
+    """Also where it has something to say: the first button would take an Enter."""
+    vm = boxes.vm("local", "web", "work/shop/src")
+    (vm / "home/work/shop/src/file").write_text("x")
+    if says:
+        (vm / "home/work/shop/src/link").symlink_to("file")
+    code_server(vm)
+    window = open_window()
+    tab = open_shop(window, desktop)
+    put_on(tab.left, "src/")
+    signal_sftp(vm, signal.SIGSTOP)
+    desktop.press("F5")
+    confirm(window, desktop, "Copy src to this computer?")
+    wait_until(lambda: isinstance(tab.cover.card, Underway))
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/shop:" and has_keys(window))
+    signal_sftp(vm, signal.SIGCONT)
+    wait_until(lambda: tab._job is None)
+    assert (tab.cover.card is not None) == says and (here / "src/file").exists()
+    desktop.type("x")
+    wait_until(lambda: page(window) == "/home/work/shop:x", instead=focus)
+    # Back in the tab, they are where they belong.
+    desktop.press("Alt+2")
+    wait_until(lambda: has_keys(window) and focus() is not None and tab.isAncestorOf(focus()))
+    if says:
+        assert "Not everything was copied" in card(window)
+        desktop.press("Enter")
+    wait_until(lambda: card(window) == "" and focus() is tab.left.list)
+
+
+def test_starts_in_the_nearest_folder_if_the_last_one_is_gone(
+    boxes, open_window, desktop, code_server, here, state_path
+):
+    gone = str(here / "gone/deeper")
+    state.update(state_path, lambda saved: replace(saved, files_here=gone))
+    code_server(boxes.vm("local", "web", "work/shop"))
+    window = open_window()
+    tab = open_shop(window, desktop)
+    assert tab.right.folder == os.fsencode(here)
+
+
+@pytest.mark.parametrize("ends", ["Stop", "the tab", "the window"])
+def test_what_is_stopped_inside_the_vm_leaves_no_half_a_file(
+    boxes, open_window, desktop, code_server, here, ends
+):
+    vm = boxes.vm("local", "web", "work/shop/new")
+    (vm / "home/work/shop/notes").write_text("x")
+    replace_tool(boxes, "cp", HALF_A_COPY)
+    code_server(vm)
+    window = open_window()
+    copying_inside(window, desktop, vm)
+    if ends == "Stop":
+        desktop.press("Escape")
+        wait_until(lambda: "Stopped" in card(window), 10)
+        # How many the VM had copied by itself isn't known.
+        assert "What was copied by then stays copied." in card(window)
+    elif ends == "the tab":
+        desktop.press("Ctrl+Alt+w")
+        wait_until(lambda: "Stop it and close the tab of web?" in labels(window))
+        button(window, "Stop and close").click()
+        wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
+    else:
+        window.close()
+    wait_until(lambda: list((vm / "home/work/shop/new").iterdir()) == [])
+
+
+def test_a_text_that_comes_late_covers_nothing(boxes, open_window, desktop, code_server, here):
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/work/shop/a.txt").write_text("text")
+    code_server(vm)
+    window = open_window()
+    tab = open_shop(window, desktop)
+    put_on(tab.left, "a.txt")
+    signal_sftp(vm, signal.SIGSTOP)
+    desktop.press("F3")
+    desktop.press("F5")
+    wait_until(lambda: "Copy a.txt to this computer?" in card(window))
+    signal_sftp(vm, signal.SIGCONT)
+    came: list[object] = []
+    tab._worker.do(lambda: True, came.append, came.append)  # after the text
+    wait_until(lambda: came)
+    confirm(window, desktop, "Copy a.txt to this computer?")
+    wait_until(lambda: names(tab.right) == ["a.txt"])
+
+
+def test_a_copy_goes_into_the_folder_that_the_question_said(
+    boxes, open_window, desktop, code_server, here
+):
+    vm = boxes.vm("local", "web", "work/shop/sub")
+    shop = vm / "home/work/shop"
+    (here / "mine").write_text("x")
+    code_server(vm)
+    window = open_window()
+    tab = open_shop(window, desktop)
+    put_on(tab.left, "sub/")
+    signal_sftp(vm, signal.SIGSTOP)
+    desktop.press("Enter")
+    desktop.press("Tab")
+    wait_until(lambda: focus() is tab.right.list)
+    put_on(tab.right, "mine")
+    desktop.press("F5")
+    wait_until(lambda: "Into ~/work/shop" in card(window))
+    signal_sftp(vm, signal.SIGCONT)
+    wait_until(lambda: tab.left.where == "~/work/shop/sub")
+    confirm(window, desktop, "Copy mine to web?")
+    wait_until(lambda: tab._job is None and card(window) == "" and tab.right.isEnabled())
+    assert (shop / "mine").exists() and list((shop / "sub").iterdir()) == []
+
+
+@pytest.mark.parametrize("name", ["5\u202fPM.png".encode(), b"\xff.txt"])
+def test_renames_a_file_whose_name_does_not_show_whole(
+    boxes, open_window, desktop, code_server, here, name
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    shop = os.fsencode(vm / "home/work/shop")
+    Path(os.fsdecode(shop + b"/" + name)).touch()
+    code_server(vm)
+    window = open_window()
+    tab = open_shop(window, desktop)
+    desktop.press("Down")
+    wait_until(lambda: tab.left.current is not None)
+    desktop.press("F2")
+    wait_until(lambda: "Rename" in card(window))
+    desktop.press("End")
+    desktop.type("x")
+    desktop.press("Enter")
+    wait_until(lambda: os.listdir(shop) != [name])
+    assert os.listdir(shop) == [name + b"x"]
+
+
+def test_a_server_that_greets_and_then_fails_is_not_called_without_a_pause(
+    boxes, open_window, desktop, code_server, here
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    fails = vm / "sftp-fails"
+    fails.touch()
+    code_server(vm)
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:" and loaded(window))
+    open_menu(window, desktop)
+    desktop.press("f")
+
+    def tries() -> int:
+        return len(fails.read_text().splitlines())
+
+    wait_until(lambda: tries() >= 1, 10)
+    began = time.monotonic()
+    # The second at once, the third a second later.
+    wait_until(lambda: tries() >= 3, 10)
+    assert time.monotonic() - began > 0.9
+    fails.unlink()
+    wait_until(lambda: files(window).left.where == "~/work/shop", 10)
+
+
+def test_a_question_answered_after_a_suspend_goes_through_the_new_connection(
+    boxes, open_window, desktop, code_server, here
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    for name in "ab":
+        (vm / "home/work/shop" / name).touch()
+    code_server(vm)
+    window = open_window()
+    tab = open_shop(window, desktop)
+    for key, question, typed, left in (
+        ("F8", "Delete a in web?", "", ["b"]),
+        ("F2", "Rename b", "c", ["c"]),
+        ("F7", "New folder in", "d", ["d/", "c"]),
+    ):
+        before = tab._there
+        put_on(tab.left, names(tab.left)[0])
+        desktop.press(key)
+        wait_until(lambda question=question: question in card(window))
+        desktop.wake()
+        wait_until(lambda before=before: tab._there not in (None, before), 10)
+        after = tab._there
+        desktop.type(typed)
+        desktop.press("Enter")
+        wait_until(lambda left=left: names(tab.left) == left, instead=lambda: labels(window))
+        assert tab._there is after and card(window) == ""
+
+
+def test_says_what_the_vm_said_and_no_number_where_it_failed(
+    boxes, open_window, desktop, code_server, here
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/work/shop/a").touch()
+    replace_tool(boxes, "rm", "echo rm: not today >&2; exit 1")
+    code_server(vm)
+    window = open_window()
+    tab = open_shop(window, desktop)
+    put_on(tab.left, "a")
+    desktop.press("F8")
+    confirm(window, desktop, "Delete a in web?")
+    wait_until(lambda: "Not everything was deleted" in card(window))
+    assert "rm: not today" in card(window) and "file was" not in card(window)
 
 
 def test_connects_again_after_the_connection_ended(boxes, open_window, desktop, code_server, here):

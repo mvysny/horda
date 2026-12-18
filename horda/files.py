@@ -6,7 +6,8 @@ as the system has it: it need not be UTF-8. See D_files_tab."""
 import os
 import stat
 import subprocess
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable
+from contextlib import closing
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Protocol
@@ -17,14 +18,21 @@ CHUNK = 32768
 MOST_ENTRIES = 100_000
 """What a folder may hold to be shown: a VM could list names without end."""
 
+LONGEST_NAME = 255
+"""In bytes: Linux has none longer, whatever the file system."""
+
 MOST_SHOWN = 2**20
 """How much of a file is shown, from its start."""
 
 _LOOKED_AT = 8192
 """Where a file with a NUL byte in it counts as binary, from its start: as git has it."""
 
-_TRASHED_AT_ONCE = 500
+TRASHED_AT_ONCE = 500
 """Files that one `gio trash` gets, as a command line has room for only so much."""
+
+_BYTE = 0xEF00
+"""What stands for a byte that isn't UTF-8 in a line of text, with the byte added: a character that
+Unicode gives no meaning. See `to_edit`."""
 
 
 class FilesError(Exception):
@@ -54,7 +62,8 @@ class Entry:
     size: int = 0
     modified: int = 0
     """In seconds since 1970."""
-    executable: bool = False
+    permissions: int = 0
+    """Who may read, write and run it: the nine bits that `chmod` takes."""
     opens: bool = False
     """Whether it is a folder, or a link to one, and so can be gone into."""
 
@@ -67,8 +76,7 @@ def entry(name: bytes, mode: int, size: int, modified: int, opens: bool = False)
         kind = Kind.FILE
     else:
         kind = Kind.LINK if stat.S_ISLNK(mode) else Kind.OTHER
-    runs = kind is Kind.FILE and bool(mode & 0o100)
-    return Entry(name, kind, size, modified, runs, opens or kind is Kind.FOLDER)
+    return Entry(name, kind, size, modified, mode & 0o777, opens or kind is Kind.FOLDER)
 
 
 def readable(name: bytes) -> str:
@@ -76,6 +84,28 @@ def readable(name: bytes) -> str:
     such as a line break or a mark that turns the direction of the text round."""
     text = name.decode(errors="replace")
     return "".join(each if each.isprintable() else "\ufffd" for each in text)
+
+
+def to_edit(name: bytes) -> str:
+    """For the user to change in a line of text, from which `edited` has the name back, whatever is
+    in it: `readable` loses what it doesn't show. A byte that isn't UTF-8 becomes a character of its
+    own, as Qt drops what os.fsdecode() makes of it; and so do the bytes of such a character that
+    is in the name itself."""
+    text = name.decode(errors="surrogateescape")
+    return "".join(
+        "".join(chr(_BYTE + byte) for byte in each.encode(errors="surrogateescape"))
+        if "\udc80" <= each <= "\udcff" or _BYTE + 0x80 <= ord(each) <= _BYTE + 0xFF
+        else each
+        for each in text
+    )
+
+
+def edited(text: str) -> bytes:
+    """The name that a line from `to_edit` says."""
+    return b"".join(
+        bytes([ord(each) - _BYTE]) if _BYTE + 0x80 <= ord(each) <= _BYTE + 0xFF else each.encode()
+        for each in text
+    )
 
 
 def inside(folder: bytes, name: bytes) -> bytes:
@@ -98,17 +128,20 @@ class Side(Protocol):
     def look(self, path: bytes) -> Entry | None:
         """What is at the path, a link itself rather than what it leads to; None if nothing is."""
 
-    def read(self, path: bytes) -> Iterator[bytes]:
-        """The content of a file, or of one that a link leads to, CHUNK or less at a time."""
+    def read(self, path: bytes) -> Generator[bytes, None, None]:
+        """The content of a file, or of one that a link leads to, CHUNK or less at a time. Who
+        doesn't read it to its end closes it, on the same thread: to close the file in a VM is a
+        request like any other."""
 
-    def write(self, path: bytes, pieces: Iterable[bytes], executable: bool) -> None:
-        """Makes a file of these pieces, each of CHUNK at the most; one that is there is
-        replaced."""
+    def write(self, path: bytes, pieces: Iterable[bytes], permissions: int) -> None:
+        """Makes a file of these pieces, each of CHUNK at the most, with these permissions less the
+        umask, from the start; one that is there is replaced."""
 
     def put(self, path: bytes, target: bytes) -> None:
         """Gives a file or a folder another path on the same disk; a file that is there goes."""
 
-    def make_folder(self, path: bytes) -> None: ...
+    def make_folder(self, path: bytes, permissions: int = 0o777) -> None:
+        """With these permissions less the umask."""
 
     def remove(self, path: bytes) -> None:
         """A file, for good."""
@@ -130,13 +163,13 @@ class Start:
 def start_of(side: Side, path: bytes) -> Start:
     """Reads the file's first MOST_SHOWN bytes."""
     data = bytearray()
-    pieces = side.read(path)
-    for piece in pieces:
-        data += piece
-        if b"\0" in data[:_LOOKED_AT]:
-            return Start(None, False)
-        if len(data) > MOST_SHOWN:
-            break
+    with closing(side.read(path)) as pieces:
+        for piece in pieces:
+            data += piece
+            if b"\0" in data[:_LOOKED_AT]:
+                return Start(None, False)
+            if len(data) > MOST_SHOWN:
+                break
     text = data[:MOST_SHOWN].decode(errors="replace")
     return Start(text.replace("\0", "\ufffd"), len(data) > MOST_SHOWN)
 
@@ -156,7 +189,7 @@ class Here:
                 return None
             return entry(split(path)[1], seen.st_mode, seen.st_size, int(seen.st_mtime))
 
-    def read(self, path: bytes) -> Iterator[bytes]:
+    def read(self, path: bytes) -> Generator[bytes, None, None]:
         with _told(path):
             # Not waiting for whoever writes to a pipe, should it be one.
             fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
@@ -166,15 +199,16 @@ class Here:
                 while piece := file.read(CHUNK):
                     yield piece
 
-    def write(self, path: bytes, pieces: Iterable[bytes], executable: bool) -> None:
+    def write(self, path: bytes, pieces: Iterable[bytes], permissions: int) -> None:
         """Never executable, whatever the VM says: see D_files_tab."""
         with _told(path):
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+            mode = permissions & 0o666
             try:
-                fd = os.open(path, flags, 0o666)
+                fd = os.open(path, flags, mode)
             except FileExistsError:
                 os.unlink(path)
-                fd = os.open(path, flags, 0o666)
+                fd = os.open(path, flags, mode)
             with open(fd, "wb", buffering=0) as file:
                 for piece in pieces:
                     left = memoryview(piece)
@@ -185,9 +219,9 @@ class Here:
         with _told(target):
             os.rename(path, target)
 
-    def make_folder(self, path: bytes) -> None:
+    def make_folder(self, path: bytes, permissions: int = 0o777) -> None:
         with _told(path):
-            os.mkdir(path)
+            os.mkdir(path, permissions)
 
     def remove(self, path: bytes) -> None:
         with _told(path):
@@ -198,16 +232,15 @@ class Here:
             os.rmdir(path)
 
     def trash(self, paths: list[bytes]) -> None:
-        """Moves files and folders to the Trash, from where the user can have them back."""
-        for start in range(0, len(paths), _TRASHED_AT_ONCE):
-            some = paths[start : start + _TRASHED_AT_ONCE]
-            try:
-                done = subprocess.run(["gio", "trash", "--", *some], capture_output=True)
-            except OSError as e:
-                raise FilesError(f"gio, which moves files to the Trash, doesn't start: {e}") from e
-            if done.returncode:
-                said = done.stderr.decode(errors="replace").strip()
-                raise FilesError(said or "gio couldn't move it to the Trash")
+        """Moves files and folders, TRASHED_AT_ONCE at the most, to the Trash, from where the user
+        can have them back."""
+        try:
+            done = subprocess.run(["gio", "trash", "--", *paths], capture_output=True)
+        except OSError as e:
+            raise FilesError(f"gio, which moves files to the Trash, doesn't start: {e}") from e
+        if done.returncode:
+            said = done.stderr.decode(errors="replace").strip()
+            raise FilesError(said or "gio couldn't move it to the Trash")
 
     def _entry(self, found: os.DirEntry[bytes]) -> Entry:
         try:

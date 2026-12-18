@@ -1,15 +1,33 @@
 """Copying between this computer and a VM, and inside one, without a window: the VM is this
 computer's own sftp-server and sh, the other side of the tests' ssh. And a VM that lies."""
 
+import gc
 import os
+import resource
+import shutil
+import signal
 import struct
 import sys
+import tempfile
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from PySide6.QtWidgets import QLineEdit
 
 from horda.copying import Answer, Choice, Job, Stopped
-from horda.files import MOST_SHOWN, FilesError, Here, Kind, Lost, readable, start_of
+from horda.files import (
+    MOST_SHOWN,
+    TRASHED_AT_ONCE,
+    FilesError,
+    Here,
+    Kind,
+    Lost,
+    edited,
+    readable,
+    start_of,
+    to_edit,
+)
 from horda.sftp import There
 from horda.worker import Worker
 from tests.desktop import wait_until
@@ -18,10 +36,42 @@ from tests.sshd import SFTP_SERVER
 ODD = [b"shop & co", b"it's $HOME `id`", b"two\nlines\n", b"\xff not utf-8", b"-rf", b" lead"]
 
 
-def here_as_vm() -> There:
-    vm = There([SFTP_SERVER], lambda command: ["sh", "-c", command])
+def here_as_vm(first: str = "") -> There:
+    """With `first`, what its shells do before anything else, such as to set a limit."""
+    server = ["sh", "-c", f"{first} exec {SFTP_SERVER}"]
+    vm = There(server, lambda command: ["sh", "-c", f"{first} {command}"])
     vm.open()
     return vm
+
+
+FULL = 'trap "" XFSZ; ulimit -f 1000;'
+"""No file gets longer than half a MiB, or a whole one: what writes more fails in the middle of it,
+as on a full disk."""
+
+
+class Midway:
+    """One side, where something happens in the middle of the first big file that is read."""
+
+    def __init__(self, vm: Here | There, happens: Callable[[], object]) -> None:
+        self._vm = vm
+        self._happens = happens
+
+    def __getattr__(self, name: str):
+        return getattr(self._vm, name)
+
+    def read(self, path: bytes) -> Iterator[bytes]:
+        for count, piece in enumerate(self._vm.read(path)):
+            if count == 5:
+                self._happens()
+            yield piece
+
+
+def mode(path: bytes) -> int:
+    return os.stat(path).st_mode & 0o777
+
+
+def always(choice: Choice) -> Callable[[str], Answer]:
+    return lambda name: Answer(choice)
 
 
 @pytest.fixture
@@ -192,25 +242,220 @@ def test_stopped_in_the_middle_leaves_no_half_a_file(vm, sides):
     mine, theirs = sides
     make(theirs, {b"a": b"small", b"big": BIG})
     job = Job(never)
-
-    class Slow:
-        """The VM's side, until the user stops it in the middle of the big file."""
-
-        def __getattr__(self, name):
-            return getattr(vm, name)
-
-        def read(self, path):
-            for count, piece in enumerate(vm.read(path)):
-                if count == 5:
-                    job.stop()
-                yield piece
-
-    with pytest.raises(Stopped):
-        job.across(Slow(), [theirs + b"/a", theirs + b"/big"], Here(), mine, move=True)
+    with pytest.raises(Stopped) as stopped:
+        paths = [theirs + b"/a", theirs + b"/big"]
+        job.across(Midway(vm, job.stop), paths, Here(), mine, move=True)
     assert tree(mine) == {b"a": b"small"}
     assert tree(theirs) == {b"big": BIG}
     # The connection is still good: the answers that nobody waited for are dropped.
     assert vm.look(theirs + b"/big").size == len(BIG)
+    # And the file was closed in the VM by then, not once the error is forgotten, which may be on
+    # another thread, in the middle of what this one asks.
+    asked = vm._asked
+    del stopped
+    gc.collect()
+    assert vm._asked == asked
+
+
+def test_a_connection_lost_in_the_middle_is_said_and_leaves_no_half_a_file(vm, sides):
+    mine, theirs = sides
+    make(theirs, {b"big": BIG})
+    source = Midway(vm, lambda: os.kill(vm._ssh.pid, signal.SIGKILL))
+    with pytest.raises(Lost, match="the connection ended"):
+        Job(never).across(source, [theirs + b"/big"], Here(), mine, move=True)
+    assert tree(mine) == {}
+    # Whatever is asked of it after that says the same.
+    for ask in (vm.entries, vm.look, vm.remove, lambda path: list(vm.read(path))):
+        with pytest.raises(Lost, match="the connection ended"):
+            ask(theirs)
+
+
+def test_says_that_half_a_copy_may_stay_where_the_connection_was_lost(vm, sides):
+    """In the VM, where nobody can take it away any more."""
+    mine, theirs = sides
+    make(mine, {b"big": BIG})
+    source = Midway(Here(), lambda: os.kill(vm._ssh.pid, signal.SIGKILL))
+    job = Job(never)
+    with pytest.raises(Lost):
+        job.across(source, [mine + b"/big"], vm, theirs, move=True)
+    assert len(tree(theirs)) == 1 and tree(mine) == {b"big": BIG}
+    assert job.progress.problems == ["half a copy may stay in the VM, as .horda-….part"]
+
+
+@pytest.mark.parametrize("move", [True, False])
+def test_on_a_full_disk_in_the_vm_no_half_a_file_takes_the_place_of_a_whole_one(sides, move):
+    mine, theirs = sides
+    if move:  # to another disk, as `mv` copies only then
+        theirs = other_disk(theirs)
+    vm = here_as_vm(FULL)
+    make(mine, {b"big": BIG, b"new": BIG, b"small": b"new", b"src/in": BIG, b"src/fits": b"x"})
+    make(theirs, {b"big": b"old", b"small": b"old"})
+    before = tree(mine)
+    job = Job(always(Choice.REPLACE))
+    job.within(vm, [mine + b"/" + name for name in os.listdir(mine)], theirs, move=move)
+    assert tree(theirs) == {b"big": b"old", b"small": b"new"}
+    if move:
+        del before[b"small"]
+    assert tree(mine) == before
+    # Said of the file that the user knows, not of Horda's own name for it.
+    problems = "\n".join(job.progress.problems)
+    assert len(job.progress.problems) == 3 and ".part" not in problems
+    assert all(f"/{name}'" in problems for name in ("big", "new", "src/in"))
+    vm.stop()
+
+
+_MADE: list[str] = []
+
+
+def other_disk(beside: bytes) -> bytes:
+    """A folder on another file system than this one, taken away after the test."""
+    folder = tempfile.mkdtemp(prefix="horda-test-", dir="/dev/shm")
+    _MADE.append(folder)
+    if os.stat(folder).st_dev == os.stat(beside).st_dev:
+        pytest.skip("/dev/shm is on the same disk as the tests' folders")
+    return os.fsencode(folder)
+
+
+@pytest.fixture(autouse=True)
+def other_disks_gone() -> Iterator[None]:
+    yield
+    while _MADE:
+        shutil.rmtree(_MADE.pop())
+
+
+def test_moves_to_another_disk_in_the_vm(vm, sides):
+    mine, theirs = sides
+    theirs = other_disk(theirs)
+    make(mine, {b"src/file": b"x", **{each: each for each in ODD}})
+    os.symlink(b"file", mine + b"/src/link")
+    before = tree(mine)
+    job = Job(never)
+    job.within(vm, [mine + b"/" + name for name in os.listdir(mine)], theirs, move=True)
+    assert job.progress.problems == []
+    assert tree(theirs) == before and os.readlink(theirs + b"/src/link") == b"file"
+    assert tree(mine) == {}
+
+
+@pytest.mark.parametrize("cleans", [True, False])
+def test_stopped_inside_a_vm_it_cleans_up_or_says_that_it_could_not(sides, tmp_path, cleans):
+    """Though the window asks for the end again each second, also while it cleans up."""
+    mine, theirs = sides
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    scripts = {
+        "cp": 'for into; do :; done; echo half > "$into"; exec sleep 60',
+        "rm": f'{shutil.which("sleep")} 0.3; exec {shutil.which("rm")} "$@"'
+        if cleans
+        else 'case "$*" in *.part*) [ ! -e "$3" ] || { echo "rm: no way" >&2; exit 1; } ;; esac',
+    }
+    for name, script in scripts.items():
+        (tools / name).write_text(f"#!/bin/sh\n{script}\n")
+        (tools / name).chmod(0o755)
+    vm = here_as_vm(f"PATH={tools}:$PATH; export PATH;")
+    make(mine, {b"big": BIG})
+    job, worker, ended = Job(never), Worker(), []
+    worker.do(
+        lambda: job.within(vm, [mine + b"/big"], theirs, move=False), ended.append, ended.append
+    )
+    wait_until(lambda: tree(theirs))
+    job.stop()
+
+    def over() -> bool:
+        vm.interrupt()
+        return bool(ended)
+
+    wait_until(over)
+    assert isinstance(ended[0], Stopped)
+    if cleans:
+        assert tree(theirs) == {} and job.progress.problems == []
+    else:
+        assert len(tree(theirs)) == 1
+        assert "half" in job.progress.problems[0] and "no way" in job.progress.problems[0]
+    worker.end()
+    vm.stop()
+
+
+@pytest.mark.parametrize("to_vm", [True, False])
+def test_a_file_that_can_t_be_written_is_named_as_the_user_knows_it(sides, to_vm):
+    mine, theirs = sides
+    vm = here_as_vm(FULL if to_vm else "")
+    make(mine, {b"big": BIG, b"small": b"x"})
+    source, target = (Here(), vm) if to_vm else (vm, Here())
+    job = Job(never)
+    before = resource.getrlimit(resource.RLIMIT_FSIZE)
+    if not to_vm:
+        resource.setrlimit(resource.RLIMIT_FSIZE, (2**19, before[1]))
+    try:
+        job.across(source, [mine + b"/big", mine + b"/small"], target, theirs, move=True)
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, before)
+    assert job.progress.problems == ["big: Failure" if to_vm else "big: File too large"]
+    assert tree(theirs) == {b"small": b"x"} and tree(mine) == {b"big": BIG}
+    vm.stop()
+
+
+def test_a_folder_that_could_not_be_moved_stays_with_the_empty_ones_in_it(vm, sides):
+    mine, theirs = sides
+    make(mine, {b"src/sub/file": b"x"})
+    os.makedirs(mine + b"/src/bare/deeper")
+    make(theirs, {b"src": b"a file"})
+    before = tree(mine)
+    job = Job(never)
+    job.across(Here(), [mine + b"/src"], vm, theirs, move=True)
+    assert job.progress.problems == ["src: a file of this name is there already"]
+    assert tree(mine) == before and tree(theirs) == {b"src": b"a file"}
+
+
+@pytest.mark.parametrize("to_vm", [True, False])
+def test_what_is_private_stays_so_on_the_other_side(vm, sides, to_vm):
+    mine, theirs = sides
+    make(mine, {b"keys/id": b"secret", b"keys/id.pub": b"public", b"shut/in": b"x"})
+    modes = {b"/keys": 0o700, b"/keys/id": 0o600, b"/keys/id.pub": 0o644, b"/shut": 0o555}
+    for name, its in modes.items():
+        os.chmod(mine + name, its)
+    os.mkdir(theirs + b"/keys")
+    os.chmod(theirs + b"/keys", 0o750)
+    source, target = (Here(), vm) if to_vm else (vm, Here())
+    job = Job(never)
+    # As a lost connection left it, open to all.
+    left = os.path.dirname(job._beside(theirs + b"/keys/id")), job._beside(theirs + b"/keys/id")
+    make(left[0], {os.path.basename(left[1]): b"left"})
+    os.chmod(left[1], 0o666)
+    job.across(source, [mine + b"/keys", mine + b"/shut"], target, theirs, move=False)
+    assert job.progress.problems == []
+    assert tree(theirs) == tree(mine)
+    assert mode(theirs + b"/keys/id") == 0o600 and mode(theirs + b"/keys/id.pub") == 0o644
+    # A folder that was there keeps its own; a new one can always be written to by its owner.
+    assert mode(theirs + b"/keys") == 0o750 and mode(theirs + b"/shut") == 0o755
+    Job(never).across(source, [mine + b"/keys"], target, theirs + b"/shut", move=False)
+    assert mode(theirs + b"/shut/keys") == 0o700
+    os.chmod(mine + b"/shut", 0o755)  # for pytest to take it away
+
+
+def test_a_stop_holds_for_the_trash_too(sides):
+    mine, _ = sides
+    trashed: list[int] = []
+    job = Job(never)
+
+    class Trashing(Here):
+        def trash(self, paths: list[bytes]) -> None:
+            trashed.append(len(paths))
+            job.stop()
+
+    paths = [mine + b"/%d" % count for count in range(TRASHED_AT_ONCE + 1)]
+    for _ in range(2):  # in the middle, and then before it begins
+        with pytest.raises(Stopped):
+            job.delete(Trashing(), paths)
+    assert trashed == [TRASHED_AT_ONCE]
+
+
+def test_says_no_number_where_the_vm_does_the_work(vm, sides):
+    mine, theirs = sides
+    make(mine, {b"a/b": b"x"})
+    copied, deleted = Job(never), Job(never)
+    copied.within(vm, [mine + b"/a"], theirs, move=False)
+    deleted.delete(vm, [mine + b"/a"])
+    assert copied.progress.files is None and deleted.progress.files is None
 
 
 def test_interrupt_ends_the_command_in_the_vm_too(sides):
@@ -256,7 +501,7 @@ def test_lists_what_is_there_and_what_can_be_gone_into(vm, sides):
             b"to-folder": (Kind.LINK, True),
             b"to-nothing": (Kind.LINK, False),
         }
-        assert found[b"file"].size == 3 and found[b"run"].executable
+        assert found[b"file"].size == 3 and found[b"run"].permissions == 0o755
         with pytest.raises(FilesError, match="gone: No such file"):
             side.entries(mine + b"/gone")
 
@@ -264,6 +509,26 @@ def test_lists_what_is_there_and_what_can_be_gone_into(vm, sides):
 def test_a_name_shows_as_one_line_with_nothing_hidden_in_it():
     assert readable(b"two\nlines \xff") == "two\ufffdlines \ufffd"
     assert readable("cod\u202etxt.exe".encode()) == "cod\ufffdtxt.exe"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        *ODD,
+        "Screenshot 5\u202fPM.png".encode(),
+        "a\u00a0b".encode(),
+        "\U0001f468\u200d\U0001f469".encode(),
+        "cod\u202etxt.exe".encode(),
+        "\uef80 \uefff".encode(),  # what stands for a byte, in the name itself
+        bytes(range(1, 256)).replace(b"/", b""),
+    ],
+)
+def test_a_name_comes_back_from_the_line_to_edit_as_it_was(name):
+    line = QLineEdit(to_edit(name))
+    assert edited(line.text()) == name
+    line.end(False)
+    line.insert(".bak")
+    assert edited(line.text()) == name + b".bak"
 
 
 def lying(*answers: bytes) -> There:
@@ -305,6 +570,14 @@ def test_a_vm_can_t_name_a_file_out_of_its_folder(name):
     vm = lying(HELLO, HANDLE, names(name))
     with pytest.raises(FilesError, match="none can be"):
         vm.entries(b"/home")
+    vm.stop()
+
+
+def test_a_vm_can_t_fill_the_memory_with_long_names():
+    vm = lying(HELLO, HANDLE, names(b"x" * 255, b"y" * 256))
+    with pytest.raises(FilesError, match="256 bytes") as refused:
+        vm.entries(b"/home")
+    assert len(str(refused.value)) < 300
     vm.stop()
 
 

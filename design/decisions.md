@@ -666,12 +666,16 @@ same.
 **While it copies, a card lies over the panes,** for that tab alone: a `QDialog` would hold up every
 tab. So one copy at a time in a tab, with no queue. Enter doesn't stop it, and at the question
 whether to replace a file Enter skips: one Enter too many loses nothing. A file is written under a
-name of its own beside its place and renamed at the end, so nothing ever has half of it.
+name of its own beside its place and renamed at the end, so nothing ever has half of it. Stopped, or
+with its tab or the window closed, it takes that away again, for which the connections stay up a few
+seconds more, the box's too; where it can't, the card says so.
 
 **The host stays out of reach.** The VM says what its files are called and how long they are, and may
 lie. A name with a `/` in it is refused as the folder is listed, so none leads out of the folder that
 the user copies to. Links stay behind, and the card says which, as one would lead elsewhere on this
-computer than in the VM; so do pipes and devices. No file from a VM is executable here. Nothing is
+computer than in the VM; so do pipes and devices. No file from a VM is executable here. Else a file
+keeps who may read and write it, both ways, less the umask: an ssh key is nobody else's on the other
+side either. Nothing is
 replaced without a question. A file that goes on past the length it had, and a listing without end,
 are stopped.
 
@@ -681,9 +685,13 @@ become part of a command, without base64 too (`R_sftp`). The client is Horda's o
 Fedora has Paramiko, but it brings an ssh of its own, which would log in beside Horda's and knows
 nothing of the box's checked key.
 
-**Inside the VM, its own `cp`, `mv` and `rm` do the work,** as fixed commands that take the names on
+**Inside the VM, its own `cp` and `rm` do the work,** as fixed commands that take the names on
 stdin, each ended by a NUL: nothing comes through this computer, links go along, and a
-`node_modules` is gone at once, where SFTP deletes a file at a time. Stop ends such a command in the
+`node_modules` is gone at once, where SFTP deletes a file at a time. A move there is a rename, over
+SFTP, and between two of the VM's disks a copy, whose source goes once all of it is in its place.
+Why not `mv`: between two disks it copies too, under the real name, where Stop or a full disk leaves
+half a file; and under another name first, what was stopped may be the only whole copy, as `mv` was
+taking the source away by then, so nobody could tell whether to clean it up. Stop ends such a command in the
 VM too, by a mark in its environment, as a terminal's shell is found (`D_terminal_folder`).
 
 **A thread of the tab's own does what waits,** `horda.worker`, one thing after the other. Everywhere

@@ -18,6 +18,7 @@ from horda.shell import (
     Session,
     create,
     parse_sessions,
+    whereabouts,
 )
 from horda.ssh import Route, in_sh, in_vm
 from tests.desktop import wait_until
@@ -82,6 +83,16 @@ def test_starts_in_a_folder_whatever_its_name(tmp_path, tmux, shell):
     # From the root as well.
     said = created(shell, create(str(home / "work"), None, "2b"), home, tmux)
     assert said == f"{home}/work 2b"
+
+
+def test_finds_a_folder_whose_name_is_not_utf_8(tmp_path):
+    name = b"\xff shop"
+    os.mkdir(os.fsencode(tmp_path) + b"/" + name)
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}
+    command = ["sh", "-c", whereabouts(os.fsdecode(name), None)]
+    places = subprocess.run(command, env=env, capture_output=True).stdout.split(b"\0")
+    home = os.fsencode(tmp_path.resolve())
+    assert places == [home, home + b"/" + name, b""]
 
 
 @pytest.mark.parametrize("shell", SHELLS)
@@ -215,7 +226,9 @@ def test_reads_the_sessions_the_oldest_first():
     assert parse_sessions("") == []
 
 
-@pytest.mark.parametrize("group", ["work/shop", "", 'work/it\'s a "shop" ; touch pwned'])
+@pytest.mark.parametrize(
+    "group", ["work/shop", "", 'work/it\'s a "shop" ; touch pwned', os.fsdecode(b"\xff shop")]
+)
 def test_a_session_keeps_the_group_it_was_opened_in(tmp_path, tmux, group):
     home = tmp_path.resolve() / "home"
     (home / "elsewhere").mkdir(parents=True)

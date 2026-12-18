@@ -54,14 +54,26 @@ class Worker:
 
         GLib.idle_add(run, priority=GLib.PRIORITY_DEFAULT)
 
-    def end(self) -> None:
+    def end(self, then: Callable[[], None] = lambda: None) -> None:
         """Nothing is told any more, and the thread ends after what is under way, which the caller
-        has stopped. It isn't waited for, but at Horda's own end for a moment."""
+        has stopped. It isn't waited for, but at Horda's own end for a moment. Once it ended, or
+        that moment is over, `then` is called, on the main loop if that still runs."""
         if self._ended:
             return
         self._ended = True
+
+        def over() -> bool:
+            atexit.unregister(last)
+            then()
+            return False  # once
+
+        def last() -> None:
+            self._thread.join(LAST_SECONDS)
+            then()
+
+        atexit.register(last)
+        self._work.put(lambda: GLib.idle_add(over))
         self._work.put(None)
-        atexit.register(self._thread.join, LAST_SECONDS)
 
     def _run(self) -> None:
         while (work := self._work.get()) is not None:

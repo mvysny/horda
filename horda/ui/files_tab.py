@@ -3,6 +3,7 @@ to the other."""
 
 import logging
 import os
+import time
 from collections.abc import Callable
 from dataclasses import replace
 from functools import cache, partial
@@ -25,10 +26,12 @@ from horda.files import (
     Lost,
     Side,
     Start,
+    edited,
     inside,
     readable,
     split,
     start_of,
+    to_edit,
 )
 from horda.master import Master
 from horda.sftp import There
@@ -43,6 +46,10 @@ from horda.worker import Worker
 
 RETRY_SECONDS = (0, 1, 2, 5, 10, 30)
 """How long the tab waits before each try to connect again; the last one for every further try."""
+
+STEADY_SECONDS = 30
+"""How long a connection has to last for the tries to start from the first again: an SFTP server may
+greet and then fail at whatever is asked of it."""
 
 STOP_SECONDS = 3
 """How long what the user stopped has to end by itself, before the connection goes."""
@@ -98,7 +105,11 @@ class FilesTab(QWidget):
         self._attempt = 0
         """Counted up when a connection starts or the tab closes; what is under way is dropped."""
         self._failures = 0
+        self._since = 0.0
+        """When the connection came, by time.monotonic()."""
         self._closed = False
+        self._waiting: list[Callable[[], None]] = []
+        """What `when_over` is to call."""
 
         self._banner = Banner()
         self.left = Pane(remote=True, turns=False)
@@ -148,7 +159,7 @@ class FilesTab(QWidget):
         self._unwatch = wake.watch(self._woken)
         self._paint_panes()
         self._activate(self.left)
-        self._list(self.right, self._last_here())
+        self._list_nearest(self.right, self._last_here())
         self._connect()
 
     @property
@@ -210,24 +221,41 @@ class FilesTab(QWidget):
         )
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        """The tab or the window was closed: what is under way stops."""
+        """The tab or the window was closed: what is under way stops, and has a moment to clean up
+        after itself, for which the connection stays, see `when_over`."""
         self._closed = True
         self._attempt += 1
         self._unwatch()
         self._unwatch = lambda: None
-        if self._job is not None:
-            self._job.stop()
-            if self._there is not None:
-                self._there.interrupt()
-        if self._answers is not None:
-            self._answers.put(Answer(Choice.STOP))
-        for connection in (self._there, self._opening):
-            if connection is not None:
-                connection.stop()
-        self._worker.end()
+        if self._opening is not None:
+            self._opening.stop()
+        if self._job is None:
+            self._worker.end()
+            self._over()
+        else:
+            self._stop()
+            if self._answers is not None:
+                self._answers.put(Answer(Choice.STOP))
+            self._worker.end(self._over)
+        event.accept()
+
+    def when_over(self, call: Callable[[], None]) -> None:
+        """Calls it once the closed tab needs the connection no more: at once, unless what was under
+        way still cleans up after itself. Maybe only at Horda's own end, see Worker.end."""
+        if self._job is None:
+            call()
+        else:
+            self._waiting.append(call)
+
+    def _over(self) -> None:
+        self._job = None
+        if self._there is not None:
+            self._there.stop()
         self._let_go()
         self._let_go = lambda: None
-        event.accept()
+        waiting, self._waiting = self._waiting, []
+        for call in waiting:
+            call()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         held = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
@@ -366,6 +394,8 @@ class FilesTab(QWidget):
         name, path = readable(entry.name), pane.path(entry)
 
         def came(start: Start) -> None:
+            if not self.cover.isHidden():
+                return  # late: a copy runs by now, or something is asked, and that card stays
             if start.text is None:
                 self._tell(f"{name} is binary", "Horda shows only text.")
                 return
@@ -384,16 +414,19 @@ class FilesTab(QWidget):
             return
         verb = "Move" if move else "Copy"
         whose = target.who if target.remote else "this computer"
-        paths = [source.path(each) for each in chosen]
+        # Both as the question has them: a listing under way may take a pane elsewhere meanwhile.
+        paths, folder = [source.path(each) for each in chosen], target.folder
         self._ask(
             f"{verb} {_what(chosen)} to {whose}?",
             f"Into {target.where}",
             verb,
-            lambda: self._copy_now(source, paths, target, move),
+            lambda: self._copy_now(source, paths, target, folder, move),
         )
 
-    def _copy_now(self, source: Pane, paths: list[bytes], target: Pane, move: bool) -> None:
-        origin, destination, folder = self._side(source), self._side(target), target.folder
+    def _copy_now(
+        self, source: Pane, paths: list[bytes], target: Pane, folder: bytes, move: bool
+    ) -> None:
+        origin, destination = self._side(source), self._side(target)
         if origin is None or destination is None:
             return
 
@@ -419,8 +452,8 @@ class FilesTab(QWidget):
 
     def _delete(self) -> None:
         pane = self.active
-        chosen, side = pane.chosen, self._side(pane)
-        if not chosen or side is None:
+        chosen = pane.chosen
+        if not chosen or not self._ready(pane):
             return
         paths = [pane.path(each) for each in chosen]
         if pane.remote:
@@ -429,6 +462,9 @@ class FilesTab(QWidget):
             title, text = f"Move {_what(chosen)} to the Trash?", "On this computer."
 
         def go() -> None:
+            side = self._side(pane)
+            if side is None:
+                return
             pane.unmark()
             self._run("Deleting", "deleted", lambda job: job.delete(side, paths))
 
@@ -436,37 +472,40 @@ class FilesTab(QWidget):
 
     def _rename(self) -> None:
         pane, entry = self.active, self.active.current
-        side = self._side(pane)
-        if entry is None or side is None:
+        if entry is None or not self._ready(pane):
             return
-        path, before = pane.path(entry), readable(entry.name)
+        path, before = pane.path(entry), entry.name
 
-        def rename(name: str) -> None:
-            target = inside(split(path)[0], name.encode())
+        def rename(name: bytes) -> None:
+            side, target = self._side(pane), inside(split(path)[0], name)
+            if side is None or name == before:
+                return
 
             def work() -> None:
                 if side.look(target) is not None:
-                    raise FilesError(f"{name}: something of this name is there already")
+                    said = f"{readable(name)}: something of this name is there already"
+                    raise FilesError(said)
                 side.put(path, target)
 
-            if name != before:
-                self._do(work, lambda _: self._list(pane, pane.folder, name.encode()))
+            self._do(work, lambda _: self._list(pane, pane.folder, name))
 
-        self._ask_name(f"Rename {before}", before, "Rename", rename)
+        self._ask_name(f"Rename {readable(before)}", before, "Rename", rename)
 
     def _make_folder(self) -> None:
-        pane, side = self.active, self._side(self.active)
-        if side is None or not pane.folder:
+        pane = self.active
+        if not self._ready(pane):
             return
         folder = pane.folder
 
-        def make(name: str) -> None:
-            self._do(
-                lambda: side.make_folder(inside(folder, name.encode())),
-                lambda _: self._list(pane, folder, name.encode()),
-            )
+        def make(name: bytes) -> None:
+            side = self._side(pane)
+            if side is not None:
+                self._do(
+                    lambda: side.make_folder(inside(folder, name)),
+                    lambda _: self._list(pane, folder, name),
+                )
 
-        self._ask_name(f"New folder in {pane.where}", "", "Make it", make)
+        self._ask_name(f"New folder in {pane.where}", b"", "Make it", make)
 
     # What covers the panes.
 
@@ -475,11 +514,11 @@ class FilesTab(QWidget):
         self.cover.put(card)
 
     def _uncover(self) -> None:
-        """The panes again, with the keys where they were."""
+        """The panes again, with the keys where they were; but not while another tab is shown, which
+        has them, as for `Cover.focus_card`."""
         self._page.setEnabled(True)
-        had_keys = self.cover.isAncestorOf(self.focusWidget() or self)
         self.cover.clear()
-        if had_keys or self.isVisible():
+        if self.isVisible():
             self.active.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _tell(self, title: str, text: str) -> None:
@@ -492,7 +531,7 @@ class FilesTab(QWidget):
 
         self._put(Question(title, text, [(yes, go), ("Cancel", self._uncover)]))
 
-    def _ask_name(self, title: str, name: str, yes: str, act: Callable[[str], None]) -> None:
+    def _ask_name(self, title: str, name: bytes, yes: str, act: Callable[[bytes], None]) -> None:
         def go() -> None:
             typed = card.name
             self._uncover()
@@ -501,22 +540,22 @@ class FilesTab(QWidget):
             if "/" in typed or "\0" in typed or typed in (".", ".."):
                 self._tell(f"Nothing can be called {typed}", "A name has no / in it.")
                 return
-            act(typed)
+            act(edited(typed))
 
-        card = Question(title, "", [(yes, go), ("Cancel", self._uncover)], name=name)
+        card = Question(title, "", [(yes, go), ("Cancel", self._uncover)], name=to_edit(name))
         self._put(card)
 
     # A copy, a move or a deletion.
 
     def _run(self, doing: str, done: str, work: Callable[[Job], None]) -> None:
-        job = Job(partial(self._ask_about, doing))
+        job, there = Job(partial(self._ask_about, doing)), self._there
         self._job, self._doing = job, doing
         self._put(Underway(f"{doing}…", job.progress, self._stop))
 
         def ended(error: Exception | None) -> None:
             self._job = self._answers = None
             self._uncover()
-            if isinstance(error, Lost):
+            if isinstance(error, Lost) and there is self._there:
                 self._lose(error)
             else:
                 self._refresh()
@@ -565,19 +604,10 @@ class FilesTab(QWidget):
         )
         self._put(card)
 
-    def _stop(self, seconds: int = STOP_SECONDS) -> None:
-        """Again each second, as a command may just have been starting in the VM; and at the end
-        without the connection, if the VM doesn't answer."""
-        job, there = self._job, self._there
-        if job is None:
-            return
-        job.stop()
-        if there is not None:
-            if seconds == 0:
-                there.stop()
-                return
-            there.interrupt()
-        QTimer.singleShot(1000, self, lambda: self._stop(seconds - 1) if self._job is job else None)
+    def _stop(self) -> None:
+        job = self._job
+        if job is not None:
+            _end_job(job, self._there, lambda: self._job is not job)
 
     # The connection.
 
@@ -611,6 +641,8 @@ class FilesTab(QWidget):
         self._attempt += 1
         attempt = self._attempt
         if self._there is not None:
+            if time.monotonic() - self._since > STEADY_SECONDS:
+                self._failures = 0
             self._there.stop()
             self._there = None
         seconds = RETRY_SECONDS[min(self._failures, len(RETRY_SECONDS) - 1)]
@@ -672,7 +704,7 @@ class FilesTab(QWidget):
             if attempt != self._attempt:
                 return
             self._there, self._opening = there, None
-            self._failures = 0
+            self._since = time.monotonic()
             self._banner.hide()
             self._paint_panes()
             for pane in (self.left, self.right):
@@ -687,6 +719,23 @@ class FilesTab(QWidget):
             self._lose(Lost(ssh.advice_for_vm(self.vm, route, str(error))))
 
         self._worker.do(there.open, opened, failed)
+
+
+def _end_job(
+    job: Job, there: There | None, over: Callable[[], bool], seconds: int = STOP_SECONDS
+) -> None:
+    """Stops the job, and again each second until it is `over`, as a command may just have been
+    starting in the VM; and at the end without the connection, if the VM doesn't answer. It needs no
+    widget, as the tab may be closed by then."""
+    if over():
+        return
+    job.stop()
+    if there is not None:
+        if seconds == 0:
+            there.stop()
+            return
+        there.interrupt()
+    QTimer.singleShot(1000, lambda: _end_job(job, there, over, seconds - 1))
 
 
 def _nearest(side: Side, folder: bytes) -> tuple[bytes, list[Entry]]:
@@ -713,7 +762,8 @@ def _what(chosen: list[Entry]) -> str:
 
 def _summary(progress: Progress, done: str, why: str) -> str:
     """What a copy came to, where it isn't all that was asked for."""
-    lines = [f"{many(progress.files, 'file was', 'files were')} {done}."]
+    files = progress.files
+    lines = [] if files is None else [f"{many(files, 'file was', 'files were')} {done}."]
     if why:
         lines.append(why)
     links = progress.links
@@ -722,4 +772,5 @@ def _summary(progress: Progress, done: str, why: str) -> str:
         lines.append(f"{many(len(links), 'link', 'links')} left out: {named}")
     lines += progress.problems[:MOST_NAMED]
     more = len(progress.problems) - MOST_NAMED
-    return "\n".join(lines + ([f"and {more} more"] if more > 0 else []))
+    lines += [f"and {more} more"] if more > 0 else []
+    return "\n".join(lines) or f"What was {done} by then stays {done}."

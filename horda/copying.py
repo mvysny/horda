@@ -2,13 +2,27 @@
 over SFTP, and inside a VM with the VM's own programs. Runs on a `horda.worker.Worker`, and asks the
 user in the middle of it where a file is there already. See D_files_tab."""
 
+import base64
 import hashlib
+import re
 from collections.abc import Callable, Iterable, Iterator
+from contextlib import closing
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from threading import Event
 
-from horda.files import Entry, FilesError, Here, Kind, Lost, Side, inside, readable, split
+from horda.files import (
+    TRASHED_AT_ONCE,
+    Entry,
+    FilesError,
+    Here,
+    Kind,
+    Lost,
+    Side,
+    inside,
+    readable,
+    split,
+)
 from horda.sftp import There
 
 MOST_FILES = 1_000_000
@@ -16,6 +30,21 @@ MOST_FILES = 1_000_000
 
 MOST_PROBLEMS = 50
 """After so many, the rest isn't tried: on a full disk, every file fails."""
+
+_PART = re.compile(r"\.horda-[0-9a-f]{16}\.part")
+"""The name of a file until it is whole, see `Job._beside`."""
+
+_COPY = """rm -rf -- "$2" && cp -aT -- "$1" "$2" && mv -fT -- "$2" "$3" || {
+    rm -rf -- "$2"
+    exit 1
+}
+"""
+"""What `sh` does in the VM for each file or folder: from $1 to $3, by way of $2 beside that, where
+a lost connection may have left something, to which `cp` would add."""
+
+_TAKE_AWAY = 'rm -rf -- "$1"\n'
+"""And then, to move it, once all of it is in its place: until then nothing of it is gone, whatever
+ends the command. `mv` to another disk would leave half a file there."""
 
 
 class Choice(Enum):
@@ -51,8 +80,9 @@ class Progress:
     done: int = 0
     total: int = 0
     """In bytes; 0 while it isn't known, as for what the VM does by itself."""
-    files: int = 0
-    """How many were copied, moved or deleted."""
+    files: int | None = 0
+    """How many were copied or moved; None where it isn't known, as of what the VM does by
+    itself."""
     links: list[str] = field(default_factory=list)
     """The links that were left out, by their names."""
     problems: list[str] = field(default_factory=list)
@@ -80,6 +110,8 @@ class Job:
         self._stopped = Event()
         self._left_out: list[bytes] = []
         """What `_walk` came by and left out."""
+        self._meant: dict[str, str] = {}
+        """The names of the files under way, by those that they have until they are whole."""
 
     def stop(self) -> None:
         """From any thread."""
@@ -114,6 +146,7 @@ class Job:
             if into in closed:
                 kept.add(split(step.source)[0])
                 if step.entry.kind is Kind.FOLDER:
+                    kept.add(step.source)
                     closed.add(step.target)
                 continue
             try:
@@ -138,8 +171,10 @@ class Job:
             self._clear(source, steps, kept)
 
     def within(self, vm: There, paths: list[bytes], folder: bytes, *, move: bool) -> None:
-        """Inside a VM, by its own `cp` and `mv`: each path, with all that is in it, into `folder`,
-        links and all. A folder that is there already gets the files that it lacks."""
+        """Inside a VM: each path, with all that is in it, into `folder`, links and all. A folder
+        that is there already gets the files that it lacks. The VM's own `cp` copies; a move only
+        gives them another path, unless that is on another disk, and then it is a copy too."""
+        self.progress.files = None
         pairs: list[tuple[bytes, bytes]] = []
         emptied: list[bytes] = []
         for path in paths:
@@ -151,43 +186,24 @@ class Job:
                 self._problem(f"{_name(path)}: it is in this folder already")
                 continue
             self._pair(vm, path, inside(folder, split(path)[1]), pairs, emptied)
-        if not pairs:
-            return
-        self.progress.name = ""
         if move:
-            self._command(
-                vm, "xargs -0 -r -n 2 mv -fT --", [each for pair in pairs for each in pair]
-            )
+            pairs = [(path, target) for path, target in pairs if not self._moved(vm, path, target)]
+        self.progress.name = ""
+        self._copy_in(vm, pairs, _COPY + _TAKE_AWAY if move else _COPY)
+        if emptied and move:
             # The deepest first; one in which something stayed isn't empty, and stays too.
             rest = "xargs -0 -r rmdir --ignore-fail-on-non-empty --"
             self._command(vm, rest, reversed(emptied))
-        else:
-            beside = [(source, _beside(target)) for source, target in pairs]
-            try:
-                # What a lost connection left there, if anything: `cp` would add to a folder.
-                left = [temporary for _, temporary in beside]
-                self._command(vm, "xargs -0 -r rm -rf --", left)
-                made = [each for pair in beside for each in pair]
-                whole = self._command(vm, "xargs -0 -r -n 2 cp -aT --", made)
-                into = [
-                    each
-                    for (_, temporary), (_, target) in zip(beside, pairs, strict=True)
-                    for each in (temporary, target)
-                    if whole or vm.look(temporary) is not None
-                ]
-                self._command(vm, "xargs -0 -r -n 2 mv -fT --", into)
-            except Stopped:
-                vm.run("xargs -0 -r rm -rf --", [temporary for _, temporary in beside])
-                raise
-        self.progress.files = len(pairs)
 
     def delete(self, side: Here | There, paths: list[bytes]) -> None:
         """With all that is in them: on this computer into the Trash, in a VM for good."""
+        self.progress.files = None
         if isinstance(side, Here):
-            side.trash(paths)
+            for start in range(0, len(paths), TRASHED_AT_ONCE):
+                self._go_on()
+                side.trash(paths[start : start + TRASHED_AT_ONCE])
         else:
             self._command(side, "xargs -0 -r rm -rf --", paths)
-        self.progress.files = len(paths)
 
     def _walk(self, source: Side, paths: list[bytes], folder: bytes) -> Iterator[_Step]:
         """Everything that is to be copied, the folders before what is in them."""
@@ -225,7 +241,8 @@ class Job:
     def _folder(self, target: Side, step: _Step, there: Entry | None) -> bool:
         """Makes the folder, unless it is there; returns whether it did."""
         if there is None:
-            target.make_folder(step.target)
+            # Its owner can always write to it, or nothing could be copied into it.
+            target.make_folder(step.target, step.entry.permissions | 0o700)
             return True
         if there.kind is not Kind.FOLDER:
             raise FilesError(f"{_name(step.target)}: a file of this name is there already")
@@ -240,18 +257,23 @@ class Job:
             self.progress.total -= step.entry.size
             return False
         before = self.progress.done
-        temporary = _beside(step.target)
+        temporary = self._beside(step.target)
         try:
-            pieces = self._counted(source.read(step.source))
-            target.write(temporary, pieces, step.entry.executable)
+            # Closed here, not once nobody has the error any more: see Side.read.
+            with closing(source.read(step.source)) as pieces:
+                target.write(temporary, self._counted(pieces), step.entry.permissions)
             target.put(temporary, step.target)
         except (FilesError, Stopped) as e:
-            if not (isinstance(e, Lost) and isinstance(target, There)):
+            if isinstance(e, Lost) and isinstance(target, There):
+                self._half_stays()
+            else:
                 self._discard(target, temporary)
-            raise
+            if isinstance(e, Lost | Stopped):
+                raise
+            raise FilesError(self._as_meant(str(e))) from e
         # It may have grown or shrunk since it was listed.
         self.progress.total += self.progress.done - before - step.entry.size
-        self.progress.files += 1
+        self.progress.files = (self.progress.files or 0) + 1
         return True
 
     def _discard(self, side: Side, path: bytes) -> None:
@@ -260,6 +282,54 @@ class Job:
                 side.remove(path)
         except FilesError as e:
             self._problem(f"half a file stays: {e}")
+
+    def _moved(self, vm: There, path: bytes, target: bytes) -> bool:
+        """Gives it another path, if that is on the same disk: at once then, however much it is.
+        Returns whether nothing is left to do, as also when the VM says no."""
+        self._go_on()
+        self.progress.name = _name(path)
+        try:
+            return vm.moved(path, target)
+        except Lost:
+            raise
+        except FilesError as e:
+            self._problem(str(e))
+            return True
+
+    def _copy_in(self, vm: There, pairs: list[tuple[bytes, bytes]], script: str) -> None:
+        """Runs the script in the VM for each pair, one after the other: one that fails doesn't keep
+        the others. Cleans up if it is stopped, which nothing stops, see There.run."""
+        if not pairs:
+            return
+        beside = [self._beside(target) for _, target in pairs]
+        # As base64 for its quotes, see ssh.in_sh.
+        encoded = base64.b64encode(script.encode()).decode()
+        each_by_itself = f'xargs -0 -r -n 3 sh -c "$(echo {encoded} | base64 -d)" sh'
+        names = [
+            name
+            for (path, target), temporary in zip(pairs, beside, strict=True)
+            for name in (path, temporary, target)
+        ]
+        try:
+            self._command(vm, each_by_itself, names)
+        except Stopped:
+            try:
+                said = vm.run("xargs -0 -r rm -rf --", beside, to_the_end=True)
+            except Lost:
+                self._half_stays()
+                raise
+            if said is not None:
+                self._half_stays(said)
+            raise
+        except Lost:
+            self._half_stays()
+            raise
+
+    def _half_stays(self, why: str = "") -> None:
+        """Under Horda's own name for it, by which the user finds it; a later copy of the same file
+        takes it away too."""
+        said = "half a copy may stay in the VM, as .horda-….part"
+        self.progress.problems.append(f"{said}: {why}" if why else said)
 
     def _clear(self, source: Side, steps: list[_Step], kept: set[bytes]) -> None:
         """Takes away the folders that were moved, the deepest first, but those in which something
@@ -322,15 +392,14 @@ class Job:
         self._go_on()
         return choice is Choice.REPLACE
 
-    def _command(self, vm: There, command: str, names: Iterable[bytes]) -> bool:
-        """Runs it in the VM; returns whether all went well."""
+    def _command(self, vm: There, command: str, names: Iterable[bytes]) -> None:
+        """Runs it in the VM, and keeps what it says went wrong."""
         self._go_on()
         said = vm.run(command, names)
         self._go_on()
         if said is not None:
-            for line in said.splitlines()[:MOST_PROBLEMS]:
-                self.progress.problems.append(line)
-        return said is None
+            lines = said.splitlines()[:MOST_PROBLEMS]
+            self.progress.problems += (self._as_meant(line) for line in lines)
 
     def _counted(self, pieces: Iterable[bytes]) -> Iterator[bytes]:
         for piece in pieces:
@@ -347,16 +416,22 @@ class Job:
         if self.stopped:
             raise Stopped
 
+    def _beside(self, target: bytes) -> bytes:
+        """Where a file is until it is whole: next to its place, so on the same disk, under a short
+        name of its own, the same each time, so that a later copy replaces what a lost connection
+        left."""
+        folder, name = split(target)
+        own = f".horda-{hashlib.sha256(name).hexdigest()[:16]}.part"
+        self._meant[own] = readable(name)
+        return inside(folder, own.encode())
+
+    def _as_meant(self, said: str) -> str:
+        """What went wrong, of the files as the user knows them."""
+        return _PART.sub(lambda found: self._meant.get(found[0], found[0]), said)
+
 
 class TooMany(Exception):
     """So much went wrong that the rest isn't tried."""
-
-
-def _beside(target: bytes) -> bytes:
-    """Where a file is until it is whole: next to its place, so on the same disk, under a short name
-    of its own, the same each time, so that a later copy replaces what a lost connection left."""
-    folder, name = split(target)
-    return inside(folder, b".horda-" + hashlib.sha256(name).hexdigest()[:16].encode() + b".part")
 
 
 def _name(path: bytes) -> str:

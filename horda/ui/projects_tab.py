@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QCloseEvent, QKeyEvent, QResizeEvent
+from PySide6.QtGui import QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -232,11 +232,11 @@ class ProjectsTab(QWidget):
         if focus is not None and self._boxes_part.isAncestorOf(focus):
             focus.setFocus()
 
-    def closeEvent(self, event: QCloseEvent) -> None:
-        """The window closes: the boxes are no longer watched."""
+    def stop(self) -> None:
+        """The window closed: the boxes are no longer watched. Needs no widget, as those may be gone
+        by then."""
         for group in self._groups:
             group.stop()
-        event.accept()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """What a widget in the tab left alone: a letter goes into the search, also while a button
