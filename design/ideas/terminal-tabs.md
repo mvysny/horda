@@ -5,4 +5,5 @@ it was opened from, or where that terminal's shell is; every session is a tab on
 
 ## Further out
 
-- A VM, or a podman container, per project: the smallest blast radius. Horda would create them too.
+- A podman container per project: the smallest blast radius. Whether Horda would create it is open,
+  and put off; a VM it never creates (`D_purpose`).

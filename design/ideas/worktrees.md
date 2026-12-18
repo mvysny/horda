@@ -13,6 +13,8 @@ after its project's, its code-server first (`D_tab_groups`). Getting there is th
 
 ## Decided (2026-12-18, the owner's calls)
 
+- **Horda makes and deletes worktrees,** though git in the VM could do it alone: programming needs
+  them, and its groups of tabs stand on them (`D_purpose`).
 - **Alt+T and then W** both opens a worktree that is there and makes a new one. W alone, or with
   Alt, where it closes the tab today as the last of Ctrl+Alt+W's keys (`D_keys`, `ActionMenu`, the
   README). Ctrl+Alt+W closes the tab in the menu too, so the menu has to tell two actions with one
@@ -79,8 +81,6 @@ worktree.
 
 ## Open
 
-- `Q_promise`: "Horda itself does only what needs both sides", and a worktree needs only the VM.
-  The promise in `AGENTS.md` needs the owner's words for making and deleting one.
 - `Q_squashed`: a branch that was merged by squashing looks unmerged to git, so D keeps it, and they
   pile up. Offer to delete it in the dialog, or leave it to the user?
 - `Q_ignored`: a project whose `.gitignore` lacks `.claude/worktrees/` shows `.claude/` as

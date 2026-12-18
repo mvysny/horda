@@ -13,6 +13,32 @@ and open the doc comments it touches and delete what they already say.
 
 ---
 
+## D_purpose — What is Horda for, and what decides whether a feature belongs in it?
+
+Horda is for programming in safe environments, the owner's call, 2026-12-18. "Programming" says what
+it offers, and "safe environments" what it is made of. The environments are VMs, closed off from the
+host, so Horda has to get a page, a terminal and a file out of one. ssh does all three, with its port
+forwarding and SFTP: the simplest way in, and one kind of connection to check.
+
+A feature has to pass two questions. Does programming in a VM need it? And can a program in the VM
+do it already? Then a tab shows that program, and Horda stops there: code-server is the editor,
+Claude Code the agent's chat, lazygit and code-server the diffs. What is left for Horda is what no
+program in one VM can do: what spans VMs or this computer, such as the list of boxes, the search and
+Files (`D_files_tab`), and what its own tabs stand on, such as a project's worktrees: git makes
+those, but a worktree is a group of tabs (`D_tab_groups`).
+
+Why not programming with AI agents as the purpose: they are why the safety matters most, as they run
+commands that nobody read first, but a build script from a dependency does that too; and that
+purpose wouldn't explain the VMs, and would ask for a chat of Horda's own. Why not the purpose
+alone, without the second question: programming needs an editor and a debugger too, and Horda would
+become the IDE that the VM has already.
+
+Why not manage the VMs as well: the user creates them, and creating, copying, migrating and
+clustering them is the work of other tools, such as virt-manager. Horda starts a VM because nobody
+can program in one that is off, and shuts it down again. Why nothing of Horda's in a VM, no daemon
+and no helper: it would have to be installed, updated and trusted in each one, where a command over
+ssh does the same.
+
 ## D_own_launcher — Why a launcher of our own rather than an agent app, an IDE on the host, a sandbox for agents or a browser window per VM?
 
 Whatever connects to every VM at once is the one place where a taken-over VM could reach the others
@@ -20,13 +46,14 @@ or the host, so it has to be small enough to read. Tabs over ssh are little code
 exist already: code-server is the IDE, tmux keeps agents alive, ssh connects. The IDE stays in the
 VM, and the host only shows its page.
 
-Why not an agent app such as Orca (`R_orca`): it does far more than open projects (chat, diffs,
-worktrees, an editor), it releases daily, it puts a server of its own on every machine it reaches and
-takes a host's key the first time it sees it, and its docs don't say what a taken-over VM could do
-through it. Why not one of the smaller apps that keep agents in tmux over ssh, AgentMux
-(`R_agentmux`) or agent-session-manager-desktop (`R_agent_session_manager`): neither starts a VM,
-and their editors are their own, not VS Code, so the VM would need code-server anyway and something
-else would have to start it; the second also installs a helper of its own on the machine.
+Why not an agent app such as Orca (`R_orca`): it brings a chat, diffs and an editor of its own,
+where Horda shows the programs that the VM has (`D_purpose`), it releases daily, it puts a server of
+its own on every machine it reaches and takes a host's key the first time it sees it, and its docs
+don't say what a taken-over VM could do through it. Why not one of the smaller apps that keep agents
+in tmux over ssh, AgentMux (`R_agentmux`) or agent-session-manager-desktop
+(`R_agent_session_manager`): neither starts a VM, and their editors are their own, not VS Code, so
+the VM would need code-server anyway and something else would have to start it; the second also
+installs a helper of its own on the machine.
 
 Why not an IDE on the host that reaches into the VM, VS Code with Remote - SSH: Microsoft itself
 warns that a compromised remote could run code on the local machine through it

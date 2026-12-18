@@ -2,10 +2,12 @@
 
 # Horda
 
-Horda opens your projects as tabs of one window, whichever virtual machine they live in. It is for
-working with AI coding agents safely: code, build tools and agents stay inside the VMs, so a rogue
-build script or a misled agent can't reach the rest of your computer. Horda owns the window, the
-list of projects and the connections; ssh, code-server and tmux do the rest.
+Horda is for programming in safe environments, above all with AI coding agents: code, build tools
+and agents stay inside virtual machines, so a rogue build script or a misled agent can't reach the
+rest of your computer. It opens your projects as tabs of one window, whichever VM they live in. A
+tab shows a VM's code-server, a terminal or the VM's files, and every connection into a VM is ssh.
+Horda owns the window, the list of projects and the connections; ssh, code-server and tmux do the
+rest.
 
 **Today** it shows your VMs and how busy the machines are that run them, starts a VM and shuts it
 down, finds a folder in any running VM as you type, and opens it in that VM's code-server, in a
@@ -26,6 +28,9 @@ by side in one window. What it adds is what is around them: the VMs of all your 
 buttons that start and shut down each one, a search for a folder in all of them at once, and a host
 that none of them can reach. It is a small Python program, so that you can read it before you run
 it.
+
+Nor does it manage VMs. You create them, with whatever tool you like; Horda starts them, shuts them
+down, and installs nothing of its own in them.
 
 Other tools do a part of this:
 
