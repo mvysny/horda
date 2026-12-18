@@ -137,6 +137,11 @@ def in_vm(
     return [*_to_vm(vm, route, control, via), _NO_TERMINAL, "--", host_name(vm), command]
 
 
+def sftp(vm: VM, route: Route, via: str | None = None) -> list[str]:
+    """Runs the VM's SFTP server, which horda.sftp talks to. `via` as for `in_vm`."""
+    return [*_to_vm(vm, route, None, via), _NO_TERMINAL, "-s", "--", host_name(vm), "sftp"]
+
+
 def login(vm: VM, route: Route, command: str, via: str | None = None) -> list[str]:
     """Logs in to a VM for a terminal to run, as `ssh -t web` does: `command`, for `sh`, has the
     terminal, and ends by starting the login shell, see `shell.start`. sh takes the place of the

@@ -152,6 +152,35 @@ def _name(mark: str, program: Program | None) -> str:
     return f"horda-{program.tag}-{mark}" if program else f"horda-{mark}"
 
 
+def _into(folder: str, follow: str | None) -> list[str]:
+    """The steps of a `sh` command that go to `folder`, or to where the shell marked `follow` is if
+    it still runs; see `create`."""
+    assert follow is None or re.fullmatch("[0-9a-f]+", follow)
+    encoded = base64.b64encode(folder.encode(errors="replace")).decode()
+    home = "" if folder.startswith("/") else "$HOME/"
+    steps = [f'cd "{home}$(echo {encoded} | base64 -d)"']
+    if follow is not None:
+        steps += [
+            # The environment of every process at once: one by one takes ten times as long.
+            f"marked=$(grep -lzx {MARK}={follow} /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3)",
+            'for p in $(ps -o pid= --sort=start_time -p "$(echo $marked)" 2>/dev/null); do'
+            " cd -P /proc/$p/cwd 2>/dev/null; break; done",
+        ]
+    return steps
+
+
+def whereabouts(folder: str, follow: str | None) -> str:
+    """A `sh` command that prints the home folder, and then the folder that `create` would start a
+    shell in, each whole, with no link in it, and ended by a NUL."""
+    steps = [
+        'cd "$HOME"',
+        'home="$(pwd -P)"',
+        *_into(folder, follow),
+        'find "$home" "$(pwd -P)" -maxdepth 0 -print0',
+    ]
+    return "; ".join(steps)
+
+
 def create(
     folder: str, follow: str | None, mark: str, program: Program | None = None, group: str = ""
 ) -> str:
@@ -174,21 +203,12 @@ def create(
     With a `program`, the login shell only finds it, as a terminal's shell would, and gives its
     place to it; the session ends with the program, unless it failed. See D_lazygit and D_claude.
     """
-    assert all(re.fullmatch("[0-9a-f]+", each) for each in (follow or "0", mark))
-    encoded = base64.b64encode(folder.encode()).decode()
-    home = "" if folder.startswith("/") else "$HOME/"
+    assert re.fullmatch("[0-9a-f]+", mark)
     steps = [f"command -v tmux >/dev/null || exit {NO_TMUX}"]
     if program:
         found = f'"$SHELL" -l -c "command -v {program.value}" >/dev/null 2>&1'
         steps.append(f"{found} || exit {NO_PROGRAM}")
-    steps.append(f'cd "{home}$(echo {encoded} | base64 -d)"')
-    if follow is not None:
-        steps += [
-            # The environment of every process at once: one by one takes ten times as long.
-            f"marked=$(grep -lzx {MARK}={follow} /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3)",
-            'for p in $(ps -o pid= --sort=start_time -p "$(echo $marked)" 2>/dev/null); do'
-            " cd -P /proc/$p/cwd 2>/dev/null; break; done",
-        ]
+    steps += _into(folder, follow)
     name = _name(mark, program)
     new = f'exec tmux new-session -d -s {name} -c "$PWD" -e {MARK}={mark}'
     if program:

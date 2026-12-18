@@ -41,6 +41,9 @@ class Saved:
     `DejaVu Sans Mono 11`; None until then."""
     recent: list[Opened] = field(default_factory=list)
     """The folders opened last, see horda.recent."""
+    files_here: str | None = None
+    """The folder of this computer that a Files tab showed last, as os.fsdecode() has it; None until
+    then."""
     only_clean_networks: bool = False
     """Whether Horda connects only to VMs whose network is clean, see horda.guard."""
     pages_use_gpu: bool = True
@@ -77,6 +80,7 @@ def read(path: Path) -> Saved:
         level, theme, font = saved.get("zoom", 1), saved.get("theme"), saved.get("font")
         # A folder's "digit", from the Horda whose Alt and a digit went to a folder, is left out.
         opened = [Opened(folder["vm"], folder["path"]) for folder in saved.get("recent", [])]
+        files_here = saved.get("files_here")
         # Any, as each is checked to be a bool right below.
         flags: dict[str, Any] = {name: saved.get(name, getattr(_DEFAULTS, name)) for name in _FLAGS}
         if not all(isinstance(vm, str) and type(port) is int for vm, port in given.items()):
@@ -90,6 +94,8 @@ def read(path: Path) -> Saved:
             raise ValueError("the theme is no name")
         if not (font is None or isinstance(font, str)):
             raise ValueError("the font is no name")
+        if not (files_here is None or isinstance(files_here, str)):
+            raise ValueError("the folder of the files is no path")
         if not all(isinstance(each.vm, str) and isinstance(each.path, str) for each in opened):
             raise ValueError("a recent folder is no VM and path")
         for name, value in flags.items():
@@ -99,7 +105,9 @@ def read(path: Path) -> Saved:
         return Saved()
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise StateError(f"Can't read {path}: {e!r}") from e
-    return Saved(added, dict(given), dict(painted), float(level), theme, font, opened, **flags)
+    return Saved(
+        added, dict(given), dict(painted), float(level), theme, font, opened, files_here, **flags
+    )
 
 
 def update(path: Path, change: Callable[[Saved], Saved]) -> None:

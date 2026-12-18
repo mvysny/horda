@@ -466,4 +466,4 @@ def _refuse(download: QWebEngineDownloadRequest) -> None:
     download.cancel()
     page = download.page()
     if isinstance(page, _Page):
-        page.warn("Horda doesn't download files from a VM. Copy it with scp or sftp.")
+        page.warn("Horda doesn't download files from a VM. Copy it with Files: Alt+T, then F.")

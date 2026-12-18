@@ -72,6 +72,8 @@ For CI's exact packages, or to reproduce a failure of its Fedora job, the gate r
   <worktree>`. A worktree's `.git` is a file that names the repository by that path; under any
   other, the doc tripwires die with "gitfile does not point to a valid repository".
 - `--network=none`: nothing in the gate needs one.
+- `--security-opt label=disable` on a Fedora host: SELinux keeps the container from the mounts
+  otherwise, and `:z` would relabel the checkout.
 - **An image grown by layering keeps what ci.yml dropped.** When CI fails and the container
   passes, diff ci.yml's list against `rpm -qa` in the image first: on 2026-12-16 a container that
   still had the monospace fonts passed three terminal tests that CI, without them, failed.

@@ -6,13 +6,17 @@ Only what the stand-in for ssh can't show, or what Horda reads out of ssh's own 
 import re
 import socket
 import subprocess
+from dataclasses import replace
 
 import pytest
 
+from horda import state
 from horda.boxes import VM, State, at
 from horda.code_server import local_port
 from tests.desktop import wait_until
+from tests.test_files_tab import card, confirm, names, open_files, put_on
 from tests.window import (
+    button,
     fetch,
     labels,
     new_terminal,
@@ -328,3 +332,51 @@ def test_a_forward_of_the_users_own_whose_port_is_taken_changes_nothing(
         window = open_window("tower")
         open_folder(window, desktop, "shop")
         wait_until(lambda: page(window) == "/home/work/shop:", 10)
+
+
+def test_the_files_go_through_the_terminals_connection(
+    boxes, real_ssh, open_window, desktop, code_server, state_path, tmp_path
+):
+    """Both ways, with names that a shell would read, and inside the VM: with no login of their own
+    while a terminal is open."""
+    vm = boxes.vm("tower", "web", "work/shop & co/in")
+    shop = vm / "home/work/shop & co"
+    (shop / "it's $HOME").write_text("theirs")
+    here = tmp_path / "here"
+    here.mkdir()
+    (here / "mine").write_text("mine")
+    state.update(state_path, lambda saved: replace(saved, files_here=str(here)))
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop & co:", 10)
+    open_terminal(window, desktop)
+    before = real_ssh.logins("web.tower")
+    tab = open_files(window, desktop)
+    assert tab.right.where == "~/work/shop & co"
+    put_on(tab.right, "it's $HOME")
+    desktop.press("F5")
+    confirm(window, desktop, "Copy it's $HOME to this computer?")
+    wait_until(lambda: (here / "it's $HOME").exists())
+    assert (here / "it's $HOME").read_text() == "theirs"
+    wait_until(lambda: not card(window))
+    tab.left.setFocus()
+    put_on(tab.left, "mine")
+    desktop.press("F6")
+    confirm(window, desktop, "Move mine to web on tower?")
+    wait_until(lambda: names(tab.right) == ["in/", "it's $HOME", "mine"])
+    assert (shop / "mine").read_text() == "mine" and not (here / "mine").exists()
+    # Both panes the VM's: its own mv.
+    button(window, "This computer or the VM").click()
+    wait_until(lambda: "in/" in names(tab.left))
+    put_on(tab.left, "in/")
+    desktop.press("Enter")
+    wait_until(lambda: tab.left.where == "~/work/shop & co/in")
+    tab.right.setFocus()
+    put_on(tab.right, "it's $HOME")
+    desktop.press("F6")
+    confirm(window, desktop, "Move it's $HOME to web on tower?")
+    wait_until(lambda: names(tab.left) == ["it's $HOME"])
+    assert (shop / "in/it's $HOME").read_text() == "theirs"
+    assert real_ssh.logins("web.tower") == before
