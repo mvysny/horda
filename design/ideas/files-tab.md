@@ -2,17 +2,6 @@
 
 The first version is there: `D_files_tab`, `R_sftp`, `horda/ui/files_tab.py`.
 
-## The promise it changes
-
-"It opens tabs and never looks inside them" rules out a file tree, and Files is close to one. The
-promises are the owner's to write; proposed:
-
-> **It opens tabs and never looks inside them.** No agent chat, no diff viewer, no editor: those are
-> programs in the VM that a tab shows. Horda itself does only what needs both sides, such as copying
-> files between this computer and a VM.
-
-Links that open in the browser, an app's port and a bell's notification are of that kind already.
-
 ## If it bites
 
 - **Typing in a terminal lags while a big file is copied:** not measured, the owner's call,
