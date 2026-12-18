@@ -113,6 +113,12 @@ test waited, in a copy of the checkout, before changing anything.
   both in one gate in CI's image on 2026-12-17, beside other projects' work on the box, the
   change above just made: Alt+T and T over a code tab, and the new terminal wasn't shown with the
   keyboard 5 s later. Not again in 8 runs of the two, 2 of their file and a whole gate.
+  On 2026-12-18 the tests of Files did so twice in some 60 tries, each Alt+T and F over a code tab
+  whose page had its title: the window had the keyboard, the menu was closed with nothing picked,
+  and the F had gone to the page. What closes the menu is unseen; those tests now wait until the
+  page has loaded (`loaded`). The same day, with two whole suites side by side in two containers,
+  four more tests failed at the menu, once as the window never had the keyboard back after it. One
+  suite at a time, none did in 465 tests, master's and Files' together.
 - `test_a_link_that_a_program_set_spells_its_address_out_before_it_opens`: in CI on 2026-12-17,
   in two runs in a row, Fedora's job and then Ubuntu's, a double click on the link showed the
   popup all the same. Qt tells a double click by the times that the compositor stamps on the two

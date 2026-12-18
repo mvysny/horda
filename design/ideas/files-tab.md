@@ -22,4 +22,6 @@ Links that open in the browser, an app's port and a bell's notification are of t
 - **Many small files are slow over a slow network:** each takes about four round trips, one after
   the other.
 - **A file copied loses its time,** and has the time of the copy.
+- **A question waits unseen:** whether to replace a file, asked while another tab is shown. A bell on
+  the tab, as a terminal's, would tell (`TabView.ring`).
 - **The tab doesn't come back when Horda starts again:** it has no session in the VM to be found by.
