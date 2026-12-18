@@ -692,7 +692,10 @@ other, with its notification, though mostly titled with the folder's name, as th
 has sent the title. Why not read the flag with the list of sessions: that is read as Horda starts,
 not as a lost connection comes back. One rung while tmux still counts a dead connection as
 attached, as early in a suspend or after the network went down, is lost: tmux rang that one, and
-keeps no flag.
+keeps no flag. Why not detach the terminals as logind says that a suspend comes (`R_logind_sleep`),
+so that tmux keeps the flag: to be in time, Horda would have to hold up every suspend with a lock
+of logind's, and a user who wakes the computer looks through the tabs anyway (the owner's call,
+2026-12-18).
 
 ## D_bell_notices — Why does a bell show a desktop notification only while Horda's window doesn't have the focus, through `org.freedesktop.Notifications` rather than `Gio.Notification`?
 
