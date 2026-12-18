@@ -13,7 +13,7 @@ from horda.colours import Colours
 from horda.guard import Guard
 from horda.state import StateError
 from horda.ui.dot import dot, ring
-from horda.ui.rows import Button, MenuButton, Row, Spinner, tooltip
+from horda.ui.rows import Button, MenuButton, Row, Spinner, dim, label, tooltip
 
 RETRY_SECONDS = 2
 """How soon to ask again a VM that didn't answer; each further time waits twice as long."""
@@ -41,6 +41,9 @@ class VMRow(Row):
     Terminal is there only while the VM runs: a terminal can't wait yet for a VM that boots, see
     design/ideas/booting-vm-retries.md. It hands the VM to `on_terminal`, for a shell in its home
     folder, where the owner looks after the VM, see D_vm_upkeep.
+
+    Before the buttons, how many of the box's cores it uses: where the box's meter says that
+    something runs, this says where.
 
     `on_folders` is called whenever `listing` or `problem` changed. `on_sessions` gets the VM's
     tmux sessions, and what tmux complained about, once: when it first answered. `stop` ends what
@@ -82,6 +85,10 @@ class VMRow(Row):
         """The VM was asked to shut down, and the box hasn't reported it off since."""
         self._shutdown_problem: str | None = None
         """Why virsh didn't ask the VM to shut down, until the VM changes."""
+        self._cpu = label()
+        self._cpu.setToolTip(tooltip(f"How much of its box's processors {vm.name} uses"))
+        self._cpu.setVisible(False)
+        dim(self._cpu)
         self._start = Button("Start")
         self._start.clicked.connect(self._start_vm)
         self._waiting = Spinner()
@@ -91,7 +98,7 @@ class VMRow(Row):
         self._terminal.clicked.connect(lambda: on_terminal(self.vm))
         self._shutdown = Button("Shut down")
         self._shutdown.clicked.connect(self._shut_down)
-        for suffix in (self._waiting, self._start, self._terminal, self._shutdown):
+        for suffix in (self._cpu, self._waiting, self._start, self._terminal, self._shutdown):
             self.add_suffix(suffix)
 
         self._colours = colours
@@ -127,6 +134,11 @@ class VMRow(Row):
         self._retry_seconds = RETRY_SECONDS
         self._changed()
         self.refresh()
+
+    def show_cpu(self, cores: float | None) -> None:
+        """How many cores the VM uses; None if nobody knows, as of one that is off."""
+        self._cpu.setText("" if cores is None else f"{cores:.1f} cores")
+        self._cpu.setVisible(cores is not None)
 
     def stop(self) -> None:
         """The row is gone, or the window: nothing more is asked."""

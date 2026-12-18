@@ -164,6 +164,28 @@ wait for the answer, so a box that is gone would freeze the window unless every 
 thread. The price is reading text: Horda asks only for lists of UUIDs and names, whose format is
 fixed, see `R_virsh_lists`.
 
+## D_cpu_meter — Why does a box's CPU meter have a pale bar that is full at one core's worth of work, rather than show the busiest core or a column for each?
+
+A box that is there for its VMs is quiet unless there is work to do: well below 1% of its
+processors. One stray process, such as one that a test forgot to kill, is 4% of 24 cores, a sliver
+of a bar that shows the share of them all, while the fan spins and the user wonders. The pale bar
+says that something runs which shouldn't: 1% of 24 cores fills a quarter of it, and one core's worth
+all of it. How much more there is, the solid bar shows. The text counts in cores, as the memory's
+does in GiB. The owner's call, 2026-12-18.
+
+Why not how busy the busiest core is: work spread thin, such as a tenth of each of 24 cores, is
+2.4 cores' worth, and would fill a tenth of the bar. The heat is roughly the same whichever cores do
+the work, and so is the question, what runs there. Why not a column for each core: in a meter this
+wide, one core of 24 is a column of 6 pixels, which is what the solid bar shows already; in their
+order the columns jump about, as Linux moves a busy thread from core to core; and the text over
+them is hard to read. Why not a warning colour: a build that takes every core is what the box is
+for.
+
+The next question is where it runs, so each running VM's row says how many cores the VM uses, also
+when it is none: a figure that came and went would move the row about. What the VMs don't account
+for runs on the box itself. Horda's own asking is 0.04 of a core, a sliver of the pale bar
+(`R_virsh_lists`).
+
 ## D_vm_keys — Why does ssh check a box's key and never a VM's, and why may Horda refuse a VM whose network isn't clean?
 
 The box's `ssh -W` dials the VM's address, and on libvirt's default network any VM with root can take

@@ -73,10 +73,13 @@ class VM:
 REPORT_COMMAND = """
 while echo report; do
   head -n 1 /proc/stat
+  echo cores $(grep -c "^cpu[0-9]" /proc/stat)
   grep -E "^Mem(Total|Available):" /proc/meminfo
   virsh list --all --uuid --name 2>&1 | sed "s/^/vm /"
   virsh list --inactive --uuid 2>/dev/null | sed "s/^/off /"
   virsh list --state-running --uuid 2>/dev/null | sed "s/^/running /"
+  echo uptime $(cat /proc/uptime)
+  virsh domstats --cpu-total --list-running 2>/dev/null | sed "s/^/stats /"
   echo end
   sleep 2
 done
@@ -94,14 +97,31 @@ class Report:
     cpu_busy: int
     """Clock ticks since the box booted, all processors together, as is `cpu_total`."""
     cpu_total: int
+    cores: int
+    """As Linux counts them: a core that runs two threads at once is two."""
     memory_used: int
     """In bytes, as is `memory_total`. What programs could get at once doesn't count as used."""
     memory_total: int
+    uptime: float
+    """Seconds since the box booted, as it asked for `vm_cpu`."""
+    vm_cpu: dict[str, int]
+    """By UUID, the nanoseconds of its cores that each running VM used since the VM started."""
 
-    def cpu_since(self, earlier: "Report") -> float:
-        """The share of its processors that the box used between two reports, 0 to 1."""
+    def cores_since(self, earlier: "Report") -> float:
+        """How many of its cores the box used between two reports: 1.0 is one that was busy all
+        the time, or two that were half of it."""
         total = self.cpu_total - earlier.cpu_total
-        return (self.cpu_busy - earlier.cpu_busy) / total if total > 0 else 0.0
+        busy = self.cpu_busy - earlier.cpu_busy
+        return busy / total * self.cores if total > 0 else 0.0
+
+    def vm_cores_since(self, earlier: "Report", vm: VM) -> float | None:
+        """How many of the box's cores the VM used between two reports, with what the box does for
+        it. None if nobody knows, as of a VM that is off, or that started in between."""
+        now, before = (report.vm_cpu.get(vm.uuid) for report in (self, earlier))
+        seconds = self.uptime - earlier.uptime
+        if now is None or before is None or now < before or seconds <= 0:
+            return None
+        return (now - before) / 1e9 / seconds
 
 
 def parse_report(box: Box, lines: list[str]) -> Report:
@@ -110,11 +130,17 @@ def parse_report(box: Box, lines: list[str]) -> Report:
     names: dict[str, str] = {}
     uuids: dict[str, set[str]] = {"off": set(), "running": set()}
     complaints = []
+    stats = []
+    uptime = 0.0
     for line in lines:
         key, _, rest = line.partition(" ")
         rest = rest.strip()
-        if key in ("cpu", "MemTotal:", "MemAvailable:"):
+        if key in ("cpu", "cores", "MemTotal:", "MemAvailable:"):
             numbers[key] = [int(word) for word in rest.split() if word.isdigit()]
+        elif key == "uptime" and rest:
+            uptime = float(rest.split()[0])
+        elif key == "stats":
+            stats.append(rest)
         elif key in uuids and rest:
             uuids[key].add(rest)
         elif key == "vm" and rest:
@@ -127,6 +153,7 @@ def parse_report(box: Box, lines: list[str]) -> Report:
         # user nice system idle iowait irq softirq steal; guest time is part of user already.
         cpu = numbers["cpu"][:8]
         idle = cpu[3] + cpu[4]
+        cores = numbers["cores"][0]
         total, available = (numbers[key][0] * 1024 for key in ("MemTotal:", "MemAvailable:"))
     except (KeyError, IndexError):
         raise ValueError("it doesn't report its CPU and memory the way Linux does") from None
@@ -139,8 +166,30 @@ def parse_report(box: Box, lines: list[str]) -> Report:
     vms = [VM(box, uuid, name, state(uuid)) for uuid, name in names.items()]
     vms.sort(key=lambda vm: (vm.name.casefold(), vm.uuid))
     return Report(
-        tuple(vms), "\n".join(complaints), sum(cpu) - idle, sum(cpu), total - available, total
+        vms=tuple(vms),
+        problem="\n".join(complaints),
+        cpu_busy=sum(cpu) - idle,
+        cpu_total=sum(cpu),
+        cores=cores,
+        memory_used=total - available,
+        memory_total=total,
+        uptime=uptime,
+        vm_cpu=_cpu_times(stats, names),
     )
+
+
+def _cpu_times(stats: list[str], names: dict[str, str]) -> dict[str, int]:
+    """Each running VM's UUID, with its CPU time, from `virsh domstats --cpu-total`, which names the
+    VMs: no two on a box have one name. `names` has the name of each UUID."""
+    uuids = {name: uuid for uuid, name in names.items()}
+    times = {}
+    uuid = None
+    for line in stats:
+        if line.startswith("Domain: '") and line.endswith("'"):
+            uuid = uuids.get(line.removeprefix("Domain: '").removesuffix("'"))
+        elif uuid is not None and (time := re.fullmatch(r"cpu\.time=(\d+)", line)):
+            times[uuid] = int(time[1])
+    return times
 
 
 def start_command(vm: VM) -> str:

@@ -524,6 +524,8 @@ as they change by the week.
 - `virsh domifaddr` prints a table with addresses like `192.168.122.3/24`. `--source lease` knows only addresses that libvirt gave out, `--source arp` any that the box has seen, with `/0`. **[verified 2026-09-21, in the virtui project]**
 - `virsh domhostname <vm> --source agent` asks the VM's guest agent, `--source lease` libvirt's DHCP leases; each prints the hostname and an empty line. The lease's is the Hostname column of `virsh net-dhcp-leases default`, the name that the VM sent when it asked for its address. **[verified 2026-12-14, libvirt 12.6.0, a VM on the network `default` with a guest agent]**
 - For a VM that is off it prints `error: failed to get hostname` and the reason to stderr, and exits with 1. **[verified 2026-12-14, libvirt 12.0.0]**
+- `virsh domstats --cpu-total --list-running` prints, for each running VM, `Domain: '<name>'`, a line `  cpu.time=<n>` among others, and an empty line; with no VM running, an empty line alone. The time is in nanoseconds: a VM with one process that never sleeps gained 0.99 to 1.0 s in each second, an idle one 0.01 to 0.07 s. **[verified 2026-12-18, libvirt 12.6.0, Fedora 45 in a VM]**
+- All that a box is asked for its report, once, takes 80 ms of its CPU time, libvirt's daemons' included, 20 ms of it for `domstats`, `/proc/uptime` and the count of cores: at one report every two seconds, 0.04 of a core. **[verified 2026-12-18, same, on a computer that is a VM itself]**
 
 ## R_virsh_shutdown — What does `virsh shutdown` do to a VM?
 

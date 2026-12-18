@@ -45,6 +45,7 @@ from tests.window import (
     groups,
     label_of,
     labels,
+    labels_in,
     loaded,
     meters,
     new_box,
@@ -131,8 +132,25 @@ def test_the_projects_stay_in_the_middle_as_wide_as_they_read_well(boxes, open_w
 def test_shows_how_busy_a_box_is(boxes, open_window):
     boxes.box("tower")
     window = open_window("tower")
-    wait_until(lambda: re.fullmatch(r"CPU \d+% RAM [\d.]+ of \d+ GiB", meters(window)))
+    said = rf"CPU [\d.]+ of {os.cpu_count()} cores? RAM [\d.]+ of \d+ GiB"
+    wait_until(lambda: re.fullmatch(said, meters(window)))
     assert "No VMs" in labels(window)
+
+
+def test_shows_which_vm_keeps_its_box_busy(boxes, open_window):
+    web = boxes.vm("tower", "web")
+    (web / "cores").write_text("3")
+    boxes.vm("tower", "phone")
+    boxes.vm("tower", "attic", state="off")
+    window = open_window("tower")
+
+    def used(name: str) -> list[str]:
+        return [said for said in labels_in(row(window, name)) if "cores" in said]
+
+    wait_until(lambda: "web" in rows(window) and used("web") == ["3.0 cores"])
+    assert (used("phone"), used("attic")) == (["0.0 cores"], [])
+    (web / "state").write_text("off\n")
+    wait_until(lambda: used("web") == [])
 
 
 def test_typing_finds_folders_in_all_vms(boxes, open_window, desktop):
