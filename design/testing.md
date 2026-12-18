@@ -35,8 +35,8 @@ by its heading.
   of two runs failed at a page that never came, its tab saying that the port is taken.
 - **No long `--basetemp`:** the stand-in VMs are folders in it, and where a test waits for what `pwd`
   says, a long path wraps in the terminal: three tests then fail every time.
-- The whole gate takes about five minutes in the container, nearly all of it pytest: while working,
-  `-k` with the tests at hand, and the gate once at the end.
+- The whole gate takes about five minutes in the container, nearly all of it pytest, so a commit
+  doesn't wait for it: `-k` with the tests at hand, and CI runs the whole gate on a push.
 
 ## The user's own tmux
 

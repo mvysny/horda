@@ -48,7 +48,7 @@ Every fact lives in exactly one of these; the others link to it.
 - **Python 3.11+, Qt 6 through PySide6 with Qt WebEngine for the window (`D_qt_webengine`), PyGObject's GLib and Gio for the rest, qtermwidget and pyte for the terminals, all from Fedora's packages.** Nothing from PyPI, so no venv and no lock file; a package Fedora doesn't have waits on the owner.
 - **Linux everywhere,** on the host, the boxes and the VMs: GNU tools and `/proc` are there, and nothing is done for macOS or Windows.
 - **Type hints everywhere in `horda/`, checked by `mypy --strict`.** PySide6 ships its own stubs; PyGObject's GLib and Gio have none.
-- **Commit to master whenever a piece of work is done and the gate is green, without asking; push only when asked.** A bigger rework goes on a worktree branch and a PR, when the owner says so.
+- **Commit to master whenever a piece of work is done, without asking; push only when asked.** A bigger rework goes on a worktree branch and a PR, when the owner says so.
 - **Tests drive the real window with real keys;** only the boxes and VMs, and GNOME Shell's notification server, are stand-ins. No mocks.
 - **Tests leave the user's own things alone, their tmux above all:** a test's tmux has a `TMUX_TMPDIR` that exists, see `design/testing.md`.
 - **`@dataclass(frozen=True)` for data,** plain functions where no state is kept.
