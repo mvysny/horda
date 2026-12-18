@@ -190,6 +190,13 @@ class TabView(QStackedWidget):
         else:
             page.closing(lambda may: self._close(page) if may else None)
 
+    def close_group(self, group: Hashable) -> None:
+        """Closes every page of the group at once, without asking any `closing`. The one that is
+        shown goes last, so that none of the others is shown in between."""
+        shown = self.selected()
+        for page in sorted(self.pages_of(group), key=lambda page: page is shown):
+            self._close(page)
+
     def _close(self, page: Page) -> None:
         if page not in self._pages:
             return  # closed meanwhile, as with the window

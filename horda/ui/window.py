@@ -29,7 +29,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QGridLayout, QRhiWidget, QVBoxLayout, QWidget
 
-from horda import desktop_entry, state
+from horda import desktop_entry, process, state, worktrees
 from horda.apps import Apps
 from horda.boxes import VM, State
 from horda.code_server import CodeServer, local_port
@@ -58,7 +58,9 @@ from horda.ui.tint import symbolic
 from horda.ui.title_bar import Label, TitleBar
 from horda.ui.toasts import Toast, Toasts
 from horda.ui.watch import follow_window
+from horda.ui.worktree_dialogs import DeleteWorktree, PickWorktree
 from horda.unique import TOKEN
+from horda.worktrees import Worktree
 
 ICON = Path(__file__).parent / "icon.svg"
 
@@ -586,6 +588,82 @@ class Window(QWidget):
         self._paint(vm)
         self._tabs.select(page)
 
+    def _open_worktree(self) -> None:
+        """Alt+T's W alone: asks which worktree of the project, there or new, and opens its
+        code-server in a group of its own. The project is the one of the group that is shown,
+        wherever a terminal's shell went; or from Projects, the one of the row that has the focus.
+        See D_worktrees."""
+        place = self._worktrees_of()
+        if place is None:
+            return
+        vm, folder = place
+        if vm.state is not State.RUNNING:
+            self._toasts.say(f"No worktrees of {vm.label}: it is {vm.state.value}")
+            return
+
+        def picked(worktree: Worktree) -> None:
+            opened = Folder(vm, worktree.folder)
+            self._open(opened)
+            self._projects.remember(opened)
+
+        dialog = PickWorktree(self._master(vm), folder, self)
+        dialog.picked.connect(picked)
+        dialog.open()
+
+    def _worktrees_of(self) -> tuple[VM, str] | None:
+        """The folder whose worktrees W lists, below the VM's home folder; None for the home folder
+        itself, as a VM's own group has, and where Projects has no row with the focus."""
+        shown = self._tabs.selected()
+        if shown is None:
+            return None
+        if shown.widget is self._projects:
+            chosen = self._projects.chosen()
+            return chosen if chosen is not None and chosen[1] else None
+        tab = _vm_tab(shown.widget)
+        if tab is None or not isinstance(shown.group, Group) or shown.group.own:
+            return None
+        # The tab may have its VM from when it was off, as in _open_code; it answers, or the dialog
+        # says why not.
+        return replace(tab.vm, state=State.RUNNING), shown.group.folder
+
+    def _delete_worktree(self) -> None:
+        """Alt+T's D alone: once the user confirmed, closes every tab of the worktree's group,
+        whatever runs there, and then deletes the worktree. See D_worktrees."""
+        shown = self._tabs.selected()
+        tab = None if shown is None else _vm_tab(shown.widget)
+        if shown is None or tab is None or not isinstance(shown.group, Group):
+            return
+        group, vm = shown.group, tab.vm
+        worktree = worktrees.at(group.folder)
+        if worktree is None:
+            return
+        pages = self._tabs.pages_of(group)
+        terminals = [page.widget for page in pages if isinstance(page.widget, TerminalTab)]
+        dialog = DeleteWorktree(self._master(vm), worktree, len(pages), terminals, self)
+        dialog.confirmed.connect(partial(self._delete_now, vm, worktree))
+        dialog.open()
+
+    def _delete_now(self, vm: VM, worktree: Worktree, force: bool) -> None:
+        """The tabs first: git would delete the folder under what runs in them."""
+        group = Group(vm.id, worktree.folder)
+        pages = self._tabs.pages_of(group)
+        sessions = [page.widget.session for page in pages if isinstance(page.widget, TerminalTab)]
+        self._tabs.close_group(group)
+        self._projects.forget(Folder(vm, worktree.folder))
+        name = f"the worktree {worktree.name} of {worktree.project_name}"
+
+        def deleted(answer: process.Answer) -> None:
+            if not shiboken6.isValid(self):
+                return
+            if answer.error is not None:
+                self._toasts.say(f"Horda couldn't delete {name} in {vm.label}: {answer.error}", 0)
+            elif answer.output.startswith(b"kept"):
+                branch = worktree.branch
+                said = f"Deleted {name}. Its branch {branch} stays, as git finds it isn't merged"
+                self._toasts.say(said)
+
+        self._master(vm).ask(worktrees.remove_command(worktree, sessions, force), deleted)
+
     def _open_code(self) -> None:
         """From a terminal or the files, shows its group's code-server, as after its tab was closed,
         and opens it if the group has none. In a VM's own group, the code-server of the folder the
@@ -634,14 +712,18 @@ class Window(QWidget):
         in_vm = _vm_tab(shown.widget) is not None
         no_ide = isinstance(shown.widget, TerminalTab | FilesTab)
         at_row = shown.widget is self._projects and self._projects.chosen() is not None
+        in_project = self._worktrees_of() is not None
+        in_worktree = in_vm and isinstance(shown.group, Group) and worktrees.at(shown.group.folder)
         actions = [
             Action("New Terminal", self._open_terminal if in_vm or at_row else None, "T"),
             Action("Open in code-server", self._open_code if no_ide else None, "I"),
             Action("Open in lazygit", self._open_lazygit if in_vm else None, "G"),
             Action("Open in Claude Code", self._open_claude if in_vm else None, "C"),
             Action("Open in Files", self._open_files if in_vm or at_row else None, "F"),
+            Action("Open Worktree…", self._open_worktree if in_project else None, "W"),
             Action("Close Tab", self._close_shown if in_vm else None, "Ctrl+Alt+W"),
             Action("Close Project", self._close_group if in_vm else None, "P"),
+            Action("Delete Worktree…", self._delete_worktree if in_worktree else None, "D"),
             Action("Go to Projects", self._show_projects if in_vm else None, "Alt+0"),
             Action("Preferences", self._show_preferences, ","),
         ]
@@ -899,10 +981,21 @@ class Window(QWidget):
         found = [group for group in groups if isinstance(group, Group)]
         holders = {}
         for group in found:
-            holder = None if group.own else self._projects.holder(group.vm, group.folder)
+            holder = self._holder(group)
             if holder is not None:
-                holders[group] = Group(group.vm, holder)
+                holders[group] = holder
         return list(arranged(found, holders))
+
+    def _holder(self, group: Group) -> Group | None:
+        """The project that the group's folder is inside, as the VM listed it; a worktree's by its
+        path alone, also before the VM listed anything. None if there is none."""
+        if group.own:
+            return None
+        listed = self._projects.holder(group.vm, group.folder)
+        if listed is not None:
+            return Group(group.vm, listed)
+        worktree = worktrees.at(group.folder)
+        return None if worktree is None else Group(group.vm, worktree.project)
 
     def _describe(self, group: Hashable) -> Label:
         """What the group's label says: the folder's name; for a folder inside a project, the
@@ -912,10 +1005,8 @@ class Window(QWidget):
             pages = self._tabs.pages_of(group)
             tab = _vm_tab(pages[0].widget) if pages else None
             return Label(tab.vm.label if tab is not None else "", vm=True)
-        holder = self._projects.holder(group.vm, group.folder)
-        if holder is not None:
-            return Label(Group(group.vm, holder).name, under=group.name)
-        return Label(group.name)
+        holder = self._holder(group)
+        return Label(group.name) if holder is None else Label(holder.name, under=group.name)
 
     def _zoom_keys(self, key: Qt.Key, code: int, keypad: bool) -> Run | None:
         """Ctrl+= or Ctrl++ zooms every page and terminal in, Ctrl+- out, and Ctrl+0 back to 100 %.

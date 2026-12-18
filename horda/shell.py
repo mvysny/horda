@@ -272,16 +272,25 @@ def attach(target: str) -> str:
     )
 
 
+def running(target: str) -> str:
+    """A `sh` command that prints the names of what runs in the session other than its panes' own
+    programs, mostly shells: an agent, an editor, a build; one a line, and nothing if the session
+    is gone."""
+    return f"{_target(target)}; {_RUNNING} 2>/dev/null"
+
+
+_RUNNING = 'for p in $(tmux list-panes -s -t "$t" -F "#{pane_pid}"); do ps -o comm= --ppid $p; done'
+"""Prints what each pane's own program started, in the session `$t`."""
+
+
 def end(target: str, whatever_runs: bool) -> str:
     """A `sh` command that ends the session, unless something other than its shells runs in it
     and not `whatever_runs`: then it prints the names of what runs, one a line, and ends with
     RUNNING. Ends with 0 also if the session was gone already."""
     steps = [_target(target), 'tmux has-session -t "$t" 2>/dev/null || exit 0']
     if not whatever_runs:
-        # What each pane's own program, mostly a shell, started: an agent, an editor, a build.
         steps += [
-            'running=$(for p in $(tmux list-panes -s -t "$t" -F "#{pane_pid}"); do'
-            " ps -o comm= --ppid $p; done)",
+            f"running=$({_RUNNING})",
             f'if [ -n "$running" ]; then echo "$running"; exit {RUNNING}; fi',
         ]
     steps.append('tmux kill-session -t "$t"')

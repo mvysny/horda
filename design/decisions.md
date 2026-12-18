@@ -671,6 +671,45 @@ terminal where Claude Code was started by hand gets it too, while what the progr
 itself `claude-code`: a name from the VM chooses among Horda's own icons, and brings none, so a VM
 can at most give a tab Claude Code's icon, as a session named by hand gets lazygit's.
 
+## D_worktrees — Why does Horda make a worktree with git in `.claude/worktrees/`, and delete one only when asked to?
+
+An agent in a worktree of its own leaves the project's folder alone, so several work on one project
+side by side, and each worktree is a group of tabs (`D_tab_groups`). Until Horda had a way to them,
+`claude --worktree fix` in a terminal made one that no key led to: Projects leaves hidden folders
+out (`D_projects`), and Alt+T and then I shows the terminal's group's code-server, the project's. So
+Alt+T and then W opens a worktree, or makes it, and D deletes it with its tabs. The owner's calls,
+2026-12-18.
+
+**Where and how it is made.** In the project's `.claude/worktrees/`, on the branch `worktree-fix`:
+git has no place of its own for them, and that is Claude Code's, so each finds what the other made
+(`R_git_worktrees`). Horda knows no others: the path alone then says whose a worktree is, also
+before git was asked, for the order of the groups and so that D never reaches a project. One beside
+its project, as VS Code makes them, is in Projects like any folder. Why git rather than
+`claude --worktree`: it needs no Claude Code, and Claude Code deletes a worktree that it made, or
+offers to, when it ends, with code-server still open in it. That gives up `.worktreeinclude`, by
+which Claude Code copies ignored files such as `.env` into a new one.
+
+It starts from the commit that the tab's folder is at, where Claude Code starts from the remote's
+default branch and so leaves out what isn't pushed. The project is the group's, wherever a
+terminal's shell went, as everything of a tab's is its group's. The worktree's code-server comes
+up, as in any folder's group, and the menu's letters work from there. Why not Shift+C for Claude
+Code in a worktree, and the like: every letter would want its second, and each would ask for the
+name again.
+
+**Deleting.** D asks first, always, as git deletes ignored files without a word, and says what else
+goes: files that aren't committed, commits on no branch, what still runs. `--force` only if it said
+so; should an agent write another file meanwhile, git then refuses. The tabs and their sessions end
+before the folder goes, as git deletes it under a running program too. The branch goes if
+`git branch -d` finds it merged; else it stays, and W with its name takes it up again. That keeps a
+branch that was merged by squashing, which to git looks unmerged.
+
+Why not close the tabs of a worktree that was deleted elsewhere: Horda would have to ask every VM
+again and again whether the folders are there, and an agent that deletes its own worktree once its
+branch is merged would lose its last words with its tab. Its programs fail soon enough; Close
+Project closes them, or D, which then finds the folder gone. Why not move a terminal to the
+worktree's group when `claude --worktree` runs in it: a tab stays in its group wherever its shell
+goes.
+
 ## D_files_tab — Why does Horda copy files in a tab of its own, as a commander does, rather than leave it to a file manager on the host or to a program in the VM?
 
 Copying a file between this computer and a VM needs both sides, and a program in the VM has only the
@@ -967,8 +1006,9 @@ its group would fight the order Horda keeps; moving comes back only if it is mis
 
 A folder inside a project, as Claude Code's worktrees are inside theirs (`.claude/worktrees/x`),
 has a group of its own, so that its code-server still comes first; it comes right after the
-project's while that one has tabs, and as it came otherwise. Inside a project is by its path,
-among the projects that the VM lists (`D_projects`).
+project's while that one has tabs; while it has none, as it came, and the project's other worktrees
+right after it, so that no other project comes in between. Inside a project is by its path, among
+the projects that the VM lists (`D_projects`), or by the worktree's own path (`D_worktrees`).
 
 A terminal that comes back after a restart, from its tmux session, comes back to the group it was
 opened in, which the session keeps in an option of its own (`shell.create`, `R_tmux`). Read back
@@ -1034,14 +1074,17 @@ still runs. Why not Alt+W: code-server finds whole words with it, nano the next 
 Project", P in Alt+T's menu, closes every tab of the group so, and has no key of its own.
 
 Alt+T opens a menu under the tab, the one way in to what opens a tab or acts on one: what can be
-done there, each with its key, as keys used once a week are forgotten. In it, T opens a terminal;
-I, for IDE, shows the code-server of a terminal's group, opening it if the group has none; G opens
-lazygit (`D_lazygit`), C Claude Code (`D_claude`), F the files (`D_files_tab`), and `,` the
-preferences, as GNOME's apps have Ctrl+,. In the menu an action's last key alone does it, and with Alt held as well, so Alt+T twice
-opens a terminal; where none can open, as in Projects' search, Alt+T again only closes the menu.
-A held key's repeats pick nothing: Alt+T held a moment too long opens the menu alone. Alt+T takes
-Claude Code's extended thinking, bash's and fish's transpose words and code-server's Terminal
-menu: all are rare, and Horda's terminal stands in for code-server's.
+done there, each with its key, as keys used once a week are forgotten. In it, T opens a terminal; I,
+for IDE, shows the code-server of a terminal's group, opening it if the group has none; G opens
+lazygit (`D_lazygit`), C Claude Code (`D_claude`), F the files (`D_files_tab`), W a worktree and D
+deletes one (`D_worktrees`), and `,` the preferences, as GNOME's apps have Ctrl+,. In the menu an
+action's last key alone does it, and with Alt held as well, so Alt+T twice opens a terminal; where
+none can open, as in Projects' search, Alt+T again only closes the menu. But W is the worktree's,
+whose letter it is, and closing the tab takes all of Ctrl+Alt+W there too; until 2026-12-18, W alone
+closed it, and whoever still presses it so gets a dialog that Escape closes. A held key's repeats
+pick nothing: Alt+T held a moment too long opens the menu alone. Alt+T takes Claude Code's extended
+thinking, bash's and fish's transpose words and code-server's Terminal menu: all are rare, and
+Horda's terminal stands in for code-server's.
 
 Why one key and then a letter, rather than Alt+T for a terminal, Alt+I for code-server and Alt+A
 for the menu, as until 2026-12-17: with two ways in, which one an action needed was a choice made

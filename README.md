@@ -89,7 +89,11 @@ added in Horda by its hostname. A box needs:
 - [code-server](https://github.com/coder/code-server), running as a service of the user that ssh logs
   in as. Horda reads its address and its password from `~/.config/code-server/config.yaml` and logs
   you in. Keep `auth: password`: other users of your computer can reach the forwarded port too. Keep
-  `cert: false`, as ssh encrypts already.
+  `cert: false`, as ssh encrypts already,
+- `tmux`, which every terminal runs in; from 3.9 on, the tabs show what an agent does,
+- if you want their tabs, [lazygit](https://github.com/jesseduffield/lazygit) and
+  [Claude Code](https://claude.com/claude-code), where the login shell finds them; and `git`, for
+  the worktrees.
 
 A VM doesn't need fzf: it only lists its folders, and Horda searches the lists of all VMs at once.
 
@@ -248,6 +252,17 @@ Host web
   are in, each in a tab of its own, another with each C; the VM's login shell has to find them, as
   `~/.local/bin` is for Ubuntu's. Claude Code starts as it is, with the VM's own settings, and a
   terminal where you start it by hand gets its icon too, with tmux 3.9.
+- **A git worktree,** so that an agent works on a branch of its own, beside you or another agent:
+  Open Worktree, W in the action menu, lists those of the project you are in. Type a name, or a
+  part of it: Enter opens the first match in a group of its own, code-server first, or makes a new
+  worktree if none matches, from the commit that your tab's folder is at; with Down you get to the
+  new one also past a match. From there, C, T, G and F open in the worktree.
+  They are where Claude Code has its own, in the project's `.claude/worktrees/`, on a branch such as
+  `worktree-fix`, so `claude --worktree fix` finds it too, and one that Claude Code made is in the
+  list. Put `.claude/worktrees/` into the project's `.gitignore`, or git shows them as untracked.
+- **Delete Worktree,** D in the action menu, closes all of a worktree's tabs and deletes it. It asks
+  first, and says which files aren't committed and what still runs. Files that git ignores go too.
+  The branch goes if it is merged, and else stays: W with the same name takes it up again.
 - **Files**, F in the action menu, copies files between this computer and a VM, as Krusader or
   Midnight Commander does: the VM on the left, this computer on the right, in the folder of the tab
   you are in, or in the VM's home folder from its row in Projects. F5 copies to the other pane what
@@ -258,12 +273,13 @@ Host web
   here. To copy from one VM to another, copy to this computer first.
 - **The action menu**, Alt+T, opens under the tab you are in; a right click on a tab shows that tab
   and opens the menu under it. Its keys open each kind of tab: T a terminal, in the folder of the
-  tab you are in, I the code-server of a terminal's project, G lazygit, C Claude Code and F Files. It also
-  closes the tab or its project, goes to Projects and opens the preferences, each with its keys, so
-  it reminds you of them. What the tab can't do is greyed out. In the menu, the last of an action's
-  keys alone does it, with Alt held or without, so Alt+T twice opens a terminal; W does
-  Ctrl+Alt+W, and so do Enter on a line and a click. Any other key of Horda's closes the menu and
-  does what it does elsewhere. Escape closes it.
+  tab you are in, I the code-server of a terminal's project, G lazygit, C Claude Code, F Files and
+  W a worktree. It also closes the tab or its project, deletes a worktree, goes to Projects and
+  opens the preferences, each with its keys, so it reminds you of them. What the tab can't do is
+  greyed out. In the menu, the last of an action's keys alone does it, with Alt held or without, so
+  Alt+T twice opens a terminal, and so do Enter on a line and a click; closing the tab takes all of
+  Ctrl+Alt+W, as W alone is the worktree. Any other key of Horda's closes the menu and does what it
+  does elsewhere. Escape closes it.
 
 ### Keys
 

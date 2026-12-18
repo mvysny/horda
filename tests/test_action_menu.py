@@ -49,8 +49,10 @@ def test_alt_t_shows_under_the_tab_what_can_be_done_there_with_its_keys(
         "Open in lazygit G (greyed)",
         "Open in Claude Code C (greyed)",
         "Open in Files F (greyed)",
+        "Open Worktree… W (greyed)",
         "Close Tab Ctrl+Alt+W (greyed)",
         "Close Project P (greyed)",
+        "Delete Worktree… D (greyed)",
         "Go to Projects Alt+0 (greyed)",
         "Preferences ,",
     ]
@@ -67,8 +69,10 @@ def test_alt_t_shows_under_the_tab_what_can_be_done_there_with_its_keys(
         "Open in lazygit G",
         "Open in Claude Code C",
         "Open in Files F",
+        "Open Worktree… W",
         "Close Tab Ctrl+Alt+W",
         "Close Project P",
+        "Delete Worktree… D (greyed)",
         "Go to Projects Alt+0",
         "Preferences ,",
     ]
@@ -90,8 +94,8 @@ def test_a_right_click_shows_the_tab_and_the_menu_under_it(
     wait_until(lambda: menu(window))
     assert tab_order(window) == ["Projects", "shop", "[api]", "docs"]
     assert menu_points_at(window, "api")
-    # The menu is the tab's: W closes it.
-    desktop.press("w")
+    # The menu is the tab's: P closes its group, which is all there is of it.
+    desktop.press("p")
     wait_until(lambda: titles(window) == ["shop", "docs"])
     menu_closed(window)
     click(window, desktop, tab(window, "Projects"), "right")
@@ -122,9 +126,9 @@ def test_a_key_in_the_menu_does_its_action_with_alt_or_without(
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+2")
     wait_until(lambda: page(window) == "/home/work/api:")
-    # Right after Alt+T, as a hand types it.
+    # Right after Alt+T, as a hand types it. All of these keys, as W alone opens a worktree.
     open_menu(window, desktop)
-    desktop.press("w")
+    desktop.press("Ctrl+Alt+w")
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
     menu_closed(window)
     # The page got none of the keys.

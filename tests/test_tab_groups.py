@@ -27,3 +27,11 @@ def test_a_group_inside_a_project_comes_right_after_the_projects():
     # As it came while the project has no tabs.
     assert arranged([api, worktree], holders) == [api, worktree]
     assert arranged([worktree, api], holders) == [worktree, api]
+
+
+def test_the_worktrees_of_a_project_without_tabs_stay_together():
+    shop, api = Group(WEB, "work/shop"), Group(WEB, "work/api")
+    one, two = (Group(WEB, f"work/shop/.claude/worktrees/{name}") for name in ("one", "two"))
+    holders = {one: shop, two: shop}
+    assert arranged([one, api, two], holders) == [one, two, api]
+    assert arranged([one, api, two, shop], holders) == [api, shop, one, two]

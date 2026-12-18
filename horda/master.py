@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from gi.repository import GLib
@@ -101,6 +102,34 @@ class Master:
         self._waiting.append((on_ready, on_problem))
         if self._route is None and not self._connecting:
             self._connect()
+
+    def ask(
+        self,
+        command: str,
+        on_answer: Callable[[process.Answer], None],
+        fine: tuple[int, ...] = (0,),
+    ) -> None:
+        """Runs a `sh` command in the VM to its end, as `process.ask` does, over the connection,
+        which it holds until then. If the VM can't be reached, the answer's error says why, with
+        advice."""
+        release = self.hold()
+
+        def located(route: ssh.Route, socket: str | None) -> None:
+            def answered(answer: process.Answer) -> None:
+                release()
+                if answer.error is not None and answer.status in (ssh.FAILED, None):
+                    advice = ssh.advice_for_vm(self.vm, route, answer.error)
+                    answer = replace(answer, error=advice)
+                on_answer(answer)
+
+            argv = ssh.in_vm(self.vm, route, ssh.in_sh(command), via=socket)
+            process.ask(argv, answered, fine=fine)
+
+        def unreachable(problem: str) -> None:
+            release()
+            on_answer(process.Answer(b"", problem, None))
+
+        self.reach(located, unreachable)
 
     def _connect(self) -> None:
         self._attempt += 1

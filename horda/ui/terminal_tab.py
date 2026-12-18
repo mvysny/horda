@@ -271,6 +271,11 @@ class TerminalTab(QWidget):
         """What the program in the session said it does last, see `reported`."""
         return self._terminal.status
 
+    @property
+    def session(self) -> str:
+        """The target of its tmux session, as `shell.end` takes it."""
+        return self._session
+
     def shows(self, session: shell.Session) -> bool:
         """Whether this is the tab of a session that the VM listed."""
         return self._session in (session.target, f"={session.name}")

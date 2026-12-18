@@ -369,12 +369,20 @@ class ProjectsTab(QWidget):
         # again, not search.
         self._search.setFocus()
         self._on_open(folder)
+        self.remember(folder)
+
+    def remember(self, folder: Folder) -> None:
+        """Puts a folder first in Recent, which was opened from here or elsewhere."""
         self._recent.opened(folder)
         self._folders.set_recent(self._recent.folders)
 
-    def _forget(self, folder: Folder) -> None:
+    def forget(self, folder: Folder) -> None:
+        """Takes a folder off Recent."""
         self._recent.forget(folder)
         self._folders.set_recent(self._recent.folders)
+
+    def _forget(self, folder: Folder) -> None:
+        self.forget(folder)
         if not self._recent.folders:
             # The focus may have been in the last row.
             self._search.setFocus()

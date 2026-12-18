@@ -14,7 +14,7 @@ _BIN = Path(__file__).parent / "bin"
 
 # What the commands need. Nothing else is on the PATH: no real ssh, and no real virsh either.
 _TOOLS = (  # noqa: SIM905
-    "sh bash base64 cp env cat cut dirname echo fzf find grep head id mv ps python3 readlink rm"
+    "sh bash base64 cp env cat cut dirname echo fzf find git grep head id mv ps python3 readlink rm"
     " rmdir sed sleep tail timeout tmux xargs"
 ).split()
 
@@ -93,6 +93,17 @@ class Boxes:
         tools.mkdir(parents=True, exist_ok=True)
         (tools / name).symlink_to(_BIN / name)
 
+    def repository(self, vm: Path, folder: str) -> Path:
+        """Makes the folder in the VM's home a git repository with one commit, which holds the file
+        `shop.py` and ignores `.env`; and says where it is."""
+        there = vm / "home" / folder
+        there.mkdir(parents=True, exist_ok=True)
+        (there / "shop.py").write_text("print('shop')\n")
+        (there / ".gitignore").write_text(".env\n")
+        git(there, "init", "-q", "-b", "master")
+        commit(there, "one")
+        return there
+
     def tmux_in(self, vm: Path, *args: str) -> str:
         """Asks the VM's tmux."""
         environment = own_tmux(Path((vm / "tmux-dir").read_text()))
@@ -105,6 +116,22 @@ class Boxes:
             tmux = own_tmux(self.tmux / str(vm))
             subprocess.run(["tmux", "kill-server"], env=tmux, capture_output=True)
         shutil.rmtree(self.tmux, ignore_errors=True)
+
+
+def git(folder: Path, *args: str) -> str:
+    """What git says in the folder, without the settings of whoever runs the tests."""
+    who = ["-c", "user.name=dev", "-c", "user.email=dev@example.com"]
+    environment = {"PATH": os.environ["PATH"], "HOME": str(folder), "GIT_CONFIG_NOSYSTEM": "1"}
+    argv = ["git", *who, *args]
+    return subprocess.run(
+        argv, cwd=folder, env=environment, capture_output=True, text=True, check=True
+    ).stdout
+
+
+def commit(folder: Path, message: str) -> None:
+    """Commits all there is."""
+    git(folder, "add", "-A")
+    git(folder, "commit", "-q", "-m", message)
 
 
 def tmux_passes_status() -> bool:

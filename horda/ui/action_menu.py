@@ -37,11 +37,12 @@ class ActionMenu(QMenu):
     """A line for each action, with the keys that do it, so that the menu reminds of them.
 
     In the menu, the last of an action's keys does it, whatever is held with it, as 0 and Alt+0 do
-    for Alt+0; and so do Enter on its line, and a click. The first line that can be picked is
-    chosen from the start. Any other key does what `elsewhere` says, if anything: the menu closes,
-    and then the key does that. Escape or a click elsewhere closes the menu. A held key's repeats
-    pick nothing, so that the key that opened the menu, held a moment too long, does no action of
-    it.
+    for Alt+0; and so do Enter on its line, and a click. Of two actions with the same last key, the
+    one that is that key alone, as W beside Ctrl+Alt+W: the other then takes all of its keys. The
+    first line that can be picked is chosen from the start. Any other key does what `elsewhere`
+    says, if anything: the menu closes, and then the key does that. Escape or a click elsewhere
+    closes the menu. A held key's repeats pick nothing, so that the key that opened the menu, held a
+    moment too long, does no action of it.
 
     What was picked runs once the menu is closed and the window has the keyboard again, see
     `_WhenKeysBack`, so that it may move the focus, as a new tab does, or open a dialog.
@@ -58,14 +59,21 @@ class ActionMenu(QMenu):
         self._elsewhere = elsewhere
         self._picked: Run | None = None
         self._keys: dict[Qt.Key, Run] = {}
+        self._whole: dict[tuple[Qt.Key, Qt.KeyboardModifier], Run | None] = {}
+        """By all of an action's keys, for those with some to hold."""
         for action in actions:
             line = self.addAction(f"{action.title}\t{action.keys}")
             line.setEnabled(action.run is not None)
+            # PySide's type stubs lack QKeySequence's [], which PySide has.
+            keys = QKeySequence(action.keys)[0]  # type: ignore[index]
+            alone = keys.keyboardModifiers() == Qt.KeyboardModifier.NoModifier
+            if not alone:
+                self._whole[keys.key(), keys.keyboardModifiers()] = action.run
             if action.run is not None:
                 run = action.run
                 line.triggered.connect(lambda _checked=False, run=run: self._pick(run))
-                # PySide's type stubs lack QKeySequence's [], which PySide has.
-                self._keys[QKeySequence(action.keys)[0].key()] = run  # type: ignore[index]
+                if alone or keys.key() not in self._keys:
+                    self._keys[keys.key()] = run
         first = next((line for line in self.actions() if line.isEnabled()), None)
         if first is not None:
             self.setActiveAction(first)
@@ -99,7 +107,10 @@ class ActionMenu(QMenu):
     def _pressed(self, event: QKeyEvent) -> bool:
         if event.isAutoRepeat():
             return False
-        run = self._keys.get(Qt.Key(event.key())) or self._elsewhere(event)
+        key = Qt.Key(event.key())
+        held = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        run = self._whole[key, held] if (key, held) in self._whole else self._keys.get(key)
+        run = run or self._elsewhere(event)
         if run is None:
             return False
         self._pick(run)

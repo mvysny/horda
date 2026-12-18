@@ -398,6 +398,17 @@ as they change by the week.
 - Idle, also with a diff of 20,000 lines shown, it has no processes under it. **[verified 2026-12-15, same]**
 - `q` ends it with 0. **[verified 2026-12-15, same, by the session that ended with it]**
 
+## R_git_worktrees — Where do git, Claude Code and VS Code put a worktree, and what does git do when one is deleted?
+
+- git has no default place: `git worktree add` takes any path. **[verified 2026-12-18, git 2.56.1]**
+- `claude --worktree fix` makes `.claude/worktrees/fix` at the repository's root, on a new branch `worktree-fix`, and opens the one that is there if the name is taken. It starts from the remote's default branch, or from the local `HEAD` with the setting `worktree.baseRef` at `head`. `.worktreeinclude` names ignored files to copy into it. When Claude Code ends, it deletes one without changes by itself, or asks. **[docs, code.claude.com/docs/en/worktrees, 2026-12-18]**
+- code-server's git extension makes `<project>.worktrees/<branch>` beside the project. **[src: code-server 4.151.0, `extensions/git/dist/main.js`; what its prompt offers not tried]**
+- `git worktree list --porcelain` names the main worktree first, also when run in another. One whose folder was deleted by hand stays listed, with a line `prunable`, and `git worktree add` refuses its path; `git worktree remove` takes it off the list. **[verified 2026-12-18, git 2.56.1]**
+- `git worktree remove` refuses one with changed or untracked files, or with submodules, unless `--force`; a locked one also then. Ignored files it deletes without a word, and it leaves the branch, whose commits a new worktree on it has again. It deletes the folder also while a program runs in it. **[verified 2026-12-18, same]**
+- `git branch -d` refuses a branch that isn't merged into `HEAD`. **[verified 2026-12-18, same]**
+- A worktree inside the project is untracked to it: `git status` there says `?? .claude/`, unless ignored. **[verified 2026-12-18, same]**
+- git takes `fix;rm` and `$(rm)` for parts of a branch's name; not a space, `..` or `.lock` at its end. **[verified 2026-12-18, same]**
+
 ## R_opencode_path — Where does OpenCode's installer put it, and which login shells find it there?
 
 - It installs into `~/.opencode/bin`, and adds that folder to the PATH in the first file of the user's shell, by `$SHELL`, that exists: for bash `~/.bashrc`, `~/.bash_profile`, `~/.profile` and then XDG's; for zsh `~/.zshrc` and the like; for fish `fish_add_path` in `~/.config/fish/config.fish`. **[src, opencode.ai/install, read 2026-12-17]**
