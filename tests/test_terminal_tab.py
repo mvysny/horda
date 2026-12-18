@@ -993,19 +993,23 @@ def pause(seconds: float) -> None:
     wait_until(lambda: time.monotonic() > later)
 
 
-def double_click(desktop: Desktop) -> None:
-    """A double click where the pointer is, and a moment for the window to take it in. Qt tells
-    one by when the compositor got each click, and on a busy computer the second may come more
-    than the 400 ms of a double click later: so Qt waits 2 s for it here (design/testing.md,
-    Flakes)."""
+def double_click(desktop: Desktop, clicked: Callable[[], object]) -> None:
+    """A double click where the pointer is, the second click once the first did what `clicked`
+    says. Clicks sent one right after the other may get the same millisecond from the compositor,
+    and Qt then takes them for two single ones (R_headless_keys). On a busy computer the second
+    may also come more than the 400 ms of a double click later: so Qt waits 2 s for it here."""
     hints = QGuiApplication.styleHints()
     interval = hints.mouseDoubleClickInterval()
     hints.setMouseDoubleClickInterval(2000)
     try:
-        for _ in range(2):
-            desktop.button(True)
-            desktop.button(False)
-        pause(0.5)
+        desktop.button(True)
+        desktop.button(False)
+        wait_until(clicked)
+        pause(0.05)
+        desktop.button(True)
+        desktop.button(False)
+        wait_until(lambda: not clicked())
+        pause(0.5)  # for what letting go of the second does
     finally:
         hints.setMouseDoubleClickInterval(interval)
 
@@ -1046,9 +1050,9 @@ def asks_before_a_link_opens(
     point_at_text(window, desktop, "below")
     click_link(False)
     wait_until(lambda: not asking.isVisible())
-    # A double click selects a word, and asks nothing.
+    # A double click selects a word: the second click closes what the first asked, and asks nothing.
     point_at_text(window, desktop, "PR #11")
-    double_click(desktop)
+    double_click(desktop, asking.isVisible)
     assert not asking.isVisible()
     # Shift, on a link whose text is its very address: at once, as an address.
     point_at_text(window, desktop, "example.com/plain")
