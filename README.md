@@ -218,6 +218,9 @@ Host web
   the whole folder. The groups wrap onto more rows when they don't fit, so every tab stays in sight;
   the window's buttons stay beside the first row. A click on a group's label shows its first tab,
   and again its next.
+- **Once Horda starts again,** every terminal in a running VM has its tab again, and the projects
+  they were opened in their `IDE` too, which loads once you look at it. A project that had only its
+  `IDE` open is in Recent.
 - **Close a tab** with its `×`, with Ctrl+Alt+W, or click it with the middle button; a whole
   group with Close Project in the action menu. The tab before it in its project is shown then, or
   the one after it if it was the first; another project's only once its own has no tab left.

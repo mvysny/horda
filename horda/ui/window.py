@@ -130,7 +130,8 @@ class Window(QWidget):
         self.setStyleSheet(STYLE)
         self.resize(1280, 800)
         self._state_path = state_path
-        self._vms: dict[str, tuple[CodeServer, QWebEngineProfile]] = {}
+        self._servers: dict[str, CodeServer] = {}
+        self._profiles: dict[str, QWebEngineProfile] = {}
         self._masters: dict[str, Master] = {}
         self._apps: dict[str, Apps] = {}
         """The connection that each VM's terminals share, by the VM's id."""
@@ -315,9 +316,10 @@ class Window(QWidget):
         self._watched = None
         for page in self._tabs.pages():
             page.widget.close()
-        for _, profile in self._vms.values():
+        for profile in self._profiles.values():
             shiboken6.delete(profile)
-        self._vms.clear()
+        self._profiles.clear()
+        self._servers.clear()
         event.accept()
 
     def changeEvent(self, event: QEvent) -> None:
@@ -392,19 +394,21 @@ class Window(QWidget):
             if isinstance(page.widget, CodeTab) and page.widget.shows(folder):
                 self._tabs.select(page)
                 return
+        self._tabs.select(self._add_code(folder))
+
+    def _add_code(self, folder: Folder) -> Page:
+        """A tab for the folder's code-server, first in the folder's group. In the background: it
+        connects once it is shown, see CodeTab."""
         vm = folder.vm
         problem = None
-        if vm.id not in self._vms:
-            data = self._state_path.parent / "web-qt" / vm.id
-            cache = Path(GLib.get_user_cache_dir()) / "horda" / "web-qt" / vm.id
+        if vm.id not in self._servers:
             port, problem = self._port(vm)
-            self._vms[vm.id] = CodeServer(vm, port, self._guard), browser_profile(data, cache, self)
-        server, profile = self._vms[vm.id]
+            self._servers[vm.id] = CodeServer(vm, port, self._guard)
         tab = CodeTab(
             folder,
-            server,
+            self._servers[vm.id],
             self._apps_of(vm),
-            profile,
+            partial(self._profile_of, vm),
             lambda opened: self._open_after(tab, opened),
             lambda missing: self._unsandboxed(vm, missing),
             self._zoom,
@@ -420,7 +424,15 @@ class Window(QWidget):
         )
         self._tabs.add(page)
         self._paint(vm)
-        self._tabs.select(page)
+        return page
+
+    def _profile_of(self, vm: VM) -> QWebEngineProfile:
+        """What the pages of the VM's code-server share, made once a tab asks for it."""
+        if vm.id not in self._profiles:
+            data = self._state_path.parent / "web-qt" / vm.id
+            cache = Path(GLib.get_user_cache_dir()) / "horda" / "web-qt" / vm.id
+            self._profiles[vm.id] = browser_profile(data, cache, self)
+        return self._profiles[vm.id]
 
     def _open_after(self, tab: CodeTab, folder: Folder) -> None:
         """A folder that the page in `tab` opened, as code-server's new window, such as a
@@ -605,8 +617,11 @@ class Window(QWidget):
 
     def _found(self, vm: VM, sessions: list[Session], problem: str | None) -> None:
         """A tab for each session that has none yet, in the background, the oldest first: in the
-        group it was opened in, or else in the group of the folder it started in; and if the VM
-        didn't say which sessions it has, why."""
+        group it was opened in, or else in the group of the folder it started in. A folder's group
+        that comes back so gets its code-server's tab too, see D_tab_groups. And if the VM didn't
+        say which sessions it has, why."""
+        there = {page.group for page in self._tabs.pages()}
+        back: set[Group] = set()
         terminals = [page.widget for page in self._tabs.pages()]
         shown = [tab for tab in terminals if isinstance(tab, TerminalTab) and tab.vm.id == vm.id]
         for session in sessions[:MOST_SESSIONS]:
@@ -624,7 +639,11 @@ class Window(QWidget):
                     group = Group.of(vm.id, session.folder)
                 else:
                     group = Group.of(vm.id, session.group)
+                    if not group.own and group not in there:
+                        back.add(group)
                 self._add_terminal(terminal, group)
+        for group in back:
+            self._add_code(Folder(vm, group.folder))
         if len(sessions) > MOST_SESSIONS:
             problem = f"{len(sessions)} sessions, and only the first {MOST_SESSIONS} get a tab"
         if problem is not None:

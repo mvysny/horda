@@ -131,9 +131,9 @@ def test_a_lazygit_tab_is_lazygit_again_once_horda_starts_again(
     before = started(vm)
     close(window)
     window = open_window()
-    wait_until(lambda: tab_order(window) == ["[Projects]", "⎇ shop"], 10)
-    desktop.press("Alt+1")
+    wait_until(lambda: tab_order(window) == ["[Projects]", "shop", "⎇ shop"], 10)
+    desktop.press("Alt+2")
     wait_until(lambda: "lazygit in shop" in terminal(window))
     assert started(vm) == before
     desktop.press("q")
-    wait_until(lambda: tab_order(window) == ["[Projects]"])
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])

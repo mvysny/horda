@@ -41,6 +41,7 @@ from tests.window import (
     new_terminal,
     open_folder,
     open_menu,
+    open_terminal,
     page,
     pick_colour,
     point_at_text,
@@ -728,23 +729,77 @@ def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, des
     # And one made by hand, whose name and folder are the VM's words.
     boxes.tmux_in(vm, "new-session", "-d", "-s", "<b>mine", "-c", str(vm / "home/work/api"))
     window = open_window()
-    wait_until(lambda: tab_order(window) == ["[Projects]", ">_ shop", ">_ api"], 10)
-    assert window.tabs.pages()[2].tooltip == "web · ~/work/api"
+    # With the code-server of the project that came back, but not for the one made by hand.
+    order = ["[Projects]", "shop", ">_ shop", ">_ api"]
+    wait_until(lambda: tab_order(window) == order, 10)
+    assert window.tabs.pages()[3].tooltip == "web · ~/work/api"
     # The title bar shows a tab a moment after its page is there.
-    wait_until(lambda: tabs(window) == [(">_ shop", PALETTE[0]), (">_ api", PALETTE[0])])
+    wait_until(lambda: tabs(window) == [(title, PALETTE[0]) for title in order[1:]])
     # The same shell as before.
-    desktop.press("Alt+1")
+    desktop.press("Alt+2")
     wait_until(lambda: prompted(window))
     enter(desktop, "echo $x-again")
     wait_until(lambda: "\nbefore-again\n" in terminal(window))
     # A terminal from it starts where its shell is, and doesn't come twice.
     enter(desktop, "cd ../api")
     new_terminal(window, desktop)
-    wait_until(lambda: tab_order(window)[2] == "[>_ shop]" and prompted(window))
+    wait_until(lambda: tab_order(window)[3] == "[>_ shop]" and prompted(window))
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{vm / 'home/work/api'}\n" in terminal(window))
     assert len(boxes.tmux_in(vm, "list-sessions").splitlines()) == 3
-    assert len(tab_order(window)) == 4
+    assert len(tab_order(window)) == 5
+
+
+def test_code_server_comes_back_with_its_projects_terminals_and_loads_once_shown(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop", "work/api", "work/docs")
+    server = code_server(vm)
+    window = open_window()
+    # docs has no terminal, and the VM's own group no folder to open.
+    for name in ("docs", "shop", "api"):
+        open_folder(window, desktop, name)
+        wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
+        if name != "docs":
+            open_terminal(window, desktop)
+        desktop.press("Alt+Home")
+        wait_until(lambda: "web" in rows(window))
+    button(window, "Terminal").setFocus()
+    desktop.press("Enter")
+    wait_until(lambda: tab_order(window)[-1] == "[>_ ~]" and prompted(window))
+    close(window)
+    before = server.logins
+    window = open_window()
+    came = ["shop | IDE >_ shop", "api | IDE >_ api", "🖥 web | >_ ~"]
+    wait_until(lambda: bands(window) == came, 10)
+    assert tab_order(window)[0] == "[Projects]"
+    # Each page logs in as it loads, and all of a VM's that are there as soon as ssh connects: only
+    # the one that is shown.
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    assert server.logins == before + 1
+    desktop.press("Alt+3")
+    wait_until(lambda: page(window) == "/home/work/api:", 10)
+    assert server.logins == before + 2
+
+
+def test_code_server_does_not_come_back_beside_the_tab_that_is_there(
+    boxes, open_window, desktop, code_server
+):
+    """Opened before the VM said which sessions it has."""
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    open_terminal(window, desktop)
+    close(window)
+    (vm / "slow").touch()
+    window = open_window()
+    wait_until(lambda: "shop" in rows(window))
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
+    wait_until(lambda: len(tab_order(window)) > 2, 10)
+    assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
 
 
 def test_a_terminal_whose_group_moves_keeps_its_connection(
@@ -1100,8 +1155,8 @@ def test_every_terminal_has_the_colours_that_the_user_picks(
     assert background(shown(window)) == "#3a3a3a"
     close(window)
     window = open_window()
-    wait_until(lambda: len(tab_order(window)) == 3, 10)
-    desktop.press("Alt+1")
+    wait_until(lambda: len(tab_order(window)) == 4, 10)
+    desktop.press("Alt+2")
     wait_until(lambda: prompted(window))
     assert background(shown(window)) == "#3a3a3a"
 
@@ -1162,8 +1217,8 @@ def test_every_terminal_has_the_font_that_the_user_picks(
     assert shown(window).font_description == "DejaVu Sans Mono 12"
     close(window)
     window = open_window()
-    wait_until(lambda: len(tab_order(window)) == 3, 10)
-    desktop.press("Alt+1")
+    wait_until(lambda: len(tab_order(window)) == 4, 10)
+    desktop.press("Alt+2")
     wait_until(lambda: prompted(window))
     assert shown(window).font_description == "DejaVu Sans Mono 12"
 
@@ -1363,15 +1418,15 @@ def test_a_bell_rung_while_horda_was_closed_marks_the_tab_once_it_starts(
     close(window)
     ring_unheard(boxes, vm)
     window = open_window(qtermwidget=qtermwidget)
-    wait_until(lambda: tab_order(window) == ["[Projects]", ">_ shop"], 10)
+    wait_until(lambda: tab_order(window) == ["[Projects]", "shop", ">_ shop"], 10)
     wait_until(lambda: ringing(window) == [">_ shop"])
-    desktop.press("Alt+1")
+    desktop.press("Alt+2")
     wait_until(lambda: prompted(window) and ringing(window) == [])
     # Told once: the next start has nothing to tell.
     close(window)
     wait_until(lambda: boxes.tmux_in(vm, "list-clients") == "")
     window = open_window(qtermwidget=qtermwidget)
-    wait_until(lambda: len(tab_order(window)) == 2, 10)
+    wait_until(lambda: len(tab_order(window)) == 3, 10)
     wait_until(lambda: boxes.tmux_in(vm, "list-clients") != "")
     ended = boxes.tmux_in(vm, "display-message", "-p", "#{window_bell_flag}")
     assert (ended, ringing(window)) == ("0\n", [])

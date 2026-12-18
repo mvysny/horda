@@ -882,10 +882,21 @@ among the projects that the VM lists (`D_projects`).
 A terminal that comes back after a restart, from its tmux session, comes back to the group it was
 opened in, which the session keeps in an option of its own (`shell.create`, `R_tmux`). Read back
 from the VM, it is untrusted: it only finds a group, and the label shows it as plain text. Why not
-the folder where the session started: no code-server comes back to match it against, and the VM's
-projects may be listed after its sessions, so a terminal started in `shop/src` would get a group of
-its own, or move once the list came. A session without the option, from an older Horda or made by
-hand, goes to the group of the folder it started in.
+the folder where the session started: the VM's projects may be listed after its sessions, so a
+terminal started in `shop/src` would get a group of its own, or move once the list came. A session
+without the option, from an older Horda or made by hand, goes to the group of the folder it started
+in.
+
+A folder's group that comes back so gets its code-server's tab too, in the background: the sessions
+say which projects were at work (`Window._found`). It connects once it is first shown, so a start
+costs no page for each project, nor Chromium before any is looked at. Why not keep the open code
+tabs in the saved state: that is a second list of what is open, which may disagree with the
+sessions, and a code tab of a VM that is off would start it. What that gives up: a project with
+code-server alone doesn't come back, as Recent is two keys away, and one whose code-server was
+closed while its terminals ran has it again. Not for a session without the option, which may have
+started anywhere, as in `shop/src`; nor for the VM's own group, which has no folder to open; nor
+beside a tab that the group has already, as of a folder opened before the VM listed its sessions.
+The owner's call, 2026-12-18.
 
 ## D_keys — Why does Horda take Alt with the digits, Home and the page keys, rather than Alt with the arrows, or Alt+P for Projects?
 
