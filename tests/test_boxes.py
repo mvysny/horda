@@ -46,6 +46,21 @@ def test_cpu_is_the_cores_at_work_between_two_reports():
     assert later.cores_since(later) == 0
 
 
+def test_a_vms_cpu_is_the_cores_it_used_between_two_reports():
+    def at(uptime: str, *times: tuple[str, int]):
+        stats = (f"stats Domain: '{name}'\nstats   cpu.time={time}\nstats " for name, time in times)
+        vms = [f"vm {WEB} web", f"vm {PHONE} My phone", f"vm {OLD} Old"]
+        lines = [line for each in stats for line in each.split("\n")]
+        return report(*vms, f"uptime {uptime} 99.0", *lines)
+
+    before = at("100.00", ("web", 7_000_000_000), ("My phone", 9_000_000_000))
+    # web was busy on one and a half cores for two seconds, My phone started anew, and Old started.
+    later = at("102.00", ("web", 10_000_000_000), ("My phone", 1_000_000_000), ("Old", 5))
+    used = {vm.name: later.vm_cores_since(before, vm) for vm in later.vms}
+    assert used == {"web": 1.5, "My phone": None, "Old": None}
+    assert later.vm_cores_since(later, later.vms[0]) is None
+
+
 def test_memory_that_programs_could_get_is_not_used():
     assert (report().memory_used, report().memory_total) == (3072 * 1024, 4096 * 1024)
 

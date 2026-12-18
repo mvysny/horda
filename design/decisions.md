@@ -181,6 +181,11 @@ order the columns jump about, as Linux moves a busy thread from core to core; an
 them is hard to read. Why not a warning colour: a build that takes every core is what the box is
 for.
 
+The next question is where it runs, so each running VM's row says how many cores the VM uses, also
+when it is none: a figure that came and went would move the row about. What the VMs don't account
+for runs on the box itself. Horda's own asking is 0.04 of a core, a sliver of the pale bar
+(`R_virsh_lists`).
+
 ## D_vm_keys — Why does ssh check a box's key and never a VM's, and why may Horda refuse a VM whose network isn't clean?
 
 The box's `ssh -W` dials the VM's address, and on libvirt's default network any VM with root can take

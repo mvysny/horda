@@ -5,7 +5,8 @@
 # only asks, as the real one does: it leaves `asked-to-shut-down`, and the test turns the VM off,
 # unless a file `cannot-shut-down` makes it fail. A file `lease` is the address that the VM's lease
 # says, if not its own. Each running VM has a port, named in its file `port`, on the bridge virbr0;
-# a file `filter` gives that port libvirt's clean-traffic filter, with the IPs in it.
+# a file `filter` gives that port libvirt's clean-traffic filter, with the IPs in it. A file `cores`
+# is how many of the box's cores the VM uses, a whole number; none without it.
 cd "$FAKE_BOXES/${FAKE_BOX:-local}" || exit 1
 [ ! -e broken ] || { printf '\nerror: failed to connect to the <hypervisor>\n' >&2; exit 1; }
 shopt -s nullglob
@@ -55,6 +56,13 @@ case "$*" in
     for vm in */; do
       grep -qx running "$vm/state" || continue
       printf "Domain: '%s'\n  net.count=1\n  net.0.name=%s\n\n" "${vm%/}" "$(cat "$vm/port")"
+    done ;;
+  "domstats --cpu-total --list-running")
+    read -r uptime _ < /proc/uptime
+    for vm in */; do
+      grep -qx running "$vm/state" || continue
+      cores="$(cat "$vm/cores" 2>/dev/null || echo 0)"
+      printf "Domain: '%s'\n  cpu.time=%s\n\n" "${vm%/}" "$((${uptime/./} * 10000000 * cores))"
     done ;;
   "nwfilter-binding-list")
     echo " Port Dev   Filter"

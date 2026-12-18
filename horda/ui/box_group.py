@@ -133,18 +133,19 @@ class BoxGroup(Group):
         self._complain(problem)
 
     def _show(self, report: Report) -> None:
-        first = self._last is None
-        if self._last is not None:
-            self._cpu.show_use(report.cores_since(self._last), report.cores)
-        self._last = report
+        last, self._last = self._last, report
+        if last is not None:
+            self._cpu.show_use(report.cores_since(last), report.cores)
         self._memory.setValue(round(report.memory_used / report.memory_total * METER))
         used, total = (size / 2**30 for size in (report.memory_used, report.memory_total))
         self._memory.setFormat(f"RAM {used:.1f} of {total:.0f} GiB")
         self._show_vms(report.vms)
+        for row in self._rows.values():
+            row.show_cpu(None if last is None else report.vm_cores_since(last, row.vm))
         self._note.setText("No VMs: `virsh list --all` shows none here.")
         self._note.setVisible(not report.vms and not report.problem)
         self._complain(report.problem)
-        if first:
+        if last is None:
             self._on_folders()  # no longer `looking`, unless a VM is
 
     def _show_vms(self, vms: tuple[VM, ...]) -> None:

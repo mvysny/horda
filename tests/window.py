@@ -99,7 +99,12 @@ def groups(window: Window) -> list[tuple[str, list[str]]]:
 
 
 def labels(window: Window) -> str:
-    return "\n".join(w.text() for w in widgets(window) if isinstance(w, QLabel))
+    return "\n".join(labels_in(window))
+
+
+def labels_in(widget: QWidget) -> list[str]:
+    """What each visible label below the widget says."""
+    return [w.text() for w in widgets(widget) if isinstance(w, QLabel)]
 
 
 def meters(window: Window) -> str:
