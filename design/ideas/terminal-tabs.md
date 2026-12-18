@@ -6,7 +6,6 @@ Next:
 
 - **Code tabs back after a restart**, as the terminals are. They have no session in the VM to find,
   so they would come from the saved state.
-- **Files:** a key that starts a file manager on the host in the project's folder, over `sftp://`.
 
 ## Further out
 
