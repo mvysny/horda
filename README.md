@@ -153,6 +153,18 @@ through which GNOME shows Horda's icon. With it, Horda is also in GNOME's app gr
 to the dash. If you move the checkout, start `bin/horda` from its new place once, and on Ubuntu
 make the profile again from there.
 
+A line in the terminal that begins with `js:` is a warning or an error from a code tab's page, as a
+browser's console shows them, and not from Horda. This one is nothing to worry about:
+
+```
+js: An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.
+```
+
+It is about how code-server shows an extension's panel, such as Claude Code's chat: the panel isn't
+closed off from the rest of code-server's page. Both are the same VM's, and the sandbox that keeps
+the page away from your computer is another one, Chromium's own. Horda passes these lines on just
+as the page wrote them, so what they say is the VM's word.
+
 There is no config file. Horda remembers the boxes you add, the port on your computer and the
 colour it gave each VM, how far the pages are zoomed, the terminals' theme and font, the folder of
 this computer that Files showed last, and the folders you opened last, in `~/.local/state/horda/state.json`. What ssh should know about a box or a VM goes
