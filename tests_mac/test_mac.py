@@ -9,7 +9,8 @@ from pathlib import Path
 
 import shiboken6
 from PySide6.QtCore import QEventLoop, QTimer
-from PySide6.QtGui import QFontDatabase
+from PySide6.QtGui import QColor, QFontDatabase
+from PySide6.QtWebEngineWidgets import QWebEngineView
 
 from horda.host import HOST
 from horda.mac import Mac
@@ -18,12 +19,22 @@ from horda.ui.window import Window
 
 COLUMNS, LINES = 80, 24
 
+PAGE = QColor(0, 128, 255)
+"""A page's colour, which no page has before it is drawn."""
 
-def wait_until(condition: Callable[[], object], seconds: float = 5) -> None:
-    """Runs Qt's loop until the condition holds; fails if it never does."""
+
+def wait_until(
+    condition: Callable[[], object],
+    seconds: float = 5,
+    instead: Callable[[], object] | None = None,
+) -> None:
+    """Runs Qt's loop until the condition holds; fails if it never does, saying what there was
+    `instead`, if given."""
     deadline = time.monotonic() + seconds
     while not condition():
-        assert time.monotonic() < deadline, "waited in vain"
+        assert time.monotonic() < deadline, (
+            "waited in vain" if instead is None else f"waited in vain, there was {instead()!r}"
+        )
         loop = QEventLoop()
         QTimer.singleShot(5, loop.quit)
         loop.exec()
@@ -89,7 +100,41 @@ def test_the_window_opens_and_closes(tmp_path: Path):
     wait_until(lambda: not shiboken6.isValid(window))
 
 
+def test_a_page_is_drawn_in_a_process_of_chromiums_own():
+    """By Qt WebEngine's helper from Homebrew's qtwebengine, with the GPU, as Horda's pages are
+    unless the user turns it off (horda.gpu), on Cocoa's loop."""
+    view = QWebEngineView()
+    loaded: list[bool] = []
+    view.loadFinished.connect(loaded.append)
+    view.resize(200, 100)
+    view.show()
+    view.setHtml(f"<body style='margin: 0; background: {PAGE.name()}'></body>")
+    wait_until(lambda: loaded, seconds=30)
+    assert loaded == [True]
+    pid = view.page().renderProcessPid()
+    assert pid > 0
+    assert "QtWebEngineProcess" in _ps(pid, "command")
+    # Near, not equal: the grab may come through the display's colour space.
+    wait_until(
+        lambda: _near(view.grab().toImage().pixelColor(100, 50), PAGE),
+        seconds=30,
+        instead=lambda: view.grab().toImage().pixelColor(100, 50).name(),
+    )
+    view.close()
+    view.deleteLater()
+    wait_until(lambda: not shiboken6.isValid(view))
+
+
 def _state(pid: int) -> str:
     """The first letter of what `ps` says of the process's state: Z for one that ended."""
-    said = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
-    return said.stdout.strip()[:1]
+    return _ps(pid, "stat")[:1]
+
+
+def _ps(pid: int, field: str) -> str:
+    """What `ps` says of the process in one of its fields."""
+    said = subprocess.run(["ps", "-o", f"{field}=", "-p", str(pid)], capture_output=True, text=True)
+    return said.stdout.strip()
+
+
+def _near(colour: QColor, to: QColor) -> bool:
+    return all(abs(a - b) <= 24 for a, b in zip(colour.getRgb()[:3], to.getRgb()[:3], strict=True))
