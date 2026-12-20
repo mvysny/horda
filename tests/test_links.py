@@ -4,7 +4,15 @@ from collections.abc import Sequence
 
 import pytest
 
-from horda.links import MOST_ADDRESS, Link, judge, link_at, local_app, set_link_at
+from horda.links import (
+    MOST_ADDRESS,
+    Link,
+    judge,
+    link_at,
+    local_app,
+    path_at,
+    set_link_at,
+)
 
 
 def find(lines: Sequence[Sequence[str]], column: int, line: int, columns: int = 40) -> Link | None:
@@ -194,6 +202,8 @@ def test_any_other_address_is_no_app_in_the_vm(shown):
         ("https://[::1]:5173/", "[::1]:5173"),
         ("https://xn--80ak6aa92e.com/", "xn--80ak6aa92e.com"),
         ("https://example.com/čaj/日本", "example.com"),
+        ("file:///tmp/a%20b.png", "A file in the VM"),
+        ("file://web/tmp/a.png", "A file in the VM"),
     ],
 )
 def test_a_link_with_nothing_funny_shows_its_host(address, host):
@@ -211,7 +221,8 @@ def test_a_link_with_nothing_funny_shows_its_host(address, host):
         ("https://example.com/a b", "control, bidi or invisible"),
         ("https://example.com/\ue000", "control, bidi or invisible"),
         ("https://example.com/" + "a" * MOST_ADDRESS, "too long"),
-        ("file:///etc/passwd", "no web page's"),
+        ("file:", "no web page's"),
+        ("file:///tmp/a%0Ab", "no web page's"),
         ("javascript:alert(1)", "no web page's"),
         ("mailto:someone@example.com", "no web page's"),
         ("https://github.com@evil.example/", "user before its host"),
@@ -225,3 +236,62 @@ def test_a_link_with_anything_funny_is_neither_shown_nor_opened(address, funny):
     judged = judge(address)
     assert judged.funny is not None and funny in judged.funny
     assert judged.host == ""
+
+
+def paths(lines: Sequence[str], column: int, line: int, columns: int = 40) -> tuple[str, ...]:
+    """What the path at this cell may read as; nothing if none is there."""
+    rows = [list(text) + [" "] * (columns - len(text)) for text in lines]
+    found = path_at(lambda at: rows[at], len(rows), column, line)
+    return () if found is None else found.paths
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("The picture is at /tmp/claude/a.png.", "/tmp/claude/a.png"),
+        ("Read(/tmp/claude/a.png)", "/tmp/claude/a.png"),
+        ("[a](/tmp/claude/a.png)", "/tmp/claude/a.png"),
+        ("`~/work/shop/a.py`", "~/work/shop/a.py"),
+        ("in ~/.bashrc, or", "~/.bashrc"),
+        ("/srv/a.py:42:5: error", "/srv/a.py:42:5"),
+        ("at:/srv/a.py", "/srv/a.py"),
+        ("│/srv/a.py│", "/srv/a.py"),
+        ("/srv/a #1.png", "/srv/a"),
+        ("file:///srv/a%20b.png", "file:///srv/a%20b.png"),
+    ],
+)
+def test_finds_the_path_of_a_file(text, shown):
+    assert paths([text], text.index(shown) + 4, 0) == (shown,)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "run /clear now",
+        "this and/or/that",
+        "horda/links.py:12",
+        "//example.com/a",
+        "https://a.b/c/d",
+    ],
+)
+def test_what_only_looks_a_bit_like_a_path_is_none(text):
+    assert not any(paths([text], column, 0) for column in range(len(text)))
+
+
+def test_a_path_may_go_on_in_the_next_line_after_a_margin():
+    # As Claude Code wraps a path longer than its line, two cells in, and short of the edge. Whether
+    # it goes on there only the VM knows: so both, from either line.
+    lines = ["  It is at", "  /tmp/claude-1000/47f56d67-a777/s", "  cratchpad/a.png. Look at it."]
+    whole = "/tmp/claude-1000/47f56d67-a777/scratchpad/a.png"
+    assert paths(lines, 5, 1) == (whole, "/tmp/claude-1000/47f56d67-a777/s")
+    assert paths(lines, 5, 2) == (whole,)
+    assert paths(lines, 22, 2) == ()
+    # One that ends well before the edge ends there.
+    assert paths(["see /tmp/a/b.png", "  or not"], 6, 0) == ("/tmp/a/b.png",)
+
+
+def test_a_link_that_a_program_set_to_a_file_names_its_path():
+    row = list("the picture")
+    found = set_link_at(lambda _: row, lambda x, y: "file:///tmp/a.png" if x > 3 else None, 1, 5, 0)
+    assert found is not None
+    assert found.paths == ("file:///tmp/a.png",)

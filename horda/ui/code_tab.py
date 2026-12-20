@@ -2,6 +2,7 @@
 
 import hashlib
 import html
+import posixpath
 import time
 from collections.abc import Callable
 from dataclasses import replace
@@ -9,7 +10,7 @@ from functools import partial
 from pathlib import Path
 
 import shiboken6
-from PySide6.QtCore import QEvent, QObject, Qt, QUrl
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, QUrl
 from PySide6.QtGui import QCloseEvent, QIcon, QMouseEvent, QShowEvent, QWindow
 from PySide6.QtWebEngineCore import (
     QWebEngineDownloadRequest,
@@ -22,17 +23,25 @@ from PySide6.QtWebEngineCore import (
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
 
-from horda import boxes, process, sandbox, ssh
+from horda import boxes, opening, process, sandbox, ssh
 from horda.apps import Apps, browse
 from horda.boxes import VM, State
 from horda.code_server import CodeServer, Settings
 from horda.folders import Folder
+from horda.master import Master
+from horda.opening import File
 from horda.ui.banner import Banner
 from horda.ui.rows import Button, label
 from horda.ui.watch import follow_window
 
 OPEN_SECONDS = 5
 """How long after a key or a click in the tab its page may open a window, see D_links."""
+
+LOOK_SECONDS = 1
+"""How long until Horda asks code-server again for a page's window, which it has only some seconds
+after the page came."""
+MOST_LOOKS = 60
+"""How often it asks for it before it gives up."""
 
 ABORTED = -3
 """Chromium's net::ERR_ABORTED: the page went elsewhere first, or the address was a download."""
@@ -59,6 +68,7 @@ class CodeTab(QWidget):
         self,
         folder: Folder,
         server: CodeServer,
+        master: Master,
         apps: Apps,
         profile: Callable[[], QWebEngineProfile],
         on_open: Callable[[Folder], None],
@@ -72,10 +82,13 @@ class CodeTab(QWidget):
         `on_unsandboxed` gets what the process of the tab's first page lacks of Chromium's
         sandbox, if anything, see horda.sandbox. `on_exposed` gets the address that code-server
         listens on if other machines may reach it, each time the tab logs in, see
-        D_exposed_code_server. `apps` are the VM's, which the tab holds while it is open."""
+        D_exposed_code_server. `apps` are the VM's, which the tab holds while it is open. `master`
+        is the connection that the VM's terminals share, over which the tab tells code-server to
+        open a file, see `open_file`."""
         super().__init__()
         self.folder = folder
         self._server = server
+        self._master = master
         self._apps = apps
         self._let_go = apps.hold()
         self._profile = profile
@@ -97,6 +110,11 @@ class CodeTab(QWidget):
         self._web: QWebEngineView | None = None
         self._page: _Page | None = None
         """The page of this connection; None while there is none."""
+        self._files: list[File] = []
+        """The files that the page has yet to open, see `open_file`."""
+        self._before: str | None = None
+        """The window that code-server had for the folder before the page came, if Horda looked:
+        one whose page is gone, or another browser's."""
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         self._banner = Banner()
@@ -161,6 +179,52 @@ class CodeTab(QWidget):
         address = "" if self._page is None else self._page.url().toString()
         shown = self._server.folder_at(address)
         return self.folder.path if shown is None else shown
+
+    def open_file(self, file: File) -> None:
+        """Opens a file of the VM, its path from the root, in the page as it is, by telling its
+        window of code-server, see horda.opening; once the page is there, if it isn't yet, such as
+        in a tab that was never shown. What goes wrong is said above the page."""
+        self._files.append(file)
+        if self._page is not None:
+            self._hand_over(self._page)
+
+    def _hand_over(self, page: "_Page", looks: int = MOST_LOOKS) -> None:
+        """Tells the page's window to open `_files`, once code-server has that window: it comes
+        some seconds after the page, and `_before` isn't it."""
+
+        def found(window: str | None) -> None:
+            if page is not self._page or not self._files:
+                return  # with the next page, or done already
+            if window is not None and window != self._before:
+                files, self._files = self._files, []
+                names = ", ".join(map(str, files))
+                opening.open_files(self._master, window, files, partial(self._not_opened, names))
+            elif looks > 1:
+                again = partial(self._hand_over, page, looks - 1)
+                QTimer.singleShot(LOOK_SECONDS * 1000, self, again)
+            else:
+                failed("it has no window for this page")
+
+        def failed(problem: str) -> None:
+            if page is self._page and self._files:
+                names = ", ".join(map(str, self._files))
+                self._files = []
+                self._not_opened(names, problem)
+
+        if page is self._page and self._files:
+            self._find_window(found, failed)
+
+    def _not_opened(self, names: str, problem: str) -> None:
+        self.warn(f"code-server in {self.folder.vm.label} didn't open {names}: {problem}")
+
+    def _find_window(
+        self, found: Callable[[str | None], None], failed: Callable[[str], None]
+    ) -> None:
+        """The window that code-server has for the folder that the page shows."""
+        settings = self._server.settings
+        assert settings is not None  # there since the first connection, and a page needs one
+        folder = posixpath.join(settings.home, self.shown_folder()).rstrip("/") or "/"
+        opening.find_window(self._master, settings.home, folder, found, failed)
 
     def zoom(self, level: float) -> None:
         """Zooms the page, 1 for 100 %: text, pictures and layout, as Ctrl+= in a browser."""
@@ -291,7 +355,23 @@ class CodeTab(QWidget):
             return  # failed meanwhile, or the tab was closed
         if settings.exposed is not None:
             self._on_exposed(settings.exposed)
+        self._before = None
+        if not self._files:
+            self._open_page(settings)
+            return
+
+        def looked(window: str | None) -> None:
+            self._before = window
+            self._open_page(settings)
+
+        # If it can't be asked, it can't be told either, and then says why.
+        self._find_window(looked, lambda _: looked(None))
+
+    def _open_page(self, settings: Settings) -> None:
+        if not self._loaded or self._stop is None or self._ended:
+            return  # failed meanwhile, or the tab was closed
         page = self._new_page()
+        self._hand_over(page)
         origin, query = self._server.origin, self._server.query(self.folder)
         if settings.password is None:
             page.load(QUrl(f"{origin}/{query}"))

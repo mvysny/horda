@@ -98,6 +98,8 @@ class TerminalView(QWidget):
     with no key held, as in qtermwidget, and a click on it, whose press still goes to the program,
     spells its address out in a LinkPopup, whose Open button gives it to `followed`; with Shift, a
     link whose text is its very address goes there at once. See horda.links and D_terminal_links.
+    The path of a file is clicked as an address is, and what it may read as goes to `pointed`, as
+    does a `file:` link clicked with Shift, whatever its text says, see D_open_paths.
     Elsewhere the pointer is an arrow while a click goes to the program, and an I-beam where a drag
     selects.
 
@@ -108,6 +110,8 @@ class TerminalView(QWidget):
     rang = Signal()
     titled = Signal(str)
     followed = Signal(str)
+    pointed = Signal(object)
+    """The texts that a path clicked may read as, a tuple, see links.path_at."""
     dropped = Signal()
     """The program reads nothing, and keys typed to it were dropped, see horda.terminal.Program."""
     reported = Signal(object)
@@ -546,8 +550,8 @@ class TerminalView(QWidget):
             self.setCursor(shape)
 
     def _link_at(self, at: QPointF, shift: bool) -> Link | None:
-        """The link that a program set at this point, if any, or with `shift`, the address that the
-        screen shows there; none below or right of its cells."""
+        """The link that a program set at this point, if any, or with `shift`, the address or the
+        path that the screen shows there; none below or right of its cells."""
         screen = self._terminal.screen
         width, height = self._cell
         if not (0 <= at.x() < screen.columns * width and 0 <= at.y() < screen.lines * height):
@@ -561,16 +565,21 @@ class TerminalView(QWidget):
         found = links.set_link_at(row, screen.link_at, screen.lines, column, line)
         if found is None and shift:
             found = links.link_at(row, screen.lines, column, line)
+            if found is None:
+                found = links.path_at(row, screen.lines, column, line)
         return found
 
     def _act(self, clicked: _Click, at: QPointF) -> None:
         """The button let go on the link that it was pressed on: an address that the text shows,
         clicked with Shift, goes to `followed`, and so does a link that a program set, clicked with
         Shift, whose text is its very address, unless that is funny; the popup spells out any other
-        link's address, or says what is funny about it (D_terminal_links)."""
+        link's address, or says what is funny about it (D_terminal_links). A path clicked with Shift
+        goes to `pointed`."""
         link = clicked.link
         funny = link.from_program and links.judge(link.address).funny is not None
-        if clicked.shift and link.shown and not funny:
+        if clicked.shift and link.paths and not funny:
+            self.pointed.emit(link.paths)
+        elif clicked.shift and link.shown and not funny:
             self.followed.emit(link.address)
         else:
             self._popup.ask(link.address, at.toPoint(), self._cell[1])

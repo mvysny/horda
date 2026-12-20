@@ -1,9 +1,14 @@
-"""Stands in for code-server: its login, its cookie, and a page that shows the folder."""
+"""Stands in for code-server: its login, its cookie, a page that shows the folder, and the sockets
+through which it is told to open a file in a page."""
 
+import json
+import shutil
+import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from socketserver import ThreadingUnixStreamServer
+from urllib.parse import parse_qs, unquote, urlsplit
 
 # The title says what a test wants to know. The page keeps asking its server, as code-server's does.
 # `l` or a click opens a link the way VS Code does, an empty window first. Then it tries for more,
@@ -20,8 +25,10 @@ from urllib.parse import parse_qs, urlsplit
 # with Ctrl is taken, as VS Code takes Ctrl+Tab, and written as ^Tab. One with Alt is written as
 # M-ArrowLeft and left to the engine, as VS Code leaves the Alt keys it has no use for. `wheeled`
 # adds up the clicks of the wheel as VS Code reads them, from `wheelDeltaY`, down being negative.
+# A file that the page's window was told to open it adds to the title, `<path>`.
 PAGE = """<!doctype html><title>{title}</title><script>
-setInterval(() => fetch("/alive").catch(() => {{}}), 100);
+setInterval(() => fetch("/alive?window={window}").then(answer => answer.text())
+  .then(opened => document.title += opened).catch(() => {{}}), 100);
 var wheeled = 0;
 addEventListener("wheel", event => wheeled += event.wheelDeltaY / 120);
 const folder = new URLSearchParams(location.search).get("folder") || "";
@@ -67,9 +74,103 @@ addEventListener("keydown", event => {{
 </script>"""
 
 
+class _Sockets:
+    """code-server's own socket in the VM, which lists its windows and says which one shows a file's
+    folder, and the socket of each window. As code-server 4.151.0 has them, see
+    R_code_server_windows: a window is in the list from some time after its page came until
+    code-server ends, also without its page, and it takes a file then as well."""
+
+    def __init__(self, vm: Path) -> None:
+        self.listed: dict[str, str | None] = {}
+        """Each window's socket with the folder it shows, in the order that they came."""
+        self._to_open: dict[str, list[str]] = {}
+        self._folders: list[str] = []
+        self._servers: list[ThreadingUnixStreamServer] = []
+        # Short, as a socket's path can't be long, and the VM's home has a link to it.
+        self._folder = Path(tempfile.mkdtemp(prefix="horda-code-"))
+        own = self._listen("own", self._asked)
+        place = vm / "home/.local/share/code-server"
+        place.mkdir(parents=True, exist_ok=True)
+        link = place / "code-server-ipc.sock"
+        link.unlink(missing_ok=True)  # an earlier one's, which was stopped
+        link.symlink_to(own)
+
+    def page(self, folder: str) -> int:
+        """The number of the window of a new page."""
+        self._folders.append(folder)
+        return len(self._folders) - 1
+
+    def alive(self, window: int) -> str:
+        """The page is there: its window is listed from now on. What it has to open."""
+        socket = str(self._folder / f"{window}")
+        if socket not in self._to_open:
+            self._to_open[socket] = []
+            self._listen(f"{window}", lambda _, body: self._told(socket, body))
+            self.listed[socket] = self._folders[window]
+        files, self._to_open[socket] = self._to_open[socket], []
+        return "".join(f"<{file}>" for file in files)
+
+    def stop(self) -> None:
+        for server in self._servers:
+            server.shutdown()
+            server.server_close()
+        shutil.rmtree(self._folder, ignore_errors=True)  # gone already, if it was stopped before
+
+    def _asked(self, path: str, body: dict) -> str:
+        url = urlsplit(path)
+        if url.path == "/add-session":
+            entry = body["entry"]
+            folders = entry.get("workspace", {}).get("folders", [])
+            self.listed[entry["socketPath"]] = folders[0]["uri"]["path"] if folders else None
+        elif url.path == "/delete-session":
+            del self.listed[body["socketPath"]]
+        else:
+            assert url.path == "/session"
+            file = parse_qs(url.query)["filePath"][0]
+            newest = list(reversed(self.listed))
+            shows = (w for w in newest if file.startswith(f"{self.listed[w]}/"))
+            named = next(shows, newest[0] if newest else None)
+            return json.dumps({} if named is None else {"socketPath": named})
+        return "session changed"
+
+    def _told(self, socket: str, body: dict) -> str:
+        assert body["type"] == "open" and body["forceReuseWindow"]
+        self._to_open[socket] += [
+            unquote(address.removeprefix("file://")) for address in body["fileURIs"]
+        ]
+        return "null"
+
+    def _listen(self, name: str, answer) -> str:
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(handler) -> None:
+                said = answer(handler.path, {}).encode()
+                handler.send_response(200)
+                handler.send_header("Content-Length", str(len(said)))
+                handler.end_headers()
+                handler.wfile.write(said)
+
+            def do_POST(handler) -> None:
+                body = json.loads(handler.rfile.read(int(handler.headers["Content-Length"])))
+                said = answer(handler.path, body).encode()
+                handler.send_response(200)
+                handler.send_header("Content-Length", str(len(said)))
+                handler.end_headers()
+                handler.wfile.write(said)
+
+            def log_message(handler, *args: object) -> None:
+                """Says nothing: the tests look at the window."""
+
+        path = str(self._folder / name)
+        server = ThreadingUnixStreamServer(path, Handler)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self._servers.append(server)
+        return path
+
+
 class CodeServer:
     """Listens in the VM whose folder it gets, and writes that VM's config.yaml, which says that it
-    listens on `address`."""
+    listens on `address`. `sockets` are how it is told to open a file."""
 
     def __init__(
         self,
@@ -80,9 +181,10 @@ class CodeServer:
         self.logins = 0
         self._password = password
         self._address = address
+        self.sockets = _Sockets(vm)
 
-        def page(title: str) -> str:
-            return PAGE.format(title=title, port=self._server.server_port)
+        def page(title: str, window: int | str = "") -> str:
+            return PAGE.format(title=title, port=self._server.server_port, window=window)
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(handler) -> None:
@@ -90,7 +192,8 @@ class CodeServer:
                 if url.path == "/file":
                     handler.answer(200, "a file", ("Content-Disposition", "attachment"))
                 elif url.path == "/alive":
-                    handler.answer(200, "")
+                    window = parse_qs(url.query).get("window")
+                    handler.answer(200, self.sockets.alive(int(window[0])) if window else "")
                 elif url.path == "/app/":
                     handler.answer(200, "the app")
                 elif url.path == "/favicon.ico":  # Chromium asks for it
@@ -99,7 +202,8 @@ class CodeServer:
                     handler.answer(200, page("asks for the password"))
                 else:
                     folder = parse_qs(url.query)["folder"][0]
-                    handler.answer(200, page(f"{folder.removeprefix(str(vm))}:"))
+                    window = self.sockets.page(folder)
+                    handler.answer(200, page(f"{folder.removeprefix(str(vm))}:", window))
 
             def do_POST(handler) -> None:
                 body = handler.rfile.read(int(handler.headers["Content-Length"])).decode()
@@ -150,3 +254,4 @@ class CodeServer:
         self._server.shutdown()
         self._server.server_close()
         self._thread.join()
+        self.sockets.stop()

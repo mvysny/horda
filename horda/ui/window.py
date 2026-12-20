@@ -39,6 +39,7 @@ from horda.gpu import Gpu
 from horda.guard import Guard
 from horda.master import Master
 from horda.notices import Notices
+from horda.opening import File
 from horda.shell import MOST_SESSIONS, Program, Session
 from horda.state import StateError
 from horda.tab_groups import Group, arranged
@@ -408,11 +409,14 @@ class Window(QWidget):
     def _open(self, folder: Folder) -> None:
         """Shows the folder's code-server, and opens it first, in the folder's group, if it has
         no tab."""
+        self._tabs.select(self._code_of(folder))
+
+    def _code_of(self, folder: Folder) -> Page:
+        """The tab of the folder's code-server, added if there is none."""
         for page in self._tabs.pages():
             if isinstance(page.widget, CodeTab) and page.widget.shows(folder):
-                self._tabs.select(page)
-                return
-        self._tabs.select(self._add_code(folder))
+                return page
+        return self._add_code(folder)
 
     def _add_code(self, folder: Folder) -> Page:
         """A tab for the folder's code-server, first in the folder's group. In the background: it
@@ -425,6 +429,7 @@ class Window(QWidget):
         tab = CodeTab(
             folder,
             self._servers[vm.id],
+            self._master(vm),
             self._apps_of(vm),
             partial(self._profile_of, vm),
             lambda opened: self._open_after(tab, opened),
@@ -682,27 +687,45 @@ class Window(QWidget):
 
     def _open_code(self) -> None:
         """From a terminal or the files, shows its group's code-server, as after its tab was closed,
-        and opens it if the group has none. In a VM's own group, the code-server of the folder the
-        terminal started in, or the files show."""
+        and opens it if the group has none, see `_code_beside`."""
         shown = self._tabs.selected()
         if shown is None or not isinstance(shown.widget, TerminalTab | FilesTab):
             return
-        group = shown.group
-        assert isinstance(group, Group)
-        ide = next((page for page in self._tabs.pages_of(group) if page.rank == IDE_RANK), None)
+        ide = self._code_beside(shown, shown.widget)
         if ide is not None:
             self._tabs.select(ide)
-            return
-        tab = shown.widget
+
+    def _code_beside(self, page: Page, tab: TerminalTab | FilesTab) -> Page | None:
+        """The code-server of the group of this tab, the page's, added if the group has none. In a
+        VM's own group, the code-server of the folder the terminal started in, or the files show.
+        None if that is outside the home, and a toast says so."""
+        group = page.group
+        assert isinstance(group, Group)
+        ide = next((each for each in self._tabs.pages_of(group) if each.rank == IDE_RANK), None)
+        if ide is not None:
+            return ide
         folder = tab.folder if group.own else group.folder
         if folder.startswith("/"):
             said = f"code-server opens folders in the home of {tab.vm.label} only, not {tab.where}"
             self._toasts.say(said)
-            return
+            return None
         # It runs, as the session is there. The terminal may have its VM from a folder's tab that
         # started it, and so as it was then, off: a new tab would start it again.
         running = replace(tab.vm, state=State.RUNNING)
-        self._open(Folder(running, folder))
+        return self._code_of(Folder(running, folder))
+
+    def _open_file(self, page: Page, terminal: TerminalTab, file: File) -> None:
+        """A file whose path was clicked in the terminal, this page's: in the code-server of its
+        group, which is then shown, unless the user left the terminal while the VM was asked for
+        the file: a tab that came by itself would take the keys typed in another. See
+        D_open_paths."""
+        ide = self._code_beside(page, terminal)
+        if ide is None:
+            return
+        assert isinstance(ide.widget, CodeTab)
+        ide.widget.open_file(file)
+        if self._tabs.selected() is page:
+            self._tabs.select(ide)
 
     def _close_shown(self) -> None:
         """As its close button does: a terminal asks first if something other than its shell runs.
@@ -839,6 +862,7 @@ class Window(QWidget):
         )
         terminal.ended.connect(lambda: self._tabs.close_page(page))
         terminal.told.connect(lambda said: self._toasts.say(said, 0))
+        terminal.opens.connect(lambda file: self._open_file(page, terminal, file))
         terminal.rang.connect(lambda: self._rang(page, terminal))
         terminal.reported.connect(lambda status: self._reported(page, terminal, status))
         terminal.outdated.connect(lambda: self._say_outdated(vm))
