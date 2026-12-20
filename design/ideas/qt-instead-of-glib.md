@@ -186,26 +186,34 @@ Each step leaves the gate green and is committed by itself.
   wall-clock time passed than it waited, and calls that a wake? A heavily loaded loop could look
   like a wake too, which costs only an early reconnect check (`wake.Quiet`). The test then fakes
   a clock rather than logind.
-- `Q_font`: GNOME's terminal font without `Gio.Settings`: `QFontDatabase.systemFont(FixedFont)`,
-  the portal's `org.freedesktop.portal.Settings` over D-Bus, or `gsettings get` through
-  `process.ask` at start, with the fallback until it answers. CI's Ubuntu job installs
-  `ubuntu-settings` so that GNOME names Ubuntu Sans Mono: a test looks at this.
-  - `systemFont(FixedFont)` probably isn't the font the user chose in GNOME, which leaves the
-    portal or `gsettings`. Qt's own GNOME theme reads `org.gnome.desktop.interface` through the
-    portal, for `color-scheme` and the like, but `libQt6Gui` has no `monospace-font-name` in it.
-    The gtk3 theme plugin, `libqgtk3`, follows `gtk-font-name` and asks for the CSS family
-    `monospace`, that is fontconfig's alias, whatever GNOME names. **[src: `strings` on the
-    libraries, Qt 6.10.2 on Ubuntu 26.04, with `qt6-gtk-platformtheme`; not yet run]**
+- `Q_font`: GNOME's terminal font without `Gio.Settings`: the portal's
+  `org.freedesktop.portal.Settings` over D-Bus, or `gsettings get` through `process.ask` at
+  start, with the fallback until it answers. CI's Ubuntu job installs `ubuntu-settings` so that
+  GNOME names Ubuntu Sans Mono: a test looks at this.
+  - Not `QFontDatabase.systemFont(FixedFont)`: Qt never reads `monospace-font-name`. With it at
+    Liberation Mono 17 and `font-name` at Ubuntu Sans 12, Qt's fixed font was the family
+    `monospace`, fontconfig's alias, DejaVu Sans Mono here: at 12 pt under the gtk3 theme, which
+    Qt loads on GNOME where `qt6-gtk-platformtheme` is installed, and under `xdgdesktopportal`,
+    which loads gtk3 too; at 9 pt under Qt's own `gnome` theme, whatever GNOME says. A portal
+    running changed nothing. **[verified 2026-12-20, Qt 6.10.2, mutter 50.1 headless, Ubuntu
+    26.04]**
+  - The portal has it: `Settings.ReadOne("org.gnome.desktop.interface", "monospace-font-name")`
+    gave `'Liberation Mono 17'`. **[verified 2026-12-20, same, xdg-desktop-portal-gnome 50.0 and
+    xdg-desktop-portal-gtk 1.15.3]**
 - `Q_open_errors`: `QDesktopServices.openUrl` gives only a bool at once, where `gio open` said
-  why it failed, and `apps.browse` shows that. How much does losing the reason matter? Does Qt go
-  through the portal's OpenURI or `xdg-open` on GNOME? An address from a VM must never become an
-  option (`apps.browse`'s doc comment). It may also be a gain: `libQt6Gui` holds
-  `XDG_ACTIVATION_TOKEN`, `activation_token` and `org.freedesktop.portal.OpenURI`, so `openUrl`
-  probably hands the browser a focus token on Wayland. `gio open`, run as a program of its own
-  with no launch context, has none to give. Does the browser come to the front with each, under
-  mutter? **[src: `strings` on `libQt6Gui`, Qt 6.10.2 on Ubuntu 26.04; not yet run]** `QFile.moveToTrash` handles one file at a time, where
-  `gio trash` took a batch (`files.TRASHED_AT_ONCE`). Does it handle a file on another
-  mount, with that mount's `.Trash-$uid`, as gio does?
+  why it failed, and `apps.browse` shows that. How much does losing the reason matter? An address
+  from a VM must never become an option (`apps.browse`'s doc comment). `QFile.moveToTrash`
+  handles one file at a time, where `gio trash` took a batch (`files.TRASHED_AT_ONCE`). Does it
+  handle a file on another mount, with that mount's `.Trash-$uid`, as gio does?
+  - `openUrl` gains the focus. Outside a sandbox it runs `xdg-open` with an
+    `XDG_ACTIVATION_TOKEN` that Qt got from mutter for its focused window, and the token reached
+    the browser that the desktop entry started. A browser already running, whose second start
+    hands the token to its window as Horda's `unique` does, came to the front; opened with
+    `gio open` through `process.ask`, as `apps.browse` does now, it got no token and stayed
+    behind. A browser not yet running got the focus either way, as mutter focuses a new window.
+    **[verified 2026-12-20, Qt 6.10.2, mutter 50.1 headless, GLib 2.88.0, xdg-utils 1.2.1,
+    Ubuntu 26.04: a stand-in browser, one instance per session, three rounds alike]** Whether
+    Firefox and Chromium hand the token on to their running window is to try on a desktop.
 - `Q_test_bus`: the tests' D-Bus partners, mutter's RemoteDesktop, logind and the notification
   server, are Linux-only by nature. Keep PyGObject for the tests alone, as a development package,
   and pump GLib's context in `wait_until` so that the notification server still gets its calls
