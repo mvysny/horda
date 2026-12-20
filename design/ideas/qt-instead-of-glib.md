@@ -5,9 +5,14 @@ programs, watching the ptys, timers, D-Bus and the user's folders. That works on
 Linux, Qt's event loop is GLib's (`__main__.check_loop`, `R_qt_webengine`). On a Mac it isn't, so
 none of it would run there (`macos-host.md`, blocker 1).
 
-The owner decided on 2026-12-20 to do this whichever way `Q_language` goes. With GLib gone, the
+The owner decided on 2026-12-20 to do this whichever way `Q_language` goes. With PyGObject gone, the
 host needs one binding instead of two, and one loop. It also gets types, since PyGObject has no
 stubs and mypy now skips all of `gi.*` (`pyproject.toml`).
+
+GLib's library stays in the process on Linux all the same: `libQt6Core` links `libglib-2.0`, and
+`libQt6WebEngineCore` links glib, gobject and gio. What goes is PyGObject and the `gio` command.
+On GNOME, Qt's loop is still GLib's afterwards, as it is in every Qt app that Fedora and Ubuntu
+build. **[verified 2026-12-20, `ldd`, Qt 6.10.2 on Ubuntu 26.04]**
 
 The work is done and tested on Linux, where Qt's loop stays GLib's underneath, though Horda no
 longer depends on it. Whether this goes on master or on a worktree branch with a PR is the owner's
@@ -181,15 +186,24 @@ Each step leaves the gate green and is committed by itself.
   wall-clock time passed than it waited, and calls that a wake? A heavily loaded loop could look
   like a wake too, which costs only an early reconnect check (`wake.Quiet`). The test then fakes
   a clock rather than logind.
-- `Q_font`: GNOME's terminal font without `Gio.Settings`: `QFontDatabase.systemFont(FixedFont)`
-  (what does Qt 6 give on GNOME, through its GNOME theme or the portal?), the portal's
-  `org.freedesktop.portal.Settings` over D-Bus, or `gsettings get` through `process.ask` at
-  start, with the fallback until it answers. CI's Ubuntu job installs `ubuntu-settings` so that
-  GNOME names Ubuntu Sans Mono: a test looks at this.
+- `Q_font`: GNOME's terminal font without `Gio.Settings`: `QFontDatabase.systemFont(FixedFont)`,
+  the portal's `org.freedesktop.portal.Settings` over D-Bus, or `gsettings get` through
+  `process.ask` at start, with the fallback until it answers. CI's Ubuntu job installs
+  `ubuntu-settings` so that GNOME names Ubuntu Sans Mono: a test looks at this.
+  - `systemFont(FixedFont)` probably isn't the font the user chose in GNOME, which leaves the
+    portal or `gsettings`. Qt's own GNOME theme reads `org.gnome.desktop.interface` through the
+    portal, for `color-scheme` and the like, but `libQt6Gui` has no `monospace-font-name` in it.
+    The gtk3 theme plugin, `libqgtk3`, follows `gtk-font-name` and asks for the CSS family
+    `monospace`, that is fontconfig's alias, whatever GNOME names. **[src: `strings` on the
+    libraries, Qt 6.10.2 on Ubuntu 26.04, with `qt6-gtk-platformtheme`; not yet run]**
 - `Q_open_errors`: `QDesktopServices.openUrl` gives only a bool at once, where `gio open` said
   why it failed, and `apps.browse` shows that. How much does losing the reason matter? Does Qt go
   through the portal's OpenURI or `xdg-open` on GNOME? An address from a VM must never become an
-  option (`apps.browse`'s doc comment). `QFile.moveToTrash` handles one file at a time, where
+  option (`apps.browse`'s doc comment). It may also be a gain: `libQt6Gui` holds
+  `XDG_ACTIVATION_TOKEN`, `activation_token` and `org.freedesktop.portal.OpenURI`, so `openUrl`
+  probably hands the browser a focus token on Wayland. `gio open`, run as a program of its own
+  with no launch context, has none to give. Does the browser come to the front with each, under
+  mutter? **[src: `strings` on `libQt6Gui`, Qt 6.10.2 on Ubuntu 26.04; not yet run]** `QFile.moveToTrash` handles one file at a time, where
   `gio trash` took a batch (`files.TRASHED_AT_ONCE`). Does it handle a file on another
   mount, with that mount's `.Trash-$uid`, as gio does?
 - `Q_test_bus`: the tests' D-Bus partners, mutter's RemoteDesktop, logind and the notification
