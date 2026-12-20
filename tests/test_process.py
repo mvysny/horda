@@ -34,9 +34,7 @@ def test_a_program_need_not_read_its_input():
     answers = []
     process.ask(["cat"], answers.append, stdin=text)
     wait_until(lambda: answers)
-    process.ask(
-        ["sh", "-c", "echo one; echo why >&2; exit 3"], answers.append, stdin=text
-    )
+    process.ask(["sh", "-c", "echo one; echo why >&2; exit 3"], answers.append, stdin=text)
     wait_until(lambda: len(answers) == 2)
     assert answers == [process.Answer(text, None, 0), process.Answer(b"one\n", "why", 3)]
 
@@ -106,11 +104,12 @@ def test_a_program_gets_the_usual_signals_and_none_of_hordas_files():
     os.set_inheritable(writer, True)
     try:
         answers = []
-        process.ask(["sh", "-c", "grep SigIgn /proc/$$/status; ls /proc/$$/fd"], answers.append)
-        wait_until(lambda: answers)
+        # Programs that change neither, as a shell may: bash ignores SIGQUIT.
+        process.ask(["grep", "SigIgn", "/proc/self/status"], answers.append)
+        process.ask(["ls", "/proc/self/fd"], answers.append)
+        wait_until(lambda: len(answers) == 2)
     finally:
         os.close(reader)
         os.close(writer)
-    ignored, *fds = answers[0].output.decode().split()[1:]
-    assert int(ignored, 16) == 0
-    assert str(writer) not in fds
+    assert int(answers[0].output.split()[1], 16) == 0
+    assert str(writer).encode() not in answers[1].output.split()
