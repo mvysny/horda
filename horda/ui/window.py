@@ -118,8 +118,8 @@ class Window(QWidget):
 
     The other tabs come in groups, each a folder's, or a VM's own, its label first: code-server's
     tab says `IDE`, lazygit's has a branch alone, and a terminal's has a terminal's icon, or Claude
-    Code's, and the title its program set, or else its folder's name. Each tab is tinted with the
-    colour of its VM. See D_tab_groups. Every page and every terminal is zoomed as far as the
+    Code's, and the title its program set, or else its folder's name. Each group is on a band of
+    its VM's colour. See D_tab_groups. Every page and every terminal is zoomed as far as the
     others, and every terminal has the theme and the font of the preferences. The window draws its
     own frame, with the title bar, so that the tabs take no row of their own: dragging the bar
     moves the window, and its edge resizes it.
@@ -487,7 +487,7 @@ class Window(QWidget):
             self._toasts.say(advice, 0)
 
     def _paint(self, vm: VM) -> None:
-        """Tints the VM's tabs with its colour, and its folders' pills in Projects."""
+        """Gives the VM's groups of tabs its colour, and its folders' pills in Projects."""
         self._projects.paint(vm)
         for page in self._tabs.pages():
             if isinstance(page.group, Group) and page.group.vm == vm.id:
