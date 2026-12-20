@@ -27,6 +27,10 @@ T = TypeVar("T")
 
 CONFIG = "~/.config/code-server/config.yaml"
 SETTINGS_COMMAND = f"echo $HOME; cat {CONFIG}"
+RESTART_COMMAND = "sudo systemctl restart code-server@$USER"
+"""For the user, in a terminal of the VM: with it, code-server takes what config.yaml says now."""
+CROWDED_PORT = 8080
+"""Where code-server listens unless the user changes it, and many web apps too."""
 # A real config.yaml has a few lines. YAML is read on the main loop, so not much more than that.
 MOST_SETTINGS = 65536
 
@@ -88,6 +92,26 @@ def parse_settings(output: bytes) -> Settings:
     if values.get("auth") == "none" or "hashed-password" in values or not isinstance(password, str):
         password = None
     return Settings(home, host, port, password, exposed)
+
+
+def advice_for(vm: VM, settings: Settings) -> str | None:
+    """What the user should change in the VM's config.yaml, why and how, in one text, as it takes
+    one restart; None if nothing. See D_exposed_code_server and D_code_server_port."""
+    listens, changes = [], []
+    if settings.exposed is not None:
+        listens.append(f"on {settings.exposed}, so other VMs may reach it too")
+        changes.append("its address to 127.0.0.1")
+    if settings.port == CROWDED_PORT:
+        listens.append(f"on port {CROWDED_PORT}, which many web apps want too")
+        changes.append("its port to another, such as 5000")
+    if not changes:
+        return None
+    return (
+        f"code-server in {vm.label} listens {', and '.join(listens)}."
+        f" Set {' and '.join(changes)} in {CONFIG} there: Horda reaches it all the same."
+        " Then restart it in a terminal there, which ends what runs in code-server's own"
+        f" terminals:\n{RESTART_COMMAND}"
+    )
 
 
 FIRST_PORT = 20000

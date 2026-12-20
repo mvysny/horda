@@ -140,7 +140,7 @@ def notification_server() -> Iterator[NotificationServer]:
 def code_server() -> Iterator[Callable[..., CodeServer]]:
     servers = []
 
-    def serve(vm: Path, **settings: str | None) -> CodeServer:
+    def serve(vm: Path, **settings: str | int | None) -> CodeServer:
         servers.append(CodeServer(vm, **settings))
         return servers[-1]
 

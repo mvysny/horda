@@ -7,7 +7,8 @@ from horda.ui.rows import label, tool_button
 
 
 class Toast(QFrame):
-    """A message, plain text. With a timeout of 0 it stays until its x is clicked."""
+    """A message, plain text, which the mouse can select, as it may have a command to copy. With a
+    timeout of 0 it stays until its x is clicked."""
 
     def __init__(self, text: str, seconds: float) -> None:
         super().__init__()
@@ -21,6 +22,7 @@ class Toast(QFrame):
         line.setContentsMargins(16, 8, 8, 8)
         said = label(text, wrap=True)
         said.setMaximumWidth(700)
+        said.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         line.addWidget(said, 1)
         close = tool_button("Close", text="✕")
         close.clicked.connect(self.dismiss)

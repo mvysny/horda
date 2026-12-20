@@ -97,34 +97,27 @@ added in Horda by its hostname. A box needs:
 
 A VM doesn't need fzf: it only lists its folders, and Horda searches the lists of all VMs at once.
 
-**code-server's settings** are in `~/.config/code-server/config.yaml` in the VM. Horda reads the
-address and the password there and logs you in. Recommended:
-
-```yaml
-bind-addr: 127.0.0.1:5000
-auth: password
-password: <a long one, another in each VM>
-cert: false
-```
-
-- `bind-addr`: at `127.0.0.1`, no other VM and nothing on your network reaches code-server. Horda
-  does, as its ssh ends inside the VM. It also works with `0.0.0.0`, but then every machine that
-  reaches the VM gets to the login page, and a toast says so. The port is up to you; 8080,
-  code-server's default, is one that many web apps want too.
-- `auth: password`: other users of your computer can reach the forwarded port too.
-- `password`: another in each VM is a second lock: a VM that was taken over knows its own password,
-  and the same one could let it into the others. It counts when one listens on more than
-  `127.0.0.1` after all, and on your own computer, where the forwarded ports of all VMs meet: there,
-  the page of one VM can send a password to the login page of another. If the file has only a
-  `hashed-password`, Horda can't log you in, and code-server's page asks.
-- `cert: false`: ssh encrypts already, and Horda refuses any other value.
-
-Set them in this file and not on the service's command line, which Horda doesn't see. Then restart
-code-server, which ends what runs in its own terminals, but not in Horda's:
+**code-server's settings** are in `~/.config/code-server/config.yaml` in the VM, which code-server
+writes as it first starts. Horda reads the address and the password there and logs you in. Change
+only the port, from 8080 to another such as 5000: many web apps want 8080 too, and whichever comes
+second doesn't start. Then restart code-server, which ends what runs in its own terminals, but not
+in Horda's:
 
 ```
 sudo systemctl restart code-server@$USER
 ```
+
+Leave the rest as code-server wrote it:
+
+- `127.0.0.1`: no other VM and nothing on your network reaches code-server. Horda does, as its ssh
+  ends inside the VM.
+- `auth: password`: other users of your computer can reach the forwarded port too.
+- `password`: a random one, so another in each VM but a clone. A VM that was taken over knows its
+  own, and the same one could let it into the others: the forwarded ports of all VMs meet on your
+  computer, where the page of one VM can send a password to the login page of another.
+- `cert: false`: ssh encrypts already, and Horda refuses any other value.
+
+A toast says so if the port is 8080, or if other machines may reach the address.
 
 How many VMs, and what goes into which, is up to you: one per customer, per kind of work, or per
 project. The less a VM holds, the less an accident in it can cost.

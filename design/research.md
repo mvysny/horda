@@ -24,7 +24,8 @@ as they change by the week.
 - VS Code takes WebKit for Safari by its user agent, and only there opens a link with `open()` and the address afterwards. When that gives `null`, a dialog says that the browser interrupted it, and its Open calls `open(address, "_blank", "noopener")` within the click. **[src: code-server 4.150.0, `workbench.js`, the default external opener of `BrowserWindow`]**
 - Opening a folder in a new window calls `open()` with the address of code-server's page, `?folder=` and the path, and `&payload=` for what the window should do then. **[src: same, the workspace provider's `open`]**
 - A link in Claude Code's chat goes to its extension, which runs in the VM, and the extension has VS Code open it with `vscode.env.openExternal`, or runs `$BROWSER` in the VM if that is set. Its "open in a new window", as for a worktree, is `vscode.openFolder` with `forceNewWindow`. **[src: anthropic.claude-code 2.1.346, `extension.js`, `webview/index.js`]**
-- A request from a page of another origin is refused, so the page of one VM can't use the code-server of another. **[src]**
+- It compares a request's `Origin` with its `Host` only for WebSockets, its own and those of the apps it passes on, and answers 403 if they differ. `/login` doesn't compare them: the page of one VM that knows the password of another's code-server can log in there, but can't use the editor or its terminal, which need the WebSocket. **[verified 2026-12-20, code-server 4.151.0, with curl; src]**
+- A host name of somebody else's that leads to `127.0.0.1` passes that comparison, as both headers have it; with the password, the login and the WebSocket work, and without it the WebSocket gets 401. **[verified 2026-12-20, same]** Whether Chromium lets a page get there by DNS rebinding: **[unverified]**
 - VS Code's new look, `workbench.experimental.modernUI`, on by default, rounds a side bar's corners with `overflow: clip` and `overflow-clip-margin: border-box`; in an engine without `overflow-clip-margin`, an `@supports` rule does it with a `clip-path` instead. **[src: code-server 4.150.0, `workbench.css` and `workbench.js`]**
 - WebKitGTK has no `overflow-clip-margin`: `CSS.supports` says false for `border-box` and for `0px`. **[verified 2026-12-15, WebKitGTK 2.52.6 and 2.54.3]**
 - Chrome has had `overflow-clip-margin` since 90 (2021-04-13) and its `border-box` since 104 (2022-08-02); Firefox since 102 (2022-06-28) and `border-box` since 148 (2026-02-24); Safari not as of 27.3 (2026-12-14). **[docs: MDN browser-compat-data, 2026-12-15]**
@@ -60,6 +61,12 @@ as they change by the week.
 - In its terminals, `$BROWSER` is a script that hands the address to `code-server --openExternal`, and `VSCODE_PROXY_URI` is `http://127.0.0.1:<port>/proxy/{{port}}/`. **[verified 2026-12-15, code-server 4.150.0]**
 - `/proxy/<port>/` takes its own part of the path away before the app gets it; `/absproxy/<port>/` leaves it, for an app that knows it is there. Both go to `0.0.0.0:<port>`, so to an app that listens on IPv4. **[src: same, `routes/index.js`, `routes/pathProxy.js`]**
 - Without its cookie, `/proxy/<port>/` redirects to `login` with no `to=`, so the login goes on to code-server's own page and not to the app's. Deeper in, such as `/proxy/<port>/foo`, it is a plain 401. The login itself goes on to a `to=` it is given. **[verified 2026-12-15, same, with curl]** The target is lost in `self()`, which builds it from `req.baseUrl`, empty for a route on the root router. **[src: same, `http.js`]**
+
+## R_code_server_config — What does code-server write into its config.yaml, and what if its port is taken?
+
+- If there is no `config.yaml` as it starts, it writes one: `bind-addr: 127.0.0.1:8080`, `auth: password`, a `password` of 24 random hex digits and `cert: false`. What its command line sets doesn't go into the file. **[verified 2026-12-20, code-server 4.151.0; src, `cli.js`]**
+- It never overwrites the file, not even an empty one. The file is `~/.config/code-server/config.yaml` unless `--config` or `$CODE_SERVER_CONFIG` names another. **[src, same]**
+- While it listens on a port of `127.0.0.1`, a Java server that wants the port at every address gets "Address already in use". The other way round, code-server logs `listen EADDRINUSE` and ends with 1. **[verified 2026-12-20, same]**
 
 ## R_code_server_windows — How is a window of code-server told to open a file, and how does code-server say which window?
 

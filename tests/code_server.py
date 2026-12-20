@@ -170,13 +170,16 @@ class _Sockets:
 
 class CodeServer:
     """Listens in the VM whose folder it gets, and writes that VM's config.yaml, which says that it
-    listens on `address`. `sockets` are how it is told to open a file."""
+    listens on `address`, and at `port` if it is given: one of the VM's own, such as 8080, which
+    tests/bin/forward.py takes to where this really listens. `sockets` are how it is told to open a
+    file."""
 
     def __init__(
         self,
         vm: Path,
         password: str | None = "it's <secret> & \"0123",
         address: str = "127.0.0.1",
+        port: int | None = None,
     ) -> None:
         self.logins = 0
         self._password = password
@@ -228,6 +231,10 @@ class CodeServer:
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._thread = threading.Thread(target=self._server.serve_forever)
         self._thread.start()
+        self._says_port = self.port if port is None else port
+        if port is not None:
+            (vm / "ports").mkdir()
+            (vm / "ports" / str(port)).write_text(str(self.port))
         self._config = vm / "home" / ".config" / "code-server" / "config.yaml"
         self._config.parent.mkdir(parents=True)
         self._write_config()
@@ -246,7 +253,7 @@ class CodeServer:
         password = self._password
         quoted = "" if password is None else "password: '" + password.replace("'", "''") + "'\n"
         self._config.write_text(
-            f"# as the user left it\nbind-addr: {self._address}:{self._server.server_port}\n"
+            f"# as the user left it\nbind-addr: {self._address}:{self._says_port}\n"
             f"auth: {'none' if password is None else 'password'}\n{quoted}cert: false\n"
         )
 
