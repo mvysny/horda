@@ -20,8 +20,8 @@ from jeepney import (
     message_bus,
     new_method_call,
 )
-from jeepney.auth import BEGIN, Authenticator
 from jeepney.bus import get_bus
+from jeepney.io.blocking import prep_socket
 from PySide6.QtCore import QSocketNotifier, QTimer
 
 _TIMEOUT = 5
@@ -59,24 +59,11 @@ class Bus:
     def __init__(
         self, bus: str = "SESSION", on_call: Callable[[Message], None] | None = None
     ) -> None:
-        self._socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC)
         try:
-            self._socket.settimeout(_TIMEOUT)
-            self._socket.connect(get_bus(bus))
-            authenticator = Authenticator()
-            for line in authenticator:
-                self._socket.sendall(line)
-                answer = self._socket.recv(1024)
-                if not answer:
-                    raise ConnectionError("the bus hung up")
-                authenticator.feed(answer)
-            self._socket.sendall(BEGIN)
-        except (KeyError, RuntimeError, ValueError) as e:  # no address, or one not D-Bus's
-            self._socket.close()
+            # Connects and authenticates; closes the socket if that fails, or takes too long.
+            self._socket: socket.socket = prep_socket(get_bus(bus), timeout=_TIMEOUT)
+        except (KeyError, RuntimeError, ValueError) as e:  # no address, one not D-Bus's, or refused
             raise ConnectionError(f"no D-Bus to connect to: {e}") from e
-        except OSError:
-            self._socket.close()
-            raise
         self._socket.setblocking(False)
         self._parser = Parser()
         self._serials = itertools.count(1)
