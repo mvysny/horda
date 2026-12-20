@@ -42,9 +42,10 @@ ssh does the same.
 ## D_own_launcher — Why a launcher of our own rather than an agent app, an IDE on the host, a sandbox for agents or a browser window per VM?
 
 Whatever connects to every VM at once is the one place where a taken-over VM could reach the others
-or the host, so it has to be small enough to read. Tabs over ssh are little code, and the hard parts
-exist already: code-server is the IDE, tmux keeps agents alive, ssh connects. The IDE stays in the
-VM, and the host only shows its page.
+or the host, so what runs there has to be reviewable (`D_reviewable`), and the less of it stands
+between the VMs and the host, the better. Tabs over ssh are little code, and the hard parts exist
+already: code-server is the IDE, tmux keeps agents alive, ssh connects. The IDE stays in the VM, and
+the host only shows its page.
 
 Why not an agent app such as Orca (`R_orca`): it brings a chat, diffs and an editor of its own,
 where Horda shows the programs that the VM has (`D_purpose`), it releases daily, it puts a server of
@@ -69,6 +70,30 @@ below.
 Why not a browser window per VM: the browser keeps shortcuts such as Ctrl+W for itself unless an
 extension takes them back, and something else would still have to start the VM, forward the port and
 find the project, so the launcher would be needed anyway.
+
+## D_reviewable — Why must Horda be reviewable before it runs, rather than small?
+
+Horda is the one program on the host that reaches every VM, so it is what an attacker in a VM
+would most like to change, and an update is the way a change would come in. So what runs has to be
+what can be reviewed: the source in the checkout, run by Python from the distribution's packages,
+with nothing built in between, and each update a diff, `git log -p`, that the user reads before
+running it, or has an agent read. An agent reads a codebase of any size, much larger than a person
+would, so the review doesn't need Horda to stay small. The owner's call, 2026-12-20: Horda's mission
+is a solid environment for programming with agents, open source, and features come before
+smallness.
+
+Why not stay small enough for a person to read in an evening: that suits a program made for
+teaching, which Horda isn't. When this was decided it was about 15,500 lines, with 11,800 more of
+tests and scripts, since a window of tabs, terminals, Files and worktrees takes that, and holding it
+back would cost features that `D_purpose` asks for. Why not drop the review along with the
+smallness: an update could then hide anything, in a dependency fetched at install or in a build
+whose output nobody reads, on the one machine that reaches every VM.
+
+What it rules out: dependencies from PyPI or npm, whose updates come as lock files of packages that
+nobody reviews, where the distribution's packages come vetted and kept up to date by the
+distribution; and a build step, after which what runs is a binary rather than the source
+(`D_python`, `D_qtermwidget`). What it keeps: the less code stands between the VMs and the host, the
+better (`D_own_launcher`), as a measure of what a VM can reach, not of what a person can read.
 
 ## D_python — Why Python rather than JavaScript, Vala, Kotlin or Ruby?
 
@@ -149,8 +174,8 @@ Why not WebKitGTK without the GPU, which cured its memory and its stutter: the p
 page, and the menus and the scroll bars stay. Why not wait for WebKit: the CSS that VS Code's menus
 need has waited behind a switch, off by default, since 2022 (`R_webkit_code_server`), and VS Code,
 tried least in WebKit, would bring the next gap. Why not a switch between the two engines: as they
-can't share a window, it would be two Hordas, each to read, test and keep alike, where Horda has to
-stay small enough to read (`D_own_launcher`).
+can't share a window, it would be two Hordas, each to review, test and keep alike, with twice the
+code between the VMs and the host (`D_own_launcher`).
 
 ## D_virsh_over_ssh — Why run `virsh` on the box over ssh rather than use libvirt's own remote access?
 
@@ -259,7 +284,8 @@ costs the page its place, though VS Code opens its files again, and it leaves a 
 frees the port a little before Horda hears of it, and a request of the page in that moment reaches
 whatever took the port. Why not keep the port instead: a listener of Horda's own that passes
 connections on to a socket that only its ssh serves would leave no such moment, and the page would go
-on where it was, but it is more code on the host, which has to stay small enough to read. Why not
+on where it was, but it is more code on the host in the way of what the VM's page sends
+(`D_own_launcher`). Why not
 `auth: none`: any user of the host could then edit code in the VM. Why not a Unix socket in place of
 the port, which only the user could reach, and no browser: ssh would listen on one, but a WebKitGTK
 page reaches its server over TCP only, and answering its requests through a scheme of Horda's own
@@ -468,7 +494,8 @@ terminals unless the user turns it off in the preferences.
 Why through ctypes: neither distribution packages Python bindings for it, and the methods Horda
 needs are no slots, which Qt would call by name (`R_qtermwidget`). Bindings of Horda's own, made with
 sip or shiboken, or a shim in C++, would need a compiler and the libraries' development packages on
-every computer, and a build before Horda runs, which breaks "Readable before it runs"; shiboken's
+every computer, and a build before Horda runs, which breaks "Reviewable before it runs"
+(`D_reviewable`); shiboken's
 would have to be built again for every PySide that the distribution ships. ctypes calls the
 library's own symbols, which stay as long as its soname, with pointers and numbers alone; the
 widget is made by qtermwidget's own factory, so no size of it is needed (`horda.ui.qtermwidget`).

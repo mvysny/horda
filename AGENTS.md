@@ -15,7 +15,7 @@ rest.
 - **What programming needs, by the simplest means.** The work is done by programs in the VM, which a tab shows and Horda never looks inside: code-server, Claude Code, lazygit. Horda builds only what they can't do: what spans VMs or this computer, such as the search and Files, and what its tabs stand on, such as a project's worktrees. See `D_purpose`.
 - **Nothing of Horda's is installed in a VM.** No daemon and no helper, only ssh and the tools the user put there.
 - **It doesn't manage VMs.** The user creates them; Horda starts them and shuts them down, and doesn't copy, migrate or cluster them.
-- **Readable before it runs.** A small Python program run from its checkout, on Fedora's packages alone, with no build step.
+- **Reviewable before it runs.** Python run from its checkout, on Fedora's packages alone, with no build step: what runs is the source, and an update is a diff that the user, or the user's agent, reads first, at any size of Horda. Features come before smallness: `D_reviewable`.
 
 ## Design docs
 

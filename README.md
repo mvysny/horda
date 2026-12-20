@@ -26,8 +26,8 @@ Horda isn't one. It has no editor, no agent chat and no diff viewer: the IDE is 
 each VM, with the extensions installed there, the agents run in tmux there, and Horda puts them side
 by side in one window. What it adds is what is around them: the VMs of all your boxes in one list,
 buttons that start and shut down each one, a search for a folder in all of them at once, and a host
-that none of them can reach. It is a small Python program, so that you can read it before you run
-it.
+that none of them can reach. It is Python that runs from its checkout, with nothing built, so that
+you, or an agent of yours, can read what runs before you run it.
 
 Nor does it manage VMs. You create them, with whatever tool you like; Horda starts them, shuts them
 down, and installs nothing of its own in them.
@@ -345,9 +345,9 @@ Ctrl+0 go by the
 key's place on the keyboard, not by what it types: on a French or Czech keyboard they need no
 Shift. Ctrl+= and Ctrl+- go by what the key types, with Shift or without.
 
-**Read an update before you run it.** Horda runs on the host and can reach every VM, so it is the one
-program an attacker in a VM would like to change: `git fetch`, then
-`git log -p HEAD..origin/master`, then `git merge`.
+**Read an update before you run it,** or have an agent read it. Horda runs on the host and can
+reach every VM, so it is the one program an attacker in a VM would like to change: `git fetch`,
+then `git log -p HEAD..origin/master`, then `git merge`.
 
 ## Develop
 

@@ -15,6 +15,13 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
 - **In v1, Horda ignores the Mac itself completely:** not a box, no VMs, nothing looked for there.
 - **The owner has a Mac and tries Horda there by hand.** Only the automated tests lack a Mac:
   `Q_mac_tests`.
+- **The experiments run in a macOS VM in UTM, on the owner's Mac** (owner, 2026-12-20). Apple's
+  licence allows macOS in a VM on Apple's hardware. A Homebrew that is half installed, a
+  permission granted, or a Horda that misbehaves stays in the VM, which can be reset; the Mac's
+  own macOS stays clean. It is also where `Q_mac_tests` could get real keys: there the test runner
+  can be given Accessibility's permission without a second thought. To verify in the VM: whether
+  Qt WebEngine draws with the GPU there (Virtualization.framework gives a macOS guest a
+  paravirtualized GPU), or needs the preferences' switch to go without it.
 - **Paused until `Q_language` is answered.** Every step below assumes Python stays.
 - **Two contenders are left: Python with Qt, as today, and Electron.** Everything else is out,
   because on Linux it draws the page with WebKitGTK, which `D_qt_webengine` gave up, or with no
@@ -29,12 +36,9 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
     a build step and crashes (`D_python`).
 - **Replace GLib with Qt, whichever contender wins** (owner, 2026-12-20): `Q_main_loop` is
   answered by (a), and the work has an idea file of its own, `qt-instead-of-glib.md`.
-- **Being small and readable is no longer a goal** (owner, 2026-12-20). Horda's mission is a solid
-  environment for agentic development: open source, but focused on features rather than on
-  staying small. That was Pikuri's goal, education; it isn't Horda's. Horda is about 15,500
-  lines in `horda/` and about 11,800 in the tests and `bin/`, and nobody reads that in an
-  evening. This reaches beyond the Mac: AGENTS.md's promise "Readable before it runs" and
-  `D_python` change with it. What part of that promise stays: `Q_supply_chain`.
+- **Reviewable, not small** (owner, 2026-12-20): moved to AGENTS.md's promise "Reviewable before
+  it runs" and `D_reviewable`. Being small is no longer a goal. The review stays, by the user or
+  an agent, at any size: no PyPI or npm, no build step, every update a diff.
 - **If Electron, then TypeScript** rather than JavaScript. The rest of the codebase is typed
   throughout, as `mypy --strict` is, and Electron's API and Orca's code are typed. Electron needs
   a build step anyway, for bundling and packaging, so JavaScript would save nothing.
@@ -193,8 +197,10 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
   - What Electron would cost:
     - A complete rewrite: about 15,500 lines in `horda/`, and about 11,800 in the tests and
       `bin/`.
-    - Hundreds of npm packages, a build step, and an app of 100 MB or more. Readability no
-      longer counts against it (see Decided), but the supply chain still does: `Q_supply_chain`.
+    - Hundreds of npm packages, a build step, and an app of 100 MB or more. Those are what
+      `D_reviewable` rules out, size aside: a lock file of transitive npm packages can't be
+      reviewed as a diff, and what runs would be a build rather than the source. Choosing
+      Electron means reversing `D_reviewable` first.
     - Signing and notarizing on a Mac, and Horda becoming a vendor that has to ship security
       releases on time.
     - Its main process is Node with full rights. The code-server page has to stay in a sandboxed
@@ -207,13 +213,6 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
     pkg.go.dev's wails/v2/pkg/options/linux; pub.dev's webview_flutter_linux and
     flutter_linux_webview; the JCEF version in a log on community.sonarsource.com,
     "IntelliJ IDEA 2026.2 and 12.6.0.84973 compatibility issue".
-- `Q_supply_chain`: with readability dropped, does the security half of "Readable before it runs"
-  stay? Horda is the one program on the host that reaches every VM, so it is what an attacker in
-  a VM would most like to change (the README's "Read an update before you run it"). The proposal:
-  keep few dependencies, all from the distribution's or Homebrew's packages; keep what runs the
-  source in the checkout, with no opaque build; and keep every update reviewable as a
-  `git log -p`. That holds however large Horda grows. Electron breaks all three: a lock file with
-  hundreds of transitive npm packages can't be reviewed as a diff.
 - `Q_main_loop`: answered, (a), Qt in place of GLib; see `qt-instead-of-glib.md`. The rejected
   ways out were (b), pumping GLib's context from a `QTimer`, which delays every answer and keeps
   waking the computer, though it could still serve a quick Mac spike; and (c), GLib's loop on a
