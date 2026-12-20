@@ -1,7 +1,17 @@
 # Horda on a Mac, as the host
 
 Only the host would change. Boxes and VMs stay Linux with `virsh`, as the README asks, and a Mac
-reaches them over ssh just as a Linux host does. The Mac itself is no box: see `Q_local_vms`.
+reaches them over ssh just as a Linux host does. The Mac itself is no box.
+
+## Decided (2026-12-20)
+
+- **v1 controls remote Linux boxes only,** each with `virsh` and its VMs, as the README asks of a
+  box today. A Mac user without such a box gets nothing from Horda; that is accepted. No local
+  box on a Mac: `boxes.has_virsh` would find Homebrew's `virsh` if someone installed it, and the
+  box's report would then fail on `/proc/stat`, so v1 should not take the Mac as a box even then.
+- **v2, if it proves feasible: ssh into VMs that UTM runs on the Mac itself.** UTM has no `virsh`,
+  so it needs another way to list, start and shut down its VMs, and to find their addresses:
+  UTM's `utmctl`, perhaps. That is research for v2, and an idea file of its own once v1 is done.
 
 This idea goes against things the project says today: AGENTS.md's "Linux everywhere … nothing is
 done for macOS or Windows", the README's "there is no support for macOS or Windows", and the
@@ -132,13 +142,6 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
 
 ## Open questions
 
-- `Q_who`: who is this for? A Mac user still needs a Linux machine with libvirt for the VMs, such
-  as a tower at home or a server. Without one, a Mac user gets nothing from Horda, and that is
-  most Mac users.
-- `Q_local_vms`: VMs on the Mac itself, in UTM, Lima, Tart, OrbStack or Apple's
-  Virtualization.framework. There is no `virsh` there; Homebrew has `libvirt` with QEMU and HVF,
-  but few use it, and the box's report reads `/proc/stat` and `/proc/meminfo` (`boxes.py`). Out
-  of scope for a first version? Supporting another VM manager would be an idea of its own.
 - `Q_main_loop`: there are three ways out:
   - (a) Do everything through Qt: `QProcess` in place of `Gio.Subprocess`, `QSocketNotifier` for
     the ptys, `QTimer` in place of the timeouts, and reaping children through a SIGCHLD wakeup fd.
