@@ -1012,14 +1012,14 @@ window's buttons, a row of tabs takes a header bar's height off every page for n
 title bar is Horda's name, the tabs, and the window's buttons (`title_bar.TitleBar`).
 
 Every tab stays in sight: each is as wide as its title, and they wrap onto more rows when they
-don't fit, a group at a time (`D_tab_groups`): each group is a band of the text's colour, faint,
+don't fit, a group at a time (`D_tab_groups`): each group is a band of its VM's colour, faint,
 its label first, and the bar breaks between bands, inside one only if it is wider than a row. The
 window's buttons stay beside the first row, so they don't move when the tabs wrap.
 
 The folder's own name, `api`, is on its group's label, once, rather than on each tab, and the VM's
-colour tints each tab, a line of it under the one that is shown. The whole folder and the VM's name,
-`~/work/acme/api · web`, made every tab long, and the colour already says the VM; a dot of it in
-front said so less at a glance than the tint does. Two folders of the same name then look alike,
+colour is on its group's band. The whole folder and the VM's name, `~/work/acme/api · web`, made
+every tab long, and the colour already says the VM; a dot of it in front said so less at a glance
+than a tint does. Two folders of the same name then look alike,
 which is rare among the projects one works on: the tooltip tells them apart. A label is the name in
 semibold; a VM's own group has a computer's icon before the VM's name, so that `web` doesn't read as
 a project of that name. A folder inside a project, as a worktree is, has its label on two lines: the
@@ -1027,6 +1027,20 @@ project's name, and under it the folder's own, smaller and paler, cut at `title_
 one line, `shop › faster-terminal`, the labels made the groups take more width than the tabs had
 before them: in the mockups of 2026-12-17, nine tabs in one row took 1682 pixels in groups and 1548
 before; with the worktree's label on two lines, and the terminals' titles at 120 pixels, 1541.
+
+The colour is the group's rather than each tab's (`title_bar.Band`). A group's tabs are all of one
+VM, so each tinted tab said the same, and the label, on a grey band, looked the least of them,
+though it is what names the project. So the band is in the VM's colour, and shows between the tabs
+and after the last, which wraps them; the tabs are nearly the window's own colour, the band faint
+through them (`title_bar.TAB_COVER`), and the one that is shown has none of it, on a line of the
+VM's colour. The label of the group whose tab is shown is solid in the colour, its text white, as
+libadwaita puts text on its accent colours: it says which project is shown, as the line says which
+tab. A VM without a colour has the text's: a grey band, a label solid in the text's colour. A
+label is as wide solid as not, so no tab moves when another project's is shown. Why not only the
+label in the colour, on the grey band: the band wraps the group, which a label alone doesn't. Why
+not the tabs as tinted as before: the colour drowned the label again. The owner's call, 2026-12-20,
+from mockups of a tinted label, a solid one and a band in the colour; nine tabs in one row took
+1693 pixels, 36 more than with the tabs tinted, for the labels' room on their colour.
 
 Each tab is one line, after the digit that Alt takes to it, if any (`D_keys`). code-server's says
 `IDE`; lazygit's is its icon alone; a terminal's is a terminal's icon, or Claude Code's

@@ -35,7 +35,7 @@ from horda.ui.rows import Group, Row, Spinner
 from horda.ui.tab_view import Page
 from horda.ui.terminal_tab import TerminalTab
 from horda.ui.terminal_view import TerminalView
-from horda.ui.title_bar import GroupLabel, Tab
+from horda.ui.title_bar import Band, GroupLabel, Tab
 from horda.ui.toasts import Toast
 from horda.ui.vm_row import STATUS, VMRow
 from horda.ui.window import Window
@@ -182,8 +182,22 @@ def _tabs(window: Window) -> list[Tab]:
 
 def tabs(window: Window) -> list[tuple[str, str | None]]:
     """The tabs of folders and terminals in their order: what each says, see `said`, and the
-    colour it is tinted with."""
-    return [(said(tab.page), tab.tint) for tab in _tabs(window) if not tab.page.pinned]
+    colour of its group's band."""
+    return [(said(tab.page), _band(tab).tint) for tab in _tabs(window) if not tab.page.pinned]
+
+
+def _band(tab: Tab) -> Band:
+    band = tab.parentWidget()
+    assert isinstance(band, Band), band
+    return band
+
+
+def solid_label(window: Window) -> str | None:
+    """The name on the label that is solid in its VM's colour, that of the group whose tab is
+    shown; None if none is."""
+    solid = [w.said.name for w in widgets(window) if isinstance(w, GroupLabel) and w.solid]
+    assert len(solid) <= 1, solid
+    return solid[0] if solid else None
 
 
 def titles(window: Window) -> list[str]:
