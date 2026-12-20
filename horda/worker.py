@@ -7,12 +7,16 @@ from queue import SimpleQueue
 from threading import Thread
 from typing import Any, TypeVar
 
-from horda import later
+from PySide6.QtCore import QObject, QTimer
 
 T = TypeVar("T")
 
 LAST_SECONDS = 2
 """How long Horda's end waits for what is under way to clean up after itself."""
+
+_MAIN = QObject()
+"""Made on the main thread, which imports this: what the thread tells is posted to its loop, also
+once the worker is gone (R_qt_webengine)."""
 
 
 class Worker:
@@ -51,7 +55,7 @@ class Worker:
             if not self._ended:
                 call(*args)
 
-        later.from_thread(run)
+        QTimer.singleShot(0, _MAIN, run)
 
     def end(self, then: Callable[[], None] = lambda: None) -> None:
         """Nothing is told any more, and the thread ends after what is under way, which the caller
@@ -70,7 +74,7 @@ class Worker:
             then()
 
         atexit.register(last)
-        self._work.put(lambda: later.from_thread(over))
+        self._work.put(lambda: QTimer.singleShot(0, _MAIN, over))
         self._work.put(None)
 
     def _run(self) -> None:

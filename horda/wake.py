@@ -4,7 +4,9 @@ answers after it."""
 import logging
 from collections.abc import Callable
 
-from horda import dbus, later
+from PySide6.QtCore import QTimer
+
+from horda import dbus
 
 _LOGIND = "org.freedesktop.login1"
 
@@ -36,25 +38,18 @@ class Quiet:
     seconds (R_ssh_master). Every callback is on the main loop."""
 
     def __init__(self, seconds: int, on_quiet: Callable[[], None]) -> None:
-        self._seconds = seconds
-        self._on_quiet = on_quiet
-        self._stop: Callable[[], None] | None = None
+        self._timer = QTimer(singleShot=True, interval=seconds * 1000)
+        self._timer.timeout.connect(on_quiet)
 
     @property
     def waiting(self) -> bool:
         """Whether it waits for the connection to say something."""
-        return self._stop is not None
+        return self._timer.isActive()
 
     def woken(self) -> None:
-        if self._stop is None:
-            self._stop = later.after(self._seconds, self._quiet)
+        if not self._timer.isActive():
+            self._timer.start()
 
     def heard(self) -> None:
         """The connection said something, or is gone: nothing more to wait for."""
-        if self._stop is not None:
-            self._stop()
-            self._stop = None
-
-    def _quiet(self) -> None:
-        self._stop = None
-        self._on_quiet()
+        self._timer.stop()

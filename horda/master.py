@@ -5,7 +5,9 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from horda import later, process, ssh, wake
+from PySide6.QtCore import QTimer
+
+from horda import process, ssh, wake
 from horda.boxes import VM
 from horda.guard import Guard
 
@@ -91,7 +93,7 @@ class Master:
         if self._route is not None and not self._quiet.waiting:
             route, socket = self._route, str(self._socket)
 
-            later.soon(lambda: on_ready(route, socket))
+            QTimer.singleShot(0, lambda: on_ready(route, socket))
             return
         self._waiting.append((on_ready, on_problem))
         if self._route is None and not self._connecting:

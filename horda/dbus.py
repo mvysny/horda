@@ -22,9 +22,7 @@ from jeepney import (
 )
 from jeepney.auth import BEGIN, Authenticator
 from jeepney.bus import get_bus
-from PySide6.QtCore import QSocketNotifier
-
-from horda import later
+from PySide6.QtCore import QSocketNotifier, QTimer
 
 _TIMEOUT = 5
 """Seconds that connecting and the bus's authentication may take."""
@@ -140,7 +138,8 @@ class Bus:
         """Any message, as a server sends a reply or a signal."""
         if self.closed:
             if on_reply is not None:
-                later.soon(lambda: on_reply(Reply((), "the connection to D-Bus is gone", "")))
+                gone = Reply((), "the connection to D-Bus is gone", "")
+                QTimer.singleShot(0, lambda: on_reply(gone))
             return
         serial = next(self._serials)
         if on_reply is not None:

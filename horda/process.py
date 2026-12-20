@@ -9,9 +9,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from PySide6.QtCore import QProcess, QStandardPaths
-
-from horda import later
+from PySide6.QtCore import QProcess, QStandardPaths, QTimer
 
 MOST_BYTES = 2**20
 """What a program may print unless the caller allows more; for `follow`, the longest line."""
@@ -169,7 +167,7 @@ def _run(
         if error == QProcess.ProcessError.FailedToStart:
             reason = f"{argv[0]} didn't start: {process.errorString()}"
             _forget(process)
-            later.soon(lambda: end(reason))  # Qt may say so before start() returns
+            QTimer.singleShot(0, lambda: end(reason))  # Qt may say so before start() returns
         elif error != QProcess.ProcessError.Crashed:  # finished() comes for a crash
             process.kill()
             end(process.errorString())

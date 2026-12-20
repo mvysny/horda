@@ -3,7 +3,9 @@
 import logging
 from collections.abc import Callable
 
-from horda import boxes, later, process, ssh, wake
+from PySide6.QtCore import QTimer
+
+from horda import boxes, process, ssh, wake
 from horda.boxes import Box, Report
 
 RECONNECT_SECONDS = 5
@@ -40,8 +42,9 @@ class BoxWatch:
         self._stop: Callable[[], None] | None = None
         """What ends the connection, while there is one."""
         self._stopped = False
-        self._again: Callable[[], None] | None = None
-        """What stops the timer that connects again, while one waits."""
+        self._again = QTimer(singleShot=True, interval=RECONNECT_SECONDS * 1000)
+        """Connects again once it fires."""
+        self._again.timeout.connect(self._watch)
         self._quiet = wake.Quiet(QUIET_SECONDS, self._too_quiet)
         self._unwake = wake.watch(self._woken)
         self._watch()
@@ -53,9 +56,7 @@ class BoxWatch:
         self._unwake()
         self._unwake = lambda: None
         self._unwatch()
-        if self._again is not None:
-            self._again()
-            self._again = None
+        self._again.stop()
 
     def _watch(self) -> None:
         if self._stopped:
@@ -115,8 +116,4 @@ class BoxWatch:
         self._forget_socket()
         self._quiet.heard()
         self._on_lost(ssh.advice_for_box(self.box, reason))
-        self._again = later.after(RECONNECT_SECONDS, self._connect_again)
-
-    def _connect_again(self) -> None:
-        self._again = None
-        self._watch()
+        self._again.start()
