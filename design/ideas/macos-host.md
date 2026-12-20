@@ -16,6 +16,28 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
 - **The owner has a Mac and tries Horda there by hand.** Only the automated tests lack a Mac:
   `Q_mac_tests`.
 - **Paused until `Q_language` is answered.** Every step below assumes Python stays.
+- **Two contenders are left: Python with Qt, as today, and Electron.** Everything else is out,
+  because on Linux it draws the page with WebKitGTK, which `D_qt_webengine` gave up, or with no
+  Chromium that keeps up:
+  - Tauri (Rust): WebKitGTK on Linux; a CEF backend exists only as an experiment.
+  - Wails (Go): WebKitGTK on Linux.
+  - Flutter: no official web view on Linux; third-party packages use WebKit or an early CEF.
+  - Kotlin/Native: no binding to Chromium or Qt. Kotlin on the desktop means the JVM.
+  - Kotlin/JVM with JCEF and JediTerm: JetBrains' IDE stack, but JCEF's Chromium lags far
+    behind; a log from October 2025 shows Chromium 122.
+  - C++ with Qt: the same stack as today minus Python. It removes no blocker and adds a compiler,
+    a build step and crashes (`D_python`).
+- **Replace GLib with Qt, whichever contender wins** (owner, 2026-12-20): `Q_main_loop` is
+  answered by (a), and the work has an idea file of its own, `qt-instead-of-glib.md`.
+- **Being small and readable is no longer a goal** (owner, 2026-12-20). Horda's mission is a solid
+  environment for agentic development: open source, but focused on features rather than on
+  staying small. That was Pikuri's goal, education; it isn't Horda's. Horda is about 15,500
+  lines in `horda/` and about 11,800 in the tests and `bin/`, and nobody reads that in an
+  evening. This reaches beyond the Mac: AGENTS.md's promise "Readable before it runs" and
+  `D_python` change with it. What part of that promise stays: `Q_supply_chain`.
+- **If Electron, then TypeScript** rather than JavaScript. The rest of the codebase is typed
+  throughout, as `mypy --strict` is, and Electron's API and Orca's code are typed. Electron needs
+  a build step anyway, for bundling and packaging, so JavaScript would save nothing.
 
 This idea goes against things the project says today: AGENTS.md's "Linux everywhere … nothing is
 done for macOS or Windows", the README's "there is no support for macOS or Windows", and the
@@ -135,32 +157,66 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
 
 ## A way in
 
-1. **A spike on a Mac**, to find what else breaks: GLib pumped from a `QTimer` with
-   `MainContext.default().iteration(False)`, pyte in a venv, and `memfd_create` replaced by a
-   temporary file.
-2. **Plumbing that works on both systems** and leaves Linux better off too: the temporary file,
-   `QFile.moveToTrash`, `QDesktopServices.openUrl`, `QLocalServer`, and the wake-up timer.
+1. **`qt-instead-of-glib.md`, on Linux.** It also covers the temporary file in place of
+   `memfd_create`, `QFile.moveToTrash`, `QDesktopServices.openUrl`, `QLocalServer`, and the
+   wake-up timer.
+2. **A spike on a Mac**, to find what else breaks, with pyte in a venv for now.
 3. **What only a Mac needs**: the frame, the keys, the bundle, the notifications.
 4. **Release**: a CI job on `macos-latest`, the README's install section for a Mac, and the
    `D_` entry.
 
 ## Open questions
 
-- `Q_language`: the owner's hunch is that Python carried Horda this far but may not suit a program
-  for two systems. Would another language or framework (Flutter, C++, Go, Rust, Kotlin, or
-  Electron, which Orca is built on, `R_orca`) be the better-trodden path, and is a rewrite worth
-  it? The owner is very hesitant to rewrite. To be answered before anything below is started.
-- `Q_main_loop`: there are three ways out:
-  - (a) Do everything through Qt: `QProcess` in place of `Gio.Subprocess`, `QSocketNotifier` for
-    the ptys, `QTimer` in place of the timeouts, and reaping children through a SIGCHLD wakeup fd.
-    D-Bus would go through QtDBus on Linux. One code path, and no PyGObject on either system. It
-    reverses `D_qt_webengine`'s "GLib and Gio stay for the rest", and the "Nothing waits on the
-    main loop, GLib's" invariant, and it reworks a lot, the tests included.
-  - (b) Pump GLib's context from a `QTimer`. It's quick, but it delays every answer and wakes the
-    computer constantly. Good enough for the spike.
-  - (c) Run GLib's loop on a thread and pass every callback over to Qt's thread. That touches
-    every callback, and they all assume the main loop.
-  I lean to (a).
+- `Q_language`: Python with Qt, or a rewrite on Electron? The owner's hunch is that Python
+  carried Horda this far but may not suit a program for two systems; the owner is very hesitant
+  to rewrite. Only these two are left (see Decided). Electron is by far the most-trodden path for
+  desktop apps on Linux and macOS: VS Code, Cursor, Slack, Discord, Obsidian, Orca (`R_orca`),
+  and terminal apps such as Tabby and Wave.
+  - Most of the blockers above aren't Python's. GLib is a library choice, not a language one
+    (`qt-instead-of-glib.md`). The keys, the frame, notifications, the bundle, the pty and the
+    sandbox check are work for a Mac in any language, except where Electron has them built in.
+    The one gap of Python's own is that Homebrew has no pyte (`Q_pyte`).
+  - Python even does better on a Mac: Homebrew's Python running the checkout needs no code
+    signing. An app handed out as a download, whether Electron, Rust, C++ or a packaged JVM app,
+    has to be signed and notarized through Apple's paid developer program, or Gatekeeper warns
+    about it. What runs then is CI's build, not the code that was read.
+  - What Electron would give:
+    - xterm.js with node-pty, VS Code's own terminal, the same on both systems. It's far better
+      than pyte, and leaves no qtermwidget question. The terminal is where Python with Qt is
+      weakest on a Mac.
+    - Most of the Mac list built in: `Notification`, `powerMonitor`'s resume,
+      `app.requestSingleInstanceLock`, `shell.trashItem`, `shell.openExternal`, and a hidden title
+      bar that keeps the traffic lights.
+    - A Chromium of its own: Electron 45 is Chromium 156 (2026-12), and the three supported
+      versions get fixes backported. That frees Horda from Ubuntu's stale Qt WebEngine
+      (`R_qt_webengine_updates`), but Horda would then have to ship every Chromium fix itself.
+  - What Electron would cost:
+    - A complete rewrite of about 15,500 lines, the tests included.
+    - Hundreds of npm packages, a build step, and an app of 100 MB or more. Readability no
+      longer counts against it (see Decided), but the supply chain still does: `Q_supply_chain`.
+    - Signing and notarizing on a Mac, and Horda becoming a vendor that has to ship security
+      releases on time.
+    - Its main process is Node with full rights. The code-server page has to stay in a sandboxed
+      view without Node: well documented, but one wrong setting hands a VM the host.
+  - Recommendation: stay on Python with Qt. Do `qt-instead-of-glib.md` first, as it helps Linux
+    too, then the Mac spike. Reconsider Electron only if a terminal drawn with pyte turns out not
+    good enough on a Mac.
+  - Sources, 2026-12-20: electronjs.org/docs/tutorial/electron-timelines,
+    releases.electronjs.org, endoflife.date/electron; v2.tauri.app/reference/webview-versions;
+    pkg.go.dev's wails/v2/pkg/options/linux; pub.dev's webview_flutter_linux and
+    flutter_linux_webview; the JCEF version in a log on community.sonarsource.com,
+    "IntelliJ IDEA 2026.2 and 12.6.0.84973 compatibility issue".
+- `Q_supply_chain`: with readability dropped, does the security half of "Readable before it runs"
+  stay? Horda is the one program on the host that reaches every VM, so it is what an attacker in
+  a VM would most like to change (the README's "Read an update before you run it"). The proposal:
+  keep few dependencies, all from the distribution's or Homebrew's packages; keep what runs the
+  source in the checkout, with no opaque build; and keep every update reviewable as a
+  `git log -p`. That holds however large Horda grows. Electron breaks all three: a lock file with
+  hundreds of transitive npm packages can't be reviewed as a diff.
+- `Q_main_loop`: answered, (a), Qt in place of GLib; see `qt-instead-of-glib.md`. The rejected
+  ways out were (b), pumping GLib's context from a `QTimer`, which delays every answer and keeps
+  waking the computer, though it could still serve a quick Mac spike; and (c), GLib's loop on a
+  thread of its own, which touches every callback.
 - `Q_pyte`: Homebrew has no pyte. Copy pyte and wcwidth into the checkout? They are pure Python
   and readable, but the licence needs checking first: MacPorts says MIT, FreeBSD's port says
   LGPL 3. Or install them into a venv from PyPI, against the "nothing from PyPI" convention. Or
