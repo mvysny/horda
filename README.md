@@ -110,10 +110,11 @@ cert: false
   reaches the VM gets to the login page, and a toast says so. The port is up to you; 8080,
   code-server's default, is one that many web apps want too.
 - `auth: password`: other users of your computer can reach the forwarded port too.
-- `password`: another in each VM is a second lock, for when one listens on more than `127.0.0.1`
-  after all: a VM that was taken over knows its own password, and the same one would let it into
-  the others. If the file has only a `hashed-password`, Horda can't log you in, and code-server's
-  page asks.
+- `password`: another in each VM is a second lock: a VM that was taken over knows its own password,
+  and the same one could let it into the others. It counts when one listens on more than
+  `127.0.0.1` after all, and on your own computer, where the forwarded ports of all VMs meet: there,
+  the page of one VM can send a password to the login page of another. If the file has only a
+  `hashed-password`, Horda can't log you in, and code-server's page asks.
 - `cert: false`: ssh encrypts already, and Horda refuses any other value.
 
 Set them in this file and not on the service's command line, which Horda doesn't see. Then restart
