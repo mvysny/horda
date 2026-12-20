@@ -18,7 +18,7 @@ import shiboken6
 from gi.repository import GLib
 from PySide6.QtCore import QPoint, QTimer
 from PySide6.QtGui import QColor, QIcon, QPalette
-from PySide6.QtWidgets import QCheckBox, QLabel, QToolButton
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QToolButton
 
 from horda import sandbox, state
 from horda.boxes import LOCAL, VM, State, at
@@ -804,19 +804,20 @@ def test_says_at_each_tab_whose_page_runs_without_the_sandbox(
     wait_until(lambda: toasts(window) == said)
 
 
-def test_says_once_for_each_vm_that_others_may_reach_its_code_server(
+def test_says_once_for_each_vm_what_to_change_in_its_code_servers_settings(
     boxes, open_window, desktop, code_server
 ):
     code_server(boxes.vm("local", "web", "work/shop", "work/api"), address="0.0.0.0")
     code_server(boxes.vm("local", "phone", "work/camera"))
-    code_server(boxes.vm("local", "attic", "work/diary"), address="0.0.0.0")
+    code_server(boxes.vm("local", "attic", "work/diary"), port=8080)
     window = open_window()
 
-    def said(name: str) -> str:
+    def said(listens: str, change: str) -> str:
         return (
-            f"code-server in {name} listens on 0.0.0.0, so other VMs may reach it too."
-            " Set its address to 127.0.0.1 in ~/.config/code-server/config.yaml there and restart"
-            " it: Horda reaches it all the same."
+            f"code-server in {listens} too. Set {change} in ~/.config/code-server/config.yaml"
+            " there: Horda reaches it all the same. Then restart it in a terminal there, which ends"
+            " what runs in code-server's own terminals:\n"
+            "sudo systemctl restart code-server@$USER"
         )
 
     def open_next(name: str) -> None:
@@ -827,15 +828,39 @@ def test_says_once_for_each_vm_that_others_may_reach_its_code_server(
         wait_until(lambda: page(window) == f"/home/work/{name}:", 10)
 
     open_next("shop")
-    assert toasts(window) == [said("web")]
+    exposed = "web listens on 0.0.0.0, so other VMs may reach it"
+    assert toasts(window) == [said(exposed, "its address to 127.0.0.1")]
     # It stays until it is closed, and then the VM's next tab doesn't say it again.
     next(w for w in widgets(window) if isinstance(w, Toast)).findChild(QToolButton).click()
     wait_until(lambda: toasts(window) == [])
     open_next("api")
-    open_next("camera")  # at 127.0.0.1
+    open_next("camera")  # at 127.0.0.1, and not at 8080
     assert toasts(window) == []
     open_next("diary")
-    assert toasts(window) == [said("attic")]
+    crowded = "attic listens on port 8080, which many web apps want"
+    assert toasts(window) == [said(crowded, "its port to another, such as 5000")]
+
+
+def test_a_command_in_a_toast_can_be_copied_and_then_the_page_has_the_keys_again(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop"), port=8080)
+    window = open_window()
+    wait_until(lambda: "web" in rows(window))
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    toast = next(w for w in widgets(window) if isinstance(w, Toast))
+    said = toast.findChild(QLabel)
+    click(window, desktop, said)
+    wait_until(lambda: focus() is said)
+    command = "sudo systemctl restart code-server@$USER"
+    said.setSelection(said.text().index(command), len(command))
+    desktop.press("Ctrl+c")
+    wait_until(lambda: QApplication.clipboard().text() == command)
+    click(window, desktop, toast.findChild(QToolButton))
+    wait_until(lambda: toasts(window) == [])
+    desktop.press("z")
+    wait_until(lambda: page(window) == "/home/work/shop:z")
 
 
 def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_server):

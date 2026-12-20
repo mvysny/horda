@@ -25,7 +25,7 @@ from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
 from horda import boxes, process, sandbox, ssh
 from horda.apps import Apps, browse
 from horda.boxes import VM, State
-from horda.code_server import CodeServer, Settings
+from horda.code_server import CodeServer, Settings, advice_for
 from horda.folders import Folder
 from horda.ui.banner import Banner
 from horda.ui.rows import Button, label
@@ -63,16 +63,16 @@ class CodeTab(QWidget):
         profile: Callable[[], QWebEngineProfile],
         on_open: Callable[[Folder], None],
         on_unsandboxed: Callable[[str], None],
-        on_exposed: Callable[[str], None],
+        on_advice: Callable[[str], None],
         zoom: float,
     ) -> None:
         """`profile` gives the VM's browser_profile, the same each time; it isn't asked until the
         tab is shown, as the first of a run starts Chromium, which takes a quarter of a second.
         `on_open` gets a folder of the same VM that the page opened, as a window of its own.
         `on_unsandboxed` gets what the process of the tab's first page lacks of Chromium's
-        sandbox, if anything, see horda.sandbox. `on_exposed` gets the address that code-server
-        listens on if other machines may reach it, each time the tab logs in, see
-        D_exposed_code_server. `apps` are the VM's, which the tab holds while it is open."""
+        sandbox, if anything, see horda.sandbox. `on_advice` gets what the user should change in
+        code-server's settings, if anything, each time the tab logs in, see
+        code_server.advice_for. `apps` are the VM's, which the tab holds while it is open."""
         super().__init__()
         self.folder = folder
         self._server = server
@@ -81,7 +81,7 @@ class CodeTab(QWidget):
         self._profile = profile
         self._on_open = on_open
         self._on_unsandboxed = on_unsandboxed
-        self._on_exposed = on_exposed
+        self._on_advice = on_advice
         self._looked_into = False
         """Whether the tab looked into the process of a page of its, see horda.sandbox."""
         self._zoom = zoom
@@ -289,8 +289,9 @@ class CodeTab(QWidget):
     def _log_in(self, settings: Settings) -> None:
         if not self._loaded or self._stop is None or self._ended:
             return  # failed meanwhile, or the tab was closed
-        if settings.exposed is not None:
-            self._on_exposed(settings.exposed)
+        advice = advice_for(self.folder.vm, settings)
+        if advice is not None:
+            self._on_advice(advice)
         page = self._new_page()
         origin, query = self._server.origin, self._server.query(self.folder)
         if settings.password is None:

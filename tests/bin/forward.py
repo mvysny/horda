@@ -3,10 +3,14 @@
 `forward.py <socket> <command…>` is the connection: it runs the command and passes on what it
 prints, and while it runs, it forwards the ports asked for through the socket. Killing it ends both,
 as with ssh. `forward.py --ask <socket> 127.0.0.1:<port>:<host>:<port>` is `ssh -O forward -L …`.
+
+It runs in the VM's home. The VM's file `ports/8080`, if there is one, has the port of this computer
+that stands in for the VM's 8080, where the user may have a server of their own.
 """
 
 import asyncio
 import sys
+from pathlib import Path
 
 FAILED = "mux_client_forward: forwarding request failed: Port forwarding failed"
 
@@ -25,6 +29,9 @@ async def pump(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> No
 async def listen(forward: str, servers: list[asyncio.Server]) -> str:
     """Starts forwarding a port; says why not, if it can't."""
     _, port, host, target = forward.split(":")
+    stand_in = Path("..", "ports", target)
+    if stand_in.exists():
+        target = stand_in.read_text()
 
     async def connected(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:

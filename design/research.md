@@ -62,6 +62,12 @@ as they change by the week.
 - `/proxy/<port>/` takes its own part of the path away before the app gets it; `/absproxy/<port>/` leaves it, for an app that knows it is there. Both go to `0.0.0.0:<port>`, so to an app that listens on IPv4. **[src: same, `routes/index.js`, `routes/pathProxy.js`]**
 - Without its cookie, `/proxy/<port>/` redirects to `login` with no `to=`, so the login goes on to code-server's own page and not to the app's. Deeper in, such as `/proxy/<port>/foo`, it is a plain 401. The login itself goes on to a `to=` it is given. **[verified 2026-12-15, same, with curl]** The target is lost in `self()`, which builds it from `req.baseUrl`, empty for a route on the root router. **[src: same, `http.js`]**
 
+## R_code_server_config — What does code-server write into its config.yaml, and what if its port is taken?
+
+- If there is no `config.yaml` as it starts, it writes one: `bind-addr: 127.0.0.1:8080`, `auth: password`, a `password` of 24 random hex digits and `cert: false`. What its command line sets doesn't go into the file. **[verified 2026-12-20, code-server 4.151.0; src, `cli.js`]**
+- It never overwrites the file, not even an empty one. The file is `~/.config/code-server/config.yaml` unless `--config` or `$CODE_SERVER_CONFIG` names another. **[src, same]**
+- While it listens on a port of `127.0.0.1`, a Java server that wants the port at every address gets "Address already in use". The other way round, code-server logs `listen EADDRINUSE` and ends with 1. **[verified 2026-12-20, same]**
+
 ## R_webkit_new_windows — What becomes of the windows that a page opens?
 
 - WebKit emits `create` only during a key press or a click, but then for every `window.open()`: three in one `keydown` handler made three windows. **[verified 2026-12-14, WebKitGTK 2.54.3]**

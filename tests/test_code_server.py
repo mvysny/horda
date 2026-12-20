@@ -12,6 +12,7 @@ from horda.code_server import (
     PORTS,
     CodeServer,
     Settings,
+    advice_for,
     app_port,
     local_port,
     parse_settings,
@@ -60,6 +61,40 @@ def test_finds_where_it_listens(bind, host, port):
 )
 def test_finds_whether_other_machines_may_reach_it(lines, exposed):
     assert settings(lines).exposed == exposed
+
+
+@pytest.mark.parametrize(
+    ("lines", "listens", "change"),
+    [
+        (
+            "bind-addr: 127.0.0.1:8080",
+            "on port 8080, which many web apps want too",
+            "its port to another, such as 5000",
+        ),
+        (
+            "bind-addr: 10.0.0.7:5000",
+            "on 10.0.0.7, so other VMs may reach it too",
+            "its address to 127.0.0.1",
+        ),
+        (
+            "bind-addr: 0.0.0.0:8080",
+            "on 0.0.0.0, so other VMs may reach it too, and on port 8080, which many web apps want"
+            " too",
+            "its address to 127.0.0.1 and its port to another, such as 5000",
+        ),
+    ],
+)
+def test_says_what_to_change_and_the_command_that_restarts_it(lines, listens, change):
+    assert advice_for(WEB, settings(lines)) == (
+        f"code-server in web listens {listens}. Set {change} in ~/.config/code-server/config.yaml"
+        " there: Horda reaches it all the same. Then restart it in a terminal there, which ends"
+        " what runs in code-server's own terminals:\n"
+        "sudo systemctl restart code-server@$USER"
+    )
+
+
+def test_has_no_advice_for_the_settings_that_the_readme_recommends():
+    assert advice_for(WEB, settings("bind-addr: 127.0.0.1:5000")) is None
 
 
 @pytest.mark.parametrize(

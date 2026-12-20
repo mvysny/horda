@@ -282,6 +282,25 @@ the VM's `/proc/net/tcp`: that would also find a code-server that wasn't restart
 changed, or that got its address on its command line, but it is one more thing of the VM's to read
 and to make sense of, where Horda reads `config.yaml` anyway.
 
+## D_code_server_port — Why does Horda say when a VM's code-server has port 8080, rather than leave it or change it?
+
+What code-server writes into its `config.yaml` as it first starts is what Horda wants, a random
+password for each VM too, but for the port, 8080: the default of Vaadin, Spring Boot and many others
+as well. Whichever comes second doesn't start (`R_code_server_config`). The app says that the port is
+taken, but not by what. If code-server is the one that didn't start, a code tab finds the app at its
+port, sends it the password and shows what it answers, as nothing tells Horda the two apart. So a
+toast says it before that, as a code tab logs in, once a run for each VM and until it is closed. If
+other machines may reach that code-server as well (`D_exposed_code_server`), the same toast says
+both, as it is one file and one restart, and it has the command for that, to copy into a terminal.
+The owner's call, 2026-12-20.
+
+Why not change the file: the VM's owner decides its settings (`D_code_server_password`), and the
+restart ends what runs in code-server's own terminals. Why also in a VM that runs no web app: Horda
+doesn't know what will run there, and one change ends the toast for good. Why no other port: any may
+clash with some app, but 8080 is the one that code-server has unless the user changes it. The change
+costs nothing in Horda: the page keeps its layout, as its address has Horda's port for the VM, which
+stays.
+
 ## D_own_forward — Why does Horda add its port through a control socket of its own rather than with ssh's `-L`?
 
 With `-L`, the forwards that `~/.ssh/config` gives the VM come along: `ClearAllForwardings` would drop
