@@ -171,8 +171,9 @@ A Mac needs `pyside` and `fzf` from Homebrew, and pyte and PyYAML from elsewhere
 2. **A spike on a Mac**, in the macOS VM, to find what else breaks, with pyte in a venv for now.
    CI's macOS job found already that Horda loads there, Menlo is there, a program's end comes
    through `Mac.watch_end`'s kqueue on Cocoa's loop, also for one that ended before it was asked,
-   the pty is the program's controlling terminal, and the window opens (same **[verified]** as
-   above). Left for the VM, by hand:
+   the pty is the program's controlling terminal, the window opens, and a page is drawn in
+   `QtWebEngineProcess`, Homebrew's, with the GPU on, as Horda's pages are by default, in
+   GitHub's VM (same **[verified]** as above). Left for the VM, by hand:
    - `bin/horda` run by Homebrew's Python, whose `#!/usr/bin/python3` is Apple's (PATH, above),
      and a code tab, a terminal tab and Files on a real box's VM over ssh.
    - `fallback_font`: Menlo 12 against Monospace 10 on Linux, in size.
