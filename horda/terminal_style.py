@@ -4,20 +4,19 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from gi.repository import Gio
-
 from horda import state, themes
 from horda.themes import Theme
 
 FALLBACK_FONT = "Monospace 10"
-"""VTE's own, where GNOME's settings aren't there to give one, see R_vte."""
+"""The terminals' font until the user picks one: VTE's own, see R_vte. Not GNOME's, which Qt
+doesn't give (R_qt_fonts), and which the preferences pick from all the same."""
 
 
 class TerminalStyle:
     """The terminals' theme and font, as the state file keeps them.
 
     Until the user picks a theme, it is the default one, and so is a theme that an update took
-    away; until the user picks a font, it is the one GNOME's settings give terminals. `on_change`
+    away; until the user picks a font, it is FALLBACK_FONT. `on_change`
     is called when either changes. Raises StateError if the file is unusable.
     """
 
@@ -27,7 +26,7 @@ class TerminalStyle:
         saved = state.read(state_path)
         self.theme = themes.read(saved.theme if saved.theme in themes.ids() else themes.DEFAULT)
         """The terminals' theme now."""
-        self.font = saved.font or desktop_font()
+        self.font = saved.font or FALLBACK_FONT
         """The terminals' font now, as Pango describes it, such as `DejaVu Sans Mono 11`."""
 
     def set_theme(self, theme: Theme) -> None:
@@ -46,13 +45,3 @@ class TerminalStyle:
         self.font = font
         self._on_change()
         state.update(self._path, lambda saved: replace(saved, font=font))
-
-
-def desktop_font() -> str:
-    """The font that GNOME's settings give terminals, if they are there."""
-    source = Gio.SettingsSchemaSource.get_default()
-    schema = None if source is None else source.lookup("org.gnome.desktop.interface", True)
-    if schema is None:
-        return FALLBACK_FONT
-    font: str = Gio.Settings.new_full(schema, None, None).get_string("monospace-font-name")
-    return font or FALLBACK_FONT

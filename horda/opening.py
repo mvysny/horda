@@ -16,8 +16,6 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from urllib.parse import quote
 
-from gi.repository import GLib
-
 from horda import links, process
 from horda.master import Master
 
@@ -226,5 +224,4 @@ def _curl(
             on_output(answer.output.decode(errors="replace"))
 
     config = "\nnext\n".join(requests)
-    stdin = GLib.Bytes.new(config.encode(errors="surrogateescape"))
-    master.ask(_CURL, answered, stdin=stdin)
+    master.ask(_CURL, answered, stdin=config.encode(errors="surrogateescape"))

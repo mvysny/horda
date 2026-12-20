@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from gi.repository import GLib
+from PySide6.QtCore import QStandardPaths
 
 CHECKOUT = Path(__file__).resolve().parent.parent
 
@@ -15,7 +15,8 @@ def write(app_id: str) -> None:
     none from the window itself, see R_gnome_app_icon. The entry starts this checkout and shows its
     icon, so a checkout elsewhere rewrites it. Raises OSError.
     """
-    folder = Path(GLib.get_user_data_dir()) / "applications"
+    data = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
+    folder = Path(data) / "applications"
     path = folder / f"{app_id}.desktop"
     text = entry(CHECKOUT)
     if path.is_file() and path.read_text() == text:
@@ -29,16 +30,22 @@ def write(app_id: str) -> None:
 
 def entry(checkout: Path) -> str:
     """The desktop entry that starts the checkout's `bin/horda` and shows its icon."""
-    keys = GLib.KeyFile()
-    group = "Desktop Entry"
-    keys.set_string(group, "Type", "Application")
-    keys.set_string(group, "Name", "Horda")
-    keys.set_string(group, "Comment", "Your projects as tabs, whichever VM they live in")
-    keys.set_string(group, "Exec", _argument(str(checkout / "bin" / "horda")))
-    keys.set_string(group, "Icon", str(checkout / "horda" / "ui" / "icon.svg"))
-    keys.set_string(group, "Categories", "Development;")
-    text: str = keys.to_data()[0]
-    return text
+    keys = {
+        "Type": "Application",
+        "Name": "Horda",
+        "Comment": "Your projects as tabs, whichever VM they live in",
+        "Exec": _argument(str(checkout / "bin" / "horda")),
+        "Icon": str(checkout / "horda" / "ui" / "icon.svg"),
+        "Categories": "Development;",
+    }
+    return "[Desktop Entry]\n" + "".join(f"{key}={_value(value)}\n" for key, value in keys.items())
+
+
+def _value(text: str) -> str:
+    """A value of type string, escaped as the desktop entry spec says, and as GLib writes one."""
+    for char, escape in (("\\", "\\\\"), ("\n", "\\n"), ("\t", "\\t"), ("\r", "\\r")):
+        text = text.replace(char, escape)
+    return "\\s" + text[1:] if text.startswith(" ") else text
 
 
 def _argument(word: str) -> str:

@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from gi.repository import GLib
+from PySide6.QtCore import QTimer
 
 from horda import process, ssh, wake
 from horda.boxes import VM
@@ -93,11 +93,7 @@ class Master:
         if self._route is not None and not self._quiet.waiting:
             route, socket = self._route, str(self._socket)
 
-            def answer() -> bool:
-                on_ready(route, socket)
-                return False  # once
-
-            GLib.idle_add(answer)
+            QTimer.singleShot(0, lambda: on_ready(route, socket))
             return
         self._waiting.append((on_ready, on_problem))
         if self._route is None and not self._connecting:
@@ -108,7 +104,7 @@ class Master:
         command: str,
         on_answer: Callable[[process.Answer], None],
         fine: tuple[int, ...] = (0,),
-        stdin: GLib.Bytes | None = None,
+        stdin: bytes | None = None,
     ) -> None:
         """Runs a `sh` command in the VM to its end, as `process.ask` does, over the connection,
         which it holds until then. If the VM can't be reached, the answer's error says why, with

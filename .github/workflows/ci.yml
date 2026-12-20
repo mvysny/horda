@@ -19,10 +19,12 @@ jobs:
     # fonts are the terminals': without one, Qt's fallback is a wider, proportional font, and a
     # long line that a test looks for whole wraps. Adwaita's icons are the tabs', which a test
     # draws; the other packages' dependencies bring them too, but nothing says they always will.
+    # PyGObject is a test's, which reads Horda's desktop entry as GIO does.
     - name: Install Fedora's packages
       run: >
         dnf -y install --setopt=install_weak_deps=False
         python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte qtermwidget openssh-clients fzf
+        python3-jeepney
         openssh-server python3-pytest python3-mypy ruff mutter dbus-daemon
         curl git-core findutils diffutils fish procps-ng tmux adwaita-mono-fonts dejavu-sans-mono-fonts
         adwaita-icon-theme
@@ -50,16 +52,16 @@ jobs:
     steps:
     # Before the checkout, as in Fedora's job. Ubuntu packages no ruff: bin/check skips the lint,
     # which Fedora's job runs. Qt draws Adwaita's icons, SVG files, with its SVG plugins, which apt
-    # brings only as a recommendation. GNOME's terminal font is Ubuntu Sans Mono, as on Ubuntu's
-    # desktop: ubuntu-settings names it and fonts-ubuntu has it. Without them GNOME says
-    # `Monospace`, which is DejaVu Sans Mono already, the font that a test picks in its place.
+    # brings only as a recommendation. fonts-ubuntu is a second monospace font, which a test picks
+    # in the place of the first.
     - name: Install Ubuntu's packages
       run: >
         apt-get update && apt-get install -y --no-install-recommends
         python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml python3-pyte libqtermwidget6-2
-        openssh-client fzf libglib2.0-bin openssh-server python3-pytest mypy mutter dbus-daemon
+        python3-jeepney
+        openssh-client fzf openssh-server python3-pytest mypy mutter dbus-daemon
         ca-certificates curl git findutils diffutils fish procps tmux fonts-dejavu-mono adwaita-icon-theme
-        qt6-svg-plugins ubuntu-settings fonts-ubuntu
+        qt6-svg-plugins fonts-ubuntu
 
     # sshd refuses a locked account, and Ubuntu's wants a folder that only a booted system makes.
     - name: Let the tests log in to this container with a key

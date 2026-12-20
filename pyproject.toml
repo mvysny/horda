@@ -4,7 +4,7 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-# PyGObject's own, about asyncio, which Horda does not use.
+# PyGObject's own, about asyncio, which the one test that reads with GIO does not use.
 filterwarnings = ["ignore::DeprecationWarning:gi.*"]
 
 [tool.mypy]
@@ -12,7 +12,7 @@ strict = true
 files = ["horda"]
 
 [[tool.mypy.overrides]]
-module = ["gi.*", "yaml"]
+module = ["yaml", "jeepney", "jeepney.*"]
 ignore_missing_imports = true
 
 # Ubuntu's pyte, 0.8.0, has no py.typed, which Fedora's 0.8.2 has: there it is Any, and the classes

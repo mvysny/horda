@@ -4,8 +4,8 @@ disk or the network, so it runs on a `horda.worker.Worker`, never on the main lo
 as the system has it: it need not be UTF-8. See D_files_tab."""
 
 import os
+import shutil
 import stat
-import subprocess
 from collections.abc import Generator, Iterable
 from contextlib import closing
 from dataclasses import dataclass
@@ -26,9 +26,6 @@ MOST_SHOWN = 2**20
 
 _LOOKED_AT = 8192
 """Where a file with a NUL byte in it counts as binary, from its start: as git has it."""
-
-TRASHED_AT_ONCE = 500
-"""Files that one `gio trash` gets, as a command line has room for only so much."""
 
 _BYTE = 0xEF00
 """What stands for a byte that isn't UTF-8 in a line of text, with the byte added: a character that
@@ -231,16 +228,14 @@ class Here:
         with _told(path):
             os.rmdir(path)
 
-    def trash(self, paths: list[bytes]) -> None:
-        """Moves files and folders, TRASHED_AT_ONCE at the most, to the Trash, from where the user
-        can have them back."""
-        try:
-            done = subprocess.run(["gio", "trash", "--", *paths], capture_output=True)
-        except OSError as e:
-            raise FilesError(f"gio, which moves files to the Trash, doesn't start: {e}") from e
-        if done.returncode:
-            said = done.stderr.decode(errors="replace").strip()
-            raise FilesError(said or "gio couldn't move it to the Trash")
+    def delete(self, path: bytes) -> None:
+        """A file, or a folder with all that is in it, for good. A link goes, never what it leads
+        to."""
+        with _told(path):
+            if stat.S_ISDIR(os.lstat(path).st_mode):
+                shutil.rmtree(path)
+            else:
+                os.unlink(path)
 
     def _entry(self, found: os.DirEntry[bytes]) -> Entry:
         try:

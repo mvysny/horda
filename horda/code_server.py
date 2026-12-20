@@ -14,7 +14,7 @@ from typing import TypeVar
 from urllib.parse import parse_qs, quote, urlsplit
 
 import yaml
-from gi.repository import GLib
+from PySide6.QtCore import QTimer
 
 from horda import process, ssh, tunnel
 from horda.boxes import VM
@@ -186,7 +186,9 @@ class CodeServer:
         self._listeners: list[Callable[[], None]] = []
         self._attempt = 0
         self._stop: Callable[[], None] | None = None
-        self._retry = 0
+        self._retry = QTimer(singleShot=True, interval=RETRY_SECONDS * 1000)
+        """Connects again once it fires."""
+        self._retry.timeout.connect(self._connect)
         self._route: ssh.Route | None = None
         self._fresh = False
         """Whether `settings` were read for this connection and nobody used them yet."""
@@ -327,13 +329,7 @@ class CodeServer:
         self._attempt += 1  # what this attempt still has on its way is dropped
         self._stop = None
         self.connected, self.problem = False, reason or "the connection ended"
-
-        def again() -> bool:
-            self._retry = 0
-            self._connect()
-            return False  # once
-
-        self._retry = GLib.timeout_add_seconds(RETRY_SECONDS, again)
+        self._retry.start()
         self._tell()
 
     def _disconnect(self) -> None:
@@ -342,9 +338,7 @@ class CodeServer:
         if self._stop is not None:
             self._stop()
             self._stop = None
-        if self._retry:
-            GLib.source_remove(self._retry)
-            self._retry = 0
+        self._retry.stop()
 
     def _tell(self) -> None:
         for on_change in list(self._listeners):

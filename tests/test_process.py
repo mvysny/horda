@@ -1,10 +1,9 @@
 """The one that goes on printing: it has to end when Horda does."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
-
-from gi.repository import GLib
 
 from horda import process
 from horda.boxes import LOCAL, REPORT_COMMAND, parse_report
@@ -18,8 +17,11 @@ def test_a_missing_program_is_an_answer():
     process.follow(["no-such-program"], answers.append, answers.append)
     assert answers == []
     wait_until(lambda: len(answers) == 2)
-    assert "no-such-program" in answers[0].error and "no-such-program" in answers[1]
-    assert answers[0].status is None
+    # In either order: Qt's own loop and GLib's hear of the two in another.
+    (answer,) = [each for each in answers if isinstance(each, process.Answer)]
+    (said,) = [each for each in answers if isinstance(each, str)]
+    assert "no-such-program" in answer.error and "no-such-program" in said
+    assert answer.status is None
 
 
 def test_a_killed_program_has_no_exit_status():
@@ -33,11 +35,9 @@ def test_a_program_need_not_read_its_input():
     # More than fits into a pipe, so that nothing depends on who is faster.
     text = b"a line\n" * 100_000
     answers = []
-    process.ask(["cat"], answers.append, stdin=GLib.Bytes.new(text))
+    process.ask(["cat"], answers.append, stdin=text)
     wait_until(lambda: answers)
-    process.ask(
-        ["sh", "-c", "echo one; echo why >&2; exit 3"], answers.append, stdin=GLib.Bytes.new(text)
-    )
+    process.ask(["sh", "-c", "echo one; echo why >&2; exit 3"], answers.append, stdin=text)
     wait_until(lambda: len(answers) == 2)
     assert answers == [process.Answer(text, None, 0), process.Answer(b"one\n", "why", 3)]
 
@@ -98,3 +98,21 @@ def test_this_computer_reports_until_nobody_listens():
     assert parse_report(LOCAL, lines).memory_used > 0
     box.stdout.close()
     box.wait(timeout=10)
+
+
+def test_a_program_gets_the_usual_signals_and_none_of_hordas_files():
+    # Python ignores SIGPIPE and SIGXFSZ, which a program would inherit: then it would write on
+    # to nobody, or past the largest file it may write.
+    reader, writer = os.pipe()
+    os.set_inheritable(writer, True)
+    try:
+        answers = []
+        # Programs that change neither, as a shell may: bash ignores SIGQUIT.
+        process.ask(["grep", "SigIgn", "/proc/self/status"], answers.append)
+        process.ask(["ls", "/proc/self/fd"], answers.append)
+        wait_until(lambda: len(answers) == 2)
+    finally:
+        os.close(reader)
+        os.close(writer)
+    assert int(answers[0].output.split()[1], 16) == 0
+    assert str(writer).encode() not in answers[1].output.split()

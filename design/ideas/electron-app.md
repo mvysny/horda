@@ -1,8 +1,9 @@
 # Horda as an Electron app
 
 Horda rewritten on Electron, in TypeScript, the same program on Linux and macOS. The owner chose
-to stay on Python with Qt for now (`macos-host.md`'s `Q_language`, 2026-12-20). This file holds the shape that the owner agreed on "if we ever go Electron" (2026-12-20), and
-what is known about it.
+to stay on Python with Qt for now (`macos-host.md`'s `Q_language`, 2026-12-20). This file holds
+the shape that the owner agreed on "if we ever go Electron" (2026-12-20), and what is known
+about it.
 
 ## Decided (owner, 2026-12-20)
 
@@ -49,7 +50,7 @@ What npm counts for each, with `npm install --dry-run` on 2026-12-20:
 
 - **One program for both systems.** Electron has most of `macos-host.md`'s list for a Mac built
   in: `Notification`, `powerMonitor`'s resume, `app.requestSingleInstanceLock`,
-  `shell.trashItem`, `shell.openExternal`, and a hidden title bar that keeps the traffic lights.
+  `shell.openExternal`, and a hidden title bar that keeps the traffic lights.
   Its keys come as the DOM's: ⌘ is `metaKey` and Control `ctrlKey`, with no swap to undo.
 - **xterm.js with node-pty,** VS Code's own terminal, the same on both systems: no pyte, no
   qtermwidget, no `TerminalView`. The terminal is where Python with Qt is weakest on a Mac.

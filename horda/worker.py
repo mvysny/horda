@@ -7,12 +7,16 @@ from queue import SimpleQueue
 from threading import Thread
 from typing import Any, TypeVar
 
-from gi.repository import GLib
+from PySide6.QtCore import QObject, QTimer
 
 T = TypeVar("T")
 
 LAST_SECONDS = 2
 """How long Horda's end waits for what is under way to clean up after itself."""
+
+_MAIN = QObject()
+"""Made on the main thread, which imports this: what the thread tells is posted to its loop, also
+once the worker is gone (R_qt_webengine)."""
 
 
 class Worker:
@@ -47,12 +51,11 @@ class Worker:
     def tell(self, call: Callable[..., None], *args: Any) -> None:
         """From the thread: calls it on the main loop, unless the worker was ended by then."""
 
-        def run() -> bool:
+        def run() -> None:
             if not self._ended:
                 call(*args)
-            return False  # once
 
-        GLib.idle_add(run, priority=GLib.PRIORITY_DEFAULT)
+        QTimer.singleShot(0, _MAIN, run)
 
     def end(self, then: Callable[[], None] = lambda: None) -> None:
         """Nothing is told any more, and the thread ends after what is under way, which the caller
@@ -62,17 +65,16 @@ class Worker:
             return
         self._ended = True
 
-        def over() -> bool:
+        def over() -> None:
             atexit.unregister(last)
             then()
-            return False  # once
 
         def last() -> None:
             self._thread.join(LAST_SECONDS)
             then()
 
         atexit.register(last)
-        self._work.put(lambda: GLib.idle_add(over))
+        self._work.put(lambda: QTimer.singleShot(0, _MAIN, over))
         self._work.put(None)
 
     def _run(self) -> None:

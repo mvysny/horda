@@ -2,13 +2,12 @@
 desktop's notification server: D_bell_notices, R_gnome_notifications."""
 
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from gi.repository import Gio, GLib
-
-from horda import state
+from horda import dbus, state
 
 SERVER = "org.freedesktop.Notifications"
 """The server's name on the session bus, and its interface's."""
@@ -23,6 +22,16 @@ CLICK = "default"
 
 SIGNALS = ("ActivationToken", "ActionInvoked", "NotificationClosed")
 
+_ENTITIES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&apos;", '"': "&quot;"}
+_ESCAPED = re.compile("[&<>'\"\x01-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]")
+
+
+def markup(text: str) -> str:
+    """Plain text as markup that shows it, as GLib's markup_escape_text makes it: a control
+    character other than a tab or a line break as a character reference, which GLib's parser
+    takes, and GNOME's with it."""
+    return _ESCAPED.sub(lambda m: _ENTITIES.get(m[0]) or f"&#x{ord(m[0]):x};", text)
+
 
 @dataclass(eq=False)
 class _Notice:
@@ -30,6 +39,8 @@ class _Notice:
     on_click: Callable[[str], None]
     id: int = 0
     """The server's, once it answered; 0 until then."""
+    server: str = ""
+    """The unique name of the server that answered, which alone tells of it."""
     token: str = ""
     """What lets the window take the focus, as the server gives it before it tells of a click."""
     withdrawn: bool = False
@@ -60,8 +71,8 @@ class Notices:
         """Whether it is a critical one."""
         self._out: list[_Notice] = []
         """Those sent and not closed yet, withdrawn or not."""
-        self._bus: Gio.DBusConnection | None = None
-        self._subscriptions: list[int] = []
+        self._bus: dbus.Bus | None = None
+        self._subscriptions: list[Callable[[], None]] = []
 
     def set_on(self, on: bool) -> None:
         """If it can't be kept, raises StateError or OSError, and it lasts until Horda ends."""
@@ -89,16 +100,13 @@ class Notices:
         notice = _Notice(key, on_click)
         self._out.append(notice)
         hints = {
-            "desktop-entry": GLib.Variant("s", self._app_id),
-            "urgency": GLib.Variant("y", CRITICAL if self.critical else NORMAL),
+            "desktop-entry": ("s", self._app_id),
+            "urgency": ("y", CRITICAL if self.critical else NORMAL),
         }
-        escaped = GLib.markup_escape_text(body, -1)
-        actions = [CLICK, "Show"]
-        sent = GLib.Variant("(susssasa{sv}i)", ("Horda", 0, "", title, escaped, actions, hints, -1))
-        reply = GLib.VariantType("(u)")
+        sent = ("Horda", 0, "", title, markup(body), [CLICK, "Show"], hints, -1)
         bus.call(
-            SERVER, PATH, SERVER, "Notify", sent, reply, Gio.DBusCallFlags.NONE, -1, None,
-            self._sent, notice,
+            SERVER, PATH, SERVER, "Notify", "susssasa{sv}i", sent,
+            lambda reply: self._sent(reply, notice),
         )  # fmt: skip
 
     def withdraw(self) -> None:
@@ -113,68 +121,62 @@ class Notices:
     def end(self) -> None:
         """Withdraws them all, and hears nothing more of the server, as the window closes."""
         self.withdraw()
-        if self._bus is not None:
-            for subscription in self._subscriptions:
-                self._bus.signal_unsubscribe(subscription)
+        for unsubscribe in self._subscriptions:
+            unsubscribe()
         self._subscriptions = []
 
-    def _connect(self) -> Gio.DBusConnection | None:
-        """The session bus, and the server's signals on it, the first time; None if it can't be
-        reached."""
-        if self._bus is None:
+    def _connect(self) -> dbus.Bus | None:
+        """The session bus, and the server's signals on it, the first time and once it was lost;
+        None if it can't be reached."""
+        if self._bus is None or self._bus.closed:
             try:
-                bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-            except GLib.Error as e:
-                self._on_problem(e.message)
+                bus = dbus.shared("SESSION")
+            except OSError as e:
+                self._on_problem(str(e))
                 return None
             self._subscriptions = [
-                bus.signal_subscribe(
-                    SERVER, SERVER, signal, PATH, None, Gio.DBusSignalFlags.NONE, self._signalled
-                )
-                for signal in SIGNALS
+                bus.subscribe(SERVER, SERVER, signal, PATH, self._signalled) for signal in SIGNALS
             ]
             self._bus = bus
         return self._bus
 
-    def _sent(self, bus: Gio.DBusConnection, result: Gio.AsyncResult, notice: _Notice) -> None:
-        try:
-            (notice.id,) = bus.call_finish(result).unpack()
-        except GLib.Error as e:
+    def _sent(self, reply: dbus.Reply, notice: _Notice) -> None:
+        if reply.error is not None:
             self._out.remove(notice)
-            self._on_problem(e.message)
+            self._on_problem(reply.error)
             return
+        (notice.id,) = reply.body
+        notice.server = reply.sender
         if notice.withdrawn:
             self._out.remove(notice)
             self._close(notice.id)
 
     def _close(self, notice_id: int) -> None:
         if self._bus is not None:
-            closed = GLib.Variant("(u)", (notice_id,))
             self._bus.call(
-                SERVER, PATH, SERVER, "CloseNotification", closed, None, Gio.DBusCallFlags.NONE,
-                -1, None, self._closed, None,
-            )  # fmt: skip
+                SERVER, PATH, SERVER, "CloseNotification", "u", (notice_id,), self._closed
+            )
 
-    def _closed(self, bus: Gio.DBusConnection, result: Gio.AsyncResult, _: None) -> None:
+    def _closed(self, reply: dbus.Reply) -> None:
         """The spec lets the server answer with an error for a notification that is gone, as
         once the user clicked or dismissed it."""
-        try:
-            bus.call_finish(result)
-        except GLib.Error as e:
-            logging.getLogger(__name__).info("a notification to close was gone: %s", e.message)
+        if reply.error is not None:
+            logging.getLogger(__name__).info("a notification to close was gone: %s", reply.error)
 
-    def _signalled(self, *args: object) -> None:
+    def _signalled(self, signal: dbus.Signal) -> None:
         """A click on a notification of Horda's, the token for the focus before it, or that the
-        notification is gone. The server sends them to Horda alone."""
-        signal, parameters = args[4], args[5]
-        assert isinstance(parameters, GLib.Variant)
-        notice_id, said = parameters.unpack()
-        notice = next((notice for notice in self._out if notice.id == notice_id), None)
+        notification is gone. The server sends them to Horda alone; one that another connection
+        sends is no server's."""
+        notice_id, said = signal.body
+        notice = next(
+            (each for each in self._out if each.id == notice_id and each.server == signal.sender),
+            None,
+        )
         if notice is None:
             return
-        if signal == "ActivationToken":
+        if signal.member == "ActivationToken":
             notice.token = said
-        elif signal == "ActionInvoked" and said == CLICK:
+        elif signal.member == "ActionInvoked" and said == CLICK:
             notice.on_click(notice.token)
-        elif signal == "NotificationClosed":
+        elif signal.member == "NotificationClosed":
             self._out.remove(notice)

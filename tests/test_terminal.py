@@ -498,6 +498,16 @@ def test_hanging_up_ends_it():
     assert os.waitstatus_to_exitcode(ended[0]) == -signal.SIGHUP
 
 
+def test_the_program_of_a_closed_terminal_is_reaped_all_the_same():
+    """Else it stays a zombie for as long as Horda runs. A zombie keeps its folder in /proc."""
+    terminal, ended = started(["sh", "-c", "echo $$; exec sleep 30"])
+    wait_until(lambda: text(terminal).strip().isdigit())
+    pid = int(text(terminal))
+    terminal.close()
+    wait_until(lambda: not Path(f"/proc/{pid}").exists())
+    assert ended == []
+
+
 def test_keys_typed_before_the_program_wait_for_it():
     ended: list[int] = []
     terminal = Terminal(COLUMNS, LINES, lambda: None, ended.append)
