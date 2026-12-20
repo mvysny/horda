@@ -5,6 +5,8 @@ app in the VM itself, such as `http://localhost:5173/`, is told apart. See D_ter
 And the links that a program puts behind its text, OSC 8, whose address the screen needn't show:
 where one is, `set_link_at`; what is funny about its address, which no popup spells out, or its
 host, set apart where it does, `judge`.
+
+And the paths of files in the VM, `path_at`, found by how they look too: see D_open_paths.
 """
 
 import ipaddress
@@ -12,7 +14,8 @@ import re
 import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from functools import cache
+from urllib.parse import unquote, urlsplit
 
 _CHARACTER = r"[^\x00-\x20\x7f-\x9f\s<>\"{|}^`\\─-╿]"
 """What an address may hold, as Alacritty has it: no controls, spaces, quotes or brackets that
@@ -20,6 +23,21 @@ enclose it in text. Nor the lines that frame a program's boxes, which would join
 frame, or to the next line's."""
 _ADDRESS = re.compile(f"https?://{_CHARACTER}+")
 _ONE = re.compile(_CHARACTER)
+
+_BEFORE_PATH = r"(?<![^\s\"'`()\[\]{}<>=:,;|─-╿])"
+"""What may stand right before a path: a space, a quote, a bracket or a mark, or nothing. Not a
+letter or a slash, or a part of `and/or/not` or of an address would be one."""
+_PATH = re.compile(
+    f"{_BEFORE_PATH}(?:(?:~|/(?:(?!/){_CHARACTER})+)/{_CHARACTER}+|file://{_CHARACTER}+)"
+)
+"""A path from the root, in some folder there, as a lone `/clear` is a command of Claude Code's; one
+from the home folder; or a `file:` address."""
+
+WRAP_MARGIN = 8
+"""How far from the right edge, in cells, a program that wraps its text itself may end a line that
+it cut a long path at: Claude Code leaves a margin."""
+MOST_WRAPPED = 8
+"""How many lines up and down a wrapped path is looked for in."""
 
 _TRAILING = ".,:;?!'(["
 """What ends a sentence, or opens a bracket, after an address rather than in it (R_alacritty)."""
@@ -47,6 +65,9 @@ class Link:
     address out first (D_terminal_links)."""
     shown: bool = True
     """Whether its text is its very address, as an address's is that the text shows."""
+    paths: tuple[str, ...] = ()
+    """If it names a file in the VM rather than a web page: the texts that it may read as, the
+    likeliest first, for horda.opening.readings."""
 
     def covers(self, column: int, line: int) -> bool:
         return any(at == line and start <= column < end for at, start, end in self.spans)
@@ -76,7 +97,8 @@ def set_link_at(row: Row, address_at: AddressAt, lines: int, column: int, line: 
         for y in range(first[1], last[1] + 1)
     )
     text = "".join("".join(row(y)[start:end]) for y, start, end in spans)
-    return Link(address, spans, from_program=True, shown=text.strip() == address)
+    paths = (address,) if address.startswith("file:") else ()
+    return Link(address, spans, from_program=True, shown=text.strip() == address, paths=paths)
 
 
 def link_at(row: Row, lines: int, column: int, line: int) -> Link | None:
@@ -84,36 +106,53 @@ def link_at(row: Row, lines: int, column: int, line: int) -> Link | None:
     edge goes on at the left of the next line, as a long one does that wrapped: pyte keeps no
     word of where a line wrapped, so an address that a program wraps itself, after a margin, ends
     at the edge (R_pyte)."""
-    rows: dict[int, Sequence[str]] = {}
-
-    def cells(at: int) -> Sequence[str]:
-        if at not in rows:
-            rows[at] = row(at)
-        return rows[at]
-
+    cells = cache(row)
     top = bottom = line
     while top > 0 and _joined(cells(top - 1), cells(top)):
         top -= 1
     while bottom < lines - 1 and _joined(cells(bottom), cells(bottom + 1)):
         bottom += 1
-    text: list[str] = []
-    owners: list[tuple[int, int]] = []
-    """For each character of `text`, its cell, as (line, column)."""
-    hit = -1
-    for at in range(top, bottom + 1):
-        for x, data in enumerate(cells(at)):
-            if (x, at) == (column, line):
-                # The right half of a wide character is the character's.
-                hit = len(text) if data else len(text) - 1
-            text.extend(data)
-            owners.extend([(at, x)] * len(data))
-    joined = "".join(text)
-    for found in _ADDRESS.finditer(joined):
-        address = _trim(found.group())
-        start, end = found.start(), found.start() + len(address)
-        if start <= hit < end and _valid(address):
-            return Link(address, _spans(owners[start:end], cells))
-    return None
+    found = _find(_ADDRESS, cells, range(top, bottom + 1), column, line)
+    return found if found is not None and _valid(found.address) else None
+
+
+def path_at(row: Row, lines: int, column: int, line: int) -> Link | None:
+    """The path of a file that the screen shows at this cell, if any, with what it may read as in
+    `paths`: a path may go on in the next line, after the margin of a program that wraps its text
+    itself, as Claude Code does, and whether it does, only the VM knows, as it has the file or
+    hasn't. So first joined with the lines that it may go on in, and then as its own line has it."""
+    cells = cache(row)
+    top = bottom = line
+    while line - top < MOST_WRAPPED and top > 0 and _wrapped(cells(top - 1), cells(top)):
+        top -= 1
+    while (
+        bottom - line < MOST_WRAPPED
+        and bottom < lines - 1
+        and _wrapped(cells(bottom), cells(bottom + 1))
+    ):
+        bottom += 1
+    read = [
+        found
+        for at in (range(top, bottom + 1), range(line, line + 1))
+        if (found := _find(_PATH, cells, at, column, line, margins=False)) is not None
+    ]
+    if not read:
+        return None
+    paths = tuple(dict.fromkeys(each.address for each in read))
+    return Link(read[0].address, read[0].spans, paths=paths)
+
+
+def file_path(address: str) -> str | None:
+    """The path that a `file:` address names, whatever host it says, as the file is the VM's; None
+    if it names none, or one with a control character in it."""
+    try:
+        url = urlsplit(address)
+        path = unquote(url.path, errors="surrogateescape")
+    except ValueError:
+        return None
+    if url.scheme != "file" or not path.startswith("/"):
+        return None
+    return None if any(unicodedata.category(each) == "Cc" for each in path) else path
 
 
 MOST_ADDRESS = 2048
@@ -142,7 +181,9 @@ def judge(address: str) -> Judged:
     anything funny in its address, and it is neither (D_terminal_links). Funny is a character
     that is unseen or turns text around, `_UNSEEN`; a scheme other than `http` and `https`; a user
     name before the host, as in `https://github.com@evil.example/`; a host beyond ASCII, which may
-    look like another; no host, or a port that is no number; more than MOST_ADDRESS characters."""
+    look like another; no host, or a port that is no number; more than MOST_ADDRESS characters. A
+    `file:` address is a file's in the VM, where it opens, so its host doesn't count
+    (D_open_paths)."""
     if any(unicodedata.category(character) in _UNSEEN for character in address):
         return Judged(address, "This link has control, bidi or invisible characters in it")
     if len(address) > MOST_ADDRESS:
@@ -152,6 +193,8 @@ def judge(address: str) -> Judged:
         port = url.port
     except ValueError:
         return Judged(address, "This link has a host or a port that isn't one")
+    if file_path(address) is not None:
+        return Judged(address, None, "A file in the VM")
     if url.scheme not in ("http", "https"):
         return Judged(address, "This link is no web page's: Horda opens only http and https")
     if url.username is not None or url.password is not None:
@@ -198,6 +241,49 @@ def local_app(address: str) -> tuple[str, int, str] | None:
 def _joined(upper: Sequence[str], lower: Sequence[str]) -> bool:
     """Whether an address could go on from the end of one line to the start of the next."""
     return bool(upper and lower and _ONE.fullmatch(upper[-1]) and _ONE.fullmatch(lower[0]))
+
+
+def _wrapped(upper: Sequence[str], lower: Sequence[str]) -> bool:
+    """Whether a path could go on from the end of one line to the start of the next, as a program
+    wraps it that leaves a margin, WRAP_MARGIN at most on the right and any on the left."""
+    last = next((x for x in reversed(range(len(upper))) if upper[x].strip()), -1)
+    first = next((data for data in lower if data.strip()), "")
+    near = last >= len(upper) - WRAP_MARGIN
+    return near and bool(_ONE.fullmatch(upper[last]) and _ONE.fullmatch(first))
+
+
+def _find(
+    pattern: re.Pattern[str],
+    cells: Row,
+    lines: range,
+    column: int,
+    line: int,
+    margins: bool = True,
+) -> Link | None:
+    """What the pattern finds at this cell in these lines, read as one; without `margins`, as if
+    the spaces at their ends and starts, where they meet, weren't there."""
+    text: list[str] = []
+    owners: list[tuple[int, int]] = []
+    """For each character of `text`, its cell, as (line, column)."""
+    hit = -1
+    for at in lines:
+        shown = cells(at)
+        filled = [x for x, data in enumerate(shown) if data.strip()]
+        start = filled[0] if filled and not margins and at != lines[0] else 0
+        for x, data in enumerate(shown[start:], start):
+            if not margins and at != lines[-1] and x > filled[-1]:
+                break
+            if (x, at) == (column, line):
+                # The right half of a wide character is the character's.
+                hit = len(text) if data else len(text) - 1
+            text.extend(data)
+            owners.extend([(at, x)] * len(data))
+    for found in pattern.finditer("".join(text)):
+        address = _trim(found.group())
+        begin, end = found.start(), found.start() + len(address)
+        if begin <= hit < end:
+            return Link(address, _spans(owners[begin:end], cells))
+    return None
 
 
 def _trim(address: str) -> str:

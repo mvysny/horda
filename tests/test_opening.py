@@ -1,0 +1,264 @@
+"""A file whose path a terminal shows, opened in the IDE tab."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from horda.opening import NO_FILE, File, find_command, parse_found, readings
+from horda.ui.window import Window
+from tests.boxes import Boxes
+from tests.desktop import Desktop, wait_until
+from tests.test_qterm_view import click as click_here
+from tests.test_terminal_tab import HAND, close_shown, enter, open_shop, pause, shift_click
+from tests.window import (
+    labels,
+    new_terminal,
+    open_folder,
+    page,
+    point_at_text,
+    pointer,
+    prompted,
+    tab_order,
+    terminal,
+    toasts,
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "files"),
+    [
+        ("/srv/a.py", [File("/srv/a.py")]),
+        ("/srv/a.py:42", [File("/srv/a.py:42"), File("/srv/a.py", 42)]),
+        ("/srv/a.py:42:5", [File("/srv/a.py:42:5"), File("/srv/a.py", 42)]),
+        ("/srv/a.py:42:import", [File("/srv/a.py:42:import"), File("/srv/a.py", 42)]),
+        ("/srv/a.py:42-50", [File("/srv/a.py:42-50"), File("/srv/a.py", 42)]),
+        ("file://web/srv/a%20%231.png", [File("/srv/a #1.png")]),
+        ("file:nothing", []),
+    ],
+)
+def test_reads_a_path_as_a_file_or_a_line_of_one(text, files):
+    assert readings((text,)) == files
+
+
+def test_finds_the_first_file_that_is_there_whatever_its_name_is(tmp_path):
+    # A name is data, never a command; `sh` is whichever this computer has.
+    odd = tmp_path / "$(touch evil) \\ \"a\" 'b' #1 50%.png"
+    odd.touch()
+    (tmp_path / "folder").mkdir()
+
+    def ask(*files: File) -> tuple[int, bytes]:
+        command = find_command(files)
+        assert "'" not in command and "\\" not in command  # see ssh.in_sh
+        environment = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
+        answer = subprocess.run(
+            ["sh", "-c", command], env=environment, cwd=tmp_path, capture_output=True
+        )
+        assert not answer.stderr
+        return answer.returncode, answer.stdout
+
+    gone = File(str(tmp_path / "gone"))
+    there = [gone, File(str(tmp_path / "folder")), File(f"~/{odd.name}", 42)]
+    status, output = ask(*there)
+    assert status == 0
+    assert parse_found(there, output) == File(str(odd), 42)
+    assert ask(gone) == (NO_FILE, b"")
+    assert not (tmp_path / "evil").exists()
+
+
+@pytest.mark.parametrize("output", [b"", b"7 /home/dev\n", b"x /home/dev\n", b"0 home\n"])
+def test_an_answer_that_makes_no_sense_is_no_file(output):
+    with pytest.raises(ValueError):
+        parse_found([File("~/a.png")], output)
+
+
+@pytest.fixture
+def picture(boxes: Boxes) -> Path:
+    """Outside every project, as in Claude Code's temp folder; short, so that it doesn't wrap."""
+    path = boxes.tmux / "pic.png"
+    path.touch()
+    return path
+
+
+def show(window: Window, desktop: Desktop, vm: Path, *lines: object) -> None:
+    """Has the terminal that is shown print these lines."""
+    (vm / "home/said").write_text("".join(f"{line}\n" for line in lines))
+    wait_until(lambda: prompted(window))
+    enter(desktop, "cat ~/said")
+    wait_until(lambda: f"\n{lines[-1]}\n" in terminal(window))
+
+
+def shift_click_at(window: Window, desktop: Desktop, text: str) -> None:
+    shift_click(desktop, point_at_text(window, desktop, text))
+
+
+def test_shift_click_on_a_path_opens_the_file_in_the_ide_tab_and_shows_it(
+    boxes, open_window, desktop, code_server, picture
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/work/shop/a.py").touch()
+    server = code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    show(window, desktop, vm, picture, "~/work/shop/a.py:42:5")
+    shift_click_at(window, desktop, "pic.png")
+    wait_until(lambda: page(window) == f"/home/work/shop:<{picture}>")
+    assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
+    # At its line, in the same page, which isn't loaded anew.
+    desktop.press("Alt+2")
+    wait_until(lambda: prompted(window))
+    shift_click_at(window, desktop, "a.py")
+    home = vm / "home"
+    wait_until(lambda: page(window).endswith(f"<{picture}><{home}/work/shop/a.py:42>"))
+    # Nothing of Horda's stays in code-server's list, nor was anything opened on this computer.
+    assert list(server.sockets.listed.values()) == [f"{home}/work/shop"]
+    assert not (boxes.root / "opened").exists()
+
+
+def test_says_that_there_is_no_such_file_and_stays(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    show(window, desktop, vm, "/srv/gone.png")
+    shift_click_at(window, desktop, "gone.png")
+    wait_until(lambda: "There is no file /srv/gone.png in web" in toasts(window))
+    assert tab_order(window) == ["Projects", "shop", "[>_ shop]"]
+
+
+def test_a_path_that_wrapped_after_a_margin_opens_from_either_line(
+    boxes, open_window, desktop, code_server
+):
+    # As Claude Code wraps one that is longer than its line; only the VM knows that it is one path.
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    columns = int(boxes.tmux_in(vm, "display-message", "-p", "#{window_width}"))
+    name = f"{boxes.tmux}/{'a' * (columns - len(str(boxes.tmux)))}/first-second.png"
+    Path(name).parent.mkdir()
+    Path(name).touch()
+    (vm / "home/work/shop/said").write_text(f"  {name[: columns - 4]}\n  {name[columns - 4 :]}\n")
+    enter(desktop, "cat said")
+    wait_until(lambda: "second.png" in terminal(window))
+    shift_click_at(window, desktop, "second.png")
+    wait_until(lambda: page(window) == f"/home/work/shop:<{name}>")
+    desktop.press("Alt+2")
+    wait_until(lambda: prompted(window))
+    shift_click_at(window, desktop, "/aaaaaaaa")
+    wait_until(lambda: page(window) == f"/home/work/shop:<{name}><{name}>")
+
+
+def test_opens_in_the_worktrees_window_also_when_the_projects_came_later(
+    boxes, open_window, desktop, code_server, picture
+):
+    # code-server then names the project's window for the worktree's folder, which is inside it.
+    vm = boxes.vm("local", "web", "work/shop", "work/shop/.claude/worktrees/fix")
+    server = code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("t")  # VS Code opens the worktree's folder in a new window
+    worktree = "/home/work/shop/.claude/worktrees/fix"
+    wait_until(lambda: page(window) == f"{worktree}:")
+    wait_until(lambda: len(server.sockets.listed) == 2)
+    new_terminal(window, desktop)
+    show(window, desktop, vm, picture)
+    terminals = tab_order(window)
+    # The project's tab, closed and opened again, has the newest window.
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window).startswith("/home/work/shop:"))
+    close_shown(window)
+    desktop.press("Alt+Home")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: len(server.sockets.listed) == 3)
+    before = dict(server.sockets.listed)
+    assert list(before.values())[-1] == f"{vm}/home/work/shop"
+    desktop.press("Alt+3")
+    wait_until(lambda: tab_order(window) == terminals)
+    shift_click_at(window, desktop, "pic.png")
+    wait_until(lambda: page(window) == f"{worktree}:<{picture}>")
+    # code-server's list is as it was, in its order too.
+    assert list(server.sockets.listed.items()) == list(before.items())
+
+
+def test_opens_the_ide_tab_first_if_it_was_closed_and_not_in_the_window_that_it_left(
+    boxes, open_window, desktop, code_server, picture
+):
+    # code-server keeps the window of a page that is gone for hours, and takes a file for it.
+    vm = boxes.vm("local", "web", "work/shop")
+    server = code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    show(window, desktop, vm, picture)
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: len(server.sockets.listed) == 1)
+    close_shown(window)
+    wait_until(lambda: tab_order(window) == ["Projects", "[>_ shop]"])
+    shift_click_at(window, desktop, "pic.png")
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop]", ">_ shop"])
+    wait_until(lambda: page(window) == f"/home/work/shop:<{picture}>")
+
+
+def test_says_what_the_vm_lacks_to_open_a_file(boxes, open_window, desktop, code_server, picture):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    show(window, desktop, vm, picture)
+    (boxes.bin / "curl").unlink()
+    shift_click_at(window, desktop, "pic.png")
+    wait_until(lambda: f"code-server in web didn't open {picture}: " in labels(window))
+    assert "curl" in labels(window)
+    assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
+
+
+def test_a_link_that_a_program_set_to_a_file_opens_it_in_the_ide_tab(
+    boxes, open_window, desktop, code_server, picture
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    said = f"\x1b]8;;file://{picture}\x1b\\the picture\x1b]8;;\x1b\\ here\n"
+    (vm / "home/work/shop/said").write_text(said)
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    enter(desktop, "cat said")
+    wait_until(lambda: "\nthe picture here" in terminal(window))
+    shift_click_at(window, desktop, "the picture")
+    wait_until(lambda: page(window) == f"/home/work/shop:<{picture}>")
+    assert not (boxes.root / "opened").exists()
+
+
+def test_a_path_in_qtermwidget_opens_as_in_hordas_own_terminal(
+    boxes, open_window, desktop, code_server, picture
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    code_server(vm)
+    window = open_window(qtermwidget=True)
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    show(window, desktop, vm, picture, f"file://{picture.parent}/./pic.png")
+    shell = point_at_text(window, desktop, f"{picture.parent}/pic.png")
+    with desktop.holding("Shift"):
+        wait_until(lambda: pointer(shell) == HAND)
+    click_here(desktop)  # tmux's
+    pause(0.5)
+    assert tab_order(window) == ["Projects", "shop", "[>_ shop]"]
+    click_here(desktop, shift=True)
+    wait_until(lambda: page(window) == f"/home/work/shop:<{picture}>")
+    # An address that qtermwidget finds itself is the VM's file too, never this computer's.
+    desktop.press("Alt+2")
+    wait_until(lambda: prompted(window))
+    point_at_text(window, desktop, "/./pic.png")
+    click_here(desktop, shift=True)
+    wait_until(lambda: page(window).count("pic.png>") == 2)
+    assert not (boxes.root / "opened").exists()
