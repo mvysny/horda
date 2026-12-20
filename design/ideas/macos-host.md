@@ -200,7 +200,10 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
     - Hundreds of npm packages, a build step, and an app of 100 MB or more. Those are what
       `D_reviewable` rules out, size aside: a lock file of transitive npm packages can't be
       reviewed as a diff, and what runs would be a build rather than the source. Choosing
-      Electron means reversing `D_reviewable` first.
+      Electron means revisiting `D_reviewable` first. Its threat stays whatever the stack, an
+      attacker in a VM who would most like to change Horda, so Electron would need other ways to
+      meet it, such as few dependencies, pinned and reviewed, and builds that anyone can
+      reproduce from the source.
     - Signing and notarizing on a Mac, and Horda becoming a vendor that has to ship security
       releases on time.
     - Its main process is Node with full rights. The code-server page has to stay in a sandboxed
