@@ -4,34 +4,28 @@ answers after it."""
 import logging
 from collections.abc import Callable
 
-from gi.repository import Gio, GLib
-
-from horda import later
+from horda import dbus, later
 
 _LOGIND = "org.freedesktop.login1"
 
 
 def watch(on_woken: Callable[[], None]) -> Callable[[], None]:
-    """Calls `on_woken` each time this computer has woken up, on GTK's main loop. Returns what
-    stops it. Without logind, as in a container, it never calls.
+    """Calls `on_woken` each time this computer has woken up, on the main loop. Returns what stops
+    it. Without logind, as in a container, it never calls.
     """
     try:
-        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
-    except GLib.Error as e:
-        logging.getLogger(__name__).info("no wake-ups to watch for: %s", e.message)
+        bus = dbus.shared("SYSTEM")
+    except OSError as e:
+        logging.getLogger(__name__).info("no wake-ups to watch for: %s", e)
         return lambda: None
 
-    def signalled(*args: object) -> None:
-        parameters = args[5]
-        assert isinstance(parameters, GLib.Variant)
-        if not parameters.unpack()[0]:  # true before the suspend, false after it
+    def signalled(signal: dbus.Signal) -> None:
+        if not signal.body[0]:  # true before the suspend, false after it
             on_woken()
 
-    subscription = bus.signal_subscribe(
-        _LOGIND, f"{_LOGIND}.Manager", "PrepareForSleep", "/org/freedesktop/login1",
-        None, Gio.DBusSignalFlags.NONE, signalled,
-    )  # fmt: skip
-    return lambda: bus.signal_unsubscribe(subscription)
+    return bus.subscribe(
+        _LOGIND, f"{_LOGIND}.Manager", "PrepareForSleep", "/org/freedesktop/login1", signalled
+    )
 
 
 class Quiet:

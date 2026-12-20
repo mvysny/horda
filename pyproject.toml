@@ -12,7 +12,7 @@ strict = true
 files = ["horda"]
 
 [[tool.mypy.overrides]]
-module = ["gi.*", "yaml"]
+module = ["gi.*", "yaml", "jeepney", "jeepney.*"]
 ignore_missing_imports = true
 
 # Ubuntu's pyte, 0.8.0, has no py.typed, which Fedora's 0.8.2 has: there it is Any, and the classes

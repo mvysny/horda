@@ -15,8 +15,7 @@ from uuid import UUID
 
 import pytest
 import shiboken6
-from gi.repository import GLib
-from PySide6.QtCore import QPoint, QTimer
+from PySide6.QtCore import QPoint, QStandardPaths, QTimer
 from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QToolButton
 
@@ -87,7 +86,8 @@ def focus_new_box(window: Window) -> None:
 
 
 def test_tells_gnome_its_icon_through_a_desktop_entry_of_this_checkout(open_window):
-    entries = Path(GLib.get_user_data_dir()) / "applications"
+    data = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
+    entries = Path(data) / "applications"
     entries.mkdir(parents=True, exist_ok=True)
     (entries / "local.HordaTest.desktop").write_text(entry(Path("/a/checkout/elsewhere")))
     open_window()

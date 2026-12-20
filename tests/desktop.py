@@ -8,7 +8,8 @@ import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from gi.repository import Gio, GLib
+from jeepney import DBusAddress, HeaderFields, MessageType, message_bus, new_method_call, new_signal
+from jeepney.io.blocking import DBusConnection, open_dbus_connection
 from PySide6.QtCore import QEventLoop, QTimer
 
 REMOTE = "org.gnome.Mutter.RemoteDesktop"
@@ -82,17 +83,20 @@ class Desktop:
             "--wayland-display=horda-test", "--virtual-monitor=1400x950",
         )  # fmt: skip
         self._wait_for(runtime / "horda-test")
-        self._dbus = Gio.bus_get_sync(Gio.BusType.SESSION)
-        session = self._call("/org/gnome/Mutter/RemoteDesktop", REMOTE, "CreateSession")
-        self._session = session.unpack()[0]
+        # Blocking calls: what the compositor does with them, it does in a process of its own.
+        self._dbus = open_dbus_connection(address)
+        (self._session,) = self._call("/org/gnome/Mutter/RemoteDesktop", REMOTE, "CreateSession")
         self._call(self._session, f"{REMOTE}.Session", "Start")
         # The compositor has no keyboard until the first key, and without one no window is active.
         self.press("Shift")
         # Nor a pointer until the first move: made by a click's moves, it may miss the click.
         self._move(-5000.0, -5000.0)
-        self._logind: Gio.DBusConnection | None = None
+        self._logind: DBusConnection | None = None
 
     def stop(self) -> None:
+        self._dbus.close()
+        if self._logind is not None:
+            self._logind.close()
         for process in (self._mutter, self._bus):
             process.terminate()
             process.wait()
@@ -102,22 +106,10 @@ class Desktop:
     def wake(self) -> None:
         """Says what logind says once this computer woke up from a suspend."""
         if self._logind is None:
-            flags = (
-                Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
-                | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
-            )
-            self._logind = Gio.DBusConnection.new_for_address_sync(
-                os.environ["DBUS_SYSTEM_BUS_ADDRESS"], flags, None, None
-            )
-            self._logind.call_sync(
-                "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
-                "RequestName", GLib.Variant("(su)", (_LOGIND, 0)), None,
-                Gio.DBusCallFlags.NONE, 5000, None,
-            )  # fmt: skip
-        self._logind.emit_signal(
-            None, "/org/freedesktop/login1", f"{_LOGIND}.Manager", "PrepareForSleep",
-            GLib.Variant("(b)", (False,)),
-        )  # fmt: skip
+            self._logind = open_dbus_connection(os.environ["DBUS_SYSTEM_BUS_ADDRESS"])
+            self._logind.send_and_get_reply(message_bus.RequestName(_LOGIND), timeout=5)
+        manager = DBusAddress("/org/freedesktop/login1", interface=f"{_LOGIND}.Manager")
+        self._logind.send(new_signal(manager, "PrepareForSleep", "b", (False,)))
 
     def press(self, combination: str, until: Callable[[], object] | None = None) -> None:
         """Presses keys together, as in "Alt+2"; and holds them down `until` that holds, as a hand
@@ -173,44 +165,43 @@ class Desktop:
 
     def button(self, down: bool, button: str = "left") -> None:
         """Presses a button of `BUTTONS`, or lets it go."""
-        self._remote("NotifyPointerButton", GLib.Variant("(ib)", (BUTTONS[button], down)))
+        self._remote("NotifyPointerButton", "ib", (BUTTONS[button], down))
 
     def scroll(self, pixels: int) -> None:
         """Scrolls down so far with two fingers on a touchpad, up if negative, 2 px at a time, and
         lifts them. The window gets it in pixels, as from a real one. See R_headless_keys."""
         step = 2.0 if pixels > 0 else -2.0
         for _ in range(abs(pixels) // 2):
-            self._remote("NotifyPointerAxis", GLib.Variant("(ddu)", (0.0, step, _FINGER)))
-        self._remote("NotifyPointerAxis", GLib.Variant("(ddu)", (0.0, 0.0, _FINGER | _LIFTED)))
+            self._remote("NotifyPointerAxis", "ddu", (0.0, step, _FINGER))
+        self._remote("NotifyPointerAxis", "ddu", (0.0, 0.0, _FINGER | _LIFTED))
 
     def wheel(self, clicks: int) -> None:
         """Turns the mouse wheel down so many clicks, up if negative."""
-        self._remote("NotifyPointerAxisDiscrete", GLib.Variant("(ui)", (_VERTICAL, clicks)))
+        self._remote("NotifyPointerAxisDiscrete", "ui", (_VERTICAL, clicks))
 
     def _move(self, x: float, y: float) -> None:
-        self._remote("NotifyPointerMotionRelative", GLib.Variant("(dd)", (x, y)))
+        self._remote("NotifyPointerMotionRelative", "dd", (x, y))
 
     def _key(self, key: str, down: bool) -> None:
-        self._remote("NotifyKeyboardKeycode", GLib.Variant("(ub)", (KEYS[key], down)))
+        self._remote("NotifyKeyboardKeycode", "ub", (KEYS[key], down))
 
-    def _remote(self, method: str, args: GLib.Variant) -> None:
-        self._call(self._session, f"{REMOTE}.Session", method, args)
+    def _remote(self, method: str, signature: str, body: tuple) -> None:
+        self._call(self._session, f"{REMOTE}.Session", method, signature, body)
 
     def _call(
-        self, path: str, interface: str, method: str, args: GLib.Variant | None = None
-    ) -> GLib.Variant:
+        self, path: str, interface: str, method: str, signature: str | None = None, body=()
+    ) -> tuple:
         # The compositor's socket is there a moment before its D-Bus name is.
         deadline = time.monotonic() + 10
+        call = new_method_call(DBusAddress(path, REMOTE, interface), method, signature, body)
         while True:
-            try:
-                return self._dbus.call_sync(
-                    REMOTE, path, interface, method, args, None, Gio.DBusCallFlags.NONE, 5000, None
-                )
-            except GLib.Error as e:
-                unknown = e.matches(Gio.dbus_error_quark(), Gio.DBusError.SERVICE_UNKNOWN)
-                if not unknown or time.monotonic() > deadline:
-                    raise
-                time.sleep(0.05)
+            reply = self._dbus.send_and_get_reply(call, timeout=5)
+            if reply.header.message_type != MessageType.error:
+                return reply.body
+            error = reply.header.fields.get(HeaderFields.error_name)
+            if error != "org.freedesktop.DBus.Error.ServiceUnknown" or time.monotonic() > deadline:
+                raise AssertionError(f"{method}: {error} {reply.body}")
+            time.sleep(0.05)
 
     def _start(self, *command: str) -> subprocess.Popen[bytes]:
         return subprocess.Popen(command, stdout=self._log, stderr=self._log)
@@ -245,8 +236,8 @@ def wait_until(
     instead: Callable[[], object] | None = None,
 ) -> None:
     """Runs the main loop until the condition holds; fails if it never does, saying what there
-    was `instead`, if given. Qt's loop, which is GLib's too, a few milliseconds at a time: so Qt
-    also deletes what was deleted later."""
+    was `instead`, if given. Qt's loop, a few milliseconds at a time: so Qt also deletes what was
+    deleted later."""
     deadline = time.monotonic() + seconds
     while not condition():
         if time.monotonic() >= deadline:

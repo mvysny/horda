@@ -222,6 +222,14 @@ as they change by the week.
 - `QFontDatabase.systemFont(FixedFont)` never follows GNOME's `monospace-font-name`: with it at Liberation Mono 17 and `font-name` at Ubuntu Sans 12, it was the family `monospace`, fontconfig's alias, DejaVu Sans Mono there, at 12 pt under gtk3 and `xdgdesktopportal`, and at 9 pt under Qt's own `gnome` theme, whatever GNOME said. A portal running changed nothing. **[verified 2026-12-20, same]**
 - The portal has it: `org.freedesktop.portal.Settings.ReadOne("org.gnome.desktop.interface", "monospace-font-name")` gave `'Liberation Mono 17'`. **[verified 2026-12-20, same, xdg-desktop-portal-gnome 50.0 and xdg-desktop-portal-gtk 1.15.3]**
 
+## R_pyside_dbus — Can PySide6's QtDBus call the desktop's notification server?
+
+- No: it sends a Python `int` as a signed 32-bit one, `i`, also through a `QDBusInterface` that introspected the method, and the server's `Notify` and `CloseNotification` take an unsigned one, `u`; GDBus, as GNOME Shell's server is, refuses the call: "Type of message, “(sisssasa{sv}i)”, does not match expected type “(susssasa{sv}i)”". **[verified 2026-12-20, PySide6 6.12.1, Fedora 45, against a GDBus server of the same interface]**
+- `QDBusArgument << int` writes an unsigned 16-bit one, `q`, and overflows past it; PySide6 has no other way to write a number of a given width. **[verified 2026-12-20, same]**
+- It receives a signal: `QDBusConnection.connect` with a slot given by `SLOT("name(QDBusMessage)")` got logind's `PrepareForSleep`; with the slot's bare name, it answers `False`. **[verified 2026-12-20, same]**
+- jeepney writes a message with the signature it is given, a variant as a pair of its signature and its value, and leaves reading the socket to its caller. It has no type hints. **[src: jeepney 0.9.0, `low_level.py`, `wrappers.py`]**
+- jeepney's `MatchRule.matches` compares the sender as it is written in the rule, where a signal names its sender by its unique name: a rule with a well-known name matches none. **[src: same, `bus_messages.py`]**
+
 ## R_gtk_keys — Where do the keys go in a window of tabs with web pages?
 
 - `Adw.TabView` has keys of its own, all on by default, which it takes before a page in a tab sees them: Ctrl+Tab and Ctrl+Shift+Tab, Ctrl+Page Up and Down and Ctrl+Home and End, these four with Shift to move the tab, and Alt+0 to Alt+9. `shortcuts=NONE` turns them off. **[docs; verified 2026-12-14, libadwaita 1.10.0]**
