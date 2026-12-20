@@ -68,11 +68,18 @@ addEventListener("keydown", event => {{
 
 
 class CodeServer:
-    """Listens in the VM whose folder it gets, and writes that VM's config.yaml."""
+    """Listens in the VM whose folder it gets, and writes that VM's config.yaml, which says that it
+    listens on `address`."""
 
-    def __init__(self, vm: Path, password: str | None = "it's <secret> & \"0123") -> None:
+    def __init__(
+        self,
+        vm: Path,
+        password: str | None = "it's <secret> & \"0123",
+        address: str = "127.0.0.1",
+    ) -> None:
         self.logins = 0
         self._password = password
+        self._address = address
 
         def page(title: str) -> str:
             return PAGE.format(title=title, port=self._server.server_port)
@@ -135,7 +142,7 @@ class CodeServer:
         password = self._password
         quoted = "" if password is None else "password: '" + password.replace("'", "''") + "'\n"
         self._config.write_text(
-            f"# as the user left it\nbind-addr: 0.0.0.0:{self._server.server_port}\n"
+            f"# as the user left it\nbind-addr: {self._address}:{self._server.server_port}\n"
             f"auth: {'none' if password is None else 'password'}\n{quoted}cert: false\n"
         )
 

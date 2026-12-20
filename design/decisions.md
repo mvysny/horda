@@ -269,6 +269,19 @@ it still does if only the password's hash is in the file, but otherwise it is on
 start for nothing. Why doesn't Horda start code-server: as a service in the VM it outlives the window,
 and the VM's owner decides its version and settings.
 
+## D_exposed_code_server — Why does Horda say when other machines may reach a VM's code-server, rather than refuse it or look at what really listens?
+
+Horda's ssh ends inside the VM, so code-server needs no address but `127.0.0.1`. On any other, such
+as `0.0.0.0`, the other VMs on its network get to its login page, and one that was taken over may
+know the password, if the VMs share it. In Horda both look the same, so a toast says it as a code
+tab logs in: once a run for each VM, as each has its own `config.yaml` to put right, and until it is
+closed. The owner's call, 2026-12-20. Why not refuse such a VM, as Horda may where another VM can
+pose as it (`D_vm_keys`): there the user asks for it with a switch, and here who reaches the VM is up
+to its network and its firewall, which Horda doesn't know. Why not look at what really listens, in
+the VM's `/proc/net/tcp`: that would also find a code-server that wasn't restarted since the file
+changed, or that got its address on its command line, but it is one more thing of the VM's to read
+and to make sense of, where Horda reads `config.yaml` anyway.
+
 ## D_own_forward — Why does Horda add its port through a control socket of its own rather than with ssh's `-L`?
 
 With `-L`, the forwards that `~/.ssh/config` gives the VM come along: `ClearAllForwardings` would drop

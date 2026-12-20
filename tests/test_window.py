@@ -804,6 +804,40 @@ def test_says_at_each_tab_whose_page_runs_without_the_sandbox(
     wait_until(lambda: toasts(window) == said)
 
 
+def test_says_once_for_each_vm_that_others_may_reach_its_code_server(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"), address="0.0.0.0")
+    code_server(boxes.vm("local", "phone", "work/camera"))
+    code_server(boxes.vm("local", "attic", "work/diary"), address="0.0.0.0")
+    window = open_window()
+
+    def said(name: str) -> str:
+        return (
+            f"code-server in {name} listens on 0.0.0.0, so other VMs may reach it too."
+            " Set its address to 127.0.0.1 in ~/.config/code-server/config.yaml there and restart"
+            " it: Horda reaches it all the same."
+        )
+
+    def open_next(name: str) -> None:
+        """Once its page is there, what its tab has to say of its code-server was said."""
+        desktop.press("Alt+Home")
+        wait_until(lambda: "web" in rows(window))
+        open_folder(window, desktop, name)
+        wait_until(lambda: page(window) == f"/home/work/{name}:", 10)
+
+    open_next("shop")
+    assert toasts(window) == [said("web")]
+    # It stays until it is closed, and then the VM's next tab doesn't say it again.
+    next(w for w in widgets(window) if isinstance(w, Toast)).findChild(QToolButton).click()
+    wait_until(lambda: toasts(window) == [])
+    open_next("api")
+    open_next("camera")  # at 127.0.0.1
+    assert toasts(window) == []
+    open_next("diary")
+    assert toasts(window) == [said("attic")]
+
+
 def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_server):
     code_server(boxes.vm("local", "web", "work/shop", "work/api"))
     window = open_window()

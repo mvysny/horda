@@ -41,6 +41,9 @@ class Settings:
     port: int
     password: str | None = field(repr=False)
     """None if there is none, or if only its hash is in the file; then code-server's page asks."""
+    exposed: str | None
+    """The address it listens on, if other machines may reach that, such as 0.0.0.0; None at
+    localhost. See D_exposed_code_server."""
 
 
 def parse_settings(output: bytes) -> Settings:
@@ -71,8 +74,11 @@ def parse_settings(output: bytes) -> Settings:
         port = int(values.get("port", address.port or 80))
         if not 0 < port < 65536:
             raise ValueError
+        exposed = None
         if host != "localhost":
             ip = ipaddress.ip_address(host)
+            if not ip.is_loopback:
+                exposed = str(ip)
             if ip.is_unspecified:  # it listens on every address, so on this one too
                 ip = ipaddress.ip_address("127.0.0.1" if ip.version == 4 else "::1")
             host = str(ip) if ip.version == 4 else f"[{ip}]"
@@ -81,7 +87,7 @@ def parse_settings(output: bytes) -> Settings:
     password = values.get("password")
     if values.get("auth") == "none" or "hashed-password" in values or not isinstance(password, str):
         password = None
-    return Settings(home, host, port, password)
+    return Settings(home, host, port, password, exposed)
 
 
 FIRST_PORT = 20000

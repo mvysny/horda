@@ -46,6 +46,23 @@ def test_finds_where_it_listens(bind, host, port):
 
 
 @pytest.mark.parametrize(
+    ("lines", "exposed"),
+    [
+        ("bind-addr: 0.0.0.0:5000", "0.0.0.0"),
+        ("bind-addr: '[::]:5000'", "::"),
+        ("bind-addr: 10.0.0.7:5000", "10.0.0.7"),
+        ("bind-addr: 127.0.0.1:5000\nhost: 0.0.0.0", "0.0.0.0"),
+        ("bind-addr: 127.0.0.1:5000", None),
+        ("bind-addr: '[::1]:5000'", None),
+        ("bind-addr: localhost:5000", None),
+        ("auth: password", None),
+    ],
+)
+def test_finds_whether_other_machines_may_reach_it(lines, exposed):
+    assert settings(lines).exposed == exposed
+
+
+@pytest.mark.parametrize(
     ("lines", "password"),
     [
         ("auth: password\npassword: 0123", "0123"),

@@ -32,7 +32,7 @@ from PySide6.QtWidgets import QApplication, QGridLayout, QRhiWidget, QVBoxLayout
 from horda import desktop_entry, process, state, worktrees
 from horda.apps import Apps
 from horda.boxes import VM, State
-from horda.code_server import CodeServer, local_port
+from horda.code_server import CONFIG, CodeServer, local_port
 from horda.colours import Colours
 from horda.folders import Folder
 from horda.gpu import Gpu
@@ -152,6 +152,8 @@ class Window(QWidget):
         once a run."""
         self._said_unnoticed = False
         """Whether a toast said why a bell showed no notification: once a run."""
+        self._said_exposed: set[str] = set()
+        """The VMs, by id, whose code-server a toast said others may reach: once a run for each."""
         # Ready for the pages from the start: Qt would make the window anew, hidden and shown
         # again, as the first web view comes into it, whose drawing needs another kind of surface.
         QRhiWidget(self).hide()
@@ -427,6 +429,7 @@ class Window(QWidget):
             partial(self._profile_of, vm),
             lambda opened: self._open_after(tab, opened),
             lambda missing: self._unsandboxed(vm, missing),
+            lambda address: self._exposed(vm, address),
             self._zoom,
         )
         if problem is not None:
@@ -470,6 +473,19 @@ class Window(QWidget):
             " how to give pages the sandbox, under Install.",
             0,
         )
+
+    def _exposed(self, vm: VM, address: str) -> None:
+        """Says that other machines may reach the VM's code-server, as it listens on `address`:
+        once a run for each VM, as each has a config.yaml to put right. See
+        D_exposed_code_server."""
+        if vm.id not in self._said_exposed:
+            self._said_exposed.add(vm.id)
+            said = (
+                f"code-server in {vm.label} listens on {address}, so other VMs may reach it too."
+                f" Set its address to 127.0.0.1 in {CONFIG} there and restart it:"
+                " Horda reaches it all the same."
+            )
+            self._toasts.say(said, 0)
 
     def _paint(self, vm: VM) -> None:
         """Tints the VM's tabs with its colour, and its folders' pills in Projects."""

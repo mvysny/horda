@@ -107,11 +107,13 @@ cert: false
 
 - `bind-addr`: at `127.0.0.1`, no other VM and nothing on your network reaches code-server. Horda
   does, as its ssh ends inside the VM. It also works with `0.0.0.0`, but then every machine that
-  reaches the VM gets to the login page. The port is up to you; 8080, code-server's default, is one
-  that many web apps want too.
+  reaches the VM gets to the login page, and a toast says so. The port is up to you; 8080,
+  code-server's default, is one that many web apps want too.
 - `auth: password`: other users of your computer can reach the forwarded port too.
-- `password`: a VM that was taken over knows its own, so give each VM another one. If the file has
-  only a `hashed-password`, Horda can't log you in, and code-server's page asks.
+- `password`: another in each VM is a second lock, for when one listens on more than `127.0.0.1`
+  after all: a VM that was taken over knows its own password, and the same one would let it into
+  the others. If the file has only a `hashed-password`, Horda can't log you in, and code-server's
+  page asks.
 - `cert: false`: ssh encrypts already, and Horda refuses any other value.
 
 Set them in this file and not on the service's command line, which Horda doesn't see. Then restart
