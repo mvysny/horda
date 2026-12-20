@@ -12,6 +12,10 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
 - **v2, if it proves feasible: ssh into VMs that UTM runs on the Mac itself.** UTM has no `virsh`,
   so it needs another way to list, start and shut down its VMs, and to find their addresses:
   UTM's `utmctl`, perhaps. That is research for v2, and an idea file of its own once v1 is done.
+- **In v1, Horda ignores the Mac itself completely:** not a box, no VMs, nothing looked for there.
+- **The owner has a Mac and tries Horda there by hand.** Only the automated tests lack a Mac:
+  `Q_mac_tests`.
+- **Paused until `Q_language` is answered.** Every step below assumes Python stays.
 
 This idea goes against things the project says today: AGENTS.md's "Linux everywhere … nothing is
 done for macOS or Windows", the README's "there is no support for macOS or Windows", and the
@@ -57,9 +61,9 @@ reworded to cover Homebrew's packages too.
    Page Down or Insert key, and its F-keys are media keys unless Fn is held, which hits Files'
    F3–F8 and Insert. macOS also keeps ⌃← and ⌃→ for Spaces and ⌃↑ for Mission Control. See
    `Q_keys`.
-6. **Nobody can try it.** The dev box is Linux, macOS runs legally only on Apple's hardware, and
-   the tests stand on mutter's RemoteDesktop over D-Bus, with Linux key codes (`tests/desktop.py`).
-   See `Q_mac_tests`.
+6. **No automated tests on a Mac.** The owner tries it there by hand, but the dev box is Linux,
+   macOS runs legally only on Apple's hardware, and the tests stand on mutter's RemoteDesktop over
+   D-Bus, with Linux key codes (`tests/desktop.py`). See `Q_mac_tests`.
 
 ## What would only work worse, not fail
 
@@ -142,6 +146,10 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
 
 ## Open questions
 
+- `Q_language`: the owner's hunch is that Python carried Horda this far but may not suit a program
+  for two systems. Would another language or framework (Flutter, C++, Go, Rust, Kotlin, or
+  Electron, which Orca is built on, `R_orca`) be the better-trodden path, and is a rewrite worth
+  it? The owner is very hesitant to rewrite. To be answered before anything below is started.
 - `Q_main_loop`: there are three ways out:
   - (a) Do everything through Qt: `QProcess` in place of `Gio.Subprocess`, `QSocketNotifier` for
     the ptys, `QTimer` in place of the timeouts, and reaping children through a SIGCHLD wakeup fd.
@@ -186,8 +194,6 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
   Without that, say nothing on a Mac?
 - `Q_python`: do `pyside`, `pygobject3` and `pyyaml` from Homebrew share one Python? Each formula
   is built for the Python versions of its own choosing.
-- `Q_owner_mac`: does the owner have a Mac to try it on? Without one, every step above depends on
-  CI's runners.
 
 ## Sources (2026-12-20)
 
