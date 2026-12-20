@@ -194,6 +194,19 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
     - A Chromium of its own: Electron 45 is Chromium 156 (2026-12), and the three supported
       versions get fixes backported. That frees Horda from Ubuntu's stale Qt WebEngine
       (`R_qt_webengine_updates`), but Horda would then have to ship every Chromium fix itself.
+    - A thicker wall around the page, though not a better sandbox: the page's process gets
+      Chromium's own sandbox in both, and on Ubuntu AppArmor's rule on user namespaces hits an
+      Electron app as it hits `bin/horda`. Ubuntu ships profiles only for the Electron apps it
+      knows, each at its install path (`code`, `slack`, `Discord`, `obsidian`, `signal-desktop`,
+      `element-desktop`), so Horda would still need one of its own. What differs is around the
+      page. Qt WebEngine runs Chromium's network service and the GPU's work as threads of Horda's
+      own process (`R_qt_webengine_sandbox`). Electron keeps Chrome's layout: a GPU process with a
+      sandbox of its own, and a network process. A page that breaks out through the GPU's code, a
+      common step in attacks on Chrome, lands there rather than in the process that holds the ssh
+      connections.
+    - Horda's own window in a sandboxed renderer too: xterm.js parses a VM's bytes there, where
+      qtermwidget parses them in C++ in Horda's own process (`D_qtermwidget`). Against pyte,
+      Python and so memory-safe, the gain is small.
   - What Electron would cost:
     - A complete rewrite: about 15,500 lines in `horda/`, and about 11,800 in the tests and
       `bin/`.
@@ -203,14 +216,22 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
       Electron means revisiting `D_reviewable` first. Its threat stays whatever the stack, an
       attacker in a VM who would most like to change Horda, so Electron would need other ways to
       meet it, such as few dependencies, pinned and reviewed, and builds that anyone can
-      reproduce from the source.
+      reproduce from the source. A bad package runs in the main process, past every sandbox.
     - Signing and notarizing on a Mac, and Horda becoming a vendor that has to ship security
       releases on time.
     - Its main process is Node with full rights. The code-server page has to stay in a sandboxed
-      view without Node: well documented, but one wrong setting hands a VM the host.
+      view without Node: well documented, but one wrong setting hands a VM the host. What a
+      renderer sends the main process is the border then, and Chromium's sandbox doesn't guard it.
+    - On a Mac, both put a page in Seatbelt. A signed Electron app gets the Hardened Runtime, which
+      keeps other programs on the Mac out of Horda's process, not a VM. Apple's App Sandbox would
+      likely keep Horda from starting ssh and reading `~/.ssh`, so it is out for either.
+  - Can Qt WebEngine run its network service in a process of its own, as Electron does?
+    `QTWEBENGINE_CHROMIUM_FLAGS` turning off `NetworkServiceInProcess2` might; unverified. Its GPU
+    thread is probably tied to Qt's own drawing.
   - Recommendation: stay on Python with Qt. Do `qt-instead-of-glib.md` first, as it helps Linux
     too, then the Mac spike. Reconsider Electron only if a terminal drawn with pyte turns out not
-    good enough on a Mac.
+    good enough on a Mac. The wall around the page doesn't change that: Electron's is thicker, but
+    npm and the main process's border open wider doors than the GPU's thread does.
   - Sources, 2026-12-20: electronjs.org/docs/tutorial/electron-timelines,
     releases.electronjs.org, endoflife.date/electron; v2.tauri.app/reference/webview-versions;
     pkg.go.dev's wails/v2/pkg/options/linux; pub.dev's webview_flutter_linux and
@@ -267,3 +288,5 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
   https://bugreports.qt.io/browse/QTBUG-137887
 - Qt WebEngine's sandbox on macOS: https://doc.qt.io/qt-5.9/qtwebengine-platform-notes.html,
   https://doc.qt.io/qt-6/qtwebengine-platform-notes.html
+- Ubuntu's AppArmor profiles for Electron apps, unconfined with `userns` at each app's path:
+  `/etc/apparmor.d` of Ubuntu 26.04, on the dev box
