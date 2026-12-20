@@ -41,11 +41,11 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
 - **Reviewable, not small** (owner, 2026-12-20): moved to AGENTS.md's promise "Reviewable before
   it runs" and `D_reviewable`. Being small is no longer a goal. The review stays, by the user or
   an agent, at any size: no PyPI or npm, no build step, every update a diff.
-- **If Electron, then typed throughout,** not plain JavaScript: TypeScript, or Kotlin/JS. The
-  rest of the codebase is typed throughout, as `mypy --strict` is, and Electron's API and Orca's
-  code are typed. Electron needs a build step anyway, for bundling and packaging, so JavaScript
-  would save nothing. The owner raised Kotlin/JS on 2026-12-20: if it is agreed on, the Electron
-  toolchain and a Kotlin compiler are acceptable. See `Q_kotlin_js`.
+- **If Electron, then TypeScript** (owner, 2026-12-20), not plain JavaScript and not Kotlin/JS.
+  The rest of the codebase is typed throughout, as `mypy --strict` is, and Electron's API and
+  Orca's code are typed. Electron needs a build step anyway, for bundling and packaging, so
+  JavaScript would save nothing. Kotlin/JS doesn't cut the npm packages: what runs needs the same
+  ones, and its build adds its own (see Kotlin/JS's notes under `Q_language`).
 
 This idea goes against things the project says today: AGENTS.md's "Linux everywhere … nothing is
 done for macOS or Windows", the README's "there is no support for macOS or Windows", and the
@@ -235,8 +235,14 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
       stands on node-addon-api, Node's stable ABI, so one build should serve every Electron
       version: to verify.
     - Signing and notarizing on a Mac, and Horda becoming a vendor that has to ship security
-      releases on time. Electron's own macOS build doesn't pass Gatekeeper either: Homebrew
-      disabled its `electron` cask on 2026-09-01, for `fails_gatekeeper_check`.
+      releases on time. Electron leaves that to each app: its own macOS build (45.8.2's
+      `electron-v45.8.2-darwin-arm64.zip`) has only the ad-hoc signature that the linker adds,
+      with no Developer ID, no seal over the bundle (`_CodeSignature`) and no notarization
+      ticket, so Gatekeeper refuses it once it is quarantined. Homebrew disabled its `electron`
+      cask on 2026-09-01, for `fails_gatekeeper_check`. Run from a checkout instead, with
+      Electron fetched by npm rather than a browser, nothing is quarantined and Gatekeeper never
+      looks, as with Homebrew's Python; the Dock then says "Electron", unless Horda makes a
+      bundle of its own there and signs it ad hoc (`Q_app_bundle`). To verify in the macOS VM.
     - Its main process is Node with full rights. The code-server page has to stay in a sandboxed
       view without Node: well documented, but one wrong setting hands a VM the host. What a
       renderer sends the main process is the border then, and Chromium's sandbox doesn't guard it.
@@ -281,6 +287,24 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
     - JediTerm parses in JIT-compiled Java, surely faster than pyte, but JetBrains has left it.
       Its terminal draws through the IDE's editor since 2025.2, and since 2026-10 libghostty
       parses and keeps the terminal's state, with JediTerm only a fallback.
+  - Kotlin/JS in Electron, looked into on 2026-12-20; TypeScript instead, see Decided:
+    - What runs needs the same npm packages whatever the language: Kotlin's declarations wrap
+      them and replace none. JetBrains' kotlin-wrappers have `kotlin-electron`, which follows
+      Electron's API (2026.12.3-45.5.0 is Electron 45.5.0's) and itself declares the npm package
+      `electron`, and `kotlin-node`, Node 24's; none for xterm.js.
+    - Its build adds npm packages of its own. Kotlin's Gradle plugin downloads Node.js and Yarn
+      unless told to use the computer's own, keeps their lock file in `kotlin-js-store/`,
+      bundles a browser target, which the window's renderer would be, with webpack, and tests a
+      Node one with Mocha. npm counts 76 packages for webpack with webpack-cli, 244 with
+      webpack-dev-server and source-map-loader as well, and 25 for Mocha. Kotlin's docs don't say
+      whether a renderer can go without webpack, as ES modules (`useEsModules()`).
+  - TypeScript, if Electron: TypeScript 7 is its compiler ported to Go, an npm package with a
+    native binary for each platform, 22 packages in all. No bundler is needed for ES modules,
+    which Electron loads itself, from `file://` or a protocol of Horda's own: to verify. Electron
+    45 runs Node 24.24, which runs TypeScript of erasable syntax alone by stripping its types; if
+    Electron's main process allows that, what runs there is the source as read. To verify. The
+    renderer's code is built either way, and `D_reviewable` would then ask that anyone can
+    reproduce the build from the source.
   - Recommendation: stay on Python with Qt. Do `qt-instead-of-glib.md` first, as it helps Linux
     too, then the Mac spike. Reconsider Electron only if a terminal drawn with pyte turns out not
     good enough on a Mac. The wall around the page doesn't change that: Electron's is thicker, but
@@ -296,27 +320,6 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
     "Wayland by default in 2026.1 EAP", "The reworked terminal becomes the default in 2025.2"
     and "JetBrains Terminal now uses Ghostty" (2026-10). For Electron's packages: the npm
     registry; formulae.brew.sh/api/cask/electron.json.
-- `Q_kotlin_js`: if Electron, TypeScript or Kotlin/JS? Found on 2026-12-20:
-  - JetBrains' kotlin-wrappers have `kotlin-electron`, which follows Electron's API
-    (2026.12.3-45.5.0 is Electron 45.5.0's), and `kotlin-node`, Node 24's. `kotlin-electron`
-    declares the npm package `electron` ^45.5.0, which Kotlin's Gradle plugin installs, and needs
-    `kotlin-js-plain-objects` and `seskar-core` at run time. There is none for xterm.js: its API
-    would be `external` declarations written by hand, as for anything else from npm.
-  - Kotlin's Gradle plugin downloads Node.js and Yarn unless told to use the computer's own
-    (`download = false`; `kotlin.js.yarn=false` for npm), and keeps their lock file in
-    `kotlin-js-store/`. It bundles a browser target, which the window's renderer would be, with
-    webpack, and tests a Node one with Mocha: npm packages that the build needs, not what runs.
-    Kotlin's docs don't say whether a renderer can go without webpack, as ES modules
-    (`useEsModules()`) that its page loads itself.
-  - TypeScript 7 is its compiler ported to Go: an npm package with a native binary for each
-    platform, 22 packages in all. Electron 45 runs Node 24.24, which runs TypeScript of erasable
-    syntax alone by stripping its types; if Electron's main process allows that, what runs there
-    is the source as read. To verify.
-  - Either way the renderer's code is built, by Kotlin/JS or by TypeScript's compiler.
-    `D_reviewable` would then ask that anyone can reproduce the build from the source.
-  - For Kotlin/JS: one language for the main process and the renderer, Kotlin's types, and
-    wrappers kept in step with Electron. For TypeScript: the language of Electron, xterm.js and
-    Orca, whose types come with them.
 - `Q_main_loop`: answered, (a), Qt in place of GLib; see `qt-instead-of-glib.md`. The rejected
   ways out were (b), pumping GLib's context from a `QTimer`, which delays every answer and keeps
   waking the computer, though it could still serve a quick Mac spike; and (c), GLib's loop on a
