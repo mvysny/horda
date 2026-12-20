@@ -23,7 +23,8 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
   Qt WebEngine draws with the GPU there (Virtualization.framework gives a macOS guest a
   paravirtualized GPU), or needs the preferences' switch to go without it.
 - **Paused until `Q_language` is answered.** Every step below assumes Python stays.
-- **Two contenders are left: Python with Qt, as today, and Electron.** Everything else is out,
+- **Two contenders are left: Python with Qt, as today, and Electron,** in the shape that
+  `electron-app.md` holds, with what it would give and cost. Everything else is out,
   because on Linux it draws the page with WebKitGTK, which `D_qt_webengine` gave up, or with no
   Chromium that keeps up:
   - Tauri (Rust): WebKitGTK on Linux; a CEF backend exists only as an experiment.
@@ -41,11 +42,6 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
 - **Reviewable, not small** (owner, 2026-12-20): moved to AGENTS.md's promise "Reviewable before
   it runs" and `D_reviewable`. Being small is no longer a goal. The review stays, by the user or
   an agent, at any size: no PyPI or npm, no build step, every update a diff.
-- **If Electron, then TypeScript** (owner, 2026-12-20), not plain JavaScript and not Kotlin/JS.
-  The rest of the codebase is typed throughout, as `mypy --strict` is, and Electron's API and
-  Orca's code are typed. Electron needs a build step anyway, for bundling and packaging, so
-  JavaScript would save nothing. Kotlin/JS doesn't cut the npm packages: what runs needs the same
-  ones, and its build adds its own (see Kotlin/JS's notes under `Q_language`).
 
 This idea goes against things the project says today: AGENTS.md's "Linux everywhere … nothing is
 done for macOS or Windows", the README's "there is no support for macOS or Windows", and the
@@ -191,64 +187,10 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
   - Python even does better on a Mac: Homebrew's Python running the checkout needs no code
     signing. An app handed out as a download, whether Electron, Rust, C++ or a packaged JVM app,
     has to be signed and notarized through Apple's paid developer program, or Gatekeeper warns
-    about it. What runs then is CI's build, not the code that was read. A zip of jars is the
-    exception, as long as its native code comes some other way: see the JVM's notes below.
-  - What Electron would give:
-    - xterm.js with node-pty, VS Code's own terminal, the same on both systems. It's far better
-      than pyte, and leaves no qtermwidget question. The terminal is where Python with Qt is
-      weakest on a Mac.
-    - Most of the Mac list built in: `Notification`, `powerMonitor`'s resume,
-      `app.requestSingleInstanceLock`, `shell.trashItem`, `shell.openExternal`, and a hidden title
-      bar that keeps the traffic lights.
-    - A Chromium of its own: Electron 45 is Chromium 156 (2026-12), and the three supported
-      versions get fixes backported. That frees Horda from Ubuntu's stale Qt WebEngine
-      (`R_qt_webengine_updates`), but Horda would then have to ship every Chromium fix itself.
-    - A thicker wall around the page, though not a better sandbox: the page's process gets
-      Chromium's own sandbox in both, and on Ubuntu AppArmor's rule on user namespaces hits an
-      Electron app as it hits `bin/horda`. Ubuntu ships profiles only for the Electron apps it
-      knows, each at its install path (`code`, `slack`, `Discord`, `obsidian`, `signal-desktop`,
-      `element-desktop`), so Horda would still need one of its own. What differs is around the
-      page. Qt WebEngine runs Chromium's network service and the GPU's work as threads of Horda's
-      own process (`R_qt_webengine_sandbox`). Electron keeps Chrome's layout: a GPU process with a
-      sandbox of its own, and a network process. A page that breaks out through the GPU's code, a
-      common step in attacks on Chrome, lands there rather than in the process that holds the ssh
-      connections.
-    - Horda's own window in a sandboxed renderer too: xterm.js parses a VM's bytes there, where
-      qtermwidget parses them in C++ in Horda's own process (`D_qtermwidget`). Against pyte,
-      Python and so memory-safe, the gain is small.
-  - What Electron would cost:
-    - A complete rewrite: about 15,500 lines in `horda/`, and about 11,800 in the tests and
-      `bin/`.
-    - npm packages, a build step, and an app of 100 MB or more. The hundreds of packages come
-      with packaging: npm counts 277 for `electron-builder` and 49 for `@electron/packager`. A
-      hand-picked set is small: `electron` brings 13, and downloads Electron's binary; xterm.js
-      with its fit and WebGL addons 3, none with a dependency; `node-pty` 2 (`npm install
-      --dry-run`, 2026-12-20). Those are what `D_reviewable` rules out, size aside: a lock file
-      of transitive npm packages can't be reviewed as a diff, and what runs would be a build
-      rather than the source. Choosing Electron means revisiting `D_reviewable` first. Its threat
-      stays whatever the stack, an attacker in a VM who would most like to change Horda, so
-      Electron would need other ways to meet it, such as few dependencies, pinned and reviewed,
-      and builds that anyone can reproduce from the source. A bad package runs in the main
-      process, past every sandbox.
-    - node-pty is native code. 1.1.0 (MIT) ships prebuilt binaries for macOS and Windows; on
-      Linux its install compiles C++ with node-gyp, which needs a compiler, make and Python. It
-      stands on node-addon-api, Node's stable ABI, so one build should serve every Electron
-      version: to verify.
-    - Signing and notarizing on a Mac, and Horda becoming a vendor that has to ship security
-      releases on time. Electron leaves that to each app: its own macOS build (45.8.2's
-      `electron-v45.8.2-darwin-arm64.zip`) has only the ad-hoc signature that the linker adds,
-      with no Developer ID, no seal over the bundle (`_CodeSignature`) and no notarization
-      ticket, so Gatekeeper refuses it once it is quarantined. Homebrew disabled its `electron`
-      cask on 2026-09-01, for `fails_gatekeeper_check`. Run from a checkout instead, with
-      Electron fetched by npm rather than a browser, nothing is quarantined and Gatekeeper never
-      looks, as with Homebrew's Python; the Dock then says "Electron", unless Horda makes a
-      bundle of its own there and signs it ad hoc (`Q_app_bundle`). To verify in the macOS VM.
-    - Its main process is Node with full rights. The code-server page has to stay in a sandboxed
-      view without Node: well documented, but one wrong setting hands a VM the host. What a
-      renderer sends the main process is the border then, and Chromium's sandbox doesn't guard it.
-    - On a Mac, both put a page in Seatbelt. A signed Electron app gets the Hardened Runtime, which
-      keeps other programs on the Mac out of Horda's process, not a VM. Apple's App Sandbox would
-      likely keep Horda from starting ssh and reading `~/.ssh`, so it is out for either.
+    about it. What runs then is CI's build, not the code that was read. Electron run from a
+    checkout needs no signing either (`electron-app.md`), nor does a zip of jars whose native
+    code comes some other way (the JVM's notes below).
+  - What Electron would give and cost, and the shape it would take: `electron-app.md`.
   - Can Qt WebEngine run its network service in a process of its own, as Electron does?
     `QTWEBENGINE_CHROMIUM_FLAGS` turning off `NetworkServiceInProcess2` might; unverified. Its GPU
     thread is probably tied to Qt's own drawing.
@@ -287,28 +229,11 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
     - JediTerm parses in JIT-compiled Java, surely faster than pyte, but JetBrains has left it.
       Its terminal draws through the IDE's editor since 2025.2, and since 2026-10 libghostty
       parses and keeps the terminal's state, with JediTerm only a fallback.
-  - Kotlin/JS in Electron, looked into on 2026-12-20; TypeScript instead, see Decided:
-    - What runs needs the same npm packages whatever the language: Kotlin's declarations wrap
-      them and replace none. JetBrains' kotlin-wrappers have `kotlin-electron`, which follows
-      Electron's API (2026.12.3-45.5.0 is Electron 45.5.0's) and itself declares the npm package
-      `electron`, and `kotlin-node`, Node 24's; none for xterm.js.
-    - Its build adds npm packages of its own. Kotlin's Gradle plugin downloads Node.js and Yarn
-      unless told to use the computer's own, keeps their lock file in `kotlin-js-store/`,
-      bundles a browser target, which the window's renderer would be, with webpack, and tests a
-      Node one with Mocha. npm counts 76 packages for webpack with webpack-cli, 244 with
-      webpack-dev-server and source-map-loader as well, and 25 for Mocha. Kotlin's docs don't say
-      whether a renderer can go without webpack, as ES modules (`useEsModules()`).
-  - TypeScript, if Electron: TypeScript 7 is its compiler ported to Go, an npm package with a
-    native binary for each platform, 22 packages in all. No bundler is needed for ES modules,
-    which Electron loads itself, from `file://` or a protocol of Horda's own: to verify. Electron
-    45 runs Node 24.24, which runs TypeScript of erasable syntax alone by stripping its types; if
-    Electron's main process allows that, what runs there is the source as read. To verify. The
-    renderer's code is built either way, and `D_reviewable` would then ask that anyone can
-    reproduce the build from the source.
   - Recommendation: stay on Python with Qt. Do `qt-instead-of-glib.md` first, as it helps Linux
     too, then the Mac spike. Reconsider Electron only if a terminal drawn with pyte turns out not
-    good enough on a Mac. The wall around the page doesn't change that: Electron's is thicker, but
-    npm and the main process's border open wider doors than the GPU's thread does.
+    good enough on a Mac. The wall around the page doesn't settle it either: Electron's is
+    thicker, and with four packages in what runs npm's door is narrow, but the main process's
+    border is a door of its own.
   - Sources, 2026-12-20: electronjs.org/docs/tutorial/electron-timelines,
     releases.electronjs.org, endoflife.date/electron; v2.tauri.app/reference/webview-versions;
     pkg.go.dev's wails/v2/pkg/options/linux; pub.dev's webview_flutter_linux and
@@ -318,8 +243,7 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
     embedded-browser-jcef.html; jcefmaven's releases on GitHub; cef-builds.spotifycdn.com's
     index.json; CEF's GeneralUsage wiki; openjdk.org/projects/wakefield; JetBrains' blog posts
     "Wayland by default in 2026.1 EAP", "The reworked terminal becomes the default in 2025.2"
-    and "JetBrains Terminal now uses Ghostty" (2026-10). For Electron's packages: the npm
-    registry; formulae.brew.sh/api/cask/electron.json.
+    and "JetBrains Terminal now uses Ghostty" (2026-10).
 - `Q_main_loop`: answered, (a), Qt in place of GLib; see `qt-instead-of-glib.md`. The rejected
   ways out were (b), pumping GLib's context from a `QTimer`, which delays every answer and keeps
   waking the computer, though it could still serve a quick Mac spike; and (c), GLib's loop on a
@@ -376,8 +300,3 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
 - Qt WebEngine drawing through Metal:
   https://www.qt.io/blog/new-graphics-integration-in-qt-webengine-6.6-and-even-6.5.1,
   https://doc.qt.io/qt-6/qtwebengine-features.html
-- Kotlin/JS's Gradle plugin, its Node.js, Yarn and webpack:
-  https://kotlinlang.org/docs/js-project-setup.html, https://kotlinlang.org/docs/js-modules.html;
-  `kotlin-electron`'s package.json in its klib on Maven Central
-- Ubuntu's AppArmor profiles for Electron apps, unconfined with `userns` at each app's path:
-  `/etc/apparmor.d` of Ubuntu 26.04, on the dev box
