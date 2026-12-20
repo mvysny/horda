@@ -1205,7 +1205,9 @@ def test_every_terminal_has_the_font_that_the_user_picks(
     # A family other than the fallback's, which the picker shows: ci.yml installs two of these.
     # Its first word only: a space opens the list.
     shows = families.currentText()
-    word = next(n.split()[0] for n in MONOSPACE if n in listed and not shows.startswith(n.split()[0]))
+    word = next(
+        n.split()[0] for n in MONOSPACE if n in listed and not shows.startswith(n.split()[0])
+    )
     size = int(FALLBACK_FONT.rsplit(" ", 1)[1])
     families.setFocus()
     wait_until(lambda: focus() is families)

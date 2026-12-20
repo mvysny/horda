@@ -361,7 +361,9 @@ class FilesTab(QWidget):
 
     def _last_here(self) -> bytes:
         """Where this computer's pane was last, or else in Downloads, or the home folder."""
-        downloads = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+        downloads = QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.DownloadLocation
+        )
         # Qt names ~/Downloads also where there is none, when the user's folders name no other.
         usual = os.fsencode(downloads if os.path.isdir(downloads) else Path.home())
         try:
