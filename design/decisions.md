@@ -929,6 +929,12 @@ mostly folders that hold projects, such as `work/acme`, and documents; so `acme`
 `work/acme/billing` above `work/acme`. fzf gives no line a weight of its own (`R_fzf_filter`), so it
 searches twice: the projects, then the rest.
 
+Among the recent folders that match, those in a running VM come first, also before a better match in
+one that is off: Enter opens the first match, and would otherwise start a VM while the same project
+waits in one that runs. The owner's call, 2026-12-20. Recent itself, with nothing typed, stays
+newest first. The recent matches still come before all others, so one in a VM that is off comes
+before a folder of a running VM that wasn't opened lately.
+
 Why not have find stop at a project: find can't tell what a folder holds before it goes in, so that
 takes a `test` process at every folder: 1.5 seconds, where listing every folder and the marks took
 0.46 (`R_find_prune`). find prints the marks it meets instead, and Horda leaves out what is inside a

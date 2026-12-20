@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from gi.repository import GLib
 
 from horda import process
-from horda.boxes import VM
+from horda.boxes import VM, State
 
 # A folder that holds one of these is a project: a git repository, also a worktree or a submodule,
 # where `.git` is a file, or what a build tool reads. See D_projects.
@@ -177,22 +177,25 @@ def search(
     typed: str,
     on_found: Callable[[list[Folder], str | None], None],
 ) -> None:
-    """Finds among a few folders the way Haystack.search does; of two that match as well, the one
-    that comes first in `folders`, see R_fzf_filter.
+    """Finds among a few folders, fewer than MOST_FOUND, the way fzf does: those in a running VM
+    first, then the others, see D_projects; each the best match first, and of two that match as
+    well, the one that comes first in `folders`, see R_fzf_filter.
 
     `on_found` also gets what went wrong, if anything.
     """
+
+    def found(matches: list[tuple[int, bytes]], error: str | None) -> None:
+        best_first = [folders[n] for n, _ in matches]
+        # Stable, so that fzf's order stays within each part.
+        on_found(sorted(best_first, key=lambda each: each.vm.state is not State.RUNNING), error)
+
     # A path can't hold a NUL, and one from the state file that does would end its line early.
     lines = b"".join(
         b"%d\t%s\0" % (i, folder.path.encode())
         for i, folder in enumerate(folders)
         if "\0" not in folder.path
     )
-    _filter(
-        GLib.Bytes.new(lines),
-        typed,
-        lambda matches, error: on_found([folders[n] for n, _ in matches], error),
-    )
+    _filter(GLib.Bytes.new(lines), typed, found)
 
 
 def _filter(

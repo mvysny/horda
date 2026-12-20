@@ -546,13 +546,13 @@ def test_the_recent_matches_come_first_and_not_again_after_them(
     state.update(
         state_path,
         lambda saved: replace(
-            saved, recent=[Opened(vm_id(web), "work/shelf"), Opened(vm_id(attic), "work/shell")]
+            saved, recent=[Opened(vm_id(attic), "work/shell"), Opened(vm_id(web), "work/shelf")]
         ),
     )
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
     desktop.type("sh")
-    # The newest of two as good matches first, also in a VM that is off.
+    # Of two as good matches the one in the running VM first, though the other is newer.
     wait_until(
         lambda: groups(window) == [("Recent", ["shelf", "shell"]), ("Other folders", ["shop"])]
     )

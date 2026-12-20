@@ -184,13 +184,23 @@ def found_among(typed: str, folders: list[Folder]) -> list[Folder]:
 
 
 def test_finds_among_a_few_folders_the_best_first_and_of_two_as_good_the_one_given_first():
-    off = VM(LOCAL, "0-attic", "attic", State.OFF)
-    shelf, shell = Folder(WEB, "work/shelf"), Folder(off, "work/shell")
+    shelf, shell = Folder(WEB, "work/shelf"), Folder(PHONE, "work/shell")
     shop = Folder(PHONE, "work/shop")
     assert found_among("sh", [shelf, shell, shop]) == [shop, shelf, shell]
     assert found_among("sh", [shell, shelf]) == [shell, shelf]
     assert found_among("shel", [shop, shell]) == [shell]
     assert found_among("web", [shelf]) == []  # the VM's name is no part of the folder's
+
+
+def test_finds_among_a_few_folders_those_in_a_running_vm_first():
+    off = VM(LOCAL, "0-attic", "attic", State.OFF)
+    paused = VM(LOCAL, "0-cellar", "cellar", State.OTHER)
+    shop, shed = Folder(off, "work/shop"), Folder(paused, "work/shed")
+    shelf, shopping = Folder(WEB, "work/shelf"), Folder(PHONE, "work/acme/shopping")
+    # Also before a better match, and each part in fzf's order.
+    assert found_among("shop", [shop, shopping]) == [shopping, shop]
+    assert found_among("sh", [shop, shed, shopping, shelf]) == [shelf, shopping, shop, shed]
+    assert found_among("shop", [shop, shelf]) == [shop]
 
 
 def test_a_folder_among_a_few_may_be_called_anything():
