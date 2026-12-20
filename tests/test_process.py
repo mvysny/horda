@@ -17,8 +17,11 @@ def test_a_missing_program_is_an_answer():
     process.follow(["no-such-program"], answers.append, answers.append)
     assert answers == []
     wait_until(lambda: len(answers) == 2)
-    assert "no-such-program" in answers[0].error and "no-such-program" in answers[1]
-    assert answers[0].status is None
+    # In either order: Qt's own loop and GLib's hear of the two in another.
+    (answer,) = [each for each in answers if isinstance(each, process.Answer)]
+    (said,) = [each for each in answers if isinstance(each, str)]
+    assert "no-such-program" in answer.error and "no-such-program" in said
+    assert answer.status is None
 
 
 def test_a_killed_program_has_no_exit_status():
