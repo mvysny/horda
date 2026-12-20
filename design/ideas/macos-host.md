@@ -191,7 +191,8 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
       versions get fixes backported. That frees Horda from Ubuntu's stale Qt WebEngine
       (`R_qt_webengine_updates`), but Horda would then have to ship every Chromium fix itself.
   - What Electron would cost:
-    - A complete rewrite of about 15,500 lines, the tests included.
+    - A complete rewrite: about 15,500 lines in `horda/`, and about 11,800 in the tests and
+      `bin/`.
     - Hundreds of npm packages, a build step, and an app of 100 MB or more. Readability no
       longer counts against it (see Decided), but the supply chain still does: `Q_supply_chain`.
     - Signing and notarizing on a Mac, and Horda becoming a vendor that has to ship security
