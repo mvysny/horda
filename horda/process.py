@@ -4,6 +4,7 @@ Qt's main loop, and never before `ask` or `follow` returned.
 What a program prints is read in pieces, and only up to a limit: a VM can answer without end.
 """
 
+import atexit
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -27,6 +28,17 @@ _CHILD = (
 _running: set[QProcess] = set()
 """Each QProcess until its program ended: one that nothing holds is collected, and its program is
 killed and waited for, with the window waiting too."""
+
+
+@atexit.register
+def _end() -> None:
+    """At Horda's end, kills what still runs, without a word: else each is killed as Python takes
+    its QProcess away, which calls back into what is half gone."""
+    for process in _running:
+        process.blockSignals(True)
+        process.kill()
+        process.waitForFinished(1000)
+    _running.clear()
 
 
 @dataclass(frozen=True)
