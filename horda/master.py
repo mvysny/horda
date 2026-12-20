@@ -5,9 +5,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from gi.repository import GLib
-
-from horda import process, ssh, wake
+from horda import later, process, ssh, wake
 from horda.boxes import VM
 from horda.guard import Guard
 
@@ -93,11 +91,7 @@ class Master:
         if self._route is not None and not self._quiet.waiting:
             route, socket = self._route, str(self._socket)
 
-            def answer() -> bool:
-                on_ready(route, socket)
-                return False  # once
-
-            GLib.idle_add(answer)
+            later.soon(lambda: on_ready(route, socket))
             return
         self._waiting.append((on_ready, on_problem))
         if self._route is None and not self._connecting:

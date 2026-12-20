@@ -6,6 +6,8 @@ from collections.abc import Callable
 
 from gi.repository import Gio, GLib
 
+from horda import later
+
 _LOGIND = "org.freedesktop.login1"
 
 
@@ -42,24 +44,23 @@ class Quiet:
     def __init__(self, seconds: int, on_quiet: Callable[[], None]) -> None:
         self._seconds = seconds
         self._on_quiet = on_quiet
-        self._source = 0
+        self._stop: Callable[[], None] | None = None
 
     @property
     def waiting(self) -> bool:
         """Whether it waits for the connection to say something."""
-        return bool(self._source)
+        return self._stop is not None
 
     def woken(self) -> None:
-        if not self._source:
-            self._source = GLib.timeout_add_seconds(self._seconds, self._quiet)
+        if self._stop is None:
+            self._stop = later.after(self._seconds, self._quiet)
 
     def heard(self) -> None:
         """The connection said something, or is gone: nothing more to wait for."""
-        if self._source:
-            GLib.source_remove(self._source)
-            self._source = 0
+        if self._stop is not None:
+            self._stop()
+            self._stop = None
 
-    def _quiet(self) -> bool:
-        self._source = 0
+    def _quiet(self) -> None:
+        self._stop = None
         self._on_quiet()
-        return False  # once
