@@ -5,6 +5,7 @@ PySide6's QtDBus sends every number as a signed one, which the notification serv
 import itertools
 import logging
 import socket
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -49,9 +50,9 @@ class Signal:
 
 
 class Bus:
-    """A connection of its own to `bus`: SESSION, SYSTEM or an address. Made at once, as Gio's
-    bus_get_sync made one: connecting and the authentication are local and short. Raises OSError
-    if it can't. Every callback is on the main loop.
+    """A connection of its own to `bus`: SESSION, SYSTEM or an address. Made at once, as
+    connecting and the authentication are local and short. Raises OSError if it can't. Every
+    callback is on the main loop.
 
     A method call's reply goes to its `on_reply`, as do, once the connection is lost, the calls
     that still wait. `on_call` gets the method calls that come to this connection, for a server.
@@ -193,7 +194,10 @@ class Bus:
                 self._lost("the bus hung up")
                 return
             for message in self._parser.feed(data):
-                self._take(message)
+                try:
+                    self._take(message)
+                except Exception:  # a callback's bug, which spares the messages after it
+                    sys.excepthook(*sys.exc_info())
 
     def _take(self, message: Message) -> None:
         kind, fields = message.header.message_type, message.header.fields
