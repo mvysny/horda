@@ -216,6 +216,12 @@ as they change by the week.
 - A name that isn't UTF-8 it doesn't find: `false`, "No such file or directory". **[verified 2026-12-20, PySide6 6.10.2]**
 - One file or folder at a time. PySide6's static `QFile.moveToTrash` answers only whether it worked; after `QFile(path).moveToTrash()`, `fileName()` is the path in the Trash. **[verified 2026-12-20, same]**
 
+## R_qt_fonts — Which fixed font does Qt give on GNOME, and does it follow GNOME's monospace font?
+
+- On GNOME Qt loads its gtk3 theme where `qt6-gtk-platformtheme` is installed, and `xdgdesktopportal` loads gtk3 too. **[verified 2026-12-20, Qt 6.10.2, mutter 50.1 headless, Ubuntu 26.04: `libqgtk3` and `libgtk-3` among the process's maps]**
+- `QFontDatabase.systemFont(FixedFont)` never follows GNOME's `monospace-font-name`: with it at Liberation Mono 17 and `font-name` at Ubuntu Sans 12, it was the family `monospace`, fontconfig's alias, DejaVu Sans Mono there, at 12 pt under gtk3 and `xdgdesktopportal`, and at 9 pt under Qt's own `gnome` theme, whatever GNOME said. A portal running changed nothing. **[verified 2026-12-20, same]**
+- The portal has it: `org.freedesktop.portal.Settings.ReadOne("org.gnome.desktop.interface", "monospace-font-name")` gave `'Liberation Mono 17'`. **[verified 2026-12-20, same, xdg-desktop-portal-gnome 50.0 and xdg-desktop-portal-gtk 1.15.3]**
+
 ## R_gtk_keys — Where do the keys go in a window of tabs with web pages?
 
 - `Adw.TabView` has keys of its own, all on by default, which it takes before a page in a tab sees them: Ctrl+Tab and Ctrl+Shift+Tab, Ctrl+Page Up and Down and Ctrl+Home and End, these four with Shift to move the tab, and Alt+0 to Alt+9. `shortcuts=NONE` turns them off. **[docs; verified 2026-12-14, libadwaita 1.10.0]**
