@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 
-from horda import process, ssh, tunnel
+from horda import ssh, tunnel
 from horda.boxes import VM
 from horda.code_server import app_port, can_listen
 from horda.guard import Guard
