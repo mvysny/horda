@@ -30,8 +30,10 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
   - Wails (Go): WebKitGTK on Linux.
   - Flutter: no official web view on Linux; third-party packages use WebKit or an early CEF.
   - Kotlin/Native: no binding to Chromium or Qt. Kotlin on the desktop means the JVM.
-  - Kotlin/JVM with JCEF and JediTerm: JetBrains' IDE stack, but JCEF's Chromium lags far
-    behind; a log from October 2025 shows Chromium 122.
+  - Kotlin/JVM with JCEF and JediTerm: JetBrains' IDE stack. A Kotlin compiler and XWayland
+    would do (owner, 2026-12-20), but JCEF draws a page either off-screen, copying every frame,
+    or as a native view over Swing, which smells of trouble; and its Chromium lags behind
+    Fedora's Qt WebEngine. See `Q_language`'s notes on the JVM.
   - C++ with Qt: the same stack as today minus Python. It removes no blocker and adds a compiler,
     a build step and crashes (`D_python`).
 - **Replace GLib with Qt, whichever contender wins** (owner, 2026-12-20): `Q_main_loop` is
@@ -39,9 +41,11 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
 - **Reviewable, not small** (owner, 2026-12-20): moved to AGENTS.md's promise "Reviewable before
   it runs" and `D_reviewable`. Being small is no longer a goal. The review stays, by the user or
   an agent, at any size: no PyPI or npm, no build step, every update a diff.
-- **If Electron, then TypeScript** rather than JavaScript. The rest of the codebase is typed
-  throughout, as `mypy --strict` is, and Electron's API and Orca's code are typed. Electron needs
-  a build step anyway, for bundling and packaging, so JavaScript would save nothing.
+- **If Electron, then typed throughout,** not plain JavaScript: TypeScript, or Kotlin/JS. The
+  rest of the codebase is typed throughout, as `mypy --strict` is, and Electron's API and Orca's
+  code are typed. Electron needs a build step anyway, for bundling and packaging, so JavaScript
+  would save nothing. The owner raised Kotlin/JS on 2026-12-20: if it is agreed on, the Electron
+  toolchain and a Kotlin compiler are acceptable. See `Q_kotlin_js`.
 
 This idea goes against things the project says today: AGENTS.md's "Linux everywhere … nothing is
 done for macOS or Windows", the README's "there is no support for macOS or Windows", and the
@@ -155,6 +159,10 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
   macOS as well as on Linux; in Qt 5.9's notes, Windows was the one left out. On a Mac it is
   Seatbelt rather than namespaces and seccomp, so `sandbox.problem` needs a check of its own.
   See `Q_sandbox_check`.
+- **Drawing**: Chromium draws through ANGLE on Metal into IOSurfaces, GPU memory that Qt Quick's
+  scene graph takes in and draws through RHI's Metal backend, so no frame passes through the CPU.
+  It has done so since Qt WebEngine 6.5.1; before, it forced OpenGL on macOS, which
+  `QSG_RHI_BACKEND=opengl` brings back.
 - **Security fixes**: how quickly do Chromium's fixes reach Homebrew's `qtwebengine`? Homebrew
   follows Qt's releases, so probably about as fast as Fedora. This would extend
   `R_qt_webengine_updates`.
@@ -183,7 +191,8 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
   - Python even does better on a Mac: Homebrew's Python running the checkout needs no code
     signing. An app handed out as a download, whether Electron, Rust, C++ or a packaged JVM app,
     has to be signed and notarized through Apple's paid developer program, or Gatekeeper warns
-    about it. What runs then is CI's build, not the code that was read.
+    about it. What runs then is CI's build, not the code that was read. A zip of jars is the
+    exception, as long as its native code comes some other way: see the JVM's notes below.
   - What Electron would give:
     - xterm.js with node-pty, VS Code's own terminal, the same on both systems. It's far better
       than pyte, and leaves no qtermwidget question. The terminal is where Python with Qt is
@@ -210,15 +219,24 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
   - What Electron would cost:
     - A complete rewrite: about 15,500 lines in `horda/`, and about 11,800 in the tests and
       `bin/`.
-    - Hundreds of npm packages, a build step, and an app of 100 MB or more. Those are what
-      `D_reviewable` rules out, size aside: a lock file of transitive npm packages can't be
-      reviewed as a diff, and what runs would be a build rather than the source. Choosing
-      Electron means revisiting `D_reviewable` first. Its threat stays whatever the stack, an
-      attacker in a VM who would most like to change Horda, so Electron would need other ways to
-      meet it, such as few dependencies, pinned and reviewed, and builds that anyone can
-      reproduce from the source. A bad package runs in the main process, past every sandbox.
+    - npm packages, a build step, and an app of 100 MB or more. The hundreds of packages come
+      with packaging: npm counts 277 for `electron-builder` and 49 for `@electron/packager`. A
+      hand-picked set is small: `electron` brings 13, and downloads Electron's binary; xterm.js
+      with its fit and WebGL addons 3, none with a dependency; `node-pty` 2 (`npm install
+      --dry-run`, 2026-12-20). Those are what `D_reviewable` rules out, size aside: a lock file
+      of transitive npm packages can't be reviewed as a diff, and what runs would be a build
+      rather than the source. Choosing Electron means revisiting `D_reviewable` first. Its threat
+      stays whatever the stack, an attacker in a VM who would most like to change Horda, so
+      Electron would need other ways to meet it, such as few dependencies, pinned and reviewed,
+      and builds that anyone can reproduce from the source. A bad package runs in the main
+      process, past every sandbox.
+    - node-pty is native code. 1.1.0 (MIT) ships prebuilt binaries for macOS and Windows; on
+      Linux its install compiles C++ with node-gyp, which needs a compiler, make and Python. It
+      stands on node-addon-api, Node's stable ABI, so one build should serve every Electron
+      version: to verify.
     - Signing and notarizing on a Mac, and Horda becoming a vendor that has to ship security
-      releases on time.
+      releases on time. Electron's own macOS build doesn't pass Gatekeeper either: Homebrew
+      disabled its `electron` cask on 2026-09-01, for `fails_gatekeeper_check`.
     - Its main process is Node with full rights. The code-server page has to stay in a sandboxed
       view without Node: well documented, but one wrong setting hands a VM the host. What a
       renderer sends the main process is the border then, and Chromium's sandbox doesn't guard it.
@@ -228,6 +246,41 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
   - Can Qt WebEngine run its network service in a process of its own, as Electron does?
     `QTWEBENGINE_CHROMIUM_FLAGS` turning off `NetworkServiceInProcess2` might; unverified. Its GPU
     thread is probably tied to Qt's own drawing.
+  - How fast pyte is, measured on the dev box with Python 3.14.4 and a 200×50 screen
+    (2026-12-20): 1.9 to 2.0 MB/s, for plain lines, coloured ones and full redraws as tmux sends
+    them alike, so 5.5 ms for a whole screen. Slow for a raw stream, but a terminal shows a VM's
+    tmux, which stops writing to a terminal that falls behind and later redraws it whole
+    (`tty_block_maybe` in tmux's `tty.c`), so pyte can take some 180 whole screens a second.
+    How fast `TerminalView` paints is not measured.
+  - Kotlin/JVM, looked into again on 2026-12-20; it stays out, see Decided:
+    - JCEF is Java's binding to CEF, Chromium built as a library. No JDK has it. JetBrains keeps
+      a fork (BSD), shipped in JetBrains Runtime's `jbr_jcef` builds and, since the IDEs' 2026.2,
+      in their bundled plugin "Web Browser (JCEF)". Its jars are on JetBrains' own Maven
+      repository; its native files come in JBR or JetBrains' tarballs. jcefmaven (Apache 2.0)
+      puts upstream's on Maven Central. Neither Fedora nor Homebrew has any of these, nor JBR,
+      JediTerm or pty4j.
+    - CEF follows Chrome within days: 158.0.8127.108 came on 2026-12-03, two days after Chrome's
+      158.0.8127.107. Its Java bindings don't. JetBrains' named Chromium 122 from 2024-02 to
+      2025-08, 137 from 2025-08, 144 from 2026-04, and 150.0.7871.129 from 2026-07; every build
+      since, the 2027.1 branch's of 2026-11-19 too, still names that one. jcefmaven had 141 on
+      2025-11-24, 143 on 2026-02-16, 146 on 2026-05-05 and 152 on 2026-09-30, and none since.
+      Fedora's Qt WebEngine 6.140.1 has Chrome's fixes up to 158 (`R_qt_webengine_updates`).
+    - Drawing: windowed, CEF puts a native view of its own into the window and Chromium draws to
+      the screen, but Swing's popups can't overlap it, and keys and focus are split between two
+      toolkits. Off-screen, the default in JetBrains' IDEs, Chromium hands over each frame's
+      pixels, and JCEF copies them into an image that Java2D draws: 21 MB a frame for a Retina
+      window of 2880×1800. CEF's wiki says off-screen drawing goes without accelerated
+      compositing.
+    - On Linux, OpenJDK's AWT speaks X11, so on GNOME it runs through XWayland. Native Wayland
+      (WLToolkit, from Project Wakefield) is only in JBR, the default in JetBrains' IDEs since
+      2026.1, and not in OpenJDK.
+    - A Mac takes a zip of jars without signing them: they aren't native code. JCEF's native
+      files and helper apps are. In a zip that a browser downloaded they carry the quarantine and
+      meet Gatekeeper; fetched while the app runs, as jcefmaven does, they carry none. Native
+      code on Apple Silicon needs at least an ad-hoc signature. To verify in the macOS VM.
+    - JediTerm parses in JIT-compiled Java, surely faster than pyte, but JetBrains has left it.
+      Its terminal draws through the IDE's editor since 2025.2, and since 2026-10 libghostty
+      parses and keeps the terminal's state, with JediTerm only a fallback.
   - Recommendation: stay on Python with Qt. Do `qt-instead-of-glib.md` first, as it helps Linux
     too, then the Mac spike. Reconsider Electron only if a terminal drawn with pyte turns out not
     good enough on a Mac. The wall around the page doesn't change that: Electron's is thicker, but
@@ -235,8 +288,35 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
   - Sources, 2026-12-20: electronjs.org/docs/tutorial/electron-timelines,
     releases.electronjs.org, endoflife.date/electron; v2.tauri.app/reference/webview-versions;
     pkg.go.dev's wails/v2/pkg/options/linux; pub.dev's webview_flutter_linux and
-    flutter_linux_webview; the JCEF version in a log on community.sonarsource.com,
-    "IntelliJ IDEA 2026.2 and 12.6.0.84973 compatibility issue".
+    flutter_linux_webview. For the JVM: JetBrains' JCEF versions, dated by their POMs in
+    packages.jetbrains.team's intellij-dependencies repository; github.com/JetBrains/jcef;
+    JetBrains Runtime's releases on GitHub; plugins.jetbrains.com/docs/intellij/
+    embedded-browser-jcef.html; jcefmaven's releases on GitHub; cef-builds.spotifycdn.com's
+    index.json; CEF's GeneralUsage wiki; openjdk.org/projects/wakefield; JetBrains' blog posts
+    "Wayland by default in 2026.1 EAP", "The reworked terminal becomes the default in 2025.2"
+    and "JetBrains Terminal now uses Ghostty" (2026-10). For Electron's packages: the npm
+    registry; formulae.brew.sh/api/cask/electron.json.
+- `Q_kotlin_js`: if Electron, TypeScript or Kotlin/JS? Found on 2026-12-20:
+  - JetBrains' kotlin-wrappers have `kotlin-electron`, which follows Electron's API
+    (2026.12.3-45.5.0 is Electron 45.5.0's), and `kotlin-node`, Node 24's. `kotlin-electron`
+    declares the npm package `electron` ^45.5.0, which Kotlin's Gradle plugin installs, and needs
+    `kotlin-js-plain-objects` and `seskar-core` at run time. There is none for xterm.js: its API
+    would be `external` declarations written by hand, as for anything else from npm.
+  - Kotlin's Gradle plugin downloads Node.js and Yarn unless told to use the computer's own
+    (`download = false`; `kotlin.js.yarn=false` for npm), and keeps their lock file in
+    `kotlin-js-store/`. It bundles a browser target, which the window's renderer would be, with
+    webpack, and tests a Node one with Mocha: npm packages that the build needs, not what runs.
+    Kotlin's docs don't say whether a renderer can go without webpack, as ES modules
+    (`useEsModules()`) that its page loads itself.
+  - TypeScript 7 is its compiler ported to Go: an npm package with a native binary for each
+    platform, 22 packages in all. Electron 45 runs Node 24.24, which runs TypeScript of erasable
+    syntax alone by stripping its types; if Electron's main process allows that, what runs there
+    is the source as read. To verify.
+  - Either way the renderer's code is built, by Kotlin/JS or by TypeScript's compiler.
+    `D_reviewable` would then ask that anyone can reproduce the build from the source.
+  - For Kotlin/JS: one language for the main process and the renderer, Kotlin's types, and
+    wrappers kept in step with Electron. For TypeScript: the language of Electron, xterm.js and
+    Orca, whose types come with them.
 - `Q_main_loop`: answered, (a), Qt in place of GLib; see `qt-instead-of-glib.md`. The rejected
   ways out were (b), pumping GLib's context from a `QTimer`, which delays every answer and keeps
   waking the computer, though it could still serve a quick Mac spike; and (c), GLib's loop on a
@@ -245,7 +325,9 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
   and readable, but the licence needs checking first: MacPorts says MIT, FreeBSD's port says
   LGPL 3. Or install them into a venv from PyPI, against the "nothing from PyPI" convention. Or
   wait for a Homebrew formula. Building qtermwidget 2 against Homebrew's Qt is possible, but it is
-  a build step, which the promise "no build step" rules out.
+  a build step, which the promise "no build step" rules out. Or libghostty, which parses for
+  JetBrains' terminal since 2026-10: a library with a C API, which ctypes could reach as it
+  reaches qtermwidget. Homebrew has only the Ghostty app, as a cask.
 - `Q_frame`: Qt 6.9's `ExpandedClientAreaHint` with `NoTitleBarBackgroundHint` keeps the Mac's
   own frame and traffic lights, and lets the tabs go into the title bar's space, kept out of the
   traffic lights' way by `QWindow.safeAreaMargins()`, as Safari and Chrome look. That means no
@@ -288,5 +370,11 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
   https://bugreports.qt.io/browse/QTBUG-137887
 - Qt WebEngine's sandbox on macOS: https://doc.qt.io/qt-5.9/qtwebengine-platform-notes.html,
   https://doc.qt.io/qt-6/qtwebengine-platform-notes.html
+- Qt WebEngine drawing through Metal:
+  https://www.qt.io/blog/new-graphics-integration-in-qt-webengine-6.6-and-even-6.5.1,
+  https://doc.qt.io/qt-6/qtwebengine-features.html
+- Kotlin/JS's Gradle plugin, its Node.js, Yarn and webpack:
+  https://kotlinlang.org/docs/js-project-setup.html, https://kotlinlang.org/docs/js-modules.html;
+  `kotlin-electron`'s package.json in its klib on Maven Central
 - Ubuntu's AppArmor profiles for Electron apps, unconfined with `userns` at each app's path:
   `/etc/apparmor.d` of Ubuntu 26.04, on the dev box
