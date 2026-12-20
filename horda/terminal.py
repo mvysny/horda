@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 import pyte
-from gi.repository import GLib, GLibUnix
+from PySide6.QtCore import QSocketNotifier
 from pyte import modes
 from pyte.screens import Char
 
@@ -481,7 +481,8 @@ class Program:
             pty.close()
             self._pty = None
             raise
-        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, self._pid, self._ended, pty)
+        pid = self._pid
+        _watch_child(pid, lambda status: self._ended(pid, status, pty))
 
     def write(self, data: bytes) -> None:
         """Types `data` to the program; dropped if no pty is there for it."""
@@ -546,7 +547,7 @@ class Terminal:
     however often it rang. `on_exit` is called once the program ended, after what it printed last
     is drawn, with its status as waitpid() gives it. `on_titled` is called with `title` once it
     changed. `on_dropped` as in Program. `on_status` and `on_outdated` as in StatusReader. Every
-    callback is on the main loop, GLib's, which is Qt's too.
+    callback is on Qt's main loop.
     """
 
     def __init__(
@@ -697,12 +698,15 @@ class _Pty:
             settings[3] &= ~termios.ECHO
             termios.tcsetattr(program_side, termios.TCSANOW, settings)
         self._unsent = bytearray()
-        self._sending: int | None = None
         self._on_readable = on_readable
         self._on_dropped = on_dropped
         self._dropped = False
-        self._reading: int | None = None
-        self._read(True)
+        # Read fires also once the pty hung up (R_pty).
+        self._reading = QSocketNotifier(self._fd, QSocketNotifier.Type.Read)
+        self._reading.activated.connect(self._readable)
+        self._sending = QSocketNotifier(self._fd, QSocketNotifier.Type.Write)
+        self._sending.setEnabled(False)
+        self._sending.activated.connect(self._send)
 
     def spawn(self, argv: list[str]) -> int:
         """Starts the program, in a session of its own, whose controlling terminal the pty is:
@@ -763,10 +767,9 @@ class _Pty:
             self._read(not paused)
 
     def close(self) -> None:
-        for source in (self._reading, self._sending):
-            if source is not None:
-                GLib.source_remove(source)
-        self._reading = self._sending = None
+        # Before the fd closes: a number that another file may get next.
+        self._reading.setEnabled(False)
+        self._sending.setEnabled(False)
         if self._program_side is not None:
             os.close(self._program_side)
             self._program_side = None
@@ -775,44 +778,52 @@ class _Pty:
             self._fd = -1
 
     def _read(self, on: bool) -> None:
-        if on and self._reading is None:
-            condition = GLib.IOCondition.IN | GLib.IOCondition.HUP | GLib.IOCondition.ERR
-            self._reading = GLibUnix.fd_add_full(
-                GLib.PRIORITY_DEFAULT, self._fd, condition, self._readable
-            )
-        elif not on and self._reading is not None:
-            GLib.source_remove(self._reading)
-            self._reading = None
+        self._reading.setEnabled(on)
 
-    def _readable(self, fd: int, condition: GLib.IOCondition) -> bool:
-        if self._on_readable():
-            return self._reading is not None  # unless paused meanwhile
-        self._reading = None
-        return False
+    def _readable(self) -> None:
+        if not self._on_readable():
+            self._reading.setEnabled(False)  # the pty has no more
 
-    def _send(self) -> bool:
+    def _send(self) -> None:
         """As much as the pty takes; the rest once it takes more."""
         while self._unsent and self._fd >= 0:
             try:
                 sent = os.write(self._fd, self._unsent)
             except BlockingIOError:
-                if self._sending is None:
-                    self._sending = GLibUnix.fd_add_full(
-                        GLib.PRIORITY_DEFAULT, self._fd, GLib.IOCondition.OUT, self._writable
-                    )
-                return True
+                self._sending.setEnabled(True)
+                return
             except OSError as e:
                 logging.getLogger(__name__).info("keys lost, as the pty is gone: %s", e)
                 self._unsent.clear()
             else:
                 del self._unsent[:sent]
-        return False
+        self._sending.setEnabled(False)
 
-    def _writable(self, fd: int, condition: GLib.IOCondition) -> bool:
-        if self._send():
-            return True
-        self._sending = None
-        return False
+
+_watched: set[QSocketNotifier] = set()
+"""Each program's watch until it ended: one that nothing holds is collected, and never fires."""
+
+
+def _watch_child(pid: int, on_end: Callable[[int], None]) -> None:
+    """Calls `on_end` once the program ended, with its status as waitpid() gives it, and reaps it,
+    also once nobody waits for its end any more. Through a pidfd, which is readable once the
+    program ended (D_qt_not_glib, R_pty)."""
+    pidfd = os.pidfd_open(pid)
+    watch = QSocketNotifier(pidfd, QSocketNotifier.Type.Read)
+
+    def ended() -> None:
+        watch.setEnabled(False)
+        _watched.discard(watch)
+        os.close(pidfd)
+        try:
+            _, status = os.waitpid(pid, 0)  # at once: the program ended
+        except ChildProcessError:
+            logging.getLogger(__name__).warning("%d was reaped by somebody else", pid)
+            return
+        on_end(status)
+
+    watch.activated.connect(ended)
+    _watched.add(watch)
 
 
 @dataclass(frozen=True)

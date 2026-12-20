@@ -127,13 +127,13 @@ project. The less a VM holds, the less an accident in it can cost.
 On your computer, from your distribution's own packages. On Fedora:
 
 ```
-sudo dnf install python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte qtermwidget openssh-clients fzf
+sudo dnf install python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte python3-jeepney qtermwidget openssh-clients fzf
 ```
 
 On Ubuntu 26.04:
 
 ```
-sudo apt install python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland qt6-svg-plugins python3-yaml python3-pyte libqtermwidget6-2 openssh-client fzf libglib2.0-bin
+sudo apt install python3-pyside6.qtwebenginewidgets qt6-wayland qt6-svg-plugins python3-yaml python3-pyte python3-jeepney libqtermwidget6-2 openssh-client fzf
 ```
 
 Choose Fedora if you can, and keep it up to date. A code tab's page is the VM's to write, and Qt
@@ -304,8 +304,8 @@ Host web
 - **Files**, F in the action menu, copies files between this computer and a VM, as Krusader or
   Midnight Commander does: the VM on the left, this computer on the right, in the folder of the tab
   you are in, or in the VM's home folder from its row in Projects. F5 copies to the other pane what
-  is marked, or else what the cursor is on, F6 moves it, and F8 deletes it, on this computer into
-  the Trash. F3 shows a file's text; Horda opens no file. The `⇄` turns the right pane to the VM
+  is marked, or else what the cursor is on, F6 moves it, and F8 deletes it for good, once you said
+  yes. F3 shows a file's text; Horda opens no file. The `⇄` turns the right pane to the VM
   too, and the VM then copies by itself. Files dropped on the VM's pane from another app are copied
   there. Links stay behind on the way to or from this computer, and no file from a VM is executable
   here. To copy from one VM to another, copy to this computer first.
@@ -360,8 +360,8 @@ then `git log -p HEAD..origin/master`, then `git merge`.
 On Fedora Workstation 45 or later, or Ubuntu 26.04, with the packages of "Install" and these:
 
 ```
-sudo dnf install python3-pytest python3-mypy ruff mutter dbus-daemon openssh-server tmux fish curl
-sudo apt install python3-pytest mypy mutter dbus-daemon openssh-server tmux fish curl
+sudo dnf install python3-pytest python3-mypy ruff python3-gobject mutter dbus-daemon openssh-server tmux fish curl
+sudo apt install python3-pytest mypy python3-gi mutter dbus-daemon openssh-server tmux fish curl
 ```
 
 Then:

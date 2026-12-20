@@ -4,32 +4,30 @@ answers after it."""
 import logging
 from collections.abc import Callable
 
-from gi.repository import Gio, GLib
+from PySide6.QtCore import QTimer
+
+from horda import dbus
 
 _LOGIND = "org.freedesktop.login1"
 
 
 def watch(on_woken: Callable[[], None]) -> Callable[[], None]:
-    """Calls `on_woken` each time this computer has woken up, on GTK's main loop. Returns what
-    stops it. Without logind, as in a container, it never calls.
+    """Calls `on_woken` each time this computer has woken up, on the main loop. Returns what stops
+    it. Without logind, as in a container, it never calls.
     """
     try:
-        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
-    except GLib.Error as e:
-        logging.getLogger(__name__).info("no wake-ups to watch for: %s", e.message)
+        bus = dbus.shared("SYSTEM")
+    except OSError as e:
+        logging.getLogger(__name__).info("no wake-ups to watch for: %s", e)
         return lambda: None
 
-    def signalled(*args: object) -> None:
-        parameters = args[5]
-        assert isinstance(parameters, GLib.Variant)
-        if not parameters.unpack()[0]:  # true before the suspend, false after it
+    def signalled(signal: dbus.Signal) -> None:
+        if not signal.body[0]:  # true before the suspend, false after it
             on_woken()
 
-    subscription = bus.signal_subscribe(
-        _LOGIND, f"{_LOGIND}.Manager", "PrepareForSleep", "/org/freedesktop/login1",
-        None, Gio.DBusSignalFlags.NONE, signalled,
-    )  # fmt: skip
-    return lambda: bus.signal_unsubscribe(subscription)
+    return bus.subscribe(
+        _LOGIND, f"{_LOGIND}.Manager", "PrepareForSleep", "/org/freedesktop/login1", signalled
+    )
 
 
 class Quiet:
@@ -40,26 +38,18 @@ class Quiet:
     seconds (R_ssh_master). Every callback is on the main loop."""
 
     def __init__(self, seconds: int, on_quiet: Callable[[], None]) -> None:
-        self._seconds = seconds
-        self._on_quiet = on_quiet
-        self._source = 0
+        self._timer = QTimer(singleShot=True, interval=seconds * 1000)
+        self._timer.timeout.connect(on_quiet)
 
     @property
     def waiting(self) -> bool:
         """Whether it waits for the connection to say something."""
-        return bool(self._source)
+        return self._timer.isActive()
 
     def woken(self) -> None:
-        if not self._source:
-            self._source = GLib.timeout_add_seconds(self._seconds, self._quiet)
+        if not self._timer.isActive():
+            self._timer.start()
 
     def heard(self) -> None:
         """The connection said something, or is gone: nothing more to wait for."""
-        if self._source:
-            GLib.source_remove(self._source)
-            self._source = 0
-
-    def _quiet(self) -> bool:
-        self._source = 0
-        self._on_quiet()
-        return False  # once
+        self._timer.stop()

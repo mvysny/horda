@@ -3,7 +3,7 @@
 from collections.abc import Callable
 
 from PySide6.QtCore import QCoreApplication, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QKeyEvent, QPainter, QPixmap, QShowEvent
+from PySide6.QtGui import QColor, QIcon, QKeyEvent, QPainter, QPixmap, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -107,6 +107,14 @@ class _Themes(QListWidget):
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         self.in_sight()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        """Keeps the theme that is chosen whole in sight: the page settles its size after the
+        list is shown, and the preview's with the font's."""
+        super().resizeEvent(event)
+        chosen = self.currentItem()
+        if chosen is not None and not chosen.isHidden():
+            self.scrollToItem(chosen, QAbstractItemView.ScrollHint.EnsureVisible)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         held = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier

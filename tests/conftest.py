@@ -29,6 +29,10 @@ _RUNS_TMUX = tempfile.mkdtemp(prefix="horda-tmux-")
 os.environ["TMUX_TMPDIR"] = _RUNS_TMUX
 os.environ.pop("TMUX", None)
 
+# Qt opens a link with the first program it finds, and keeps that one: the tools' folder of
+# whichever test came first, gone by the next. So the browser's stand-in, whatever the PATH.
+os.environ["DEFAULT_BROWSER"] = str(Path(__file__).parent / "bin" / "browser")
+
 # The tests run where pages have no whole sandbox, in podman or CI as root or natively on Ubuntu:
 # only the tests of the check look. See design/testing.md.
 os.environ[sandbox.SKIP] = "1"

@@ -18,7 +18,6 @@ from PySide6.QtWidgets import QLineEdit
 from horda.copying import Answer, Choice, Job, Stopped
 from horda.files import (
     MOST_SHOWN,
-    TRASHED_AT_ONCE,
     FilesError,
     Here,
     Kind,
@@ -229,12 +228,14 @@ def test_refuses_a_folder_into_itself_and_a_copy_onto_itself(vm, sides):
     assert tree(mine) == {b"src": None, b"src/file": b"x"}
 
 
-def test_deletes_in_the_vm_but_never_what_a_link_leads_to(vm, sides):
+@pytest.mark.parametrize("in_vm", [True, False])
+def test_deletes_for_good_but_never_what_a_link_leads_to(vm, sides, in_vm):
     mine, theirs = sides
     make(mine, {b"kept": b"x"})
     make(theirs, {each + b"/in": b"x" for each in ODD})
     os.symlink(mine, theirs + b"/link")
-    Job(never).delete(vm, [theirs + b"/" + name for name in os.listdir(theirs)])
+    side = vm if in_vm else Here()
+    Job(never).delete(side, [theirs + b"/" + name for name in os.listdir(theirs)])
     assert tree(theirs) == {} and tree(mine) == {b"kept": b"x"}
 
 
@@ -432,21 +433,21 @@ def test_what_is_private_stays_so_on_the_other_side(vm, sides, to_vm):
     os.chmod(mine + b"/shut", 0o755)  # for pytest to take it away
 
 
-def test_a_stop_holds_for_the_trash_too(sides):
+def test_a_stop_holds_for_deleting_on_this_computer_too(sides):
     mine, _ = sides
-    trashed: list[int] = []
+    deleted: list[bytes] = []
     job = Job(never)
 
-    class Trashing(Here):
-        def trash(self, paths: list[bytes]) -> None:
-            trashed.append(len(paths))
+    class Deleting(Here):
+        def delete(self, path: bytes) -> None:
+            deleted.append(path)
             job.stop()
 
-    paths = [mine + b"/%d" % count for count in range(TRASHED_AT_ONCE + 1)]
+    paths = [mine + b"/1", mine + b"/2"]
     for _ in range(2):  # in the middle, and then before it begins
         with pytest.raises(Stopped):
-            job.delete(Trashing(), paths)
-    assert trashed == [TRASHED_AT_ONCE]
+            job.delete(Deleting(), paths)
+    assert deleted == [mine + b"/1"]
 
 
 def test_says_no_number_where_the_vm_does_the_work(vm, sides):

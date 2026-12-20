@@ -102,7 +102,12 @@ test waited, in a copy of the checkout, before changing anything.
   full runs on 2026-12-17, beside a gate in a container.
 - `test_a_page_asks_nobody_while_ssh_is_down`: once in those 6, something connected to the test's
   listener on the page's port while ssh was down, which would have got the page's cookie. Who is
-  still unseen: maybe a page of another run, as all runs' VMs had the same ports then.
+  still unseen: maybe a page of another run, as all runs' VMs had the same ports then. Again on
+  2026-12-20, once in three gates in CI's image with `QT_NO_GLIB=1`, where a container's network
+  is its own, so no other run's page: not alone, twice, in its file or in the next gate.
+- `test_a_vm_without_a_colour_gets_none_the_next_time`: in CI's image with `QT_NO_GLIB=1` on
+  2026-12-20, once in a run of its file: the menu that picks a VM's colour, and "No colour" wasn't
+  picked 5 s later. Not in the two whole gates under `QT_NO_GLIB=1` around it.
 - `test_enter_picks_a_line_and_the_menu_opens_the_preferences`: in CI's Fedora job on 2026-12-17,
   the `x` typed once the preferences were closed never reached the page. Alt+T's menu had opened
   them over the page. It didn't happen again in 37 runs in CI's image on two CPUs, nor in 50

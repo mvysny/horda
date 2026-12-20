@@ -1,22 +1,17 @@
 """A desktop's notification server on the tests' own D-Bus, as GNOME Shell is one on a desktop's:
 what Horda asks of it, and a user's click on a notification."""
 
-import os
 from dataclasses import dataclass
+from typing import Any
 
-from gi.repository import Gio, GLib
+from jeepney import DBusAddress, HeaderFields, Message, new_error, new_method_return, new_signal
 
+from horda.dbus import Bus, Reply
 from horda.notices import PATH, SERVER
+from tests.desktop import wait_until
 
-_INTERFACE = f"""<node><interface name="{SERVER}">
-  <method name="Notify">
-    <arg type="s" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="in"/>
-    <arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="as" direction="in"/>
-    <arg type="a{{sv}}" direction="in"/><arg type="i" direction="in"/>
-    <arg type="u" direction="out"/>
-  </method>
-  <method name="CloseNotification"><arg type="u" direction="in"/></method>
-</interface></node>"""
+_SIGNATURES = {"Notify": "susssasa{sv}i", "CloseNotification": "u"}
+"""What each method takes, as GNOME Shell's server says it: GDBus refuses a call of other types."""
 
 _DO_NOT_QUEUE, _PRIMARY_OWNER = 4, 1
 """RequestName's flag and answer, from the D-Bus spec."""
@@ -32,7 +27,8 @@ class Notification:
     title: str
     body: str
     actions: list[str]
-    hints: dict[str, object]
+    hints: dict[str, tuple[str, Any]]
+    """Each hint's type, as D-Bus writes it, and its value."""
     sender: str
 
 
@@ -42,16 +38,8 @@ class NotificationServer:
     in that order."""
 
     def __init__(self) -> None:
-        flags = (
-            Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
-            | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
-        )
-        self._bus = Gio.DBusConnection.new_for_address_sync(
-            os.environ["DBUS_SESSION_BUS_ADDRESS"], flags, None, None
-        )
-        interface = Gio.DBusNodeInfo.new_for_xml(_INTERFACE).interfaces[0]
-        self._object = self._bus.register_object(PATH, interface, self._called, None, None)
-        (answer,) = self._call("RequestName", GLib.Variant("(su)", (SERVER, _DO_NOT_QUEUE)))
+        self._bus = Bus("SESSION", on_call=self._called)
+        (answer,) = self._ask("RequestName", "su", (SERVER, _DO_NOT_QUEUE))
         assert answer == _PRIMARY_OWNER, "another notification server is on the tests' bus"
         self.shown: dict[int, Notification] = {}
         self.closed: list[int] = []
@@ -59,9 +47,8 @@ class NotificationServer:
         """How many notifications it was sent."""
 
     def stop(self) -> None:
-        self._call("ReleaseName", GLib.Variant("(s)", (SERVER,)))
-        self._bus.unregister_object(self._object)
-        self._bus.close_sync(None)
+        self._ask("ReleaseName", "s", (SERVER,))
+        self._bus.close()
 
     def only(self) -> Notification:
         """The one notification that is open."""
@@ -71,39 +58,42 @@ class NotificationServer:
     def click(self, notification: Notification, token: str) -> None:
         """What GNOME Shell does as the user clicks a notification that has a default action: it
         gives the app a token for the focus, tells of the click, and closes the notification."""
-        given = GLib.Variant("(us)", (notification.id, token))
-        self._signal(notification, "ActivationToken", given)
-        clicked = GLib.Variant("(us)", (notification.id, "default"))
-        self._signal(notification, "ActionInvoked", clicked)
+        self._signal(notification, "ActivationToken", "us", (notification.id, token))
+        self._signal(notification, "ActionInvoked", "us", (notification.id, "default"))
         del self.shown[notification.id]
-        closed = GLib.Variant("(uu)", (notification.id, _DISMISSED))
-        self._signal(notification, "NotificationClosed", closed)
+        self._signal(notification, "NotificationClosed", "uu", (notification.id, _DISMISSED))
 
-    def _called(self, *args: object) -> None:
-        sender, method, parameters, invocation = args[1], args[4], args[5], args[6]
-        assert isinstance(sender, str) and isinstance(parameters, GLib.Variant)
-        assert isinstance(invocation, Gio.DBusMethodInvocation)
-        if method == "Notify":
-            app, replaces, _, title, body, actions, hints, _ = parameters.unpack()
+    def _called(self, call: Message) -> None:
+        fields = call.header.fields
+        method, sender = fields.get(HeaderFields.member), fields[HeaderFields.sender]
+        signature = fields.get(HeaderFields.signature, "")
+        if _SIGNATURES.get(method) != signature:
+            said = f"{method} takes ({_SIGNATURES.get(method)}), not ({signature})"
+            self._bus.send(new_error(call, "org.freedesktop.DBus.Error.InvalidArgs", "s", (said,)))
+        elif method == "Notify":
+            app, replaces, _, title, body, actions, hints, _ = call.body
             assert replaces == 0
             self.sent += 1
             shown = Notification(self.sent, app, title, body, actions, hints, sender)
             self.shown[shown.id] = shown
-            invocation.return_value(GLib.Variant("(u)", (shown.id,)))
+            self._bus.send(new_method_return(call, "u", (shown.id,)))
         else:
-            (closed,) = parameters.unpack()
+            (closed,) = call.body
             self.closed.append(closed)
             self.shown.pop(closed, None)
-            invocation.return_value(None)
+            self._bus.send(new_method_return(call))
 
-    def _signal(self, notification: Notification, name: str, parameters: GLib.Variant) -> None:
+    def _signal(self, notification: Notification, name: str, signature: str, body: tuple) -> None:
         """To the app that sent the notification alone, as GNOME Shell sends it."""
-        self._bus.emit_signal(notification.sender, PATH, SERVER, name, parameters)
+        signal = new_signal(DBusAddress(PATH, interface=SERVER), name, signature, body)
+        signal.header.fields[HeaderFields.destination] = notification.sender
+        self._bus.send(signal)
 
-    def _call(self, method: str, parameters: GLib.Variant) -> tuple[object, ...]:
-        answer = self._bus.call_sync(
-            "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method,
-            parameters, None, Gio.DBusCallFlags.NONE, 5000, None,
-        )  # fmt: skip
-        unpacked: tuple[object, ...] = answer.unpack()
-        return unpacked
+    def _ask(self, method: str, signature: str, body: tuple) -> tuple[Any, ...]:
+        """Of the bus itself."""
+        replies: list[Reply] = []
+        bus = "org.freedesktop.DBus"
+        self._bus.call(bus, "/org/freedesktop/DBus", bus, method, signature, body, replies.append)
+        wait_until(lambda: replies)
+        assert replies[0].error is None, replies[0].error
+        return replies[0].body

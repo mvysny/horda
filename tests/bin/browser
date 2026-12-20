@@ -1,0 +1,4 @@
+#!/bin/bash
+# Stands in for the normal browser, which Qt would start through xdg-open: `DEFAULT_BROWSER`, which
+# Qt takes before anything else, names this, see tests/conftest.py.
+echo "open $*" >> "$FAKE_BOXES/opened"

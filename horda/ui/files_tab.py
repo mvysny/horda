@@ -10,8 +10,7 @@ from functools import cache, partial
 from pathlib import Path
 from queue import SimpleQueue
 
-from gi.repository import GLib
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QIcon, QKeyEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
@@ -362,8 +361,11 @@ class FilesTab(QWidget):
 
     def _last_here(self) -> bytes:
         """Where this computer's pane was last, or else in Downloads, or the home folder."""
-        downloads = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
-        usual = os.fsencode(downloads or Path.home())
+        downloads = QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.DownloadLocation
+        )
+        # Qt names ~/Downloads also where there is none, when the user's folders name no other.
+        usual = os.fsencode(downloads if os.path.isdir(downloads) else Path.home())
         try:
             last = state.read(self._state_path).files_here
         except StateError as e:
@@ -456,10 +458,8 @@ class FilesTab(QWidget):
         if not chosen or not self._ready(pane):
             return
         paths = [pane.path(each) for each in chosen]
-        if pane.remote:
-            title, text = f"Delete {_what(chosen)} in {self.vm.label}?", "Gone for good."
-        else:
-            title, text = f"Move {_what(chosen)} to the Trash?", "On this computer."
+        place = f"in {self.vm.label}" if pane.remote else "on this computer"
+        title = f"Delete {_what(chosen)} {place}?"
 
         def go() -> None:
             side = self._side(pane)
@@ -468,7 +468,7 @@ class FilesTab(QWidget):
             pane.unmark()
             self._run("Deleting", "deleted", lambda job: job.delete(side, paths))
 
-        self._ask(title, f"{text} From {pane.where}", "Delete", go)
+        self._ask(title, f"Gone for good. From {pane.where}", "Delete", go)
 
     def _rename(self) -> None:
         pane, entry = self.active, self.active.current

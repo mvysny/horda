@@ -1,6 +1,6 @@
+import ctypes
 import time
 
-from gi.repository import GLib
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QWidget
 
@@ -27,6 +27,15 @@ from tests.window import (
 APP_ID = "local.HordaTest"
 """The tests' desktop entry, which the notifications name, see tests/conftest.py."""
 
+_LIBC = ctypes.CDLL(None)
+_LIBC.getenv.restype = ctypes.c_char_p
+
+
+def c_getenv(name: str) -> bytes | None:
+    """The variable as C's environment has it, which Qt changes and os.environ doesn't see."""
+    value: bytes | None = _LIBC.getenv(name.encode())
+    return value
+
 
 def test_sends_plain_text_one_for_each_tab_and_takes_them_back(state_path, notification_server):
     problems: list[str] = []
@@ -41,7 +50,7 @@ def test_sends_plain_text_one_for_each_tab_and_takes_them_back(state_path, notif
         "Fix <b>cart</b> & more",
         "web · ~/R&amp;D &lt;x&gt;",
     )
-    assert shown.hints == {"desktop-entry": APP_ID, "urgency": 1}
+    assert shown.hints == {"desktop-entry": ("s", APP_ID), "urgency": ("y", 1)}
     assert shown.actions[0] == "default"
     # However often a tab rang, one; another tab's comes beside it.
     notices.send("shop", "again", "web", clicks.append)
@@ -75,7 +84,7 @@ def test_a_critical_one_is_kept_and_counts_from_the_next(state_path, notificatio
     assert state.read(state_path).bell_notices_critical
     notices.send("shop", "Shop", "web", lambda token: None)
     wait_until(lambda: notification_server.shown)
-    assert notification_server.only().hints["urgency"] == 2
+    assert notification_server.only().hints["urgency"] == ("y", 2)
     notices.set_on(False)
     assert not Notices(state_path, APP_ID, lambda problem: None).on
     notices.send("cart", "Cart", "web", lambda token: None)
@@ -105,7 +114,7 @@ def test_a_bell_while_another_app_has_the_focus_shows_a_notification_until_horda
     wait_until(lambda: notification_server.shown)
     shown = notification_server.only()
     assert (shown.title, shown.body) == ("Fix <b>cart</b>", "web · ~/work/shop")
-    assert shown.hints == {"desktop-entry": APP_ID, "urgency": 1}
+    assert shown.hints == {"desktop-entry": ("s", APP_ID), "urgency": ("y", 1)}
     # However often it rang, one.
     ring(boxes, vm)
     wait_until(lambda: terminal(window).count("\n42") == 3)
@@ -164,7 +173,7 @@ def test_a_click_on_the_notification_shows_its_tab_and_asks_for_the_focus_with_i
     wait_until(lambda: tab_order(window)[2] == "[>_ shop]")
     # The token went to Qt's Wayland, which asked for the focus with it and took it out of the
     # environment, C's: os.environ only copied it as Python started. See R_gnome_notifications.
-    wait_until(lambda: GLib.getenv(TOKEN) is None)
+    wait_until(lambda: c_getenv(TOKEN) is None)
     other.close()
     wait_until(lambda: has_keys(window))
     wait_until(lambda: ringing(window) == [])
@@ -192,7 +201,7 @@ def test_the_switches_count_from_the_next_bell_and_are_kept(
     wait_until(lambda: QGuiApplication.focusWindow() is other.windowHandle())
     ring(boxes, vm)
     wait_until(lambda: notification_server.shown)
-    assert notification_server.only().hints["urgency"] == 2
+    assert notification_server.only().hints["urgency"] == ("y", 2)
     other.close()
     wait_until(lambda: has_keys(window))
     wait_until(lambda: not notification_server.shown)

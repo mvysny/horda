@@ -18,7 +18,7 @@ from horda import state
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen
 from horda.colours import PALETTE
 from horda.recent import Opened
-from horda.terminal_style import desktop_font
+from horda.terminal_style import FALLBACK_FONT
 from horda.ui.link_popup import LinkPopup
 from horda.ui.qterm_view import QTermView
 from horda.ui.terminal_view import TerminalView
@@ -1181,6 +1181,10 @@ def test_a_theme_that_is_gone_is_the_default_and_one_that_can_not_be_kept_says_s
     preferences_closed(window)
 
 
+MONOSPACE = ("Adwaita Mono", "DejaVu Sans Mono", "Ubuntu Sans Mono")
+"""Monospace families of which CI's Fedora has the first two, and its Ubuntu the last two."""
+
+
 def test_every_terminal_has_the_font_that_the_user_picks(
     boxes, open_window, desktop, code_server, state_path
 ):
@@ -1190,41 +1194,48 @@ def test_every_terminal_has_the_font_that_the_user_picks(
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shell = shown(window)
-    assert shell.font_description == desktop_font()  # GNOME's, until the user picks another
+    assert shell.font_description == FALLBACK_FONT  # until the user picks another
     desktop.press("Alt+Home")
     open_preferences(window, desktop)
-    assert preview(window).font_description == desktop_font()
+    assert preview(window).font_description == FALLBACK_FONT
     # Only monospace fonts, and typing picks the first that starts so, at once.
     families = next(w for w in widgets(window) if isinstance(w, QFontComboBox))
     listed = [families.itemText(i) for i in range(families.count())]
     assert "DejaVu Sans Mono" in listed and "Noto Sans" not in listed
-    # GNOME's font is another, as on a desktop: else typing picks nothing new. See ci.yml.
-    assert families.currentText() != "DejaVu Sans Mono", "the desktop lacks GNOME's own font"
+    # A family other than the fallback's, which the picker shows: ci.yml installs two of these.
+    # Its first word only: a space opens the list.
+    shows = families.currentText()
+    word = next(
+        n.split()[0] for n in MONOSPACE if n in listed and not shows.startswith(n.split()[0])
+    )
+    size = int(FALLBACK_FONT.rsplit(" ", 1)[1])
     families.setFocus()
     wait_until(lambda: focus() is families)
-    desktop.type("dejavu")
-    wait_until(lambda: shell.font_description == "DejaVu Sans Mono 11")
-    assert preview(window).font_description == "DejaVu Sans Mono 11"
-    assert state.read(state_path).font == "DejaVu Sans Mono 11"
+    desktop.type(word.lower())
+    wait_until(lambda: shell.font_description != FALLBACK_FONT)
+    picked = families.currentText()
+    assert picked.startswith(word) and shell.font_description == f"{picked} {size}"
+    assert preview(window).font_description == f"{picked} {size}"
+    assert state.read(state_path).font == f"{picked} {size}"
     # The size is next to it, in points.
     desktop.press("Tab")
     desktop.press("Up")
-    wait_until(lambda: shell.font_description == "DejaVu Sans Mono 12")
-    assert preview(window).font_description == "DejaVu Sans Mono 12"
-    assert state.read(state_path).font == "DejaVu Sans Mono 12"
+    wait_until(lambda: shell.font_description == f"{picked} {size + 1}")
+    assert preview(window).font_description == f"{picked} {size + 1}"
+    assert state.read(state_path).font == f"{picked} {size + 1}"
     desktop.press("Escape")
     preferences_closed(window)
     # A new terminal has the font, and so has every terminal once Horda starts again.
     desktop.press("Alt+1")
     new_terminal(window, desktop)
     wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
-    assert shown(window).font_description == "DejaVu Sans Mono 12"
+    assert shown(window).font_description == f"{picked} {size + 1}"
     close(window)
     window = open_window()
     wait_until(lambda: len(tab_order(window)) == 4, 10)
     desktop.press("Alt+2")
     wait_until(lambda: prompted(window))
-    assert shown(window).font_description == "DejaVu Sans Mono 12"
+    assert shown(window).font_description == f"{picked} {size + 1}"
 
 
 def open_preferences(window: Window, desktop: Desktop) -> None:
