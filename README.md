@@ -125,13 +125,13 @@ project. The less a VM holds, the less an accident in it can cost.
 On your computer, from your distribution's own packages. On Fedora:
 
 ```
-sudo dnf install python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte qtermwidget openssh-clients fzf
+sudo dnf install python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte python3-jeepney qtermwidget openssh-clients fzf
 ```
 
 On Ubuntu 26.04:
 
 ```
-sudo apt install python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland qt6-svg-plugins python3-yaml python3-pyte libqtermwidget6-2 openssh-client fzf libglib2.0-bin
+sudo apt install python3-pyside6.qtwebenginewidgets qt6-wayland qt6-svg-plugins python3-yaml python3-pyte python3-jeepney libqtermwidget6-2 openssh-client fzf
 ```
 
 Choose Fedora if you can, and keep it up to date. A code tab's page is the VM's to write, and Qt
@@ -354,8 +354,8 @@ then `git log -p HEAD..origin/master`, then `git merge`.
 On Fedora Workstation 45 or later, or Ubuntu 26.04, with the packages of "Install" and these:
 
 ```
-sudo dnf install python3-pytest python3-mypy ruff mutter dbus-daemon openssh-server tmux fish
-sudo apt install python3-pytest mypy mutter dbus-daemon openssh-server tmux fish
+sudo dnf install python3-pytest python3-mypy ruff python3-gobject mutter dbus-daemon openssh-server tmux fish
+sudo apt install python3-pytest mypy python3-gi mutter dbus-daemon openssh-server tmux fish
 ```
 
 Then:

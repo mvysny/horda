@@ -137,6 +137,7 @@ as they change by the week.
 - Ruby: neither distribution packages a binding for Qt. `ruby-qt6` on RubyGems, one maintainer's, has gems for Qt WebEngine's core and widgets, built against the system's Qt 6 with Rice; 6.3.0 came out on 2026-07-21. Nothing binds qtermwidget for Ruby. **[verified 2026-12-15, rubygems.org, the project's GitHub, `dnf repoquery`, `apt-cache`]**
 - Fedora 45's Qt WebEngine 6.140.0 is Chromium 140 by its user agent, `Chrome/140.0.0.0`; Ubuntu 26.04's, with PySide6 6.10.2, is Chromium 134. **[verified 2026-12-15, `rpm -q`, `navigator.userAgent`]**
 - On Linux Qt's event loop is GLib's: the dispatcher is `QPAEventDispatcherGlib`, under Wayland and offscreen alike, and GLib's timeouts and Gio's subprocesses call back in a Qt app that runs no GLib loop of its own. `QT_NO_GLIB` would turn that off. **[verified 2026-12-15, Qt 6.12.1, PySide6 6.12.1]**
+- With `QT_NO_GLIB=1` the dispatcher is Qt's own, `QUnixEventDispatcherQPA`, on Wayland too, and Qt WebEngine loads a page and runs its script as on GLib's. **[verified 2026-12-20, Qt 6.10.2, mutter 50.1 headless]**
 - An application-wide event filter written in Python, `QApplication.installEventFilter`, crashes PySide as soon as a `QWebEngineView` takes the focus: the filter is handed Qt Quick's own objects inside Qt WebEngine, and PySide, making a wrapper for one, sets a property on it, which sends the filter another event. **[verified 2026-12-15, PySide6 6.12.1, a segfault in `__dynamic_cast` under `PySide::getWrapperForQObject`]**
 - A filter on a window's `QWindow` gets every key and click of the window before its widgets do, also those that go on to a web page, and can keep them from the page. **[verified 2026-12-15, Qt 6.12.1, mutter 51.2]**
 - The first `QWebEngineView` in a widget window makes Qt destroy the window's `QWindow` and make another, the window hidden and shown again, with `WinIdChange` in between: a filter on the old one is gone. A `QRhiWidget` in the window before it is first shown, hidden, or `QT_WIDGETS_RHI=1`, keeps the first one. **[verified 2026-12-15, Qt 6.12.1]**
@@ -200,6 +201,20 @@ as they change by the week.
 - `QToolButton.showMenu()` runs the menu in a loop of its own, `QMenu.exec()`, and returns once the menu closed: 0.53 s and 0.48 s for a menu that a timer closed after 0.5 s. **[verified 2026-12-17, Qt 6.10.2 and 6.12.1, offscreen]**
 - Space on a button whose menu opens at once (`InstantPopup`): in Qt 6.10.2 the key's `keyPressEvent` runs that loop, and returns only once the menu closed, 0.53 s; in 6.12.1 it returns at once, 0.01 s. A test that holds Space until the menu shows, in a loop of its own, then waits under the menu's loop, which waits for the test's next key. **[verified 2026-12-17, same, and the C stack of the test that hung on Ubuntu 26.04]**
 - `QMenu.popup()` shows the menu and returns at once. **[docs]**
+
+## R_qt_process — What does `QProcess` do with a program's stdin, its signals, its files and its end?
+
+- With `setStandardInputFile`, Qt opens the file in the app's own process, before the child runs the program: `strace -f` showed the `openat` in the parent, and `cat` read a file removed as soon as `start()` returned. **[verified 2026-12-20, Qt 6.10.2]**
+- A program that isn't there: `errorOccurred(FailedToStart)` comes after `start()` returned, with "Child process set up failed: execve: No such file or directory", and no `finished`. **[verified 2026-12-20, same]**
+- Qt sets SIGPIPE back to its default in the child even without flags; `ResetSignalHandlers` sets back the others too, among them SIGXFSZ, which Python ignores. GLib's spawn set back SIGPIPE, not SIGXFSZ. **[verified 2026-12-20, Qt 6.10.2 and 6.12.1, GLib 2.88.0]**
+- `CloseFileDescriptors` closes in the child every file above stderr, inheritable or not. **[verified 2026-12-20, same]**
+- A `QProcess` that Python collects while its program runs kills the program and waits for it. **[docs: `QProcess::~QProcess`]** At the interpreter's end it emits `finished` as it goes, into a slot of Python's that finds it half gone: "Internal C++ object (PySide6.QtCore.QProcess) already deleted". **[verified 2026-12-20, PySide6 6.10.2]**
+
+## R_qt_standard_paths — Does `QStandardPaths` give GLib's folders?
+
+- With the XDG variables set, and with them unset, it gives GLib's state, data and cache folders, and Downloads as `user-dirs.dirs` names it; with `XDG_RUNTIME_DIR` set, the same runtime folder. **[verified 2026-12-20, Qt 6.10.2, GLib 2.88.0]**
+- Without `XDG_RUNTIME_DIR` its runtime folder is `/tmp/runtime-$USER`, which it makes, where GLib's is the cache folder; with no `user-dirs.dirs`, its Downloads is `~/Downloads`, there or not, where GLib names none. **[verified 2026-12-20, same]**
+- `GenericStateLocation` came with Qt 6.7. **[docs]**
 
 ## R_qt_open_url — What does `QDesktopServices.openUrl` do with a web address on Linux, and does the browser come to the front?
 
@@ -333,7 +348,8 @@ as they change by the week.
 - A session leader that opens a tty without `O_NOCTTY`, and has no controlling terminal yet, gets it as its controlling terminal. **[docs: credentials(7), open(2)]**
 - `posix_spawn` carries out the attributes, `POSIX_SPAWN_SETSID` among them, before the file actions. **[docs: posix_spawn(3), which lists the session among neither]** A pty's other side that a file action opens by its name is then the program's terminal: it gets SIGWINCH when the pty's size changes, and `ps -o tty=` names it. **[verified 2026-12-16, glibc on Fedora 45, `tests/test_terminal.py`]**
 - Python ignores SIGPIPE and SIGXFSZ, and a program that it starts inherits that unless they are set back to their defaults, as subprocess's `restore_signals` does. **[docs: Python's `subprocess`]**
-- `GLibUnix.fd_add_full` is there in GLib 2.88 and 2.90; `GLib.unix_fd_add_full` warns that it is deprecated in PyGObject 3.58. **[verified 2026-12-16, Ubuntu 26.04, Fedora 45]**
+- A `QSocketNotifier` that reads the pty fires also once every program in it ended, and reading then fails with `EIO`; under GLib's loop and under Qt's own, `QT_NO_GLIB=1`. **[verified 2026-12-20, Qt 6.10.2, Linux 7.0]**
+- A pidfd, `os.pidfd_open`, turns readable once the program ended, and a `QSocketNotifier` on it fires, before the pty's hang-up or after it; `waitpid` then reaps the program at once. **[verified 2026-12-20, same]**
 - A pty that is canonical, with `ECHO` off, keeps a line typed into it before any program reads; a program that switches it to raw mode then reads the line, Enter as `\n`, and also half a line. **[verified 2026-12-15, Linux 7.0]**
 
 ## R_shell_folder — How can a program find out where a shell in another terminal is?

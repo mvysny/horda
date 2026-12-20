@@ -99,8 +99,8 @@ better (`D_own_launcher`), as a measure of what a VM can reach, not of what a pe
 
 The program is mostly glue between ssh, the VMs and its window, so a high-level language fits, and
 the host should need nothing beyond its distribution's packages. PySide6 is Qt's own binding, with
-Qt WebEngine and type stubs, and PyGObject GNOME's, for GLib and Gio; Fedora and Ubuntu package both
-(`R_qt_webengine`), and a script needs no build step, so what runs on the host is what was read.
+Qt WebEngine and type stubs; Fedora and Ubuntu package it (`R_qt_webengine`), and a script needs no
+build step, so what runs on the host is what was read.
 Python was chosen while Horda was on GTK, and held through the move to Qt (`D_qt_webengine`).
 
 Why not C++, Qt's own language, or Vala, made for GTK: each needs a compiler, development packages
@@ -128,11 +128,11 @@ of Horda, and Qt's is better on every count.
 
 What it costs. A Qt view can't sit in a GTK window (`R_qt_webengine`), so the whole window is Qt:
 the title bar, Alt+T's menu, Projects, the preferences and the terminals. VTE, GTK's alone, gave
-way to qtermwidget and Horda's own drawing (`D_qtermwidget`). GLib and Gio stay for the rest, as
-Qt's event loop on Linux is GLib's, and Python stays, as both distributions package PySide6 with Qt
-WebEngine (`R_qt_webengine`, `D_python`). Qt has traps of its own, which AGENTS.md's invariants
-keep: an event filter for the whole app crashes PySide, and a window's first web view gives it
-another `QWindow` (`R_qt_webengine`).
+way to qtermwidget and Horda's own drawing (`D_qtermwidget`). GLib and Gio stayed for the rest, as
+Qt's event loop on Linux is GLib's, until Qt took their place too (`D_qt_not_glib`). Python stays,
+as both distributions package PySide6 with Qt WebEngine (`R_qt_webengine`, `D_python`). Qt has
+traps of its own, which AGENTS.md's invariants keep: an event filter for the whole app crashes
+PySide, and a window's first web view gives it another `QWindow` (`R_qt_webengine`).
 
 The cost that weighs most: the page engine is where a VM's code runs on the host, as code-server's
 page is the VM's to write. Chromium runs a page in a process of its own, in its sandbox, as WebKitGTK
@@ -176,6 +176,58 @@ need has waited behind a switch, off by default, since 2022 (`R_webkit_code_serv
 tried least in WebKit, would bring the next gap. Why not a switch between the two engines: as they
 can't share a window, it would be two Hordas, each to review, test and keep alike, with twice the
 code between the VMs and the host (`D_own_launcher`).
+
+## D_qt_not_glib — Why do Qt and jeepney do what GLib and Gio did?
+
+Horda had PySide6 for the window and PyGObject's GLib and Gio for the rest: running programs, the
+ptys, timers, D-Bus and the user's folders. That worked only because Qt's event loop on Linux is
+GLib's (`R_qt_webengine`); on a Mac it is Cocoa's, and none of it would run. The owner's call,
+2026-12-20, whatever language Horda has on a Mac: Qt does it all. One binding and one loop, and
+types, which PyGObject has none of. GLib's library stays in the process, as Qt links it; what went
+is PyGObject and the `gio` command. The gate passes with `QT_NO_GLIB=1`, under which Qt runs a loop
+of its own on Linux, the nearest Linux gets to a Mac (`R_qt_webengine`).
+
+What took each one's place, and why that rather than another:
+
+- **Programs:** `QProcess`. A program's stdin comes from a file in the runtime folder, as it came
+  from one in memory: through a pipe, a program that ends without reading it all makes the writing
+  fail, and what it said about why may be lost. Qt opens the file before `start()` returns, so the
+  file goes right after (`R_qt_process`). Why not `subprocess` with notifiers of Horda's own: it
+  would have to reap its children itself, beside Qt's own reaping.
+- **The ptys:** `QSocketNotifier`s, whose read fires on the hang-up too, and a program's end
+  through a pidfd (`R_pty`). Why not a SIGCHLD handler: where there is no pidfd, as on a Mac, Qt
+  reaps its own children with one, which Python's would take over. Why not `QProcess` for a pty's
+  program: it can't make the pty the program's controlling terminal, so `posix_spawnp` stays.
+- **One Horda for each user:** a `QLocalServer` in the runtime folder, which only the user may
+  enter; a bare name would put the socket in `/tmp`, for every user. A bus name was taken at once
+  or not at all, a socket isn't: a lock, from the look for a first start until it listens, keeps
+  two that start together from both staying, and the first start takes over a socket that a crash
+  left. Qt listens only once the application is there, after the look for a first start; the lock
+  covers what lies between.
+- **Links:** `QDesktopServices.openUrl`, which hands the browser a token for the focus, so a
+  browser already running comes to the front, where after `gio open` it stayed behind. What it
+  costs: Qt never learns whether the address opened, only whether it found a program to open it
+  with, so a link that didn't open says no more why (`R_qt_open_url`).
+- **The Trash:** `QFile.moveToTrash`, one file at a time. It answers that it moved a file that it
+  could only link into the Trash, and finds no name that isn't UTF-8, which `gio trash` took:
+  Horda checks for both, and says so (`R_qt_trash`). Why not the Trash spec by hand: a second copy
+  of what Qt does, and a Mac's Trash is another.
+- **Folders:** `QStandardPaths`, which gives GLib's folders, the state file's above all
+  (`R_qt_standard_paths`).
+- **D-Bus:** jeepney, joined to Qt's loop by `horda.dbus`. Why not QtDBus: PySide6's sends every
+  number as a signed one, which the notification server refuses (`R_pyside_dbus`); Ubuntu would
+  also have needed a package of its own for it. Why not `busctl` through `process`: the server
+  tells of a click to the connection that sent the notification, which `busctl` ends at once. A
+  wake is still logind's `PrepareForSleep`, the owner's call: exact and at once, where a clock that
+  jumped would be a guess, and Linux's alone, as D-Bus is; a Mac needs another way either way.
+- **The terminals' font:** GNOME's monospace font isn't Qt's to give (`R_qt_fonts`), and the owner
+  decided that Horda doesn't look for it: until the user picks one in the preferences, it is
+  `FALLBACK_FONT`. Why not the portal or `gsettings`: a desktop's setting is one more thing to
+  read, Linux's alone, for a choice that the preferences make once.
+
+The tests' D-Bus partners, the notification server, logind and mutter's RemoteDesktop, speak
+jeepney too, so the tests need no GLib loop. PyGObject stays for one test alone, as a development
+package: it reads Horda's desktop entry as GIO does, the strongest check there is.
 
 ## D_virsh_over_ssh — Why run `virsh` on the box over ssh rather than use libvirt's own remote access?
 
@@ -557,7 +609,8 @@ drag, and what opens is what the user saw where they let go. A double click open
 The address is found by how it looks, in the text that the screen shows, so what opens is what the
 user read. Only `http` and `https`, as from a page (`D_links`): another scheme goes to whatever
 program on this computer took it, with the VM's words, and `file:` would name a file of this
-computer, not of the VM. The address goes to `gio open` as an argument, never through a shell. Why
+computer, not of the VM. The address goes to the program that opens it as an argument, never
+through a shell (`R_qt_open_url`). Why
 no time limit, as a page has: the click on the very text is the user's, in Horda's own widget, and a
 program in the VM can't click.
 

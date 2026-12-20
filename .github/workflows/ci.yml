@@ -19,6 +19,7 @@ jobs:
     # fonts are the terminals': without one, Qt's fallback is a wider, proportional font, and a
     # long line that a test looks for whole wraps. Adwaita's icons are the tabs', which a test
     # draws; the other packages' dependencies bring them too, but nothing says they always will.
+    # PyGObject is a test's, which reads Horda's desktop entry as GIO does.
     - name: Install Fedora's packages
       run: >
         dnf -y install --setopt=install_weak_deps=False
@@ -58,7 +59,7 @@ jobs:
         apt-get update && apt-get install -y --no-install-recommends
         python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml python3-pyte libqtermwidget6-2
         python3-jeepney
-        openssh-client fzf libglib2.0-bin openssh-server python3-pytest mypy mutter dbus-daemon
+        openssh-client fzf openssh-server python3-pytest mypy mutter dbus-daemon
         ca-certificates git findutils diffutils fish procps tmux fonts-dejavu-mono adwaita-icon-theme
         qt6-svg-plugins fonts-ubuntu
 

@@ -701,7 +701,7 @@ class _Pty:
         self._on_readable = on_readable
         self._on_dropped = on_dropped
         self._dropped = False
-        # Read also fires once the pty hung up, as GLib's IN | HUP did (R_pty).
+        # Read fires also once the pty hung up (R_pty).
         self._reading = QSocketNotifier(self._fd, QSocketNotifier.Type.Read)
         self._reading.activated.connect(self._readable)
         self._sending = QSocketNotifier(self._fd, QSocketNotifier.Type.Write)
@@ -807,7 +807,7 @@ _watched: set[QSocketNotifier] = set()
 def _watch_child(pid: int, on_end: Callable[[int], None]) -> None:
     """Calls `on_end` once the program ended, with its status as waitpid() gives it, and reaps it,
     also once nobody waits for its end any more. Through a pidfd, which is readable once the
-    program ended: not a SIGCHLD handler, which would take Qt's own, where Qt has one."""
+    program ended (D_qt_not_glib, R_pty)."""
     pidfd = os.pidfd_open(pid)
     watch = QSocketNotifier(pidfd, QSocketNotifier.Type.Read)
 

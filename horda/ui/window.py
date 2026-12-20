@@ -286,8 +286,8 @@ class Window(QWidget):
     def bug(
         self, kind: type[BaseException], error: BaseException, traceback: TracebackType | None
     ) -> None:
-        """For sys.excepthook, which PySide and PyGObject call with what a slot, an event's method
-        or a callback raised and nothing caught, and then go on: logged whole, and said in a toast,
+        """For sys.excepthook, which PySide calls with what a slot, an event's method or a
+        callback raised and nothing caught, and then goes on: logged whole, and said in a toast,
         one at a time, as a bug in drawing would come again with every frame. What isn't an
         Exception, such as Ctrl+C in the terminal that started Horda, goes on to Python's."""
         if not issubclass(kind, Exception):

@@ -189,9 +189,7 @@ def _run(
         process.setStandardInputFile(QProcess.nullDevice())
         process.start()
     else:
-        # Not a pipe: if the program ends without reading it all, writing to that fails, and what
-        # it said about the reason may be lost. Qt opens the file as start() starts the program,
-        # so it may go right after.
+        # Not a pipe; gone once start() returned, as Qt opened it (D_qt_not_glib, R_qt_process).
         runtime = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.RuntimeLocation)
         with tempfile.NamedTemporaryFile(dir=runtime or None, prefix="horda-stdin-") as file:
             file.write(stdin)
