@@ -121,18 +121,29 @@ def screen_rows(text: str, columns: int, lines: int, width: Width) -> list[list[
     return [row + [" "] * (columns - len(row)) for row in rows[:lines]]
 
 
+_PRIVATE_USE = 29
+"""utf8proc's `UTF8PROC_CATEGORY_CO`."""
+
+
 @functools.cache
-def _glibc_width() -> Width | None:
-    """glibc's `wcwidth`, which qtermwidget measures the characters with, in the locale that it
-    measures them in, this process's; None where it measures them with utf8proc, a build option of
-    its, or where there is no glibc."""
+def _width() -> Width | None:
+    """How qtermwidget measures a character's cells, its `konsole_wcwidth`: with utf8proc where it
+    was built with that, as Ubuntu's is, and a private-use character as one cell; else with glibc's
+    `wcwidth`, in the locale that it measures them in, this process's (R_qtermwidget). None where
+    there is neither."""
     try:
-        with open("/proc/self/maps", encoding="utf-8") as maps:
-            if "utf8proc" in maps.read():
-                return None
+        # Finds what qtermwidget itself is linked to, so utf8proc only if it measures with that.
+        library = ctypes.CDLL(LIBRARY)
+        if hasattr(library, "utf8proc_charwidth"):
+            charwidth, category = library.utf8proc_charwidth, library.utf8proc_category
+            for function in (charwidth, category):
+                function.restype, function.argtypes = _INT, [ctypes.c_int32]
+            return lambda character: (
+                1 if category(ord(character)) == _PRIVATE_USE else int(charwidth(ord(character)))
+            )
         wcwidth = ctypes.CDLL(None).wcwidth
     except (OSError, AttributeError) as e:
-        logging.getLogger(__name__).info("no wcwidth to lay qtermwidget's text out with: %s", e)
+        logging.getLogger(__name__).info("no way to lay qtermwidget's text out: %s", e)
         return None
     wcwidth.restype, wcwidth.argtypes = _INT, [ctypes.c_wchar]
     return lambda character: int(wcwidth(character))
@@ -339,7 +350,7 @@ class QTermWidget:
         """What the screen shows, cell by cell, see `screen_rows`, where it keeps no history,
         `set_history_size(0)`, which `text` would hold before it. None where that can't be told
         for sure."""
-        width = _glibc_width()
+        width = _width()
         columns, lines = self.screen_size()
         if width is None or not lines:
             return None

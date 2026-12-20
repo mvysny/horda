@@ -89,6 +89,8 @@ added in Horda by its hostname. A box needs:
 - [code-server](https://github.com/coder/code-server), running as a service of the user that ssh logs
   in as, with the settings below,
 - `tmux`, which every terminal runs in; from 3.9 on, the tabs show what an agent does,
+- `curl`, which tells code-server to open a file whose path you click in a terminal; most systems
+  have it,
 - if you want their tabs, [lazygit](https://github.com/jesseduffield/lazygit) and
   [Claude Code](https://claude.com/claude-code), where the login shell finds them; and `git`, for
   the worktrees.
@@ -235,6 +237,9 @@ Host web
   out, and its Open button opens it. An address with anything funny in it, such as a user name
   before its host or characters that turn text around, opens not at all; the popup says why. With
   Shift, a link whose text is its very address opens at once.
+- **A file's path in a terminal,** such as that of a picture Claude Code made, opens in the IDE tab
+  of the terminal's group with Shift and a click, and Horda shows that tab. The path starts at `/`
+  or `~/`; with `:42` after it, the editor goes to that line. The file can be anywhere in the VM.
 - **A VM's state** is the icon in front of it: a green ▶ while it runs, a grey ■ while it is off,
   and its name dimmed, a grey ⏸ while it is paused or shutting down.
 - **Start** a VM with the Start in its row. Its folders can be found as soon as it answers.
@@ -355,8 +360,8 @@ then `git log -p HEAD..origin/master`, then `git merge`.
 On Fedora Workstation 45 or later, or Ubuntu 26.04, with the packages of "Install" and these:
 
 ```
-sudo dnf install python3-pytest python3-mypy ruff mutter dbus-daemon openssh-server tmux fish
-sudo apt install python3-pytest mypy mutter dbus-daemon openssh-server tmux fish
+sudo dnf install python3-pytest python3-mypy ruff mutter dbus-daemon openssh-server tmux fish curl
+sudo apt install python3-pytest mypy mutter dbus-daemon openssh-server tmux fish curl
 ```
 
 Then:

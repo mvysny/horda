@@ -557,9 +557,9 @@ drag, and what opens is what the user saw where they let go. A double click open
 The address is found by how it looks, in the text that the screen shows, so what opens is what the
 user read. Only `http` and `https`, as from a page (`D_links`): another scheme goes to whatever
 program on this computer took it, with the VM's words, and `file:` would name a file of this
-computer, not of the VM. The address goes to `gio open` as an argument, never through a shell. Why
-no time limit, as a page has: the click on the very text is the user's, in Horda's own widget, and a
-program in the VM can't click.
+computer, not of the VM: so that one opens in the VM, as a path does (`D_open_paths`). The address
+goes to `gio open` as an argument, never through a shell. Why no time limit, as a page has: the
+click on the very text is the user's, in Horda's own widget, and a program in the VM can't click.
 
 What text puts around an address is left out, as Alacritty leaves it out: a full stop or a comma
 after it, a closing bracket that nothing in it opened, quotes; and the lines of a program's boxes.
@@ -584,10 +584,10 @@ tab closes the popup. A Shift+click on a link whose text is its very address ope
 address: the user read what opens.
 
 Anything funny in the address, and nothing opens: the popup says what is funny and spells nothing
-out. Funny is a scheme other than `http` and `https`; a control character, a bidi control or any
-other that turns text around or isn't seen; a user name before the host, as in
-`https://github.com@evil.example/`, which hides the host; a host beyond ASCII, which may look like
-another; an address too long to read (`horda.links.judge`).
+out. Funny is a scheme other than `http` and `https`, but for a file's (`D_open_paths`); a control
+character, a bidi control or any other that turns text around or isn't seen; a user name before the
+host, as in `https://github.com@evil.example/`, which hides the host; a host beyond ASCII, which may
+look like another; an address too long to read (`horda.links.judge`).
 
 tmux passes such a link on only to a terminal that says it has them, so Horda says so for its own
 client alone, `tmux -T hyperlinks attach-session`: the server's options stay as they are, and the
@@ -607,6 +607,55 @@ there. So it opens as an app's page from code-server does (`D_app_ports`), at a 
 forwarded to the app's: the port, checked to be one, is all of the address that goes into a
 command, and the rest follows it, `https` too for an app that speaks TLS. The VM's forwards are held
 by its terminals as well as its pages: a terminal often outlives the page it was opened from.
+
+## D_open_paths — Why does a Shift+click on a path in a terminal open the file in the IDE tab, told to code-server through its sockets?
+
+Claude Code names the files it made, above all pictures in its temp folder, as plain text. To see
+one, the user copied the path, went to the IDE tab, pressed Ctrl+O and pasted it. Shift and a click
+do that now, as on a web address (`D_terminal_links`), and Horda shows the IDE tab of the terminal's
+group, which it opens if the group has none. That is Horda's to do (`D_purpose`): code-server opens
+the file, but only Horda knows which tab belongs to the terminal. The owner's call, 2026-12-20.
+
+**What counts as a path:** text from the root, in some folder there, or from `~/`, found by how it
+looks; a line after it, `:42`, is where the editor goes. Only the VM knows whether the file is there,
+so Horda asks it after the click, with the name as base64, and a toast says if it isn't. That also
+settles a path that Claude Code wrapped itself, with a margin: Horda asks for the two lines read as
+one, and then for the line alone. Why no relative paths: from which folder is a guess, see
+`design/ideas/open-paths.md`. Why no popup first, as for a link that a program set: the file opens
+in the VM that named it, in an editor that the VM shows anyway, so a misleading one costs nothing.
+So a link that a program set to a `file:` address opens there too, with Shift at once, and never
+reaches a program on this computer, where it would name another file.
+
+qtermwidget looks for addresses, not for paths, so in its terminals Horda finds them in the text
+itself, laid out cell by cell as for the links (`horda.ui.qtermwidget.screen_rows`), and the pointer
+alone shows one: the underline is qtermwidget's to draw.
+
+**Why through code-server's sockets.** Each of its windows has one that takes the file as JSON,
+which is how `code-server <file>` works in a terminal, and code-server says which window shows a
+folder (`R_code_server_windows`). `curl` in the VM sends it, over the terminals' connection, with all
+names on its stdin. Why not keys sent to the page, Ctrl+O or Ctrl+P and then the path: where the user
+gave the key to another command, as IntelliJ's keys do, the path would be typed into whatever has the
+focus, such as the file being edited. The owner's call. Why not an extension: nothing of Horda's is
+installed in a VM. Why not the page's JavaScript: VS Code's commands are in there, but its module
+doesn't give them out. Why not the page's address, which can name a file to open: the page loads
+anew, and the window's other editors are gone, an unsaved one among them. Why not `code-server
+<file>` itself: it picks the window by the file's own folder, so a picture in `/tmp` opens in
+whichever window came last, and it fails on a name with a `#`.
+
+**Why the search for the window is as long as it is** (`horda.opening.find_window`). code-server
+names the newest of the windows that show the folder or one above it, so for a worktree inside its
+project it may name the project's; and after a resume, when every page comes anew, which is newer is
+chance. With no such window it names any. Horda tells these apart by an entry of its own, which it
+puts into code-server's list for the length of one `curl`, and looks past a window that hides
+another by having that one's entry show nothing for as long. The list is in code-server's memory
+alone, and as it was afterwards. Why not go by the tabs that Horda has: a window stays listed for
+hours after its page is gone, also from Horda's last run, and the user's own browser may have some.
+That is also why a tab that is yet to load looks first which window the folder has, and then waits
+for another. What stays: a click within seconds of a page's coming back, as after a resume, may go to
+the window before it, and nothing opens; the next click does.
+
+These requests are code-server's own, not documented, and may change with it: then a bar above the
+page says what went wrong, and Ctrl+O is still there.
 
 ## D_terminal_tmux — Why is a terminal a tmux session, why does it take only Horda's tmux keys, and why does closing its tab end it?
 
