@@ -195,12 +195,12 @@ class Job:
             self._command(vm, rest, reversed(emptied))
 
     def delete(self, side: Here | There, paths: list[bytes]) -> None:
-        """With all that is in them: on this computer into the Trash, in a VM for good."""
+        """With all that is in them, for good, on either side."""
         self.progress.files = None
         if isinstance(side, Here):
             for path in paths:
                 self._go_on()
-                side.trash(path)
+                side.delete(path)
         else:
             self._command(side, "xargs -0 -r rm -rf --", paths)
 

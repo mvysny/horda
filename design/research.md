@@ -236,14 +236,6 @@ as they change by the week.
 - It finds the program once, by its whole path, and keeps it for the process: once that program was gone, with another first on the PATH, it still answered `True` and nothing opened; `DEFAULT_BROWSER` set by then changed nothing. **[verified 2026-12-20, Qt 6.10.2, mutter 50.1 headless]**
 - `True` says only that it has a program to start, which it starts later, once the compositor answered for the token; whether the browser opened the address it never learns. The offscreen platform opens nothing, and answers `False`. **[verified 2026-12-20, same]**
 
-## R_qt_trash — Where does `QFile.moveToTrash` put a file, and when does it say so wrongly?
-
-- A file on the disk of `$XDG_DATA_HOME` goes into `$XDG_DATA_HOME/Trash/files`, with its `.trashinfo` in `Trash/info`, as the freedesktop.org Trash spec has it; a folder goes whole. **[verified 2026-12-20, Qt 6.10.2, Ubuntu 26.04]**
-- A file on another disk goes into `.Trash-$uid` at the top of that disk, made if there is none: one in `/tmp`, a tmpfs, with `XDG_DATA_HOME` in the home folder, went to `/tmp/.Trash-1000`. `gio trash` refuses a file in `/tmp`: "Trashing on system internal mounts is not supported". **[verified 2026-12-20, same, GLib 2.88.0]**
-- A file in a folder that may not be written: it answered `true`, and the file stayed in its folder, with a hard link to it in the Trash and its `.trashinfo` beside; `errorString()` said "Unknown error". `gio trash` refuses it: "Permission denied". Alike on tmpfs and ext4. **[verified 2026-12-20, same]**
-- A name that isn't UTF-8 it doesn't find: `false`, "No such file or directory". **[verified 2026-12-20, PySide6 6.10.2]**
-- One file or folder at a time. PySide6's static `QFile.moveToTrash` answers only whether it worked; after `QFile(path).moveToTrash()`, `fileName()` is the path in the Trash. **[verified 2026-12-20, same]**
-
 ## R_qt_fonts — Which fixed font does Qt give on GNOME, and does it follow GNOME's monospace font?
 
 - On GNOME Qt loads its gtk3 theme where `qt6-gtk-platformtheme` is installed, and `xdgdesktopportal` loads gtk3 too. **[verified 2026-12-20, Qt 6.10.2, mutter 50.1 headless, Ubuntu 26.04: `libqgtk3` and `libgtk-3` among the process's maps]**

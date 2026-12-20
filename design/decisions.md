@@ -208,10 +208,8 @@ What took each one's place, and why that rather than another:
   browser already running comes to the front, where after `gio open` it stayed behind. What it
   costs: Qt never learns whether the address opened, only whether it found a program to open it
   with, so a link that didn't open says no more why (`R_qt_open_url`).
-- **The Trash:** `QFile.moveToTrash`, one file at a time. It answers that it moved a file that it
-  could only link into the Trash, and finds no name that isn't UTF-8, which `gio trash` took:
-  Horda checks for both, and says so (`R_qt_trash`). Why not the Trash spec by hand: a second copy
-  of what Qt does, and a Mac's Trash is another.
+- **The Trash:** none. `gio trash` went, and Files deletes for good on this computer too
+  (`D_files_tab`).
 - **Folders:** `QStandardPaths`, which gives GLib's folders, the state file's above all
   (`R_qt_standard_paths`).
 - **D-Bus:** jeepney, joined to Qt's loop by `horda.dbus`. Why not QtDBus: PySide6's sends every
@@ -911,6 +909,9 @@ the VM's pane. Why not both panes local: Krusader does that, and far more. Why n
 two VMs have no way to log in to each other, and Horda gives them none (`D_vm_keys`), so each copy
 would go through Horda, and the tab would belong to no VM; two copies by way of this computer do the
 same.
+
+**F8 deletes for good, in either pane,** once the user said yes to a question that names the side
+and the folder: the owner's call, 2026-12-20. A VM has no Trash, so the key does the same in both.
 
 **While it copies, a card lies over the panes,** for that tab alone: a `QDialog` would hold up every
 tab. So one copy at a time in a tab, with no queue. Enter doesn't stop it, and at the question

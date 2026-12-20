@@ -326,15 +326,13 @@ def test_renames_makes_folders_and_deletes(boxes, open_window, desktop, code_ser
     confirm(window, desktop, "Delete docs in web?")
     wait_until(lambda: names(tab.left) == ["final", "taken"])
     assert not (shop / "docs").exists()
-    # On this computer, into the Trash, the tests' own: one on another disk would be at its top.
-    data = Path(os.environ["XDG_DATA_HOME"])
-    assert os.stat(here).st_dev == os.stat(data.parent).st_dev
+    # On this computer, for good too.
     desktop.press("Tab")
     put_on(tab.right, "old")
     desktop.press("F8")
-    confirm(window, desktop, "Move old to the Trash?")
+    confirm(window, desktop, "Delete old on this computer?")
     wait_until(lambda: names(tab.right) == [])
-    assert (data / "Trash/files/old").read_text() == "z"
+    assert not (here / "old").exists()
 
 
 def test_f3_shows_text_and_refuses_what_is_binary(boxes, open_window, desktop, code_server, here):

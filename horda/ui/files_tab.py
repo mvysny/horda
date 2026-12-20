@@ -458,10 +458,8 @@ class FilesTab(QWidget):
         if not chosen or not self._ready(pane):
             return
         paths = [pane.path(each) for each in chosen]
-        if pane.remote:
-            title, text = f"Delete {_what(chosen)} in {self.vm.label}?", "Gone for good."
-        else:
-            title, text = f"Move {_what(chosen)} to the Trash?", "On this computer."
+        place = f"in {self.vm.label}" if pane.remote else "on this computer"
+        title = f"Delete {_what(chosen)} {place}?"
 
         def go() -> None:
             side = self._side(pane)
@@ -470,7 +468,7 @@ class FilesTab(QWidget):
             pane.unmark()
             self._run("Deleting", "deleted", lambda job: job.delete(side, paths))
 
-        self._ask(title, f"{text} From {pane.where}", "Delete", go)
+        self._ask(title, f"Gone for good. From {pane.where}", "Delete", go)
 
     def _rename(self) -> None:
         pane, entry = self.active, self.active.current

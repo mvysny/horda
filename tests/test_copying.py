@@ -228,12 +228,14 @@ def test_refuses_a_folder_into_itself_and_a_copy_onto_itself(vm, sides):
     assert tree(mine) == {b"src": None, b"src/file": b"x"}
 
 
-def test_deletes_in_the_vm_but_never_what_a_link_leads_to(vm, sides):
+@pytest.mark.parametrize("in_vm", [True, False])
+def test_deletes_for_good_but_never_what_a_link_leads_to(vm, sides, in_vm):
     mine, theirs = sides
     make(mine, {b"kept": b"x"})
     make(theirs, {each + b"/in": b"x" for each in ODD})
     os.symlink(mine, theirs + b"/link")
-    Job(never).delete(vm, [theirs + b"/" + name for name in os.listdir(theirs)])
+    side = vm if in_vm else Here()
+    Job(never).delete(side, [theirs + b"/" + name for name in os.listdir(theirs)])
     assert tree(theirs) == {} and tree(mine) == {b"kept": b"x"}
 
 
@@ -431,60 +433,21 @@ def test_what_is_private_stays_so_on_the_other_side(vm, sides, to_vm):
     os.chmod(mine + b"/shut", 0o755)  # for pytest to take it away
 
 
-def trash_of_the_tests(here: bytes) -> bytes:
-    """The Trash of the tests' own XDG_DATA_HOME: one for a file on another disk is at its top."""
-    data = os.fsencode(os.environ["XDG_DATA_HOME"])
-    assert os.stat(here).st_dev == os.stat(os.path.dirname(data)).st_dev
-    return data + b"/Trash"
-
-
-def test_the_trash_is_where_the_spec_has_it_but_for_a_name_that_isnt_utf8(sides):
-    """Qt finds no file whose name isn't UTF-8 (R_qt_trash): an error, and it stays."""
+def test_a_stop_holds_for_deleting_on_this_computer_too(sides):
     mine, _ = sides
-    trash = trash_of_the_tests(mine)
-    make(mine, {b"stale": b"z", b"odd-\xff": b"x"})
-    Here().trash(mine + b"/stale")
-    with open(trash + b"/files/stale", "rb") as trashed:
-        assert trashed.read() == b"z"
-    with open(trash + b"/info/stale.trashinfo", "rb") as info:
-        assert b"\nPath=" + mine + b"/stale\n" in info.read()
-    with pytest.raises(FilesError, match="a name that isn't UTF-8 can't go to the Trash"):
-        Here().trash(mine + b"/odd-\xff")
-    assert tree(mine) == {b"odd-\xff": b"x"}
-
-
-@pytest.mark.skipif(os.geteuid() == 0, reason="root takes a file out of any folder")
-def test_a_file_that_cant_leave_its_folder_is_an_error_and_not_in_the_trash(sides):
-    """Qt answers that it moved it, where it only linked it into the Trash (R_qt_trash)."""
-    mine, _ = sides
-    trash = trash_of_the_tests(mine)
-    make(mine, {b"shut/kept": b"y"})
-    os.chmod(mine + b"/shut", 0o555)
-    try:
-        with pytest.raises(FilesError, match="kept: it can't be taken out of its folder"):
-            Here().trash(mine + b"/shut/kept")
-    finally:
-        os.chmod(mine + b"/shut", 0o755)
-    assert tree(mine) == {b"shut": None, b"shut/kept": b"y"}
-    names = {*os.listdir(trash + b"/files"), *os.listdir(trash + b"/info")}
-    assert not any(name.startswith(b"kept") for name in names)
-
-
-def test_a_stop_holds_for_the_trash_too(sides):
-    mine, _ = sides
-    trashed: list[bytes] = []
+    deleted: list[bytes] = []
     job = Job(never)
 
-    class Trashing(Here):
-        def trash(self, path: bytes) -> None:
-            trashed.append(path)
+    class Deleting(Here):
+        def delete(self, path: bytes) -> None:
+            deleted.append(path)
             job.stop()
 
     paths = [mine + b"/1", mine + b"/2"]
     for _ in range(2):  # in the middle, and then before it begins
         with pytest.raises(Stopped):
-            job.delete(Trashing(), paths)
-    assert trashed == [mine + b"/1"]
+            job.delete(Deleting(), paths)
+    assert deleted == [mine + b"/1"]
 
 
 def test_says_no_number_where_the_vm_does_the_work(vm, sides):

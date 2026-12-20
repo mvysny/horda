@@ -161,7 +161,7 @@ A Mac needs only `pyside`, `pyyaml`, `fzf` and pyte.
 ## A way in
 
 1. **Done: Qt in place of GLib, on Linux** (`D_qt_not_glib`): `QProcess` with a file for stdin,
-   `QFile.moveToTrash`, `QDesktopServices.openUrl` and `QLocalServer`. A wake on a Mac still needs
+   `QDesktopServices.openUrl` and `QLocalServer`. A wake on a Mac still needs
    a way of its own.
 2. **A spike on a Mac**, to find what else breaks, with pyte in a venv for now.
 3. **What only a Mac needs**: the frame, the keys, the bundle, the notifications.
@@ -188,7 +188,7 @@ A Mac needs only `pyside`, `pyyaml`, `fzf` and pyte.
       than pyte, and leaves no qtermwidget question. The terminal is where Python with Qt is
       weakest on a Mac.
     - Most of the Mac list built in: `Notification`, `powerMonitor`'s resume,
-      `app.requestSingleInstanceLock`, `shell.trashItem`, `shell.openExternal`, and a hidden title
+      `app.requestSingleInstanceLock`, `shell.openExternal`, and a hidden title
       bar that keeps the traffic lights.
     - A Chromium of its own: Electron 45 is Chromium 156 (2026-12), and the three supported
       versions get fixes backported. That frees Horda from Ubuntu's stale Qt WebEngine

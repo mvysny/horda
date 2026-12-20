@@ -4,14 +4,13 @@ disk or the network, so it runs on a `horda.worker.Worker`, never on the main lo
 as the system has it: it need not be UTF-8. See D_files_tab."""
 
 import os
+import shutil
 import stat
 from collections.abc import Generator, Iterable
-from contextlib import closing, suppress
+from contextlib import closing
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Protocol
-
-from PySide6.QtCore import QFile
 
 CHUNK = 32768
 """How much is read and written at a time: what every SFTP server takes in one request."""
@@ -229,24 +228,14 @@ class Here:
         with _told(path):
             os.rmdir(path)
 
-    def trash(self, path: bytes) -> None:
-        """Moves a file or folder to the Trash of its own disk, from where the user can have it
-        back, through Qt (R_qt_trash), which takes no name that isn't UTF-8."""
-        name = readable(split(path)[1]) or "/"
-        try:
-            file = QFile(path.decode())
-        except UnicodeDecodeError:
-            raise FilesError(f"{name}: a name that isn't UTF-8 can't go to the Trash") from None
-        if not file.moveToTrash():
-            raise FilesError(f"{name}: {file.errorString()}")
-        if os.path.lexists(path):
-            # Qt says so also where it only linked a file into the Trash: that goes again.
-            trashed = os.fsencode(file.fileName())
-            trash, kept = split(split(trashed)[0])[0], split(trashed)[1]
-            for each in (trashed, trash + b"/info/" + kept + b".trashinfo"):
-                with suppress(OSError):
-                    os.unlink(each)
-            raise FilesError(f"{name}: it can't be taken out of its folder")
+    def delete(self, path: bytes) -> None:
+        """A file, or a folder with all that is in it, for good. A link goes, never what it leads
+        to."""
+        with _told(path):
+            if stat.S_ISDIR(os.lstat(path).st_mode):
+                shutil.rmtree(path)
+            else:
+                os.unlink(path)
 
     def _entry(self, found: os.DirEntry[bytes]) -> Entry:
         try:
