@@ -89,7 +89,7 @@ jobs:
     # Each Python formula is built for Pythons of its own choosing: PySide's is the one.
     - name: Make a venv with pyte, PyYAML and pytest, on the Python that Homebrew's PySide is built for
       run: |
-        python=$(brew deps --direct pyside | grep '^python@' | head -n 1)
+        python=$(brew info --json=v2 pyside | jq -r '.formulae[0].dependencies[] | select(startswith("python@"))')
         "$(brew --prefix "$python")/bin/python${python#python@}" -m venv --system-site-packages "$RUNNER_TEMP/venv"
         "$RUNNER_TEMP/venv/bin/pip" install pyte==0.8.2 pyyaml pytest
 

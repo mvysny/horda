@@ -66,14 +66,12 @@ The event loop, once the worst, is no blocker any more: Horda runs on Qt's alone
    `memfd_create` gave way to `tempfile`'s file with no name; `pidfd_open` is `Linux.watch_end`,
    and `Mac.watch_end` waits on a kqueue instead; jeepney and D-Bus load only on Linux; `/proc`'s
    sandbox check is `Linux.sandbox_problem`, and a Mac says nothing yet (`Q_sandbox_check`).
-   Left:
-   - The pty's controlling terminal. `terminal._Pty.spawn` opens the tty by its name after
-     `setsid()`, which on Linux makes it the controlling terminal. On BSD, and so on macOS, only
-     `TIOCSCTTY` does that. Without one, ssh gets no SIGWINCH, and the VM's tmux doesn't follow
-     the tab's size. To verify. A fallback that works without a controlling terminal: after
-     `TIOCSWINSZ`, send SIGWINCH to the child with `os.kill`, since ssh reads the size from its
-     own stdin.
-   - `/proc/self/maps` in `qtermwidget.py`, which doesn't matter while qtermwidget never loads.
+   The pty's controlling terminal was a worry too, as on BSD only `TIOCSCTTY` makes one, but
+   `terminal._Pty.spawn`, which opens the tty by its name after `posix_spawn`'s `setsid`, gives
+   the program one on macOS as on Linux, and a resize reaches it. **[verified 2026-12-20,
+   `tests_mac/`, CI's macOS job: macOS 26 on Apple Silicon, Homebrew's PySide 6.12.1, Python
+   3.15]** Left: `/proc/self/maps` in `qtermwidget.py`, which doesn't matter while qtermwidget
+   never loads.
 3. **The window draws its own frame.** `FramelessWindowHint` turns off the Mac's own frame.
    `startSystemMove` works on Cocoa, but `startSystemResize` doesn't (Qt's 5.15 blog says so, and
    nothing found since says otherwise), so dragging the window's edge does nothing. The traffic
@@ -171,20 +169,17 @@ A Mac needs `pyside` and `fzf` from Homebrew, and pyte and PyYAML from elsewhere
    `QDesktopServices.openUrl` and `QLocalServer`. A wake on a Mac still needs
    a way of its own.
 2. **A spike on a Mac**, in the macOS VM, to find what else breaks, with pyte in a venv for now.
-   What `horda.mac.Mac` does, to verify there:
-   - That Horda starts at all, `bin/horda` run by Homebrew's Python, and that a terminal tab
-     opens, takes keys and closes.
-   - `watch_end`: that a terminal's tab learns that its program ended, as Qt's notifier on
-     Cocoa's loop watches a kqueue; and that a program which ended before the kqueue asked gives
-     ESRCH, so that the end is told at once. If not, the tab would wait for an end that never
-     comes.
+   CI's macOS job found already that Horda loads there, Menlo is there, a program's end comes
+   through `Mac.watch_end`'s kqueue on Cocoa's loop, also for one that ended before it was asked,
+   the pty is the program's controlling terminal, and the window opens (same **[verified]** as
+   above). Left for the VM, by hand:
+   - `bin/horda` run by Homebrew's Python, whose `#!/usr/bin/python3` is Apple's (PATH, above),
+     and a code tab, a terminal tab and Files on a real box's VM over ssh.
    - `fallback_font`: Menlo 12 against Monospace 10 on Linux, in size.
-   - That nothing else is missing: run what `tests/test_host.py` loads, there, without its
-     tricks.
-   - The pty's controlling terminal (above): does a tab's resize reach the VM's tmux?
+   - Whether a tab's resize reaches the VM's tmux through ssh, as it reaches a local program.
 3. **What only a Mac needs**: the frame, the keys, the bundle, the notifications.
-4. **Release**: a CI job on `macos-latest`, the README's install section for a Mac, and the
-   `D_` entry.
+4. **Release**: the README's install section for a Mac, the `D_` entry, and in CI's macOS job,
+   which runs `tests_mac/` already, whatever more it can run.
 
 ## Open questions
 

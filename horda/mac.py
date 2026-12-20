@@ -29,9 +29,10 @@ class Mac:
         return lambda: None
 
     def watch_end(self, pid: int, on_ended: Callable[[], None]) -> None:
-        """Through a kqueue that waits for the program's NOTE_EXIT, and is readable once it came.
-        To verify: that Qt's notifier on Cocoa's loop watches a kqueue, and that a program that
-        ended before the kqueue asked gives ESRCH, as libdispatch expects of it."""
+        """Through a kqueue that waits for the program's NOTE_EXIT, and is readable once it came,
+        which Qt's notifier on Cocoa's loop watches. A program that ended before the kqueue asked
+        is told of at once too, whether the kqueue fires at once or refuses it with ESRCH, as
+        libdispatch expects of one. tests_mac/ checks a program that ends before, and one after."""
         queue = select.kqueue()
         exit_of = select.kevent(
             pid,
