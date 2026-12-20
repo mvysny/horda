@@ -53,10 +53,11 @@ from `R_vscode_remote_ssh` on, as the docs stood on 2026-12-14.
 
 ## The setup it expects
 
-Linux everywhere: there is no support for macOS or Windows.
+Linux on the boxes and in the VMs, and on your computer too, but for a trial of macOS there
+([On a Mac](#on-a-mac)). There is no support for Windows.
 
-**Your computer,** the host, where Horda runs: GNOME, Python 3.11 or newer, `ssh` and `fzf`. No
-development tools and no agents; those live in the VMs.
+**Your computer,** the host, where Horda runs: GNOME, Python 3.11 or newer, `ssh` and `fzf`; or a
+Mac. No development tools and no agents; those live in the VMs.
 
 **ssh has to know every box already.** Horda never accepts a box's key by itself. When ssh refuses
 one, Horda shows the command that connects there in a terminal, where you can compare the key and
@@ -198,6 +199,58 @@ example:
 Host web
     User dev
 ```
+
+### On a Mac
+
+A trial, for now. Horda runs on macOS and reaches your Linux boxes and their VMs over ssh, as it
+does from Linux; the boxes and the VMs need what they need above. Your Mac is no box: Horda looks
+for no VMs on it, unless it finds `virsh` there, and then shows an error for it, so leave Homebrew's
+libvirt off. At every push, CI checks on a Mac that Horda starts, that a terminal's program runs,
+that the window opens and that a page is drawn (`tests_mac/`), but nobody has worked in Horda on a
+Mac yet, and some of it isn't there:
+
+- **Keys are Linux's, and untried there.** Qt hands Horda ⌘ as Control and the Control key as
+  another, so a terminal should take ⌘C for Ctrl+C, and Control with a letter not as a shell
+  knows it. Horda's Alt keys, such as Alt with a digit for a tab, are Option's, which may type a
+  character instead.
+- **The window draws its own frame:** dragging its edge doesn't resize it, and it has no traffic
+  lights and no full screen.
+- **A bell shows no notification,** a connection that died while the Mac slept is noticed only
+  after ssh's 15 seconds, and the Dock calls Horda Python, with Python's icon.
+- **Horda doesn't check that a page has Chromium's whole sandbox,** as it does on Linux; Qt's docs
+  say that macOS's own sandbox holds a page's process there too.
+- **The terminals are always Horda's own:** Homebrew has no qtermwidget.
+
+What comes next is in [design/ideas/macos-host.md](design/ideas/macos-host.md).
+
+Install [Homebrew](https://brew.sh), then PySide from it, which brings Qt, Qt WebEngine and the
+Python that PySide is built for, and fzf. macOS has ssh already.
+
+```
+brew install pyside fzf
+```
+
+Keep them up to date with `brew upgrade`, for Chromium's security fixes, as on Linux: Homebrew had
+Qt WebEngine 6.140.1 within five days of its release.
+
+Homebrew has neither pyte nor PyYAML, so those two come from PyPI, which Horda doesn't use
+elsewhere: no packager stands between their authors and you, as Fedora's do. Get a checkout of this
+repository, and in it make a venv on PySide's Python, which `brew info pyside` names among its
+dependencies, `python@3.15` in December 2026. The venv sees Homebrew's PySide:
+
+```
+"$(brew --prefix python@3.15)/bin/python3.15" -m venv --system-site-packages .venv
+.venv/bin/pip install pyte==0.8.2 pyyaml==6.0.5
+```
+
+Start Horda from Terminal, which gives it Homebrew's `PATH` and with it fzf, and through the venv's
+Python: `bin/horda` alone would run macOS's own, which has no PySide.
+
+```
+.venv/bin/python bin/horda
+```
+
+Should `brew upgrade` move PySide to a newer Python, make the venv anew on that one.
 
 ## Use
 

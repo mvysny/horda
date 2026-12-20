@@ -47,10 +47,11 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
   goes through `horda.host.HOST`, `horda.linux.Linux` or `horda.mac.Mac` (`D_host`). The Mac's is
   a skeleton, never run on a Mac: the next session tries it in the macOS VM, see "A way in".
 
-This idea goes against things the project says today: AGENTS.md's "Linux everywhere … nothing is
-done for macOS or Windows", the README's "there is no support for macOS or Windows", and the
-promise "on Fedora's packages alone". To graduate, it needs a `D_` that says why, and the promise
-reworded to cover Homebrew's packages too.
+This idea goes against the promise "on Fedora's packages alone": a Mac takes PySide and fzf from
+Homebrew, and pyte and PyYAML from PyPI into a venv. AGENTS.md's "Linux everywhere" makes room for
+`horda.host` already, and the README's "On a Mac" calls macOS a trial, with what isn't there yet
+and how to install it (owner, 2026-12-20). To graduate, it needs a `D_` that says why, and the
+promise reworded to cover a Mac's packages too.
 
 ## The blockers, worst first
 
@@ -179,8 +180,8 @@ A Mac needs `pyside` and `fzf` from Homebrew, and pyte and PyYAML from elsewhere
    - `fallback_font`: Menlo 12 against Monospace 10 on Linux, in size.
    - Whether a tab's resize reaches the VM's tmux through ssh, as it reaches a local program.
 3. **What only a Mac needs**: the frame, the keys, the bundle, the notifications.
-4. **Release**: the README's install section for a Mac, the `D_` entry, and in CI's macOS job,
-   which runs `tests_mac/` already, whatever more it can run.
+4. **Release**: the README's "On a Mac" no longer a trial, the `D_` entry, and in CI's macOS
+   job, which runs `tests_mac/` already, whatever more it can run.
 
 ## Open questions
 

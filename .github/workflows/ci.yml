@@ -91,7 +91,7 @@ jobs:
       run: |
         python=$(brew info --json=v2 pyside | jq -r '.formulae[0].dependencies[] | select(startswith("python@"))')
         "$(brew --prefix "$python")/bin/python${python#python@}" -m venv --system-site-packages "$RUNNER_TEMP/venv"
-        "$RUNNER_TEMP/venv/bin/pip" install pyte==0.8.2 pyyaml pytest
+        "$RUNNER_TEMP/venv/bin/pip" install pyte==0.8.2 pyyaml==6.0.5 pytest  # as the README says
 
     - run: |
         "$RUNNER_TEMP/venv/bin/python" -m pytest -q tests_mac
