@@ -1,8 +1,7 @@
 # Horda as an Electron app
 
-Horda rewritten on Electron, in TypeScript, the same program on Linux and macOS. Whether this
-happens is `macos-host.md`'s `Q_language`, whose recommendation is still to stay on Python with
-Qt. This file holds the shape that the owner agreed on "if we ever go Electron" (2026-12-20), and
+Horda rewritten on Electron, in TypeScript, the same program on Linux and macOS. The owner chose
+to stay on Python with Qt for now (`macos-host.md`'s `Q_language`, 2026-12-20). This file holds the shape that the owner agreed on "if we ever go Electron" (2026-12-20), and
 what is known about it.
 
 ## Decided (owner, 2026-12-20)

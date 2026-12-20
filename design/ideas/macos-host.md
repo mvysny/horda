@@ -22,8 +22,9 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
   can be given Accessibility's permission without a second thought. To verify in the VM: whether
   Qt WebEngine draws with the GPU there (Virtualization.framework gives a macOS guest a
   paravirtualized GPU), or needs the preferences' switch to go without it.
-- **Paused until `Q_language` is answered.** Every step below assumes Python stays.
-- **Two contenders are left: Python with Qt, as today, and Electron,** in the shape that
+- **Python with Qt, for now** (owner, 2026-12-20): `Q_language` is answered. Electron's shape
+  stays in `electron-app.md`, for if a terminal drawn with pyte turns out not good enough on a Mac.
+- **The two contenders were Python with Qt, as today, and Electron,** in the shape that
   `electron-app.md` holds, with what it would give and cost. Everything else is out,
   because on Linux it draws the page with WebKitGTK, which `D_qt_webengine` gave up, or with no
   Chromium that keeps up:
@@ -175,7 +176,8 @@ If `Q_main_loop` goes the Qt way, a Mac needs only `pyside`, `pyyaml`, `fzf` and
 
 ## Open questions
 
-- `Q_language`: Python with Qt, or a rewrite on Electron? The owner's hunch is that Python
+- `Q_language`: answered, Python with Qt for now (owner, 2026-12-20); the notes below are why.
+  The question was: Python with Qt, or a rewrite on Electron? The owner's hunch is that Python
   carried Horda this far but may not suit a program for two systems; the owner is very hesitant
   to rewrite. Only these two are left (see Decided). Electron is by far the most-trodden path for
   desktop apps on Linux and macOS: VS Code, Cursor, Slack, Discord, Obsidian, Orca (`R_orca`),
