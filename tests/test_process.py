@@ -1,5 +1,6 @@
 """The one that goes on printing: it has to end when Horda does."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -96,3 +97,20 @@ def test_this_computer_reports_until_nobody_listens():
     assert parse_report(LOCAL, lines).memory_used > 0
     box.stdout.close()
     box.wait(timeout=10)
+
+
+def test_a_program_gets_the_usual_signals_and_none_of_hordas_files():
+    # Python ignores SIGPIPE and SIGXFSZ, which a program would inherit: then it would write on
+    # to nobody, or past the largest file it may write.
+    reader, writer = os.pipe()
+    os.set_inheritable(writer, True)
+    try:
+        answers = []
+        process.ask(["sh", "-c", "grep SigIgn /proc/$$/status; ls /proc/$$/fd"], answers.append)
+        wait_until(lambda: answers)
+    finally:
+        os.close(reader)
+        os.close(writer)
+    ignored, *fds = answers[0].output.decode().split()[1:]
+    assert int(ignored, 16) == 0
+    assert str(writer) not in fds

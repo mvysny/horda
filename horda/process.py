@@ -1,23 +1,32 @@
-"""Runs programs without making the window wait for them. Every callback is on the main loop,
-GLib's, which on Linux is Qt's too, see horda.__main__.check_loop.
+"""Runs programs without making the window wait for them, through QProcess. Every callback is on
+Qt's main loop, and never before `ask` or `follow` returned.
 
 What a program prints is read in pieces, and only up to a limit: a VM can answer without end.
 """
 
-import os
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from gi.repository import Gio, GLib
+from PySide6.QtCore import QProcess, QStandardPaths
 
-_PIPES = Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE
-_PIECE = 65536
+from horda import later
 
 MOST_BYTES = 2**20
 """What a program may print unless the caller allows more; for `follow`, the longest line."""
 
 _COMPLAINTS = 65536
 """What is kept of what a program says on stderr: the end, which says why it ended."""
+
+# The child gets the signals' usual handling, where Python ignores SIGPIPE, and none of Horda's
+# open files.
+_CHILD = (
+    QProcess.UnixProcessFlag.ResetSignalHandlers | QProcess.UnixProcessFlag.CloseFileDescriptors
+)
+
+_running: set[QProcess] = set()
+"""Each QProcess until its program ended: one that nothing holds is collected, and its program is
+killed and waited for, with the window waiting too."""
 
 
 @dataclass(frozen=True)
@@ -44,16 +53,6 @@ def ask(
 
     So is printing more than `most` bytes: the program is stopped then, and its output dropped.
     """
-    launcher = Gio.SubprocessLauncher.new(_PIPES)
-    if stdin is not None:
-        launcher.take_stdin_fd(_file_with(stdin))
-    try:
-        process = launcher.spawnv(argv)
-    except GLib.Error as e:
-        GLib.idle_add(on_answer, Answer(b"", e.message, None))
-        return
-    finally:
-        launcher.close()
     output = bytearray()
 
     def printed(piece: bytes) -> bool:
@@ -64,20 +63,7 @@ def ask(
         on_answer(Answer(bytes(output) if len(output) <= most else b"", error, status))
 
     too_much = f"{argv[0]} printed more than {_size(most)}, so Horda stopped it"
-    _read(process, argv[0], printed, ended, fine, too_much, Gio.Cancellable())
-
-
-def _file_with(content: bytes) -> int:
-    """An open file that exists only in memory.
-
-    Not a pipe: if the program ends without reading it all, writing to that fails, and what the
-    program said about the reason is lost.
-    """
-    fd = os.memfd_create("stdin")
-    with open(fd, "wb", closefd=False) as file:
-        file.write(content)
-    os.lseek(fd, 0, os.SEEK_SET)
-    return fd
+    _run(argv, stdin, printed, ended, fine, too_much)
 
 
 def follow(
@@ -91,24 +77,18 @@ def follow(
     `on_end` gets the reason if it ends by itself, or if a line is longer than `most` bytes, which
     stops it too; once stopped, nothing is called any more.
     """
-    try:
-        process = Gio.Subprocess.new(argv, _PIPES)
-    except GLib.Error as e:
-        source = GLib.idle_add(on_end, e.message)
-        return lambda: GLib.source_remove(source)
-    stopped = Gio.Cancellable()
     unfinished = bytearray()
+    stopped = False
 
-    # Not Gio.DataInputStream: in Python, its empty line and its end look the same. Only the new
-    # piece is searched for line ends, so a line that comes a byte at a time costs no more than one
-    # that comes at once.
+    # Only the new piece is searched for line ends, so a line that comes a byte at a time costs no
+    # more than one that comes at once.
     def printed(piece: bytes) -> bool:
         *ends, rest = piece.split(b"\n")
         for end in ends:
             unfinished.extend(end)
             line = unfinished.decode(errors="replace")
             unfinished.clear()
-            if not stopped.is_cancelled():
+            if not stopped:
                 on_line(line)
         unfinished.extend(rest)
         return len(unfinished) <= most
@@ -117,88 +97,102 @@ def follow(
         on_end(error or "")
 
     too_much = f"{argv[0]} printed a line of more than {_size(most)}, so Horda stopped it"
-    _read(process, argv[0], printed, ended, (), too_much, stopped)
+    stop_program = _run(argv, None, printed, ended, (), too_much)
 
     def stop() -> None:
-        stopped.cancel()
-        process.force_exit()
+        nonlocal stopped
+        stopped = True  # on_line may stop it, with more lines of the piece to go
+        stop_program()
 
     return stop
 
 
-def _read(
-    process: Gio.Subprocess,
-    name: str,
+def _run(
+    argv: list[str],
+    stdin: bytes | None,
     on_output: Callable[[bytes], bool],
     on_end: Callable[[str | None, int | None], None],
     fine: tuple[int, ...],
     too_much: str,
-    stopped: Gio.Cancellable,
-) -> None:
-    """Hands what the program prints to `on_output`, a piece at a time, for as long as that says
-    it isn't too much. Then calls `on_end` once, with what went wrong, if anything, and the exit
-    status if it ended by itself.
-
-    Nothing is called once `stopped` is cancelled. Of stderr only the end is kept.
-    """
+) -> Callable[[], None]:
+    """Starts the program, and hands what it prints to `on_output`, a piece at a time, for as long
+    as that says it isn't too much. Then calls `on_end` once, with what went wrong, if anything,
+    and the exit status if it ended by itself. Returns what stops it, after which nothing is
+    called. Of stderr only the end is kept."""
+    process = QProcess()
+    process.setProgram(argv[0])
+    process.setArguments(argv[1:])
+    process.setUnixProcessParameters(_CHILD)
     complaints = bytearray()
-    open_pipes = 2
+    over = False
 
     def end(error: str | None, status: int | None = None) -> None:
-        if not stopped.is_cancelled():
-            stopped.cancel()  # and with it the reading of the other pipe
+        nonlocal over
+        if not over:
+            over = True
             on_end(error, status)
 
-    def printed(piece: bytes) -> bool:
-        if on_output(piece):
-            return True
-        process.force_exit()
-        end(too_much)
-        return False
+    def printed() -> None:
+        piece = bytes(process.readAllStandardOutput().data())
+        if piece and not over and not on_output(piece):
+            process.kill()
+            end(too_much)
 
-    def said(piece: bytes) -> bool:
-        complaints.extend(piece)
+    def said() -> None:
+        complaints.extend(process.readAllStandardError().data())
         del complaints[:-_COMPLAINTS]
-        return True
 
-    def read(pipe: Gio.InputStream, on_piece: Callable[[bytes], bool]) -> None:
-        def got(pipe: Gio.InputStream, result: Gio.AsyncResult) -> None:
-            nonlocal open_pipes
-            try:
-                piece = pipe.read_bytes_finish(result).get_data()
-            except GLib.Error as e:
-                if not stopped.is_cancelled():
-                    process.force_exit()
-                    end(e.message)
-                return
-            if stopped.is_cancelled():
-                return
-            if piece:
-                if on_piece(piece) and not stopped.is_cancelled():
-                    read(pipe, on_piece)
-                return
-            open_pipes -= 1
-            if open_pipes == 0:
-                process.wait_async(stopped, waited)
-
-        pipe.read_bytes_async(_PIECE, GLib.PRIORITY_DEFAULT, stopped, got)
-
-    def waited(process: Gio.Subprocess, result: Gio.AsyncResult) -> None:
-        try:
-            process.wait_finish(result)
-        except GLib.Error as e:
-            if not stopped.is_cancelled():
-                end(e.message)
-            return
-        status = process.get_exit_status() if process.get_if_exited() else None
+    def finished(code: int, how: QProcess.ExitStatus) -> None:
+        printed()
+        said()
+        _forget(process)
+        status = code if how == QProcess.ExitStatus.NormalExit else None
         if status in fine:
             end(None, status)
         else:
-            said = complaints.decode(errors="replace").replace("\r", "").strip()
-            end(said or f"{name} ended unexpectedly", status)
+            why = complaints.decode(errors="replace").replace("\r", "").strip()
+            end(why or f"{argv[0]} ended unexpectedly", status)
 
-    read(process.get_stdout_pipe(), printed)
-    read(process.get_stderr_pipe(), said)
+    def failed(error: QProcess.ProcessError) -> None:
+        if error == QProcess.ProcessError.FailedToStart:
+            reason = f"{argv[0]} didn't start: {process.errorString()}"
+            _forget(process)
+            later.soon(lambda: end(reason))  # Qt may say so before start() returns
+        elif error != QProcess.ProcessError.Crashed:  # finished() comes for a crash
+            process.kill()
+            end(process.errorString())
+
+    def stop() -> None:
+        nonlocal over
+        over = True
+        if process in _running:
+            process.kill()
+
+    process.readyReadStandardOutput.connect(printed)
+    process.readyReadStandardError.connect(said)
+    process.finished.connect(finished)
+    process.errorOccurred.connect(failed)
+    _running.add(process)
+    if stdin is None:
+        process.setStandardInputFile(QProcess.nullDevice())
+        process.start()
+    else:
+        # Not a pipe: if the program ends without reading it all, writing to that fails, and what
+        # it said about the reason may be lost. Qt opens the file as start() starts the program,
+        # so it may go right after.
+        runtime = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.RuntimeLocation)
+        with tempfile.NamedTemporaryFile(dir=runtime or None, prefix="horda-stdin-") as file:
+            file.write(stdin)
+            file.flush()
+            process.setStandardInputFile(file.name)
+            process.start()
+    return stop
+
+
+def _forget(process: QProcess) -> None:
+    if process in _running:
+        _running.discard(process)
+        process.deleteLater()
 
 
 def _size(count: int) -> str:
