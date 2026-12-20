@@ -87,15 +87,39 @@ added in Horda by its hostname. A box needs:
 - an ssh server that lets you in from your computer with a key, without asking for a password. Horda
   connects through the VM's box, so only the box has to reach the VM,
 - [code-server](https://github.com/coder/code-server), running as a service of the user that ssh logs
-  in as. Horda reads its address and its password from `~/.config/code-server/config.yaml` and logs
-  you in. Keep `auth: password`: other users of your computer can reach the forwarded port too. Keep
-  `cert: false`, as ssh encrypts already,
+  in as, with the settings below,
 - `tmux`, which every terminal runs in; from 3.9 on, the tabs show what an agent does,
 - if you want their tabs, [lazygit](https://github.com/jesseduffield/lazygit) and
   [Claude Code](https://claude.com/claude-code), where the login shell finds them; and `git`, for
   the worktrees.
 
 A VM doesn't need fzf: it only lists its folders, and Horda searches the lists of all VMs at once.
+
+**code-server's settings** are in `~/.config/code-server/config.yaml` in the VM. Horda reads the
+address and the password there and logs you in. Recommended:
+
+```yaml
+bind-addr: 127.0.0.1:5000
+auth: password
+password: <a long one, another in each VM>
+cert: false
+```
+
+- `bind-addr`: at `127.0.0.1`, no other VM and nothing on your network reaches code-server. Horda
+  does, as its ssh ends inside the VM. It also works with `0.0.0.0`, but then every machine that
+  reaches the VM gets to the login page. The port is up to you; 8080, code-server's default, is one
+  that many web apps want too.
+- `auth: password`: other users of your computer can reach the forwarded port too.
+- `password`: a VM that was taken over knows its own, so give each VM another one. If the file has
+  only a `hashed-password`, Horda can't log you in, and code-server's page asks.
+- `cert: false`: ssh encrypts already, and Horda refuses any other value.
+
+Set them in this file and not on the service's command line, which Horda doesn't see. Then restart
+code-server, which ends what runs in its own terminals, but not in Horda's:
+
+```
+sudo systemctl restart code-server@$USER
+```
 
 How many VMs, and what goes into which, is up to you: one per customer, per kind of work, or per
 project. The less a VM holds, the less an accident in it can cost.
