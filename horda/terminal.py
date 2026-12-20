@@ -35,6 +35,8 @@ from PySide6.QtCore import QSocketNotifier
 from pyte import modes
 from pyte.screens import Char
 
+from horda.host import HOST
+
 TERM = "xterm-256color"
 """What the terminal says it is, as VTE does: a name that every VM's terminfo knows."""
 
@@ -800,21 +802,11 @@ class _Pty:
         self._sending.setEnabled(False)
 
 
-_watched: set[QSocketNotifier] = set()
-"""Each program's watch until it ended: one that nothing holds is collected, and never fires."""
-
-
 def _watch_child(pid: int, on_end: Callable[[int], None]) -> None:
     """Calls `on_end` once the program ended, with its status as waitpid() gives it, and reaps it,
-    also once nobody waits for its end any more. Through a pidfd, which is readable once the
-    program ended (D_qt_not_glib, R_pty)."""
-    pidfd = os.pidfd_open(pid)
-    watch = QSocketNotifier(pidfd, QSocketNotifier.Type.Read)
+    also once nobody waits for its end any more. HOST tells when."""
 
     def ended() -> None:
-        watch.setEnabled(False)
-        _watched.discard(watch)
-        os.close(pidfd)
         try:
             _, status = os.waitpid(pid, 0)  # at once: the program ended
         except ChildProcessError:
@@ -822,8 +814,7 @@ def _watch_child(pid: int, on_end: Callable[[int], None]) -> None:
             return
         on_end(status)
 
-    watch.activated.connect(ended)
-    _watched.add(watch)
+    HOST.watch_end(pid, ended)
 
 
 @dataclass(frozen=True)

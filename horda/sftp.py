@@ -3,10 +3,10 @@ VM's own for what it does by itself. A name is bytes with their length in SFTP a
 a command, so none ever becomes part of one. Whatever the VM answers is checked. See D_files_tab."""
 
 import logging
-import os
 import secrets
 import struct
 import subprocess
+import tempfile
 from collections import deque
 from collections.abc import Callable, Generator, Iterable
 from contextlib import suppress
@@ -118,22 +118,21 @@ class There:
         `xargs -0` does. Returns what went wrong, if anything, in the command's own words. With
         `to_the_end`, `interrupt` leaves it alone."""
         mark = secrets.token_hex(8)
-        fd = os.memfd_create("names")
-        try:
-            with open(fd, "wb", closefd=False) as file:
-                file.writelines(name + b"\0" for name in names)
-            os.lseek(fd, 0, os.SEEK_SET)
+        # A file with no name, not a pipe: ssh may end before it read them all.
+        with tempfile.TemporaryFile(prefix="horda-names-") as file:
+            file.writelines(name + b"\0" for name in names)
+            file.seek(0)
             marked = in_sh(f"export {WORK}={mark}; {command}")
             self._mark = "" if to_the_end else mark
-            running = self._start(self._in_vm(marked), fd, subprocess.STDOUT)
-            assert running.stdout is not None
-            said = running.stdout.read(MOST_SAID)
-            while running.stdout.read(MOST_SAID):
-                pass  # without end, until the user stops it
-            status = running.wait()
-        finally:
-            self._mark = ""
-            os.close(fd)
+            try:
+                running = self._start(self._in_vm(marked), file.fileno(), subprocess.STDOUT)
+                assert running.stdout is not None
+                said = running.stdout.read(MOST_SAID)
+                while running.stdout.read(MOST_SAID):
+                    pass  # without end, until the user stops it
+                status = running.wait()
+            finally:
+                self._mark = ""
         self._forget(running)
         if self._stopped:
             raise Lost("the connection was ended")

@@ -1,33 +1,9 @@
-"""This computer waking up from a suspend, as logind tells of it, and whether a connection still
-answers after it."""
+"""Whether a connection still answers after this computer woke up from a suspend, which
+`HOST.watch_wake` tells of (horda.host)."""
 
-import logging
 from collections.abc import Callable
 
 from PySide6.QtCore import QTimer
-
-from horda import dbus
-
-_LOGIND = "org.freedesktop.login1"
-
-
-def watch(on_woken: Callable[[], None]) -> Callable[[], None]:
-    """Calls `on_woken` each time this computer has woken up, on the main loop. Returns what stops
-    it. Without logind, as in a container, it never calls.
-    """
-    try:
-        bus = dbus.shared("SYSTEM")
-    except OSError as e:
-        logging.getLogger(__name__).info("no wake-ups to watch for: %s", e)
-        return lambda: None
-
-    def signalled(signal: dbus.Signal) -> None:
-        if not signal.body[0]:  # true before the suspend, false after it
-            on_woken()
-
-    return bus.subscribe(
-        _LOGIND, f"{_LOGIND}.Manager", "PrepareForSleep", "/org/freedesktop/login1", signalled
-    )
 
 
 class Quiet:

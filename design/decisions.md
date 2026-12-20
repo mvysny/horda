@@ -227,6 +227,38 @@ The tests' D-Bus partners, the notification server, logind and mutter's RemoteDe
 jeepney too, so the tests need no GLib loop. PyGObject stays for one test alone, as a development
 package: it reads Horda's desktop entry as GIO does, the strongest check there is.
 
+## D_host — Why does what Linux and a Mac each do their own way go through one class for each?
+
+Horda is to run on a Mac as the host too (`design/ideas/macos-host.md`), and some of what it needs
+of this computer each system does its own way: telling of a wake from a suspend, of the end of a
+terminal's program, showing a bell's notification, finding whether a page has Chromium's sandbox,
+giving the desktop Horda's name and icon, and the terminals' font until the user picks one. The
+owner's call, 2026-12-20: one class for each system, `horda.linux.Linux` and `horda.mac.Mac`, both
+`horda.host.Host`; `HOST` is this computer's, and nothing else in Horda calls what one system
+alone has. The Mac's began as a skeleton, to be tried in a macOS VM.
+
+- **Why one seam, rather than a look at `sys.platform` wherever the two differ:** what differs is
+  one list, which the Mac's class has to fill whole, as mypy checks; the rest of Horda never asks
+  which system it is on.
+- **Why mypy runs twice:** its stubs give `os.pidfd_open` to Linux alone and `select.kqueue` to a
+  Mac alone, so the run as on a Mac (`--platform darwin`) fails on a call that only Linux has,
+  wherever it is outside `horda.linux`. Each class's module first asserts its system, which mypy
+  takes as the end of the module on the other one, so each run checks only its own. A module that
+  only Linux has, such as jeepney, is no call that the stubs know: `tests/test_host.py` finds one
+  by loading Horda as on a Mac.
+- **Why CI has a macOS job beside the gate:** what the Mac's class guesses, such as a kqueue
+  watched on Cocoa's loop, only a Mac can tell, and the gate's tests can't run there, as they
+  stand on mutter and D-Bus. `tests_mac/` checks those guesses on Homebrew's packages at each
+  push, with pyte, PyYAML and pytest from PyPI in the job's venv alone, as Homebrew has none of
+  them.
+- **What stays out of it:** what Qt or Python do alike on both, such as programs (`QProcess`),
+  one Horda for each user (`QLocalServer`), links and the user's folders. A list of names for
+  Files' commands in a VM goes on stdin from `tempfile`'s file with no name, where it came from
+  `memfd_create`, which only Linux has.
+- **Why `Linux` hands most of it to the modules that did it before,** `notices`, `sandbox` and
+  `desktop_entry`: each stays the one thing it is, with its tests, and `Linux` only says that it is
+  Linux's way.
+
 ## D_virsh_over_ssh — Why run `virsh` on the box over ssh rather than use libvirt's own remote access?
 
 A box needs nothing but what it has anyway, an ssh server and `virsh`, and the same commands work on

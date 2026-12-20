@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 
 from horda.gpu import Gpu
 from horda.guard import Guard
-from horda.notices import Notices
+from horda.host import Notices
 from horda.state import StateError
 from horda.tab_keys import TabKeys
 from horda.terminal_drawing import TerminalDrawing

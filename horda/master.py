@@ -10,6 +10,7 @@ from PySide6.QtCore import QTimer
 from horda import process, ssh, wake
 from horda.boxes import VM
 from horda.guard import Guard
+from horda.host import HOST
 
 READY = ssh.in_sh("while echo ready; do sleep 2; done")
 """What the connection runs: a line once it is up, and one every two seconds after, which says that
@@ -63,7 +64,7 @@ class Master:
         """Keeps the connection, once made, until what this returns is called."""
         self._holders += 1
         if self._holders == 1:
-            self._unwake = wake.watch(self._woken)
+            self._unwake = HOST.watch_wake(self._woken)
         let_go = False
 
         def release() -> None:

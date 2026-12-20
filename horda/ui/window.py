@@ -28,7 +28,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QGridLayout, QRhiWidget, QVBoxLayout, QWidget
 
-from horda import desktop_entry, process, state, worktrees
+from horda import process, state, worktrees
 from horda.apps import Apps
 from horda.boxes import VM, State
 from horda.code_server import CodeServer, local_port
@@ -36,8 +36,8 @@ from horda.colours import Colours
 from horda.folders import Folder
 from horda.gpu import Gpu
 from horda.guard import Guard
+from horda.host import HOST
 from horda.master import Master
-from horda.notices import Notices
 from horda.opening import File
 from horda.shell import MOST_SESSIONS, Program, Session
 from horda.state import StateError
@@ -184,7 +184,7 @@ class Window(QWidget):
             self._tab_keys = TabKeys(state_path)
             self._drawing = TerminalDrawing(state_path)
             app_id = QGuiApplication.desktopFileName()
-            self._notices = Notices(state_path, app_id, self._say_unnoticed)
+            self._notices = HOST.notices(state_path, app_id, self._say_unnoticed)
             self._projects = ProjectsTab(
                 state_path,
                 self._colours,
@@ -208,7 +208,7 @@ class Window(QWidget):
         self._tabs.select(self._tabs.pages()[0])
         # Before the window is shown, which is when GNOME looks for its entry.
         try:
-            desktop_entry.write(QGuiApplication.desktopFileName())
+            HOST.write_launcher(QGuiApplication.desktopFileName())
         except OSError as e:
             said = f"GNOME shows no icon for Horda, as its desktop entry can't be written: {e}"
             self._toasts.say(said, 0)

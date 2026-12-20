@@ -14,7 +14,7 @@ from PySide6.QtCore import QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QIcon, QKeyEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from horda import process, shell, ssh, state, wake
+from horda import process, shell, ssh, state
 from horda.boxes import VM
 from horda.copying import Answer, Choice, Job, Progress, Stopped, TooMany
 from horda.files import (
@@ -32,6 +32,7 @@ from horda.files import (
     start_of,
     to_edit,
 )
+from horda.host import HOST
 from horda.master import Master
 from horda.sftp import There
 from horda.state import StateError
@@ -155,7 +156,7 @@ class FilesTab(QWidget):
         self.setFocusProxy(self.left)
 
         self._let_go = master.hold()
-        self._unwatch = wake.watch(self._woken)
+        self._unwatch = HOST.watch_wake(self._woken)
         self._paint_panes()
         self._activate(self.left)
         self._list_nearest(self.right, self._last_here())

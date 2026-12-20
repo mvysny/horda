@@ -7,6 +7,7 @@ from PySide6.QtCore import QTimer
 
 from horda import boxes, process, ssh, wake
 from horda.boxes import Box, Report
+from horda.host import HOST
 
 RECONNECT_SECONDS = 5
 
@@ -46,7 +47,7 @@ class BoxWatch:
         """Connects again once it fires."""
         self._again.timeout.connect(self._watch)
         self._quiet = wake.Quiet(QUIET_SECONDS, self._too_quiet)
-        self._unwake = wake.watch(self._woken)
+        self._unwake = HOST.watch_wake(self._woken)
         self._watch()
 
     def stop(self) -> None:

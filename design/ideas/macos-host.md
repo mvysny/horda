@@ -43,6 +43,9 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
 - **Reviewable, not small** (owner, 2026-12-20): moved to AGENTS.md's promise "Reviewable before
   it runs" and `D_reviewable`. Being small is no longer a goal. The review stays, by the user or
   an agent, at any size: no PyPI or npm, no build step, every update a diff.
+- **One class for each system** (owner, 2026-12-20): what Linux and a Mac each do their own way
+  goes through `horda.host.HOST`, `horda.linux.Linux` or `horda.mac.Mac` (`D_host`). The Mac's is
+  a skeleton, never run on a Mac: the next session tries it in the macOS VM, see "A way in".
 
 This idea goes against things the project says today: AGENTS.md's "Linux everywhere … nothing is
 done for macOS or Windows", the README's "there is no support for macOS or Windows", and the
@@ -58,17 +61,12 @@ The event loop, once the worst, is no blocker any more: Horda runs on Qt's alone
    which is Qt 5's, while Horda loads `libqtermwidget6.so.2`, built for Qt 6. pyte isn't in
    Homebrew either: MacPorts has `py-pyte` 0.8.2, and PyPI has it. So a Mac gets Horda's own
    drawing, `TerminalView`, and pyte has to come from somewhere outside Homebrew. See `Q_pyte`.
-2. **Calls that only Linux has, on the host:**
-   - `os.memfd_create`, in `sftp.py`. Python has no such call on macOS. An unlinked
-     `tempfile.TemporaryFile` does the same job on both systems, or a file in the runtime folder,
-     as `process` now takes a program's stdin from.
-   - `os.pidfd_open`, by which `terminal._watch_child` hears of a pty's program's end. On a Mac,
-     kqueue's `EVFILT_PROC` with `NOTE_EXIT` gives a descriptor that a `QSocketNotifier` can
-     watch too. To verify.
-   - `horda.dbus` imports jeepney, and `notices` and `wake` import it: a Mac has neither D-Bus nor
-     jeepney, so they have to stay out of its way.
-   - `/proc` in `sandbox.py`: every code tab would warn that its page "can't be looked into".
-     See `Q_sandbox_check`.
+2. **Calls that only Linux has, on the host:** behind `horda.host` now (`D_host`), so that a
+   Mac never makes them, and the gate's mypy as on a Mac finds one that strays outside it.
+   `memfd_create` gave way to `tempfile`'s file with no name; `pidfd_open` is `Linux.watch_end`,
+   and `Mac.watch_end` waits on a kqueue instead; jeepney and D-Bus load only on Linux; `/proc`'s
+   sandbox check is `Linux.sandbox_problem`, and a Mac says nothing yet (`Q_sandbox_check`).
+   Left:
    - The pty's controlling terminal. `terminal._Pty.spawn` opens the tty by its name after
      `setsid()`, which on Linux makes it the controlling terminal. On BSD, and so on macOS, only
      `TIOCSCTTY` does that. Without one, ssh gets no SIGWINCH, and the VM's tmux doesn't follow
@@ -89,25 +87,29 @@ The event loop, once the worst, is no blocker any more: Horda runs on Qt's alone
    Page Down or Insert key, and its F-keys are media keys unless Fn is held, which hits Files'
    F3–F8 and Insert. macOS also keeps ⌃← and ⌃→ for Spaces and ⌃↑ for Mission Control. See
    `Q_keys`.
-5. **No automated tests on a Mac.** The owner tries it there by hand, but the dev box is Linux,
+5. **Few automated tests on a Mac.** The owner tries it there by hand, but the dev box is Linux,
    macOS runs legally only on Apple's hardware, and the tests stand on mutter's RemoteDesktop over
-   D-Bus, with Linux key codes (`tests/desktop.py`). See `Q_mac_tests`.
+   D-Bus, with Linux key codes (`tests/desktop.py`). CI's macOS job runs `tests_mac/` on
+   Homebrew's packages: `horda.mac`'s guesses, the pty, and the window opening, with no VM and no
+   keys. See `Q_mac_tests`.
 
 ## What would only work worse, not fail
 
 - **One Horda for each user** is a `QLocalServer` in the runtime folder, which works on a Mac
   too. `XDG_ACTIVATION_TOKEN` is Wayland's and goes away there.
-- **D-Bus is missing**, so two things go without it:
-  - `notices.py`, a bell's desktop notification through `org.freedesktop.Notifications`. See
-    `Q_notifications`.
-  - `wake.py`, logind's PrepareForSleep. Without it, Horda acts as it does in a container now: a
-    connection that died during a suspend is noticed after ssh's 15 seconds
-    (`R_ssh_master`). A portable stand-in: a timer that notices when more wall-clock time passed
-    than it waited. Or `NSWorkspaceDidWakeNotification` through pyobjc, which comes from PyPI.
-- **`desktop_entry.py`** is GNOME's. On a Mac, the Dock and the menu bar call the app "Python",
-  with Python's icon, unless it runs from a bundle. See `Q_app_bundle`.
-- **The terminal font**: until the user picks one, it is `terminal_style.FALLBACK_FONT`,
-  `Monospace 10`, a family that macOS doesn't have. On a Mac, Menlo or SF Mono, or
+- **D-Bus is missing**, so two things go without it, and `horda.mac.Mac` does without them:
+  - A bell's desktop notification: its switches turn, until Horda ends, but nothing is shown.
+    See `Q_notifications`. Once a Mac shows them, the switches, which `notices.Notices` keeps in
+    the state file, belong to both systems and move out of it.
+  - A wake: never told of. Horda acts as it does in a container now: a connection that died
+    during a suspend is noticed after ssh's 15 seconds (`R_ssh_master`). A portable stand-in: a
+    timer that notices when more wall-clock time passed than it waited. Or
+    `NSWorkspaceDidWakeNotification` through pyobjc, which comes from PyPI.
+- **The desktop entry** is GNOME's, and `Mac.write_launcher` writes nothing. On a Mac, the Dock
+  and the menu bar call the app "Python", with Python's icon, unless it runs from a bundle. See
+  `Q_app_bundle`.
+- **The terminal font**: until the user picks one, `Mac.fallback_font`, Menlo 12, as Monospace,
+  Linux's, is a family that macOS doesn't have. Or SF Mono, or
   `QFontDatabase.systemFont(FixedFont)`.
 - **Folders**: `QStandardPaths` gives `~/Library/…` folders on a Mac (`D_qt_not_glib`); which
   ones Horda uses there is this idea's to decide. macOS has no `XDG_RUNTIME_DIR`, and what Qt's
@@ -128,14 +130,14 @@ The event loop, once the worst, is no blocker any more: Horda runs on Qt's alone
 | `python3` | `python@3.1x` | the one that `pyside` is built for, see `Q_python` |
 | `python3-pyside6` | `pyside` | pulls in `qtwebengine`, with bottles for Apple Silicon |
 | `python3-jeepney` | — | not needed: D-Bus is Linux's |
-| `python3-pyyaml` | `pyyaml` | its page names Python 3.11 and 3.12: check it against `pyside`'s |
+| `python3-pyyaml` | — | gone from Homebrew by 2026-12-20: PyPI, as for pyte |
 | `python3-pyte` | — | MacPorts `py-pyte`, PyPI, or a copy in the checkout: `Q_pyte` |
 | `qtermwidget` | — | none for Qt 6: `TerminalView` only |
 | `qt6-qtwayland` | — | not needed: Cocoa's platform plugin |
 | `openssh-clients` | (macOS's own) | or `openssh` from Homebrew, for a newer one |
 | `fzf` | `fzf` | |
 
-A Mac needs only `pyside`, `pyyaml`, `fzf` and pyte.
+A Mac needs `pyside` and `fzf` from Homebrew, and pyte and PyYAML from elsewhere.
 
 ## Hazards that are new on a Mac, for Files
 
@@ -153,7 +155,7 @@ A Mac needs only `pyside`, `pyyaml`, `fzf` and pyte.
 
 - **Sandbox**: Qt's platform notes say that Qt WebEngine sandboxes Chromium's render processes on
   macOS as well as on Linux; in Qt 5.9's notes, Windows was the one left out. On a Mac it is
-  Seatbelt rather than namespaces and seccomp, so `sandbox.problem` needs a check of its own.
+  Seatbelt rather than namespaces and seccomp, so `Mac.sandbox_problem` needs a check of its own.
   See `Q_sandbox_check`.
 - **Drawing**: Chromium draws through ANGLE on Metal into IOSurfaces, GPU memory that Qt Quick's
   scene graph takes in and draws through RHI's Metal backend, so no frame passes through the CPU.
@@ -168,7 +170,18 @@ A Mac needs only `pyside`, `pyyaml`, `fzf` and pyte.
 1. **Done: Qt in place of GLib, on Linux** (`D_qt_not_glib`): `QProcess` with a file for stdin,
    `QDesktopServices.openUrl` and `QLocalServer`. A wake on a Mac still needs
    a way of its own.
-2. **A spike on a Mac**, to find what else breaks, with pyte in a venv for now.
+2. **A spike on a Mac**, in the macOS VM, to find what else breaks, with pyte in a venv for now.
+   What `horda.mac.Mac` does, to verify there:
+   - That Horda starts at all, `bin/horda` run by Homebrew's Python, and that a terminal tab
+     opens, takes keys and closes.
+   - `watch_end`: that a terminal's tab learns that its program ended, as Qt's notifier on
+     Cocoa's loop watches a kqueue; and that a program which ended before the kqueue asked gives
+     ESRCH, so that the end is told at once. If not, the tab would wait for an end that never
+     comes.
+   - `fallback_font`: Menlo 12 against Monospace 10 on Linux, in size.
+   - That nothing else is missing: run what `tests/test_host.py` loads, there, without its
+     tricks.
+   - The pty's controlling terminal (above): does a tab's resize reach the VM's tmux?
 3. **What only a Mac needs**: the frame, the keys, the bundle, the notifications.
 4. **Release**: a CI job on `macos-latest`, the README's install section for a Mac, and the
    `D_` entry.
@@ -277,19 +290,22 @@ A Mac needs only `pyside`, `pyyaml`, `fzf` and pyte.
 - `Q_mac_tests`: GitHub's macOS runners have Homebrew and a desktop session. Keys from `QTest` go
   to Qt's widgets without passing through macOS, so they aren't "real keys". Real keys through
   `CGEvent` need macOS's Accessibility permission, which a runner may not grant: that needs
-  finding out. Run a smoke subset on the Mac and the whole suite on Linux? Can the tests' sshd
-  (`/usr/sbin/sshd` with a config of its own) run as the runner's user?
+  finding out. A smoke subset runs there now, `tests_mac/`, and the whole suite on Linux; what
+  else should join it? Can the tests' sshd (`/usr/sbin/sshd` with a config of its own) run as the
+  runner's user?
 - `Q_sandbox_check`: how can Horda tell that a page's process is in Seatbelt? libsystem's
   `sandbox_check(pid, NULL, 0)` through ctypes is Apple's private API, and stable in practice.
   Without that, say nothing on a Mac?
-- `Q_python`: do `pyside` and `pyyaml` from Homebrew share one Python? Each formula
-  is built for the Python versions of its own choosing.
+- `Q_python`: answered, as Homebrew has no `pyyaml` now: Horda runs on the Python that `pyside`
+  is built for, `python@3.15` for PySide 6.12.1 (2026-12-20), and so must whatever comes from
+  elsewhere. CI's macOS job finds it from `brew deps`.
 
 ## Sources (2026-12-20)
 
 - Homebrew `pyside` depends on `qtwebengine`: https://formulae.brew.sh/formula/pyside,
   https://formulae.brew.sh/formula/qtwebengine
-- `pyyaml`: https://formulae.brew.sh/formula/pyyaml
+- PySide 6.12.1 on `python@3.15`, and no `pyyaml` formula (404):
+  https://formulae.brew.sh/api/formula/pyside.json, https://formulae.brew.sh/api/formula.json
 - qtermwidget 1.4.0 in MacPorts, none in Homebrew: https://ports.macports.org/port/qtermwidget/
 - `py-pyte` 0.8.2 in MacPorts: https://ports.macports.org/port/py-pyte/builds
 - `startSystemResize` not on macOS: https://www.qt.io/blog/custom-window-decorations

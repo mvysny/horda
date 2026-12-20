@@ -12,9 +12,10 @@ from PySide6.QtCore import QTimer, Signal, SignalInstance
 from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from horda import links, opening, process, shell, ssh, wake
+from horda import links, opening, process, shell, ssh
 from horda.apps import Apps, browse
 from horda.boxes import VM
+from horda.host import HOST
 from horda.master import Master
 from horda.terminal import Status
 from horda.themes import Theme
@@ -222,7 +223,7 @@ class TerminalTab(QWidget):
 
         self._let_go = master.hold()
         self._let_apps_go = apps.hold()
-        self._unwatch = wake.watch(self._woken)
+        self._unwatch = HOST.watch_wake(self._woken)
         self._wait_for_keys()
         self._connect()
 
