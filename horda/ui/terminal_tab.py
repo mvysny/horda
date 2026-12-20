@@ -12,7 +12,7 @@ from PySide6.QtCore import QTimer, Signal, SignalInstance
 from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from horda import links, process, shell, ssh, wake
+from horda import links, opening, process, shell, ssh, wake
 from horda.apps import Apps, browse
 from horda.boxes import VM
 from horda.master import Master
@@ -77,6 +77,8 @@ class TerminalWidget(Protocol):
     @property
     def followed(self) -> SignalInstance: ...
     @property
+    def pointed(self) -> SignalInstance: ...
+    @property
     def dropped(self) -> SignalInstance: ...
     @property
     def reported(self) -> SignalInstance: ...
@@ -126,7 +128,9 @@ class TerminalTab(QWidget):
     What the VM prints drives the terminal, as in any terminal, and its title, the title of the
     session's pane as tmux passes it on, goes to `titled` and `title`; see D_terminal_escapes. A web
     address that it shows opens in the normal browser on Shift+click; one of an app in the VM,
-    such as `http://localhost:5173/`, at a port forwarded to it, see D_terminal_links.
+    such as `http://localhost:5173/`, at a port forwarded to it, see D_terminal_links. The path of a
+    file in the VM goes to `opens` on Shift+click, as an opening.File from the root, once the VM
+    said that the file is there, see D_open_paths.
 
     With `qtermwidget`, qtermwidget draws the terminal, a QTermView; else, or if it can't draw here,
     Horda's own, a TerminalView, and `fallback` says why. See D_qtermwidget.
@@ -134,6 +138,7 @@ class TerminalTab(QWidget):
 
     ended = Signal()
     told = Signal(str)
+    opens = Signal(object)
     rang = Signal()
     titled = Signal(str)
     reported = Signal(object)
@@ -205,6 +210,7 @@ class TerminalTab(QWidget):
         self._terminal.reported.connect(self.reported)
         self._terminal.outdated.connect(self.outdated)
         self._terminal.followed.connect(self._open_link)
+        self._terminal.pointed.connect(self._find_file)
         self._terminal.dropped.connect(self._dropped)
         whole = QVBoxLayout(self)
         whole.setContentsMargins(0, 0, 0, 0)
@@ -355,13 +361,41 @@ class TerminalTab(QWidget):
 
     def _open_link(self, address: str) -> None:
         """A link that the user Shift+clicked, in the normal browser; one of an app in the VM, at a
-        port forwarded to it. The address is the VM's, see D_terminal_links."""
+        port forwarded to it. The address is the VM's, see D_terminal_links. A file's is never this
+        computer's: it is looked for in the VM."""
+        if address.startswith("file:"):
+            self._find_file((address,))
+            return
         app = links.local_app(address)
         if app is None:
             browse(address, self._warn)
             return
         scheme, port, rest = app
         self._apps.open(port, rest, self._warn, scheme)
+
+    def _find_file(self, texts: tuple[str, ...]) -> None:
+        """Asks the VM which of these texts, the VM's too, names a file that is there, and hands
+        that to `opens`; says so if none does."""
+        vm = self.vm.label
+        files = opening.readings(texts)
+
+        def answered(answer: process.Answer) -> None:
+            if self._closed:
+                return
+            if answer.status == opening.NO_FILE:
+                # As the line clicked has it, without what may have wrapped onto the next.
+                self._warn(f"There is no file {texts[-1]} in {vm}")
+                return
+            try:
+                if answer.error is not None:
+                    raise ValueError(answer.error)
+                found = opening.parse_found(files, answer.output)
+            except ValueError as e:
+                self._warn(f"Horda couldn't look for {texts[-1]} in {vm}: {e}")
+                return
+            self.opens.emit(found)
+
+        self._master.ask(opening.find_command(files), answered, fine=(0, opening.NO_FILE))
 
     def _warn(self, problem: str) -> None:
         """Says it in the window, unless the tab was closed meanwhile."""

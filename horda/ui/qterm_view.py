@@ -39,6 +39,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
 from horda import links, themes
+from horda.links import Link
 from horda.terminal import (
     ModeReader,
     Program,
@@ -66,6 +67,9 @@ _SHIFTED = {
     Qt.Key.Key_End,
 }
 _FIRST_F_KEYS = {Qt.Key.Key_F1, Qt.Key.Key_F2, Qt.Key.Key_F3, Qt.Key.Key_F4}
+
+MARGIN = 1
+"""How far qtermwidget's cells are from its display's edges, in pixels."""
 
 _REPCHAR = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefgjijklmnopqrstuvwxyz0123456789./+@"
 """What qtermwidget measures a column's width by, `TerminalDisplay::fontChange`'s, typo and all."""
@@ -136,7 +140,9 @@ class QTermView(QWidget):
     nothing, reads the modes that a paste, the wheel and a middle click depend on, and lets the
     program wait while qtermwidget can't take more. A link that a program sets, OSC 8, asks
     first, as in TerminalView, see `_released`; where qtermwidget can't say which hot spot is one,
-    it has none (D_terminal_links). Horda pastes, not qtermwidget, and nothing dropped is typed
+    it has none (D_terminal_links). The path of a file, which qtermwidget doesn't look for, Horda
+    finds in the text itself, see `_path_at`; the pointer alone shows it, as it is qtermwidget that
+    underlines (D_open_paths). Horda pastes, not qtermwidget, and nothing dropped is typed
     (D_qtermwidget). The program ends with qtermwidget's widget, however that goes. Raises
     RuntimeError if qtermwidget can't draw here.
     """
@@ -145,6 +151,8 @@ class QTermView(QWidget):
     rang = Signal()
     titled = Signal(str)
     followed = Signal(str)
+    pointed = Signal(object)
+    """See TerminalView."""
     dropped = Signal()
     """The program reads nothing, and keys typed to it were dropped, see horda.terminal.Program."""
     reported = Signal(object)
@@ -197,6 +205,8 @@ class QTermView(QWidget):
         """The keys held at the left button's press, where, and the hot spot there, see `_link`."""
         self._activated: str | None = None
         """The address that qtermwidget handed on at that press, followed at the release."""
+        self._path: Link | None = None
+        """The path under the pointer at that press, if Shift was held."""
         self._pointer: QPoint | None = None
         """Where the pointer is on qtermwidget's display, while it is over it."""
         self._display.installEventFilter(self)
@@ -389,6 +399,7 @@ class QTermView(QWidget):
                 at = event.position().toPoint()
                 self._pressed = (event.modifiers(), at, self._native.hot_spot_at(at.x(), at.y()))
                 self._activated = None
+                self._path = self._path_at(at) if event.modifiers() & SHIFT else None
             elif kind == QEvent.Type.MouseButtonRelease:
                 self._released(event)
         elif isinstance(event, QMouseEvent) and event.button() == Qt.MouseButton.MiddleButton:
@@ -432,8 +443,8 @@ class QTermView(QWidget):
 
     def _point(self, held: Qt.KeyboardModifier) -> None:
         """The pointer, as TerminalView shows it: a hand while no button is down over a link that
-        a program set, or over an address while Shift is held, where a click acts on it; an arrow
-        where a click goes to the program, as it takes the mouse and Shift isn't held; else an
+        a program set, or an address or a path while Shift is held, where a click acts on it; an
+        arrow where a click goes to the program, as it takes the mouse and Shift isn't held; else an
         I-beam, where a drag selects. qtermwidget shows no hand, and an arrow or an I-beam as the
         program takes the mouse or lets it go, which this sets again (R_qtermwidget)."""
         at = self._pointer
@@ -444,7 +455,9 @@ class QTermView(QWidget):
                 kind = spot.kind if spot is not None else None
             elif self._native.hot_spot_there(at.x(), at.y()):
                 kind = "address"  # a qtermwidget without the links that programs set
-        if kind == "link" or (kind == "address" and held & SHIFT):
+            if kind is None and held & SHIFT and self._path_at(at) is not None:
+                kind = "path"
+        if kind == "link" or (kind is not None and held & SHIFT):
             shape = Qt.CursorShape.PointingHandCursor
         elif self._modes.mouse and not held & SHIFT:
             shape = Qt.CursorShape.ArrowCursor
@@ -579,36 +592,60 @@ class QTermView(QWidget):
         has no links that programs set, follows an address clicked with Shift at the press."""
         if from_menu or self._pressed is None or not shiboken6.isValid(self):
             return
+        address = url.toString()
+        if url.scheme() == "file":  # its name as it was written, for links.file_path to read
+            address = url.toEncoded().toStdString()
         if self._native.knows_hot_spots:
-            self._activated = url.toString()
+            self._activated = address
         elif self._pressed[0] & SHIFT:
-            self.followed.emit(url.toString())
+            self.followed.emit(address)
 
     def _released(self, event: QMouseEvent) -> None:
         """The left button let go on the hot spot that its press activated, see `_link`, not
         after a drag, which selects, also from a link: an address clicked with Shift is followed;
         a link that a program set, clicked with Shift, whose text is its very address, too, unless
         that is funny; the popup spells out any other link's address, or says what is funny about
-        it (D_terminal_links). Shift as the press had it, which `eventFilter` kept: on Wayland,
-        `queryKeyboardModifiers` may say none while it is held (R_headless_keys)."""
-        pressed, activated = self._pressed, self._activated
-        self._pressed = self._activated = None
-        if pressed is None or activated is None:
+        it (D_terminal_links). A path goes to `pointed`, see `_path_at`, and a link that a program
+        set to a file is followed with Shift whatever its text says (D_open_paths). Shift as the
+        press had it, which `eventFilter` kept: on Wayland, `queryKeyboardModifiers` may say none
+        while it is held (R_headless_keys)."""
+        pressed, activated, path = self._pressed, self._activated, self._path
+        self._pressed = self._activated = self._path = None
+        if pressed is None:
             return
         held, pressed_at, spot = pressed
         at = event.position().toPoint()
-        dragged = (at - pressed_at).manhattanLength() >= QApplication.startDragDistance()
-        if dragged or spot is None or self._native.hot_spot_at(at.x(), at.y()) != spot:
+        if (at - pressed_at).manhattanLength() >= QApplication.startDragDistance():
+            return
+        if path is not None:
+            if self._path_at(at) == path:
+                self.pointed.emit(path.paths)
+            return
+        if activated is None or spot is None or self._native.hot_spot_at(at.x(), at.y()) != spot:
             return
         if spot.kind == "address":
             if held & SHIFT:
                 self.followed.emit(activated)
             return
         funny = links.judge(activated).funny is not None
-        if held & SHIFT and not funny and self._shown(spot) == activated:
+        file = links.file_path(activated) is not None
+        if held & SHIFT and not funny and (file or self._shown(spot) == activated):
             self.followed.emit(activated)
         else:
             self._popup.ask(activated, at, self.cell_height)
+
+    def _path_at(self, at: QPoint) -> Link | None:
+        """The path of a file that the screen shows at this point of qtermwidget's display, where
+        qtermwidget found nothing to click itself; none where it doesn't say for sure what its
+        cells show, see QTermWidget.rows."""
+        if self._native.hot_spot_there(at.x(), at.y()):
+            return None
+        column = int((at.x() - MARGIN) // self.cell_width)
+        line = (at.y() - MARGIN) // self.cell_height
+        rows = self._native.rows()
+        if rows is None or not (0 <= line < len(rows) and 0 <= column < len(rows[line])):
+            return None
+        return links.path_at(lambda y: rows[y], len(rows), column, line)
 
     def _shown(self, spot: HotSpot) -> str | None:
         """The text of the hot spot's cells, without the spaces around it; None where qtermwidget

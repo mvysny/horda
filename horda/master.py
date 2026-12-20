@@ -102,6 +102,7 @@ class Master:
         command: str,
         on_answer: Callable[[process.Answer], None],
         fine: tuple[int, ...] = (0,),
+        stdin: bytes | None = None,
     ) -> None:
         """Runs a `sh` command in the VM to its end, as `process.ask` does, over the connection,
         which it holds until then. If the VM can't be reached, the answer's error says why, with
@@ -117,7 +118,7 @@ class Master:
                 on_answer(answer)
 
             argv = ssh.in_vm(self.vm, route, ssh.in_sh(command), via=socket)
-            process.ask(argv, answered, fine=fine)
+            process.ask(argv, answered, stdin, fine=fine)
 
         def unreachable(problem: str) -> None:
             release()

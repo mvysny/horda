@@ -66,6 +66,7 @@ from tests.window import (
     search,
     searched,
     shown,
+    solid_label,
     tab,
     tab_keys,
     tab_order,
@@ -1252,7 +1253,7 @@ def test_the_tabs_icons_are_in_the_colour_of_the_text(adwaita, open_window):
         assert opaque == {text}
 
 
-def test_each_vm_has_a_colour_of_its_own_on_its_tabs(
+def test_each_vm_has_a_colour_of_its_own_on_its_groups(
     boxes, open_window, desktop, code_server, state_path
 ):
     for name in ("web", "phone"):
@@ -1269,9 +1270,15 @@ def test_each_vm_has_a_colour_of_its_own_on_its_tabs(
         ("phone-app", PALETTE[0]),
     ]
     assert sorted(state.read(state_path).colours.values()) == sorted(PALETTE[:2])
-    # The VM's name on its folders, on a pill tinted as its tabs: the recent ones, and the matches.
+    # The label of the group whose tab is shown is solid in the VM's colour, and only that one.
+    assert solid_label(window) == "phone-app"
+    desktop.press("Alt+1")
+    wait_until(lambda: solid_label(window) == "web-app")
+    # The VM's name on its folders, on a pill tinted as its groups: the recent ones, and the
+    # matches.
     desktop.press("Alt+Home")
     wait_until(lambda: pills(window) == {"phone-app": PALETTE[0], "web-app": PALETTE[1]})
+    assert solid_label(window) is None
     desktop.type("app")
     wait_until(
         lambda: (

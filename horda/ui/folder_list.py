@@ -17,7 +17,7 @@ from horda.ui.tint import Pill
 
 class FolderRow(Row):
     """One folder: its name, where it is and whether its VM is off; at the end, its VM's name on a
-    pill of the VM's colour, `#rrggbb` or None, which looks like the tab the folder opens in.
+    pill of the VM's colour, `#rrggbb` or None, which looks like the group the folder opens in.
 
     With `on_forget`, also an x after the pill: it, or Delete on the row, hands the folder to
     `on_forget`, at once, as nothing is lost that opening the folder again wouldn't bring back.

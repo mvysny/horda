@@ -1,5 +1,5 @@
-"""A VM's colour on what belongs to it: its tabs, and the pill with its name on its folders; and the
-text's colour on a symbolic icon."""
+"""A VM's colour on what belongs to it: its groups of tabs, and the pill with its name on its
+folders; and the text's colour on a symbolic icon."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
@@ -21,23 +21,29 @@ def text_colour(widget: QWidget) -> QColor:
     return widget.palette().color(QPalette.ColorRole.WindowText)
 
 
-def symbolic(pixmap: QPixmap) -> QIcon:
-    """The pixmap's shape in the colour of the window's text, as GTK draws a symbolic icon: Qt
-    draws the file's own colours. Empty if the pixmap is."""
+def window_colour() -> QColor:
+    """The window's own colour, as the application's palette has it: a widget's palette has its
+    style sheet's background in its place."""
+    return QApplication.palette().color(QPalette.ColorRole.Window)
+
+
+def symbolic(pixmap: QPixmap, ink: QColor | None = None) -> QIcon:
+    """The pixmap's shape in `ink`, or else in the colour of the window's text, as GTK draws a
+    symbolic icon: Qt draws the file's own colours. Empty if the pixmap is."""
     if pixmap.isNull():
         return QIcon()
     tinted = QPixmap(pixmap)
     painter = QPainter(tinted)
     painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-    painter.fillRect(tinted.rect(), QApplication.palette().windowText())
+    painter.fillRect(tinted.rect(), QApplication.palette().windowText() if ink is None else ink)
     painter.end()
     return QIcon(tinted)
 
 
 class Pill(QLabel):
     """The text, plain and never markup, on a pill tinted with a VM's colour, `#rrggbb`, or grey
-    for None; about as deep as the tab that is shown, so that it looks like the tab its folder
-    opens in."""
+    for None; about as deep as the band of the VM's groups, so that it looks like the group its
+    folder opens in."""
 
     def __init__(self, text: str, colour: str | None) -> None:
         super().__init__(text)

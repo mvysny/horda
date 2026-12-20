@@ -609,9 +609,9 @@ drag, and what opens is what the user saw where they let go. A double click open
 The address is found by how it looks, in the text that the screen shows, so what opens is what the
 user read. Only `http` and `https`, as from a page (`D_links`): another scheme goes to whatever
 program on this computer took it, with the VM's words, and `file:` would name a file of this
-computer, not of the VM. The address goes to the program that opens it as an argument, never
-through a shell (`R_qt_open_url`). Why
-no time limit, as a page has: the click on the very text is the user's, in Horda's own widget, and a
+computer, not of the VM: so that one opens in the VM, as a path does (`D_open_paths`). The address
+goes to the program that opens it as an argument, never through a shell (`R_qt_open_url`). Why no
+time limit, as a page has: the click on the very text is the user's, in Horda's own widget, and a
 program in the VM can't click.
 
 What text puts around an address is left out, as Alacritty leaves it out: a full stop or a comma
@@ -637,10 +637,10 @@ tab closes the popup. A Shift+click on a link whose text is its very address ope
 address: the user read what opens.
 
 Anything funny in the address, and nothing opens: the popup says what is funny and spells nothing
-out. Funny is a scheme other than `http` and `https`; a control character, a bidi control or any
-other that turns text around or isn't seen; a user name before the host, as in
-`https://github.com@evil.example/`, which hides the host; a host beyond ASCII, which may look like
-another; an address too long to read (`horda.links.judge`).
+out. Funny is a scheme other than `http` and `https`, but for a file's (`D_open_paths`); a control
+character, a bidi control or any other that turns text around or isn't seen; a user name before the
+host, as in `https://github.com@evil.example/`, which hides the host; a host beyond ASCII, which may
+look like another; an address too long to read (`horda.links.judge`).
 
 tmux passes such a link on only to a terminal that says it has them, so Horda says so for its own
 client alone, `tmux -T hyperlinks attach-session`: the server's options stay as they are, and the
@@ -660,6 +660,55 @@ there. So it opens as an app's page from code-server does (`D_app_ports`), at a 
 forwarded to the app's: the port, checked to be one, is all of the address that goes into a
 command, and the rest follows it, `https` too for an app that speaks TLS. The VM's forwards are held
 by its terminals as well as its pages: a terminal often outlives the page it was opened from.
+
+## D_open_paths — Why does a Shift+click on a path in a terminal open the file in the IDE tab, told to code-server through its sockets?
+
+Claude Code names the files it made, above all pictures in its temp folder, as plain text. To see
+one, the user copied the path, went to the IDE tab, pressed Ctrl+O and pasted it. Shift and a click
+do that now, as on a web address (`D_terminal_links`), and Horda shows the IDE tab of the terminal's
+group, which it opens if the group has none. That is Horda's to do (`D_purpose`): code-server opens
+the file, but only Horda knows which tab belongs to the terminal. The owner's call, 2026-12-20.
+
+**What counts as a path:** text from the root, in some folder there, or from `~/`, found by how it
+looks; a line after it, `:42`, is where the editor goes. Only the VM knows whether the file is there,
+so Horda asks it after the click, with the name as base64, and a toast says if it isn't. That also
+settles a path that Claude Code wrapped itself, with a margin: Horda asks for the two lines read as
+one, and then for the line alone. Why no relative paths: from which folder is a guess, see
+`design/ideas/open-paths.md`. Why no popup first, as for a link that a program set: the file opens
+in the VM that named it, in an editor that the VM shows anyway, so a misleading one costs nothing.
+So a link that a program set to a `file:` address opens there too, with Shift at once, and never
+reaches a program on this computer, where it would name another file.
+
+qtermwidget looks for addresses, not for paths, so in its terminals Horda finds them in the text
+itself, laid out cell by cell as for the links (`horda.ui.qtermwidget.screen_rows`), and the pointer
+alone shows one: the underline is qtermwidget's to draw.
+
+**Why through code-server's sockets.** Each of its windows has one that takes the file as JSON,
+which is how `code-server <file>` works in a terminal, and code-server says which window shows a
+folder (`R_code_server_windows`). `curl` in the VM sends it, over the terminals' connection, with all
+names on its stdin. Why not keys sent to the page, Ctrl+O or Ctrl+P and then the path: where the user
+gave the key to another command, as IntelliJ's keys do, the path would be typed into whatever has the
+focus, such as the file being edited. The owner's call. Why not an extension: nothing of Horda's is
+installed in a VM. Why not the page's JavaScript: VS Code's commands are in there, but its module
+doesn't give them out. Why not the page's address, which can name a file to open: the page loads
+anew, and the window's other editors are gone, an unsaved one among them. Why not `code-server
+<file>` itself: it picks the window by the file's own folder, so a picture in `/tmp` opens in
+whichever window came last, and it fails on a name with a `#`.
+
+**Why the search for the window is as long as it is** (`horda.opening.find_window`). code-server
+names the newest of the windows that show the folder or one above it, so for a worktree inside its
+project it may name the project's; and after a resume, when every page comes anew, which is newer is
+chance. With no such window it names any. Horda tells these apart by an entry of its own, which it
+puts into code-server's list for the length of one `curl`, and looks past a window that hides
+another by having that one's entry show nothing for as long. The list is in code-server's memory
+alone, and as it was afterwards. Why not go by the tabs that Horda has: a window stays listed for
+hours after its page is gone, also from Horda's last run, and the user's own browser may have some.
+That is also why a tab that is yet to load looks first which window the folder has, and then waits
+for another. What stays: a click within seconds of a page's coming back, as after a resume, may go to
+the window before it, and nothing opens; the next click does.
+
+These requests are code-server's own, not documented, and may change with it: then a bar above the
+page says what went wrong, and Ctrl+O is still there.
 
 ## D_terminal_tmux — Why is a terminal a tmux session, why does it take only Horda's tmux keys, and why does closing its tab end it?
 
@@ -1065,14 +1114,14 @@ window's buttons, a row of tabs takes a header bar's height off every page for n
 title bar is Horda's name, the tabs, and the window's buttons (`title_bar.TitleBar`).
 
 Every tab stays in sight: each is as wide as its title, and they wrap onto more rows when they
-don't fit, a group at a time (`D_tab_groups`): each group is a band of the text's colour, faint,
+don't fit, a group at a time (`D_tab_groups`): each group is a band of its VM's colour, faint,
 its label first, and the bar breaks between bands, inside one only if it is wider than a row. The
 window's buttons stay beside the first row, so they don't move when the tabs wrap.
 
 The folder's own name, `api`, is on its group's label, once, rather than on each tab, and the VM's
-colour tints each tab, a line of it under the one that is shown. The whole folder and the VM's name,
-`~/work/acme/api · web`, made every tab long, and the colour already says the VM; a dot of it in
-front said so less at a glance than the tint does. Two folders of the same name then look alike,
+colour is on its group's band. The whole folder and the VM's name, `~/work/acme/api · web`, made
+every tab long, and the colour already says the VM; a dot of it in front said so less at a glance
+than a tint does. Two folders of the same name then look alike,
 which is rare among the projects one works on: the tooltip tells them apart. A label is the name in
 semibold; a VM's own group has a computer's icon before the VM's name, so that `web` doesn't read as
 a project of that name. A folder inside a project, as a worktree is, has its label on two lines: the
@@ -1080,6 +1129,20 @@ project's name, and under it the folder's own, smaller and paler, cut at `title_
 one line, `shop › faster-terminal`, the labels made the groups take more width than the tabs had
 before them: in the mockups of 2026-12-17, nine tabs in one row took 1682 pixels in groups and 1548
 before; with the worktree's label on two lines, and the terminals' titles at 120 pixels, 1541.
+
+The colour is the group's rather than each tab's (`title_bar.Band`). A group's tabs are all of one
+VM, so each tinted tab said the same, and the label, on a grey band, looked the least of them,
+though it is what names the project. So the band is in the VM's colour, and shows between the tabs
+and after the last, which wraps them; the tabs are nearly the window's own colour, the band faint
+through them (`title_bar.TAB_COVER`), and the one that is shown has none of it, on a line of the
+VM's colour. The label of the group whose tab is shown is solid in the colour, its text white, as
+libadwaita puts text on its accent colours: it says which project is shown, as the line says which
+tab. A VM without a colour has the text's: a grey band, a label solid in the text's colour. A
+label is as wide solid as not, so no tab moves when another project's is shown. Why not only the
+label in the colour, on the grey band: the band wraps the group, which a label alone doesn't. Why
+not the tabs as tinted as before: the colour drowned the label again. The owner's call, 2026-12-20,
+from mockups of a tinted label, a solid one and a band in the colour; nine tabs in one row took
+1693 pixels, 36 more than with the tabs tinted, for the labels' room on their colour.
 
 Each tab is one line, after the digit that Alt takes to it, if any (`D_keys`). code-server's says
 `IDE`; lazygit's is its icon alone; a terminal's is a terminal's icon, or Claude Code's
