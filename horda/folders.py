@@ -3,7 +3,6 @@
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from gi.repository import GLib
 
 from horda import process
 from horda.boxes import VM, State
@@ -161,7 +160,7 @@ class Haystack:
 
     def _search(
         self,
-        lines: GLib.Bytes,
+        lines: bytes,
         typed: str,
         on_found: Callable[[list[Folder], str | None], None],
     ) -> None:
@@ -195,11 +194,11 @@ def search(
         for i, folder in enumerate(folders)
         if "\0" not in folder.path
     )
-    _filter(GLib.Bytes.new(lines), typed, found)
+    _filter(lines, typed, found)
 
 
 def _filter(
-    lines: GLib.Bytes,
+    lines: bytes,
     typed: str,
     on_found: Callable[[list[tuple[int, bytes]], str | None], None],
 ) -> None:
@@ -218,17 +217,15 @@ def _filter(
         on_found([(int(number), path) for number, _, path in matches], answer.error)
 
     # fzf's exit status 1 is "nothing matches". It prints some of the lines it got, never more.
-    most = max(lines.get_size(), process.MOST_BYTES)
+    most = max(len(lines), process.MOST_BYTES)
     process.ask(argv, answered, stdin=lines, fine=(0, 1), most=most)
 
 
-def _lines(listings: Iterable[bytes]) -> GLib.Bytes:
+def _lines(listings: Iterable[bytes]) -> bytes:
     """A line for each folder: its VM's number, a tab and the path. A VM can't pose as another
     one: whatever it prints, its own number goes in front of every piece."""
-    return GLib.Bytes.new(
-        b"".join(
-            b"%d\t%s\0" % (i, paths.removesuffix(b"\0").replace(b"\0", b"\0%d\t" % i))
-            for i, paths in enumerate(listings)
-            if paths
-        )
+    return b"".join(
+        b"%d\t%s\0" % (i, paths.removesuffix(b"\0").replace(b"\0", b"\0%d\t" % i))
+        for i, paths in enumerate(listings)
+        if paths
     )

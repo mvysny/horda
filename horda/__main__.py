@@ -3,8 +3,7 @@
 import sys
 from pathlib import Path
 
-from gi.repository import GLib
-from PySide6.QtCore import QAbstractEventDispatcher
+from PySide6.QtCore import QAbstractEventDispatcher, QStandardPaths
 from PySide6.QtWidgets import QApplication
 
 from horda.gpu import Gpu
@@ -16,7 +15,8 @@ APP_ID = "local.Horda"
 
 
 def main() -> None:
-    state_path = Path(GLib.get_user_state_dir()) / "horda" / "state.json"
+    state = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericStateLocation)
+    state_path = Path(state) / "horda" / "state.json"
     unique = Unique(APP_ID)
     if unique.remote:
         unique.ask_first()

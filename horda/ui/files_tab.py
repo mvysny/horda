@@ -10,8 +10,7 @@ from functools import cache, partial
 from pathlib import Path
 from queue import SimpleQueue
 
-from gi.repository import GLib
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QIcon, QKeyEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
@@ -362,8 +361,9 @@ class FilesTab(QWidget):
 
     def _last_here(self) -> bytes:
         """Where this computer's pane was last, or else in Downloads, or the home folder."""
-        downloads = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
-        usual = os.fsencode(downloads or Path.home())
+        downloads = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+        # Qt names ~/Downloads also where there is none, when the user's folders name no other.
+        usual = os.fsencode(downloads if os.path.isdir(downloads) else Path.home())
         try:
             last = state.read(self._state_path).files_here
         except StateError as e:

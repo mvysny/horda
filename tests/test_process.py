@@ -4,8 +4,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from gi.repository import GLib
-
 from horda import process
 from horda.boxes import LOCAL, REPORT_COMMAND, parse_report
 from horda.ssh import on_box
@@ -33,10 +31,10 @@ def test_a_program_need_not_read_its_input():
     # More than fits into a pipe, so that nothing depends on who is faster.
     text = b"a line\n" * 100_000
     answers = []
-    process.ask(["cat"], answers.append, stdin=GLib.Bytes.new(text))
+    process.ask(["cat"], answers.append, stdin=text)
     wait_until(lambda: answers)
     process.ask(
-        ["sh", "-c", "echo one; echo why >&2; exit 3"], answers.append, stdin=GLib.Bytes.new(text)
+        ["sh", "-c", "echo one; echo why >&2; exit 3"], answers.append, stdin=text
     )
     wait_until(lambda: len(answers) == 2)
     assert answers == [process.Answer(text, None, 0), process.Answer(b"one\n", "why", 3)]

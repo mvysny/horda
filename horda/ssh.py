@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from gi.repository import GLib
+from PySide6.QtCore import QStandardPaths
 
 from horda import boxes, process
 from horda.boxes import VM, Box
@@ -89,7 +89,8 @@ def control(name: str) -> Path:
     folder of this user's runtime folder, apart for each Horda, and short, as a socket's path has
     room for about a hundred bytes. See `fresh_socket`."""
     digest = hashlib.sha256(name.encode()).hexdigest()[:16]
-    return Path(GLib.get_user_runtime_dir(), "horda", f"{os.getpid()}-{digest}")
+    runtime = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.RuntimeLocation)
+    return Path(runtime, "horda", f"{os.getpid()}-{digest}")
 
 
 def fresh_socket(path: Path) -> None:

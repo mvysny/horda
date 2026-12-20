@@ -2,6 +2,7 @@
 desktop's notification server: D_bell_notices, R_gnome_notifications."""
 
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -22,6 +23,16 @@ CLICK = "default"
 """The action of a click on the notification itself, which no button shows."""
 
 SIGNALS = ("ActivationToken", "ActionInvoked", "NotificationClosed")
+
+_ENTITIES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&apos;", '"': "&quot;"}
+_ESCAPED = re.compile("[&<>'\"\x01-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]")
+
+
+def markup(text: str) -> str:
+    """Plain text as markup that shows it, as GLib's markup_escape_text makes it: a control
+    character other than a tab or a line break as a character reference, which GLib's parser
+    takes, and GNOME's with it."""
+    return _ESCAPED.sub(lambda m: _ENTITIES.get(m[0]) or f"&#x{ord(m[0]):x};", text)
 
 
 @dataclass(eq=False)
@@ -92,7 +103,7 @@ class Notices:
             "desktop-entry": GLib.Variant("s", self._app_id),
             "urgency": GLib.Variant("y", CRITICAL if self.critical else NORMAL),
         }
-        escaped = GLib.markup_escape_text(body, -1)
+        escaped = markup(body)
         actions = [CLICK, "Show"]
         sent = GLib.Variant("(susssasa{sv}i)", ("Horda", 0, "", title, escaped, actions, hints, -1))
         reply = GLib.VariantType("(u)")

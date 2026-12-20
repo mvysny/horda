@@ -11,8 +11,7 @@ from types import TracebackType
 from typing import Protocol
 
 import shiboken6
-from gi.repository import GLib
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QStandardPaths, Qt
 from PySide6.QtGui import (
     QCloseEvent,
     QGuiApplication,
@@ -449,7 +448,8 @@ class Window(QWidget):
         """What the pages of the VM's code-server share, made once a tab asks for it."""
         if vm.id not in self._profiles:
             data = self._state_path.parent / "web-qt" / vm.id
-            cache = Path(GLib.get_user_cache_dir()) / "horda" / "web-qt" / vm.id
+            caches = QStandardPaths.StandardLocation.GenericCacheLocation
+            cache = Path(QStandardPaths.writableLocation(caches)) / "horda" / "web-qt" / vm.id
             self._profiles[vm.id] = browser_profile(data, cache, self)
         return self._profiles[vm.id]
 

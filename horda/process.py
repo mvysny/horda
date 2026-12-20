@@ -36,7 +36,7 @@ class Answer:
 def ask(
     argv: list[str],
     on_answer: Callable[[Answer], None],
-    stdin: GLib.Bytes | None = None,
+    stdin: bytes | None = None,
     fine: tuple[int, ...] = (0,),
     most: int = MOST_BYTES,
 ) -> None:
@@ -67,7 +67,7 @@ def ask(
     _read(process, argv[0], printed, ended, fine, too_much, Gio.Cancellable())
 
 
-def _file_with(content: GLib.Bytes) -> int:
+def _file_with(content: bytes) -> int:
     """An open file that exists only in memory.
 
     Not a pipe: if the program ends without reading it all, writing to that fails, and what the
@@ -75,7 +75,7 @@ def _file_with(content: GLib.Bytes) -> int:
     """
     fd = os.memfd_create("stdin")
     with open(fd, "wb", closefd=False) as file:
-        file.write(content.get_data() or b"")
+        file.write(content)
     os.lseek(fd, 0, os.SEEK_SET)
     return fd
 
