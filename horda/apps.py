@@ -6,6 +6,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from urllib.parse import urlsplit
 
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices
+
 from horda import process, ssh, tunnel
 from horda.boxes import VM
 from horda.code_server import app_port, can_listen
@@ -123,16 +126,15 @@ class Apps:
 
 
 def browse(address: str, on_problem: Callable[[str], None]) -> None:
-    """Opens a web address in the normal browser, through `gio open`; `on_problem` gets what to
-    tell the user if it doesn't. The address may come from the VM: it is an argument of gio's,
-    never a shell's, and starts with `http`, so never an option; any other is refused, as gio would
-    hand it to whatever program takes its scheme (D_terminal_links)."""
-    if urlsplit(address).scheme not in ("http", "https"):
+    """Opens a web address in the normal browser, through Qt, which hands it the token that brings
+    its window to the front (R_qt_open_url); `on_problem` gets what to tell the user if it can't.
+    Qt knows only whether it found a program to start, such as `xdg-open`, not whether that opened
+    the address. The address may come from the VM: it is an argument of that program's, never a
+    shell's, and starts with `http`, so never an option; any other is refused, as the program would
+    hand it to whatever takes its scheme (D_terminal_links)."""
+    url = QUrl(address, QUrl.ParsingMode.StrictMode)
+    if urlsplit(address).scheme not in ("http", "https") or url.scheme() not in ("http", "https"):
         on_problem("Horda opens only web addresses, http and https, in the browser.")
         return
-
-    def opened(answer: process.Answer) -> None:
-        if answer.error is not None:
-            on_problem(f"The link didn't open: {answer.error}")
-
-    process.ask(["gio", "open", address], opened)
+    if not QDesktopServices.openUrl(url):
+        on_problem("The link didn't open: Horda found no program here that opens web addresses.")

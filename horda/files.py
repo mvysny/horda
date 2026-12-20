@@ -5,12 +5,13 @@ as the system has it: it need not be UTF-8. See D_files_tab."""
 
 import os
 import stat
-import subprocess
 from collections.abc import Generator, Iterable
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Protocol
+
+from PySide6.QtCore import QFile
 
 CHUNK = 32768
 """How much is read and written at a time: what every SFTP server takes in one request."""
@@ -26,9 +27,6 @@ MOST_SHOWN = 2**20
 
 _LOOKED_AT = 8192
 """Where a file with a NUL byte in it counts as binary, from its start: as git has it."""
-
-TRASHED_AT_ONCE = 500
-"""Files that one `gio trash` gets, as a command line has room for only so much."""
 
 _BYTE = 0xEF00
 """What stands for a byte that isn't UTF-8 in a line of text, with the byte added: a character that
@@ -231,16 +229,24 @@ class Here:
         with _told(path):
             os.rmdir(path)
 
-    def trash(self, paths: list[bytes]) -> None:
-        """Moves files and folders, TRASHED_AT_ONCE at the most, to the Trash, from where the user
-        can have them back."""
+    def trash(self, path: bytes) -> None:
+        """Moves a file or folder to the Trash of its own disk, from where the user can have it
+        back, through Qt (R_qt_trash), which takes no name that isn't UTF-8."""
+        name = readable(split(path)[1]) or "/"
         try:
-            done = subprocess.run(["gio", "trash", "--", *paths], capture_output=True)
-        except OSError as e:
-            raise FilesError(f"gio, which moves files to the Trash, doesn't start: {e}") from e
-        if done.returncode:
-            said = done.stderr.decode(errors="replace").strip()
-            raise FilesError(said or "gio couldn't move it to the Trash")
+            file = QFile(path.decode())
+        except UnicodeDecodeError:
+            raise FilesError(f"{name}: a name that isn't UTF-8 can't go to the Trash") from None
+        if not file.moveToTrash():
+            raise FilesError(f"{name}: {file.errorString()}")
+        if os.path.lexists(path):
+            # Qt says so also where it only linked a file into the Trash: that goes again.
+            trashed = os.fsencode(file.fileName())
+            trash, kept = split(split(trashed)[0])[0], split(trashed)[1]
+            for each in (trashed, trash + b"/info/" + kept + b".trashinfo"):
+                with suppress(OSError):
+                    os.unlink(each)
+            raise FilesError(f"{name}: it can't be taken out of its folder")
 
     def _entry(self, found: os.DirEntry[bytes]) -> Entry:
         try:

@@ -159,8 +159,7 @@ def make(folder: Path, setenv: Callable[[str, str], None]) -> Boxes:
         real = shutil.which(tool)
         assert real is not None, f"the tests need {tool}"
         (tools / tool).symlink_to(real)
-    for stand_in in ("ssh", "gio"):
-        (tools / stand_in).symlink_to(_BIN / stand_in)
+    (tools / "ssh").symlink_to(_BIN / "ssh")
     setenv("PATH", str(tools))
     setenv("PATH_ON_BOX", f"{_BIN / 'on_box'}:{tools}")
     setenv("FAKE_BOXES", str(folder / "boxes"))

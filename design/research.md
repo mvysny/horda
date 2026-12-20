@@ -201,6 +201,21 @@ as they change by the week.
 - Space on a button whose menu opens at once (`InstantPopup`): in Qt 6.10.2 the key's `keyPressEvent` runs that loop, and returns only once the menu closed, 0.53 s; in 6.12.1 it returns at once, 0.01 s. A test that holds Space until the menu shows, in a loop of its own, then waits under the menu's loop, which waits for the test's next key. **[verified 2026-12-17, same, and the C stack of the test that hung on Ubuntu 26.04]**
 - `QMenu.popup()` shows the menu and returns at once. **[docs]**
 
+## R_qt_open_url — What does `QDesktopServices.openUrl` do with a web address on Linux, and does the browser come to the front?
+
+- Outside a Flatpak or a Snap it starts a program with the address as its one argument: `DEFAULT_BROWSER` if that is set before the first link, else `xdg-open`, which on GNOME handed it to the browser's desktop entry. **[verified 2026-12-20, Qt 6.10.2, xdg-utils 1.2.1, Ubuntu 26.04: a stand-in for `xdg-open` on the PATH, and Horda's tests with `DEFAULT_BROWSER`]**
+- It asks the compositor for an xdg-activation token for its focused window, and starts the program with the token in `XDG_ACTIVATION_TOKEN`, which reached the browser. A browser already running, whose second start hands the token to its window, came to the front; started by `gio open` from Horda, without a token, it stayed behind. A browser not yet running got the focus either way, as mutter focuses a new window. **[verified 2026-12-20, Qt 6.10.2, mutter 50.1 headless, GLib 2.88.0, xdg-utils 1.2.1: a stand-in browser, one instance per session, three rounds alike]**
+- It finds the program once, by its whole path, and keeps it for the process: once that program was gone, with another first on the PATH, it still answered `True` and nothing opened; `DEFAULT_BROWSER` set by then changed nothing. **[verified 2026-12-20, Qt 6.10.2, mutter 50.1 headless]**
+- `True` says only that it has a program to start, which it starts later, once the compositor answered for the token; whether the browser opened the address it never learns. The offscreen platform opens nothing, and answers `False`. **[verified 2026-12-20, same]**
+
+## R_qt_trash — Where does `QFile.moveToTrash` put a file, and when does it say so wrongly?
+
+- A file on the disk of `$XDG_DATA_HOME` goes into `$XDG_DATA_HOME/Trash/files`, with its `.trashinfo` in `Trash/info`, as the freedesktop.org Trash spec has it; a folder goes whole. **[verified 2026-12-20, Qt 6.10.2, Ubuntu 26.04]**
+- A file on another disk goes into `.Trash-$uid` at the top of that disk, made if there is none: one in `/tmp`, a tmpfs, with `XDG_DATA_HOME` in the home folder, went to `/tmp/.Trash-1000`. `gio trash` refuses a file in `/tmp`: "Trashing on system internal mounts is not supported". **[verified 2026-12-20, same, GLib 2.88.0]**
+- A file in a folder that may not be written: it answered `true`, and the file stayed in its folder, with a hard link to it in the Trash and its `.trashinfo` beside; `errorString()` said "Unknown error". `gio trash` refuses it: "Permission denied". Alike on tmpfs and ext4. **[verified 2026-12-20, same]**
+- A name that isn't UTF-8 it doesn't find: `false`, "No such file or directory". **[verified 2026-12-20, PySide6 6.10.2]**
+- One file or folder at a time. PySide6's static `QFile.moveToTrash` answers only whether it worked; after `QFile(path).moveToTrash()`, `fileName()` is the path in the Trash. **[verified 2026-12-20, same]**
+
 ## R_gtk_keys — Where do the keys go in a window of tabs with web pages?
 
 - `Adw.TabView` has keys of its own, all on by default, which it takes before a page in a tab sees them: Ctrl+Tab and Ctrl+Shift+Tab, Ctrl+Page Up and Down and Ctrl+Home and End, these four with Shift to move the tab, and Alt+0 to Alt+9. `shortcuts=NONE` turns them off. **[docs; verified 2026-12-14, libadwaita 1.10.0]**
