@@ -169,6 +169,9 @@ test waited, in a copy of the checkout, before changing anything.
     off.
   - `grab()` gives a pixmap at the scale factor's device pixel ratio: draw it onto a sheet into a
     target rectangle of its pixel size, or it comes out at half the size.
+  - The offscreen platform's own theme ignores `styleHints().setColorScheme()` and has Qt's Sans
+    9: with `QT_QPA_PLATFORMTHEME=gtk3`, GTK's theme gives the light or the dark palette that it
+    asks for, and the desktop's font, as on GNOME, which changes every width.
   - Importing `horda.ui` loads Qt WebEngine, which works offscreen.
   - The window's buttons are Fusion's, not GNOME's.
 
