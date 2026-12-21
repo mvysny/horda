@@ -438,7 +438,7 @@ class Pane(QWidget):
         """The bar in the colour, deeper where the keys are, and with a line under it; only an
         outline where the VM has no colour, as a grey one is this computer's. The cursor is grey in
         the other pane."""
-        text = text_colour(self)
+        text = text_colour()
         if self._colour is not None:
             fill, line = rgba(self._colour, 0.45 if self._active else 0.20), rgba(self._colour, 1)
         elif self.remote:

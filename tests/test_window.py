@@ -42,6 +42,7 @@ from tests.window import (
     fetch,
     focus,
     groups,
+    label_inks,
     label_of,
     labels,
     labels_in,
@@ -66,11 +67,12 @@ from tests.window import (
     search,
     searched,
     shown,
-    solid_label,
+    shown_group,
     tab,
     tab_keys,
     tab_order,
     tabs,
+    tinge,
     tip,
     titles,
     toasts,
@@ -1244,15 +1246,15 @@ def test_each_vm_has_a_colour_of_its_own_on_its_groups(
         ("phone-app", PALETTE[0]),
     ]
     assert sorted(state.read(state_path).colours.values()) == sorted(PALETTE[:2])
-    # The label of the group whose tab is shown is solid in the VM's colour, and only that one.
-    assert solid_label(window) == "phone-app"
+    # The group whose tab is shown lies deeper in the VM's colour, and only that one.
+    assert shown_group(window) == "phone-app"
     desktop.press("Alt+1")
-    wait_until(lambda: solid_label(window) == "web-app")
+    wait_until(lambda: shown_group(window) == "web-app")
     # The VM's name on its folders, on a pill tinted as its groups: the recent ones, and the
     # matches.
     desktop.press("Alt+Home")
     wait_until(lambda: pills(window) == {"phone-app": PALETTE[0], "web-app": PALETTE[1]})
-    assert solid_label(window) is None
+    assert shown_group(window) is None
     desktop.type("app")
     wait_until(
         lambda: (
@@ -1516,8 +1518,17 @@ def test_a_worktree_inside_a_project_gets_a_group_right_after_the_projects(
     desktop.type("t")
     wait_until(lambda: page(window) == "/home/work/shop/.claude/worktrees/fix:")
     wait_until(lambda: bands(window) == ["shop | IDE", "shop/fix | [IDE]", "api | IDE"])
+    # In the text's colour, the worktree paler, though the group came with its tab shown.
+    name, under = label_inks(window, "shop/fix")
+    assert name > 0.9 and 0.4 < under < 0.8, (name, under)
     new_terminal(window, desktop)
     wait_until(lambda: bands(window) == ["shop | IDE", "shop/fix | IDE [>_ fix]", "api | IDE"])
+    # Its tabs are deeper in the VM's colour than the project's, of the same VM, all but the one
+    # that is shown.
+    assert shown_group(window) == "shop/fix"
+    shown, other = tinge(window, "shop/fix", "IDE"), tinge(window, "shop", "IDE")
+    assert shown > other + 0.1, (shown, other)
+    assert abs(tinge(window, "shop/fix", "fix")) < 0.02
 
 
 def test_an_app_opens_in_the_normal_browser_at_a_port_of_horda_s_own(

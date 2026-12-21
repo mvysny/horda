@@ -308,8 +308,8 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
   and a spinner turns until the VM is off. A VM that ignores the
   request goes on running; Shut down asks again.
 - **A colour** per VM is the band around each group of its tabs, and the group whose tab is
-  shown has its label solid in it, so a glance says in which VM a tab is and which project is
-  shown. In Projects, each folder names its VM on a pill of that colour. A new
+  shown is a little deeper in it, its tabs too, so a glance says in which VM a tab is and which
+  project is shown. In Projects, each folder names its VM on a pill of that colour. A new
   VM gets the colour that the fewest others have; the dot in front of its name changes it or takes
   it away.
 - **Add a box** at the bottom of Boxes. Forget, in the `⋮` menu next to a box, only makes

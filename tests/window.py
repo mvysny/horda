@@ -4,13 +4,14 @@ import contextlib
 import http.client
 import os
 import time
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import shiboken6
 from PySide6.QtCore import QPoint
-from PySide6.QtGui import QCursor, QGuiApplication, Qt, QTextDocument
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QImage, QPalette, Qt, QTextDocument
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -35,7 +36,7 @@ from horda.ui.rows import Group, Row, Spinner
 from horda.ui.tab_view import Page
 from horda.ui.terminal_tab import TerminalTab
 from horda.ui.terminal_view import TerminalView
-from horda.ui.title_bar import Band, GroupLabel, Tab
+from horda.ui.title_bar import Band, GroupLabel, Label, Tab
 from horda.ui.toasts import Toast
 from horda.ui.vm_row import STATUS, VMRow
 from horda.ui.window import Window
@@ -192,12 +193,66 @@ def _band(tab: Tab) -> Band:
     return band
 
 
-def solid_label(window: Window) -> str | None:
-    """The name on the label that is solid in its VM's colour, that of the group whose tab is
-    shown; None if none is."""
-    solid = [w.said.name for w in widgets(window) if isinstance(w, GroupLabel) and w.solid]
-    assert len(solid) <= 1, solid
-    return solid[0] if solid else None
+def shown_group(window: Window) -> str | None:
+    """The group whose tab is shown, which lies deeper in its colour, named as `bands` names it;
+    None if none is."""
+    shown = [_named(w.label.said) for w in widgets(window) if isinstance(w, Band) and w.active]
+    assert len(shown) <= 1, shown
+    return shown[0] if shown else None
+
+
+def label_inks(window: Window, group: str) -> tuple[float, float]:
+    """How deep in the text's colour the label of the group, named as `bands` names it, is at most
+    on its first line and on its second, as it is on the window: 1 for the text's own colour, 0
+    for its band's."""
+    labels = (w for w in widgets(window) if isinstance(w, GroupLabel))
+    label = next(label for label in labels if _named(label.said) == group)
+    image = window.grab().toImage()
+    text = QApplication.palette().color(QPalette.ColorRole.WindowText)
+    return _depth(image, window, label._name, text), _depth(image, window, label._under, text)
+
+
+def tinge(window: Window, group: str, text: str) -> float:
+    """How deep in its group's colour the tab that says `text`, in the group named as `bands`
+    names it, is just under its top edge, as it is on the window: 0 for the window's own colour,
+    1 for the group's."""
+    grouped = (tab for tab in _tabs(window) if not tab.page.pinned and tab.text == text)
+    tab = next(tab for tab in grouped if _named(_band(tab).label.said) == group)
+    band = _band(tab)
+    colour = QApplication.palette().color(QPalette.ColorRole.WindowText)
+    if band.tint is not None:
+        colour = QColor(band.tint)
+    image = window.grab().toImage()
+    ratio = image.devicePixelRatio()
+    at = tab.mapTo(window, QPoint(tab.width() // 2, 3))
+    found = image.pixelColor(round(at.x() * ratio), round(at.y() * ratio))
+    base = QApplication.palette().color(QPalette.ColorRole.Window)
+    return _along(found, base, colour)
+
+
+def _depth(image: QImage, window: Window, line: QLabel, text: QColor) -> float:
+    """How deep in the text's colour the line's text is at most, over the colour that most of
+    the line has, its band's."""
+    ratio = image.devicePixelRatio()
+    corner = line.mapTo(window, QPoint())
+    pixels = [
+        image.pixelColor(round((corner.x() + x) * ratio), round((corner.y() + y) * ratio))
+        for x in range(line.width())
+        for y in range(line.height())
+    ]
+    band = QColor.fromRgb(Counter(pixel.rgb() for pixel in pixels).most_common(1)[0][0])
+    return max(_along(pixel, band, text) for pixel in pixels)
+
+
+def _along(colour: QColor, start: QColor, end: QColor) -> float:
+    """Where the colour is on the way from `start`, 0, to `end`, 1."""
+    way = [end.redF() - start.redF(), end.greenF() - start.greenF(), end.blueF() - start.blueF()]
+    went = [
+        colour.redF() - start.redF(),
+        colour.greenF() - start.greenF(),
+        colour.blueF() - start.blueF(),
+    ]
+    return sum(a * b for a, b in zip(way, went, strict=True)) / sum(a * a for a in way)
 
 
 def titles(window: Window) -> list[str]:
@@ -228,9 +283,7 @@ def bands(window: Window) -> list[str]:
     shown = window.tabs.selected()
     found = []
     for label in sorted((w for w in widgets(window) if isinstance(w, GroupLabel)), key=_top):
-        said = label.said
-        name = f"{said.name}/{said.under}" if said.under else said.name
-        name = f"🖥 {name}" if said.vm else name
+        name = _named(label.said)
         band = label.parentWidget()
         texts = []
         for each in sorted((w for w in widgets(band) if isinstance(w, Tab)), key=_top):
@@ -244,6 +297,12 @@ def bands(window: Window) -> list[str]:
 
 
 _SIGNS = {None: ">_", Program.LAZYGIT: "⎇", Program.CLAUDE: "✳"}
+
+
+def _named(said: Label) -> str:
+    """A group's label as `bands` writes it."""
+    name = f"{said.name}/{said.under}" if said.under else said.name
+    return f"🖥 {name}" if said.vm else name
 
 
 def said(page: Page) -> str:

@@ -1190,14 +1190,21 @@ VM, so each tinted tab said the same, and the label, on a grey band, looked the 
 though it is what names the project. So the band is in the VM's colour, and shows between the tabs
 and after the last, which wraps them; the tabs are nearly the window's own colour, the band faint
 through them (`title_bar.TAB_COVER`), and the one that is shown has none of it, on a line of the
-VM's colour. The label of the group whose tab is shown is solid in the colour, its text white, as
-libadwaita puts text on its accent colours: it says which project is shown, as the line says which
-tab. A VM without a colour has the text's: a grey band, a label solid in the text's colour. A
-label is as wide solid as not, so no tab moves when another project's is shown. Why not only the
-label in the colour, on the grey band: the band wraps the group, which a label alone doesn't. Why
-not the tabs as tinted as before: the colour drowned the label again. The owner's call, 2026-12-20,
-from mockups of a tinted label, a solid one and a band in the colour; nine tabs in one row took
-1693 pixels, 36 more than with the tabs tinted, for the labels' room on their colour.
+VM's colour. A VM without a colour has the text's: a grey band. Why not only the label in the
+colour, on the grey band: the band wraps the group, which a label alone doesn't. Why not the tabs as
+tinted as before: the colour drowned the label again. The owner's call, 2026-12-20, from mockups of
+a tinted label, a solid one and a band in the colour; nine tabs in one row took 1693 pixels, 36
+more than with the tabs tinted, for the labels' room on their colour.
+
+The group whose tab is shown lies under a layer of its colour, 15% deep (`title_bar.SHOWN_TINT`),
+its band and its tabs alike, all but the tab that is shown: it says which project is shown, as the
+line says which tab. Its tabs are tinted where the others' are nearly the window's colour, so the
+one that is shown, in the window's own, stands out the more among them. Why not its label solid in
+the colour, its text white, as it was: at a glance it was taken for the tab that is shown. Why not
+only the band deeper: a project and its worktree are two groups of one VM side by side, and the
+band alone didn't tell them apart. Why not the other groups fainter: that fades every VM's colour,
+which the bands are for. The owner's call, 2026-12-21, from mockups at 10% and 20%, of the band
+alone and of the others fainter; no tab moves, as the label has no fill to make room for.
 
 Each tab is one line, after the digit that Alt takes to it, if any (`D_keys`). code-server's says
 `IDE`; lazygit's is its icon alone; a terminal's is a terminal's icon, or Claude Code's

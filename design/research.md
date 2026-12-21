@@ -245,6 +245,12 @@ as they change by the week.
 - `QFontDatabase.systemFont(FixedFont)` never follows GNOME's `monospace-font-name`: with it at Liberation Mono 17 and `font-name` at Ubuntu Sans 12, it was the family `monospace`, fontconfig's alias, DejaVu Sans Mono there, at 12 pt under gtk3 and `xdgdesktopportal`, and at 9 pt under Qt's own `gnome` theme, whatever GNOME said. A portal running changed nothing. **[verified 2026-12-20, same]**
 - The portal has it: `org.freedesktop.portal.Settings.ReadOne("org.gnome.desktop.interface", "monospace-font-name")` gave `'Liberation Mono 17'`. **[verified 2026-12-20, same, xdg-desktop-portal-gnome 50.0 and xdg-desktop-portal-gtk 1.15.3]**
 
+## R_qt_style_sheets — What does a style sheet do to the palette of a widget, and of its children?
+
+- Under the gtk3 theme, a `QFrame` whose style sheet gives it a background has `#636363` as its own text colour once it is shown, where the application's palette, a plain `QFrame`'s and a `QLabel`'s inside that frame have `#000000`. Under the offscreen platform's own theme it stays `#000000`. **[verified 2026-12-21, Qt 6.10.2, PySide6 6.10.2, offscreen, Ubuntu 26.04]**
+- A label's text colour, set with `setPalette` inside a frame with a style sheet after the label's parent got a new style sheet, and before either was shown, came out as the text's own colour once they were shown: under the gtk3 theme and under the offscreen one alike. Set after the frame was shown, it held; so did one on a label alone. **[verified 2026-12-21, same: the label of a group of Horda's whose tab was shown, painted white on its VM's colour]**
+- A label's style sheet with a `color` held, set before the frame was shown and after. **[verified 2026-12-21, same, offscreen under gtk3 for after; and before, in Horda's tests, on mutter 50.1 headless]**
+
 ## R_pyside_dbus — Can PySide6's QtDBus call the desktop's notification server?
 
 - No: it sends a Python `int` as a signed 32-bit one, `i`, also through a `QDBusInterface` that introspected the method, and the server's `Notify` and `CloseNotification` take an unsigned one, `u`; GDBus, as GNOME Shell's server is, refuses the call: "Type of message, “(sisssasa{sv}i)”, does not match expected type “(susssasa{sv}i)”". **[verified 2026-12-20, PySide6 6.12.1, Fedora 45, against a GDBus server of the same interface]**

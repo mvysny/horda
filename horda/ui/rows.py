@@ -315,11 +315,15 @@ class Clamp(QWidget):
         self._line.setStretch(2, 0 if edge == Qt.AlignmentFlag.AlignRight else 1)
 
 
+DIM = 0.65
+"""How much of the text's colour a paler text has, as a subtitle's."""
+
+
 def dim(widget: QWidget) -> None:
     """Its text paler, as a subtitle's is, but still selectable, unlike a disabled one's."""
     palette = widget.palette()
     colour = palette.color(QPalette.ColorRole.WindowText)
-    colour.setAlphaF(0.65)
+    colour.setAlphaF(DIM)
     palette.setColor(QPalette.ColorRole.WindowText, colour)
     widget.setPalette(palette)
 

@@ -3,22 +3,41 @@ folders; and the text's colour on a symbolic icon."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
-from PySide6.QtWidgets import QApplication, QLabel, QWidget
+from PySide6.QtWidgets import QApplication, QLabel
 
 from horda import state
 
 
 def rgba(colour: str | QColor, alpha: float) -> str:
     """`#rrggbb`, or a colour of the palette, at `alpha`, as a style sheet writes it."""
-    if isinstance(colour, str):
-        # Checked again: it becomes part of the style sheet.
-        assert state.COLOUR.fullmatch(colour), colour
-        colour = QColor(colour)
+    colour = _checked(colour)
     return f"rgba({colour.red()}, {colour.green()}, {colour.blue()}, {alpha})"
 
 
-def text_colour(widget: QWidget) -> QColor:
-    return widget.palette().color(QPalette.ColorRole.WindowText)
+def mix(base: QColor, colour: str | QColor, share: float) -> QColor:
+    """`base` with `share` of `colour`, `#rrggbb` or a colour of the palette, mixed in, as a layer
+    of `colour` that deep over it shows."""
+    colour = _checked(colour)
+    return QColor.fromRgbF(
+        base.redF() + (colour.redF() - base.redF()) * share,
+        base.greenF() + (colour.greenF() - base.greenF()) * share,
+        base.blueF() + (colour.blueF() - base.blueF()) * share,
+    )
+
+
+def _checked(colour: str | QColor) -> QColor:
+    if isinstance(colour, str):
+        # Checked again: it becomes part of a style sheet.
+        assert state.COLOUR.fullmatch(colour), colour
+        return QColor(colour)
+    return colour
+
+
+def text_colour() -> QColor:
+    """The colour of the window's text, as the application's palette has it: a widget's own
+    palette is its style sheet's once it is shown, and a frame's text there is grey on GNOME
+    (R_qt_style_sheets)."""
+    return QApplication.palette().color(QPalette.ColorRole.WindowText)
 
 
 def window_colour() -> QColor:
@@ -27,15 +46,15 @@ def window_colour() -> QColor:
     return QApplication.palette().color(QPalette.ColorRole.Window)
 
 
-def symbolic(pixmap: QPixmap, ink: QColor | None = None) -> QIcon:
-    """The pixmap's shape in `ink`, or else in the colour of the window's text, as GTK draws a
-    symbolic icon: Qt draws the file's own colours. Empty if the pixmap is."""
+def symbolic(pixmap: QPixmap) -> QIcon:
+    """The pixmap's shape in the colour of the window's text, as GTK draws a symbolic icon: Qt
+    draws the file's own colours. Empty if the pixmap is."""
     if pixmap.isNull():
         return QIcon()
     tinted = QPixmap(pixmap)
     painter = QPainter(tinted)
     painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-    painter.fillRect(tinted.rect(), QApplication.palette().windowText() if ink is None else ink)
+    painter.fillRect(tinted.rect(), QApplication.palette().windowText())
     painter.end()
     return QIcon(tinted)
 
@@ -59,7 +78,7 @@ class Pill(QLabel):
     def paint(self, colour: str | None) -> None:
         """The VM's colour, which the user changed."""
         self.tint = colour
-        background = rgba(text_colour(self), 0.10) if colour is None else rgba(colour, 0.30)
+        background = rgba(text_colour(), 0.10) if colour is None else rgba(colour, 0.30)
         self.setStyleSheet(
             f"QLabel {{ padding: 3px 10px; border-radius: 10px; background: {background}; }}"
         )
