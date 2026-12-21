@@ -1188,7 +1188,7 @@ before; with the worktree's label on two lines, and the terminals' titles at 120
 The colour is the group's rather than each tab's (`title_bar.Band`). A group's tabs are all of one
 VM, so each tinted tab said the same, and the label, on a grey band, looked the least of them,
 though it is what names the project. So the band is in the VM's colour, and shows between the tabs
-and after the last, which wraps them; the tabs are nearly the window's own colour, the band faint
+and after the last, which wraps them; the tabs are paler than the band, which shows faintly
 through them (`title_bar.TAB_COVER`), and the one that is shown has none of it, on a line of the
 VM's colour. A VM without a colour has the text's: a grey band. Why not only the label in the
 colour, on the grey band: the band wraps the group, which a label alone doesn't. Why not the tabs as
@@ -1197,16 +1197,18 @@ a tinted label, a solid one and a band in the colour; nine tabs in one row took 
 more than with the tabs tinted, for the labels' room on their colour.
 
 The band of the group whose tab is shown lies under a layer of its colour, 15% deep
-(`title_bar.SHOWN_TINT`): it says which project is shown, as the line says which tab. Its tabs are
-as every group's, and the deeper band shows through them as faintly as any band does. Why not its
-label solid in the colour, its text white, as it was: at a glance it was taken for the tab that is
-shown. Why not its tabs under the layer too, as first built: the other groups' tabs looked far
-lighter than its own, where a tab should look the same in every group. A project and its worktree,
-two groups of one VM side by side, then differ by the band alone, which in the mockups said less
-than the tabs did. Why not the other groups fainter: that fades every VM's colour, which the bands
-are for. The owner's calls, 2026-12-21, from mockups at 10% and 20%, of the band alone and of the
-others fainter, and then from the tabs under the layer; no tab moves, as the label has no fill to
-make room for.
+(`title_bar.SHOWN_TINT`): it says which project is shown, as the line says which tab. Every
+group's tabs have 15% of its colour mixed into the window's (`title_bar.TAB_TINT`), and the deeper
+band shows through the shown group's as faintly as any band does through its tabs; the tab that is
+shown, in the window's own colour, stands out among tinted ones. Why not its label solid in the
+colour, its text white, as it was: at a glance it was taken for the tab that is shown. Why not the
+tabs tinted in that group alone, as first built: the other groups' tabs looked far lighter than
+its tabs, where a tab should look the same in every group. Why not tinted in none, as built next:
+the owner wanted every group's tabs as that group's had been. A project and its worktree, two
+groups of one VM side by side, then differ by the band and what shows of it. Why not the other
+groups fainter: that fades every VM's colour, which the bands are for. The owner's calls,
+2026-12-21, from mockups at 10% and 20%, of the band alone and of the others fainter, and then from
+the window; no tab moves, as the label has no fill to make room for.
 
 Each tab is one line, after the digit that Alt takes to it, if any (`D_keys`). code-server's says
 `IDE`; lazygit's is its icon alone; a terminal's is a terminal's icon, or Claude Code's

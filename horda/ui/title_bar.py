@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 from horda.terminal import Status
 from horda.ui.rows import DIM, dim, heading, tool_button, tooltip
 from horda.ui.tab_view import Page, TabView
-from horda.ui.tint import rgba, symbolic, text_colour, window_colour
+from horda.ui.tint import mix, rgba, symbolic, text_colour, window_colour
 
 TAB_HEIGHT = 34
 """As tall as a button in a header bar; taller if the font needs it, see `tab_height`."""
@@ -55,8 +55,12 @@ GREY_BAND = 0.10
 Projects is, see `tint.Pill`."""
 
 TAB_COVER = 0.90
-"""How much of the window's colour a group's tab has over its band, which shows through the rest;
-the tab that is shown has all of it."""
+"""How much of its own colour a group's tab has over its band, which shows through the rest; the tab
+that is shown has all of the window's colour."""
+
+TAB_TINT = 0.15
+"""How much of its VM's colour a group's tab has mixed into the window's, in every group; none in
+the tab that is shown. See D_title_bar."""
 
 SHOWN_TINT = 0.15
 """How deep a layer of its colour lies over the band of the group whose tab is shown, which shows
@@ -316,11 +320,11 @@ class Tab(QFrame):
     moves no tab.
 
     A pinned tab looks like a flat button in a header bar, and the one that is shown like a
-    pressed one, on a line of the text's colour. A group's tab is in the window's own colour over
-    its group's band, which shows through it faintly, less under the pointer and not at all while
-    it is shown, on a line of its VM's colour, or of the text's for a VM without one: the band and
-    its label say the VM, see Band. The band of the group whose tab is shown is deeper, and so
-    faintly are the others of its tabs.
+    pressed one, on a line of the text's colour. A group's tab is in the window's colour with
+    TAB_TINT of its VM's, or of the text's for a VM without one, over its group's band, which shows
+    through it faintly, less under the pointer; the one that is shown is in the window's own colour,
+    on a line of its VM's: the band and its label say the VM, see Band. The band of the group whose
+    tab is shown is deeper, and so faintly are the others of its tabs.
     """
 
     def __init__(self, view: TabView, page: Page, menu: Callable[[], None]) -> None:
@@ -473,9 +477,11 @@ class Tab(QFrame):
             line = rgba(text, 1)
         else:
             window = window_colour()
-            normal, hover = rgba(window, TAB_COVER), rgba(window, (TAB_COVER + 1) / 2)
+            colour = text if self.page.colour is None else self.page.colour
+            tinted = mix(window, colour, TAB_TINT)
+            normal, hover = rgba(tinted, TAB_COVER), rgba(tinted, (TAB_COVER + 1) / 2)
             shown = rgba(window, 1)
-            line = rgba(text if self.page.colour is None else self.page.colour, 1)
+            line = rgba(colour, 1)
         background = shown if self._shown else normal
         under = line if self._shown else "transparent"
         sheet = (
