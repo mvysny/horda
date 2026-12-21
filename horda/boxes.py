@@ -15,22 +15,38 @@ class Box:
     """A machine with VMs that `virsh` manages."""
 
     host: str | None
-    """What to call it on ssh's command line; None is the computer Horda runs on."""
+    """What the user added it as, which is its name in Horda: what to call it on ssh's command
+    line, and a `:port` after it if they gave one; see `address`. None is the computer Horda runs
+    on."""
 
     @property
     def name(self) -> str:
         return self.host or "This computer"
 
+    @property
+    def address(self) -> tuple[str, str | None]:
+        """What ssh's command line calls the box, and the port apart, as ssh takes `tower:8500`
+        for a name (R_ssh_jump). An IPv6 address, which has two colons or more, has no port."""
+        assert self.host is not None
+        given = _WITH_PORT.fullmatch(self.host)
+        return (given[1], given[2]) if given else (self.host, None)
+
 
 LOCAL = Box(None)
 
+_WITH_PORT = re.compile(r"([^:]+):([0-9]+)")
+
 
 def at(host: str) -> Box:
-    """The box that `ssh <host>` reaches. Raises ValueError, with a message for the user."""
+    """The box that `ssh <host>` reaches, or `ssh -p 8500 <host>` for `<host>:8500`. Raises
+    ValueError, with a message for the user."""
     host = host.strip()
     # The host becomes part of ssh's ProxyCommand, which a shell runs: nothing special gets in.
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.@:-]*", host):
         raise ValueError(f"“{host}” is not a hostname, nor a user@hostname")
+    given = _WITH_PORT.fullmatch(host)
+    if host.count(":") == 1 and not (given and 0 < int(given[2]) < 65536):
+        raise ValueError(f"“{host}” has no port after its colon, a number from 1 to 65535")
     return Box(host)
 
 

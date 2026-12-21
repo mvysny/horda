@@ -232,14 +232,34 @@ def test_one_clean_network_of_a_vm_is_enough():
     )
 
 
-@pytest.mark.parametrize("host", ["tower", "dev@tower.lan", "dev@192.168.1.5", " tower "])
-def test_takes_a_hostname(host):
+@pytest.mark.parametrize(
+    ("host", "address"),
+    [
+        ("tower", ("tower", None)),
+        ("dev@tower.lan", ("dev@tower.lan", None)),
+        ("dev@192.168.1.5", ("dev@192.168.1.5", None)),
+        (" tower ", ("tower", None)),
+        ("tower:8500", ("tower", "8500")),
+        ("dev@localhost:65535", ("dev@localhost", "65535")),
+        ("fe80::1", ("fe80::1", None)),
+        ("dev@fd00::7", ("dev@fd00::7", None)),
+    ],
+)
+def test_takes_a_hostname_and_a_port_after_it(host, address):
+    """The port is part of the box's name: two tunnels on one computer lead to two boxes."""
     assert at(host).host == host.strip()
+    assert at(host).address == address
 
 
 @pytest.mark.parametrize("host", ["", "-oProxyCommand=x", "a b", "tower;reboot", "$(id)", "%h"])
 def test_refuses_what_is_not_a_hostname(host):
     with pytest.raises(ValueError, match="not a hostname"):
+        at(host)
+
+
+@pytest.mark.parametrize("host", ["tower:", "tower:ssh", "tower:0", "tower:65536", "dev@tower:-1"])
+def test_refuses_what_is_not_a_port(host):
+    with pytest.raises(ValueError, match="no port after its colon"):
         at(host)
 
 

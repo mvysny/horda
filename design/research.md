@@ -638,6 +638,7 @@ What the checks of `R_libvirt_spoofing` took, on the VMs of `bin/vms`, both on `
 - With `HostKeyAlias`, ssh looks up the key under that name and not under the address, and refuses a machine there that has another key. **[verified 2026-12-13, same]**
 - With `LogLevel=ERROR` the greeting that the other side can send before the login isn't printed, but a refused key or login still is. **[verified 2026-12-13, same]**
 - The `ProxyCommand`'s ssh has only its own options: with `StrictHostKeyChecking=no` and `/dev/null` for the files on the outer ssh, the inner one still refuses a changed key of the box, and the outer one ends with it. **[verified 2026-12-15, OpenSSH 10.2p1]**
+- ssh's last argument has no port: `ssh -G tower:8500` gives `hostname tower:8500` and `port 22`. `-p 8500` gives the port, over a `Port` of the config's `Host tower`, and `-J` does take `dev@tower:8500`. **[verified 2026-12-21, OpenSSH 10.2p1, `ssh -G`]**
 
 ## R_ssh_known_hosts — Under which name does ssh look a key up, and how can a script do the same?
 

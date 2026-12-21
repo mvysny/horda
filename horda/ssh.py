@@ -114,7 +114,20 @@ def on_box(box: Box, command: str, master: bool = False) -> list[str]:
     if box.host is None or socket is None:
         return ["sh", "-c", command]
     shared = _master(str(socket)) if master else _client(str(socket))
-    return [*_SSH, *_BOX_KEY, _NO_TERMINAL, *shared, *_NO_FORWARDS, "--", box.host, in_sh(command)]
+    return [*_SSH, *_BOX_KEY, _NO_TERMINAL, *shared, *_NO_FORWARDS, *_to_box(box), in_sh(command)]
+
+
+def _to_box(box: Box) -> list[str]:
+    """The end of ssh's options, and the box: a port that the user gave goes as -p, which wins over
+    a Port of ~/.ssh/config."""
+    host, port = box.address
+    return [*([] if port is None else ["-p", port]), "--", host]
+
+
+def _by_hand(box: Box) -> str:
+    """How the user connects to the box in a terminal."""
+    host, port = box.address
+    return f"ssh {host}" if port is None else f"ssh -p {port} {host}"
 
 
 def in_sh(command: str) -> str:
@@ -164,7 +177,7 @@ def _to_vm(vm: VM, route: Route, control: str | None, via: str | None) -> list[s
         # Not ProxyJump: it doesn't pass BatchMode on, see R_ssh_jump. Through the box's master, so
         # the box's handshake is done already; a shell runs the line, so the path is quoted.
         through = _client(shlex.quote(str(socket)))
-        proxy = [*_SSH, *_BOX_KEY, _NO_TERMINAL, *through, "-W", "'[%h]:%p'", "--", vm.box.host]
+        proxy = [*_SSH, *_BOX_KEY, _NO_TERMINAL, *through, "-W", "'[%h]:%p'", *_to_box(vm.box)]
         argv += ["-o", "ProxyCommand=" + " ".join(proxy)]
     return [*argv, *_NO_FORWARDS]
 
@@ -222,16 +235,17 @@ def refusal(network: boxes.Network) -> str:
 def advice_for_box(box: Box, error: str) -> str:
     if box.host is None:
         return error
-    return _advice(error, f"ssh {box.host}", f"ssh {box.host}")
+    return _advice(error, _by_hand(box), _by_hand(box))
 
 
 def advice_for_vm(vm: VM, route: Route, error: str) -> str:
     """A key that ssh refused is the box's, as a VM's is never checked; and none is kept for the
-    VM by hand either."""
+    VM by hand either. -J takes a box's port after a colon, as Horda does."""
     by_hand = ["ssh", *([] if vm.box.host is None else ["-J", vm.box.host])]
     by_hand += ["-o", f"HostName={route.address}", "-o", "StrictHostKeyChecking=no"]
     by_hand += ["-o", "UserKnownHostsFile=/dev/null", host_name(vm)]
-    return _advice(error, vm.box.host and f"ssh {vm.box.host}", " ".join(by_hand))
+    accept = None if vm.box.host is None else _by_hand(vm.box)
+    return _advice(error, accept, " ".join(by_hand))
 
 
 def _advice(error: str, accept: str | None, log_in: str) -> str:

@@ -51,6 +51,22 @@ def test_a_vm_on_another_box_is_reached_through_it():
 
 
 @needs_ssh
+def test_the_port_after_a_boxs_name_wins_over_the_users_config(tmp_path):
+    """ssh would take `tower:8500` for a name, of a machine that isn't there."""
+    config = tmp_path / "config"
+    config.write_text("Host tower\n  Port 2222\n")
+    tower = at("dev@tower:8500")
+    vm = VM(tower, UUID, "web", State.RUNNING)
+    to_vm = proxied(in_vm(vm, WEB, "ls"))
+    for argv in (on_box(tower, "true"), on_box(tower, "true", master=True), to_vm):
+        options = understood(argv, config)
+        assert (options["user"], options["hostname"], options["port"]) == ("dev", "tower", "8500")
+    assert understood(on_box(at("tower"), "true"), config)["port"] == "2222"
+    # Two tunnels that end on this computer lead to two boxes.
+    assert box_socket(at("localhost:8500")) != box_socket(at("localhost:8501"))
+
+
+@needs_ssh
 @pytest.mark.parametrize("box", [LOCAL, at("tower")])
 @pytest.mark.parametrize("control", [None, "/run/horda/1-x"])
 def test_a_vm_gets_nothing_to_reach_out_with(box, control):
@@ -173,6 +189,14 @@ def test_says_how_to_repair_the_ssh_setup():
     )
     # Nothing to repair: it may just be booting.
     assert advice_for_vm(remote, WEB, "Connection refused") == "Connection refused"
+    # A box's port goes on ssh's line as -p; -J takes it after the colon.
+    tunnel = VM(at("dev@localhost:8500"), UUID, "web", State.RUNNING)
+    assert advice_for_vm(tunnel, WEB, unknown).endswith("in a terminal: ssh -p 8500 dev@localhost")
+    assert advice_for_box(at("localhost:8500"), unknown).endswith("terminal: ssh -p 8500 localhost")
+    assert advice_for_vm(tunnel, WEB, denied).endswith(
+        "without a password: ssh -J dev@localhost:8500 -o HostName=10.0.0.7"
+        " -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null web"
+    )
 
 
 def test_says_why_it_does_not_connect_and_how_the_user_changes_that():

@@ -74,7 +74,8 @@ their network. A VM keeps the address the filter gives it; another one set insid
 VM bridged to your LAN is never safe from the LAN's other machines this way.
 
 **Each box,** which is a machine that has VMs. Your computer is one if it has `virsh`; any other is
-added in Horda by its hostname. A box needs:
+added in Horda by its hostname, and a port after a colon, such as `localhost:8500` for the end of a
+tunnel, if ssh is to go to another than 22 or `~/.ssh/config`'s. A box needs:
 
 - an ssh server that lets you in without asking for a password, unless the box is your computer,
 - `virsh`, allowed to manage the VMs without a password: usually that means being in the group
