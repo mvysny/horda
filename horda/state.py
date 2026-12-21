@@ -48,8 +48,8 @@ class Saved:
     """Whether Horda connects only to VMs whose network is clean, see horda.guard."""
     pages_use_gpu: bool = True
     """Whether the pages are drawn with the GPU, see horda.gpu."""
-    arrows_change_tabs: bool = False
-    """Whether Alt with the arrows changes the tabs in place of Alt with the page keys, see
+    ctrl_tab_changes_tabs: bool = False
+    """Whether Ctrl+Tab changes the tabs in place of the system's own keys for that, see
     horda.tab_keys."""
     terminals_use_qtermwidget: bool = True
     """Whether qtermwidget draws the terminals, see horda.terminal_drawing."""

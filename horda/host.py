@@ -7,6 +7,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
+from horda.tab_keys import Keys
+
 
 class Notices(Protocol):
     """A bell's desktop notification while Horda's window doesn't have the focus, and the
@@ -30,6 +32,9 @@ class Host(Protocol):
     fallback_font: str
     """The terminals' font until the user picks one, as Pango describes it, from a family that
     every such computer has."""
+
+    keys: Keys
+    """Horda's own keys, as this system's apps have theirs, see D_keys."""
 
     def watch_wake(self, on_woken: Callable[[], None]) -> Callable[[], None]:
         """Calls `on_woken` each time this computer has woken up from a suspend, on the main loop.

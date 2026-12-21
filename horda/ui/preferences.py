@@ -20,13 +20,14 @@ from PySide6.QtWidgets import (
 
 from horda.gpu import Gpu
 from horda.guard import Guard
-from horda.host import Notices
+from horda.host import HOST, Notices
 from horda.state import StateError
 from horda.tab_keys import TabKeys
 from horda.terminal_drawing import TerminalDrawing
 from horda.terminal_style import TerminalStyle
 from horda.themes import Theme
 from horda.ui import qtermwidget
+from horda.ui.action_menu import written
 from horda.ui.rows import dim, heading, label
 from horda.ui.terminal_font import describe_font, qt_font
 from horda.ui.terminal_view import TerminalView
@@ -49,12 +50,14 @@ the palette."""
 SAMPLE_SIZE = (60, SAMPLE.count("\n") + 1)
 """The preview's columns and lines."""
 
-ARROWS = "Change tabs with Alt and the arrows"
+_AFTER, _BEFORE = written(HOST.keys.ctrl_tab), written(HOST.keys.ctrl_shift_tab)
 
-ARROWS_DETAIL = (
-    "Alt+Left and Alt+Right show the tab before or after, in place of Alt+Page Up and"
-    " Alt+Page Down. A shell then can't move by a word with them, nor code-server go between a"
-    " split terminal's panes."
+CTRL_TAB = f"Change tabs with {_AFTER}"
+
+CTRL_TAB_DETAIL = (
+    f"{_AFTER} and {_BEFORE} show the tab after or before, and"
+    f" {' and '.join(written(keys) for keys in HOST.keys.steps)} are left to the tab."
+    f" code-server's {_AFTER}, which goes back to the editor used before, is then Horda's."
 )
 
 NOTICES = "Show a notification when a terminal rings its bell"
@@ -275,7 +278,9 @@ class GeneralPage(QWidget):
         page.setSpacing(18)
         lost = "This is gone once Horda ends"
         page.addWidget(heading("Keys"))
-        page.addWidget(_Switch(ARROWS, ARROWS_DETAIL, tab_keys.arrows, tab_keys.set_arrows, lost))
+        page.addWidget(
+            _Switch(CTRL_TAB, CTRL_TAB_DETAIL, tab_keys.ctrl_tab, tab_keys.set_ctrl_tab, lost)
+        )
         page.addWidget(heading("Notifications"))
         noticed = _Switch(NOTICES, NOTICES_DETAIL, notices.on, notices.set_on, lost)
         critical = _Switch(CRITICAL, CRITICAL_DETAIL, notices.critical, notices.set_critical, lost)

@@ -42,7 +42,7 @@ from horda.opening import File
 from horda.shell import MOST_SESSIONS, Program, Session
 from horda.state import StateError
 from horda.tab_groups import Group, arranged
-from horda.tab_keys import TabKeys
+from horda.tab_keys import CTRL, HELD, SHIFT, Do, Press, TabKeys
 from horda.terminal import Status
 from horda.terminal_drawing import TerminalDrawing
 from horda.terminal_style import TerminalStyle
@@ -64,17 +64,6 @@ from horda.worktrees import Worktree
 
 ICON = Path(__file__).parent / "icon.svg"
 
-DIGIT_KEYS = range(10, 19)
-"""The keys 1 to 9 by their place, whatever the layout: Linux's key codes plus 8, as XKB has
-them, and Qt as a key's native scan code."""
-
-ZERO_KEY = 19
-"""The key 0 by its place, after the 9."""
-
-PAGE_KEYS = (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown)
-ARROWS = (Qt.Key.Key_Left, Qt.Key.Key_Right)
-"""The keys that, with Alt, go to the tab before and after, as the preferences say: D_keys."""
-
 IDE_RANK, TERMINAL_RANK = range(2)
 """The ranks of a group's pages: code-server first, then the terminals, lazygit's, Claude Code's
 and the files too, each where it was opened, see D_tab_groups."""
@@ -90,11 +79,6 @@ EDGE = 5
 
 OUTDATED_SECONDS = 15
 """How long the toast stays that says a VM's tmux is too old to tell whether an agent works."""
-
-ALT = Qt.KeyboardModifier.AltModifier
-CTRL = Qt.KeyboardModifier.ControlModifier
-SHIFT = Qt.KeyboardModifier.ShiftModifier
-HELD = ALT | CTRL | SHIFT | Qt.KeyboardModifier.MetaModifier
 
 
 class VmTab(Protocol):
@@ -754,10 +738,10 @@ class Window(QWidget):
             Action("Open in Claude Code", self._open_claude if in_vm else None, "C"),
             Action("Open in Files", self._open_files if in_vm or at_row else None, "F"),
             Action("Open Worktree…", self._open_worktree if in_project else None, "W"),
-            Action("Close Tab", self._close_shown if in_vm else None, "Ctrl+Alt+W"),
+            Action("Close Tab", self._close_shown if in_vm else None, HOST.keys.close),
             Action("Close Project", self._close_group if in_vm else None, "P"),
             Action("Delete Worktree…", self._delete_worktree if in_worktree else None, "D"),
-            Action("Go to Projects", self._show_projects if in_vm else None, "Alt+0"),
+            Action("Go to Projects", self._show_projects if in_vm else None, HOST.keys.projects),
             Action("Preferences", self._show_preferences, ","),
         ]
         self._menu = ActionMenu(actions, self._from_menu, self)
@@ -925,46 +909,35 @@ class Window(QWidget):
             self._toasts.say(said, OUTDATED_SECONDS)
 
     def _from_menu(self, event: QKeyEvent) -> Run | None:
-        """What a key of Horda's does once the menu closed: what it does elsewhere, but Alt+T only
-        closes the menu, where T opens no terminal."""
+        """What a key of Horda's does once the menu closed: what it does elsewhere, but the menu's
+        own key only closes the menu, where T opens no terminal."""
         run = self._keys(event)
         return (lambda: None) if run == self._show_menu else run
 
     def _keys(self, event: QKeyEvent) -> Run | None:
-        """What a key of Horda's does; None for any other key."""
-        key, code = Qt.Key(event.key()), event.nativeScanCode()
-        held = event.modifiers() & HELD
-        keypad = bool(event.modifiers() & Qt.KeyboardModifier.KeypadModifier)
-        if held == ALT:
-            return self._alt_keys(key, code)
-        if held == ALT | SHIFT:
-            return self._group_keys(key)
-        if held == CTRL | ALT:
-            return self._close_shown if key == Qt.Key.Key_W else None
-        if held & ~SHIFT == CTRL:
-            return self._zoom_keys(key, code, keypad)
-        return None
+        """What a key of Horda's does; None for any other key. Which keys and why: D_keys.
 
-    def _alt_keys(self, key: Qt.Key, code: int) -> Run | None:
-        """Alt+1 to Alt+9 show the tab of that digit, the first to the ninth after Projects, Alt+0
-        and Alt+Home show Projects, Alt+Page Up and Alt+Page Down the tab before or after, or
-        Alt+Left and Alt+Right if the preferences say so. Alt+T opens the menu, where T opens a
-        terminal and I the group's code-server. Which keys and why: D_keys.
-
-        A digit by the key's place: on a French, Czech or Slovak keyboard, the key 1 types `&` or
-        `+`, and the digit needs Shift.
+        On Linux, Alt+1 to Alt+9 show the tab of that digit, the first to the ninth after Projects,
+        Alt+0 and Alt+Home show Projects, Alt+Left and Alt+Right the tab before or after, or
+        Ctrl+Shift+Tab and Ctrl+Tab if the preferences say so; Alt+T opens the menu, where T opens
+        a terminal and I the group's code-server, and Ctrl+Alt+W closes the tab. A Mac has its own,
+        see horda.tab_keys.MAC.
         """
-        before, after = ARROWS if self._tab_keys.arrows else PAGE_KEYS
-        if key == before:
-            return self._tabs.select_previous
-        if key == after:
-            return self._tabs.select_next
-        if key == Qt.Key.Key_Home or code == ZERO_KEY:
-            return self._show_projects
-        if code in DIGIT_KEYS:
-            return lambda: self._show_tab(DIGIT_KEYS.index(code) + 1)
-        if key == Qt.Key.Key_T:
-            return self._show_menu
+        native = event.nativeScanCode(), event.nativeVirtualKey()
+        press = Press(event.key(), event.modifiers(), *native)
+        taken = HOST.keys.taken(press, self._tab_keys.ctrl_tab)
+        if isinstance(taken, int):
+            return self._show_projects if taken == 0 else lambda: self._show_tab(taken)
+        if taken is not None:
+            return {
+                Do.BEFORE: self._tabs.select_previous,
+                Do.AFTER: self._tabs.select_next,
+                Do.MENU: self._show_menu,
+                Do.CLOSE: self._close_shown,
+            }[taken]
+        if event.modifiers() & HELD & ~SHIFT == CTRL:
+            keypad = bool(event.modifiers() & Qt.KeyboardModifier.KeypadModifier)
+            return self._zoom_keys(Qt.Key(event.key()), HOST.keys.place(press), keypad)
         return None
 
     def _show_tab(self, place: int) -> None:
@@ -977,28 +950,6 @@ class Window(QWidget):
         """With the focus in the search, as Projects is gone to for finding a folder."""
         self._tabs.select(self._tabs.pages()[0])
         self._projects.focus_search()
-
-    def _group_keys(self, key: Qt.Key) -> Run | None:
-        """Shift+Alt+Page Up and Shift+Alt+Page Down show the first tab of the group before or
-        after; before the first, Projects. Whichever keys change the tabs: Shift+Alt with the
-        arrows stays code-server's, see D_keys."""
-        before, after = PAGE_KEYS
-        if key == before:
-            return lambda: self._step_group(-1)
-        if key == after:
-            return lambda: self._step_group(1)
-        return None
-
-    def _step_group(self, step: int) -> None:
-        shown = self._tabs.selected()
-        groups = [group for group, _ in self._tabs.groups()]
-        if shown is None or not groups:
-            return
-        place = -1 if shown.pinned else groups.index(shown.group)
-        if place + step < 0:
-            self._tabs.select(self._tabs.pages()[0])
-        elif place + step < len(groups):
-            self._tabs.select(self._tabs.pages_of(groups[place + step])[0])
 
     def _go_to(self, group: Hashable) -> None:
         """Shows the group's first tab; from one of its tabs, the next, and from its last the
@@ -1042,8 +993,9 @@ class Window(QWidget):
         holder = self._holder(group)
         return Label(group.name) if holder is None else Label(holder.name, under=group.name)
 
-    def _zoom_keys(self, key: Qt.Key, code: int, keypad: bool) -> Run | None:
-        """Ctrl+= or Ctrl++ zooms every page and terminal in, Ctrl+- out, and Ctrl+0 back to 100 %.
+    def _zoom_keys(self, key: Qt.Key, place: int, keypad: bool) -> Run | None:
+        """Ctrl+= or Ctrl++ zooms every page and terminal in, Ctrl+- out, and Ctrl+0 back to 100 %;
+        on a Mac ⌘ in the place of Ctrl, but ⌘0 shows Projects, and the keypad's 0 is left.
 
         Shift or not, by what the key types, as browsers do: `+` needs Shift on a US keyboard and
         `=` on a German one. But 0 by the key's place, as on a French keyboard it types `à`.
@@ -1052,7 +1004,7 @@ class Window(QWidget):
             level = next((step for step in ZOOMS if step > self._zoom), self._zoom)
         elif key in ZOOM_OUT:
             level = next((step for step in reversed(ZOOMS) if step < self._zoom), self._zoom)
-        elif code == ZERO_KEY or (keypad and key == Qt.Key.Key_0):
+        elif place == HOST.keys.digits[-1] or (keypad and key == Qt.Key.Key_0):
             level = 1.0
         else:
             return None

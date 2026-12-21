@@ -31,6 +31,7 @@ from horda.folders import Folder
 from horda.host import HOST
 from horda.master import Master
 from horda.opening import File
+from horda.ui.action_menu import written
 from horda.ui.banner import Banner
 from horda.ui.rows import Button, label
 from horda.ui.watch import follow_window
@@ -554,4 +555,5 @@ def _refuse(download: QWebEngineDownloadRequest) -> None:
     download.cancel()
     page = download.page()
     if isinstance(page, _Page):
-        page.warn("Horda doesn't download files from a VM. Copy it with Files: Alt+T, then F.")
+        menu = written(HOST.keys.menu)
+        page.warn(f"Horda doesn't download files from a VM. Copy it with Files: {menu}, then F.")

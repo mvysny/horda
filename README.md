@@ -210,10 +210,9 @@ libvirt off. At every push, CI checks on a Mac that Horda starts, that a termina
 that the window opens and that a page is drawn (`tests_mac/`), but nobody has worked in Horda on a
 Mac yet, and some of it isn't there:
 
-- **Keys are Linux's, and untried there.** Qt hands Horda ⌘ as Control and the Control key as
-  another, so a terminal should take ⌘C for Ctrl+C, and Control with a letter not as a shell
-  knows it. Horda's Alt keys, such as Alt with a digit for a tab, are Option's, which may type a
-  character instead.
+- **Keys are a Mac's, and new:** ⌘ takes Alt's place, see [Keys](#keys). Option keeps typing
+  characters and moving by a word. A terminal takes ⌘C for Ctrl+C, as Qt hands Horda ⌘ as
+  Control, and the Control key with a letter not as a shell knows it.
 - **The window draws its own frame:** dragging its edge doesn't resize it, and it has no traffic
   lights and no full screen.
 - **A bell shows no notification,** a connection that died while the Mac slept is noticed only
@@ -268,8 +267,8 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
   is off opens all the same: its tab starts the VM, says that it boots, and shows code-server once
   the VM answers. A folder that is gone, or whose VM or box is, is left out. Its `×`, or Delete,
   takes a folder off the list at once; it is back the next time you open it.
-- **Preferences**, the button at the bottom of Projects, or Alt+T and then `,`: whether Alt with
-  the arrows changes the tabs in place of Alt with the page keys; whether a bell shows a desktop
+- **Preferences**, the button at the bottom of Projects, or Alt+T and then `,`: whether Ctrl+Tab
+  changes the tabs in place of Alt with the arrows; whether a bell shows a desktop
   notification, and a critical one; whether Horda connects only to VMs that no other VM can pose
   as; and
   whether Chromium draws code-server's pages with the GPU, from Horda's next start, should a page
@@ -383,8 +382,7 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
 |---|---|---|
 | Alt+1 to Alt+9 | any tab | show the tab that shows the digit, the first to the ninth after Projects |
 | Alt+0, Alt+Home | any tab | show Projects, with the focus in its search |
-| Alt+Page Up, Alt+Page Down | any tab | show the tab before or after, up to the first or the last; Alt+Left and Alt+Right if the preferences say so |
-| Shift+Alt+Page Up, Shift+Alt+Page Down | any tab | show the first tab of the group before or after; before the first, Projects |
+| Alt+Left, Alt+Right | any tab | show the tab before or after, up to the first or the last; Ctrl+Shift+Tab and Ctrl+Tab if the preferences say so |
 | Ctrl+Alt+W | a folder | closes the tab, as its `×` does |
 | Ctrl+= or Ctrl++, Ctrl+- | any tab | zoom every code-server page in or out, as a browser does; Projects stays as it is |
 | Ctrl+0 | any tab | zooms the pages back to 100 % |
@@ -401,13 +399,27 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
 | Alt+T | any tab | opens the action menu under the tab: what can be done there, each with its key, such as T for a terminal and I for code-server |
 
 Horda takes these keys and no others. Every other key goes to the page in the tab, so Ctrl+Tab,
-Ctrl+Page Up, Ctrl+Page Down and Ctrl+W belong to code-server, and so do Alt with the arrows and
-Shift+Alt with them, which shrink and expand code-server's selection. Neither gets the ones above.
-The preferences can give Alt with the arrows to changing the tabs, in place of Alt with the page
-keys, which then go to the page; Shift+Alt with the arrows stays code-server's. Alt+0 to Alt+9 and
-Ctrl+0 go by the
+which flips back to the editor used before, Ctrl+Page Up, Ctrl+Page Down and Ctrl+W belong to
+code-server, and so does Shift+Alt with the arrows, which shrinks and expands its selection.
+Neither gets the ones above. The preferences can give Ctrl+Tab to changing the tabs, in place of
+Alt with the arrows, which then go to the page. Alt+0 to Alt+9 and Ctrl+0 go by the
 key's place on the keyboard, not by what it types: on a French or Czech keyboard they need no
 Shift. Ctrl+= and Ctrl+- go by what the key types, with Shift or without.
+
+On a Mac, Horda's own keys are a Mac's, as Safari's and Terminal's are; the others are as above,
+with ⌘ for Ctrl:
+
+| | Linux | Mac |
+|---|---|---|
+| The tab of a digit, Projects | Alt+1 to Alt+9, Alt+0 or Alt+Home | ⌘1 to ⌘9, ⌘0 |
+| The tab before or after | Alt+Left, Alt+Right | ⌘⇧[, ⌘⇧] |
+| The same, if the preferences say so | Ctrl+Shift+Tab, Ctrl+Tab | ⌃⇧Tab, ⌃Tab |
+| The action menu | Alt+T | ⌥⌘T |
+| Close the tab | Ctrl+Alt+W | ⌥⌘W |
+| Zoom back to 100 % | Ctrl+0 | ⌘- or ⌘= up to it, as ⌘0 is Projects |
+
+The digits and the brackets go by the key's place there too, so on a German keyboard, where Option
+types `[`, ⌘⇧ and the key beside P still show the tab before.
 
 **Read an update before you run it,** or have an agent read it. Horda runs on the host and can
 reach every VM, so it is the one program an attacker in a VM would like to change: `git fetch`,

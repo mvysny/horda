@@ -595,7 +595,7 @@ def test_alt_t_i_says_why_not_from_a_terminal_outside_the_home(
     boxes.tmux_in(vm, "new-session", "-d", "-s", "elsewhere", "-c", str(vm))
     window = open_window()
     wait_until(lambda: len(tab_order(window)) == 2, 10)
-    desktop.press("Alt+PageDown")
+    desktop.press("Alt+Right")
     wait_until(lambda: prompted(window))
     from_menu(window, desktop, "i")
     wait_until(lambda: f"in the home of web only, not {vm}" in labels(window))

@@ -1,4 +1,4 @@
-"""The menu that Alt+T opens."""
+"""Horda's menu, which Alt+T opens, ⌥⌘T on a Mac (horda.tab_keys)."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -30,7 +30,13 @@ class Action:
     run: Run | None
     """None where the tab that is shown has nothing to do it to: the line is greyed out."""
     keys: str
-    """The keys that do it, as Qt writes them, such as `Alt+0`."""
+    """The keys that do it, as Qt writes them, such as `Alt+0`, whatever the system."""
+
+
+def written(keys: str) -> str:
+    """Keys as Qt writes them, such as `Ctrl+Alt+W`, as the system's own apps write them: the same
+    on Linux, `⌥⌘W` on a Mac."""
+    return QKeySequence(keys).toString(QKeySequence.SequenceFormat.NativeText)
 
 
 class ActionMenu(QMenu):
@@ -62,7 +68,7 @@ class ActionMenu(QMenu):
         self._whole: dict[tuple[Qt.Key, Qt.KeyboardModifier], Run | None] = {}
         """By all of an action's keys, for those with some to hold."""
         for action in actions:
-            line = self.addAction(f"{action.title}\t{action.keys}")
+            line = self.addAction(f"{action.title}\t{written(action.keys)}")
             line.setEnabled(action.run is not None)
             # PySide's type stubs lack QKeySequence's [], which PySide has.
             keys = QKeySequence(action.keys)[0]  # type: ignore[index]

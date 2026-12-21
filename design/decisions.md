@@ -777,7 +777,7 @@ The session takes only the keys of `horda/tmux.conf`, a key table that it names,
 tmux's own keys, and those of the user's config, open windows and panes that no tab shows, and
 `switch-client` shows another session in the tab, one that another tab shows already (`R_tmux`).
 In the table are the wheel, the mouse's selecting, and Shift+Page Up and Shift+Page Down, which
-page back and on as in Alacritty: Alt+Page Up is Horda's (`D_keys`). Every other key goes to the
+page back and on as in Alacritty. Every other key goes to the
 program in the session. The user's options still hold: the history's length, copy mode's keys, the
 colours. Why not `unbind` tmux's keys: they are its server's, so the sessions made by hand would
 lose them too. Why not a tmux server of Horda's own, `tmux -L horda -f horda.conf`: it would leave
@@ -1287,7 +1287,7 @@ started anywhere, as in `shop/src`; nor for the VM's own group, which has no fol
 beside a tab that the group has already, as of a folder opened before the VM listed its sessions.
 The owner's call, 2026-12-18.
 
-## D_keys — Why does Horda take Alt with the digits, Home and the page keys, rather than Alt with the arrows, or Alt+P for Projects?
+## D_keys — Why does Horda take Alt with the digits and the arrows, and ⌘ on a Mac, rather than Ctrl+Tab, or Alt+P for Projects?
 
 Horda takes its keys before any tab sees them, so each one is taken from code-server, from the
 shell, from an agent in a terminal and from whatever else runs there (`R_code_server_keys`,
@@ -1311,21 +1311,32 @@ pressed again its next, and opened the folder if it had none. Reaching a tab the
 group's label and counting the presses to it. The owner's calls, 2026-12-16, and twice on
 2026-12-17.
 
-Alt+Page Up and Alt+Page Down show the tab before or after, across the groups, and Shift with them
-the first tab of the group before or after, and Projects before the first: a level above
-code-server's Ctrl+Page Up and Ctrl+Page Down, which do the same with its editors, as Firefox's do
-with its tabs. They take only code-server's scrolling by a page without moving the cursor, and
-Shift with them nothing of code-server's, bash's, fish's or Claude Code's (`R_code_server_keys`,
-`R_terminal_keys`). Why not Alt with the arrows: in a shell they move by a word, code-server goes
-between a split terminal's panes with them, and it shrinks and expands the selection with
-Shift+Alt and the arrows (`R_code_server_keys`).
+Alt+Left and Alt+Right show the tab before or after, across the groups. They take a shell's moves
+by a word and code-server's between a split terminal's panes, which Horda's terminals stand in for
+(`R_code_server_keys`, `R_terminal_keys`). Shift+Alt with the arrows stays code-server's shrinking
+and expanding of the selection.
 
-Whoever would rather give up a shell's words and a split terminal's panes can have Alt with the
-arrows all the same: the preferences give them to the tabs (`horda.tab_keys`). In place of the page
-keys, not beside them: Horda takes one pair, and the other goes to the page. The page keys stay the
-default, as they take less and match code-server's and Firefox's keys for the tabs. Shift+Alt with
-the arrows stays code-server's shrinking and expanding of the selection, which the owner keeps,
-also while the arrows change the tabs: the groups go with Shift+Alt and the page keys alone.
+Why not Ctrl+Tab and Ctrl+Shift+Tab, the browsers' keys for their tabs: code-server flips with them
+to the editor used before, which the owner keeps. Whoever would rather keep Alt with the arrows can
+have Ctrl+Tab all the same: the preferences give it to the tabs, in place of the arrows, not beside
+them, so that Horda takes one pair and the other goes to the page (`horda.tab_keys`). Why not
+Alt+Page Up and Alt+Page Down, Horda's until 2026-12-21, with Shift for the group before or after:
+nobody pressed them, a laptop wants Fn for them, and the groups were forgotten. The owner's calls,
+2026-12-21.
+
+On a Mac, ⌘ takes Alt's place, as the thumb finds it beside the space bar, where a PC's keyboard has
+Alt; Option is where its Windows key is (`R_mac_keys`). ⌘1 to ⌘9 and ⌘0 show the tabs, as in
+Safari, Chrome, Terminal and Mail. They take code-server's focus on an editor group, and its split
+with ⌘2, which ⌘\ also makes; and ⌘0 its side bar, and the zoom back to 100 %, which ⌘- and ⌘=
+reach too. ⌘⇧[ and ⌘⇧] show the tab before or after, as in Safari and Terminal: code-server's own
+keys for the editor before or after are ⌘⌥← and ⌘⌥→, and these only its second ones, but its
+terminal panel's only ones. ⌃Tab, the Mac's Control key with Tab, stays code-server's as Ctrl+Tab
+does on Linux, unless the same switch gives it the tabs. Option takes nothing: it types characters
+there, ™ for Option+2, and moves by a word with the arrows everywhere. The menu is ⌘⌥T, as ⌘T is
+code-server's Go to Symbol in Workspace: it takes only code-server's Close Other Editors in Group.
+A tab closes with ⌘⌥W, as ⌘W is code-server's for an editor. The digits and the brackets go by
+their place, as on Linux, by a Mac's own code of the key, as Qt reports no scan code there; ⌘⌥T and
+⌘⌥W by the letter. The owner's calls, 2026-12-21, after the first trial on a Mac.
 
 Ctrl+Alt+W closes the tab as its `×` does: a terminal asks first if something other than its shell
 still runs. Why not Alt+W: code-server finds whole words with it, nano the next match. "Close

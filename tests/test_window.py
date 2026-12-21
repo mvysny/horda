@@ -875,9 +875,9 @@ def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_
     # Alt and a digit go to the tab of that place.
     desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    desktop.press("Alt+PageDown")
+    desktop.press("Alt+Right")
     wait_until(lambda: page(window) == "/home/work/api:")
-    desktop.press("Alt+PageUp")
+    desktop.press("Alt+Left")
     wait_until(lambda: page(window) == "/home/work/shop:")
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
@@ -905,31 +905,6 @@ def test_alt_0_puts_the_focus_in_the_search_wherever_it_was_in_projects(
     assert focus() is search(window)
     open_folder(window, desktop, "api")
     wait_until(lambda: page(window) == "/home/work/api:")
-
-
-def test_shift_alt_page_keys_go_to_the_first_tab_of_the_group_before_or_after(
-    boxes, open_window, desktop, code_server
-):
-    """Before the first group, Projects. No tab moves: Shift+Alt and the arrows are the page's."""
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
-    window = open_window()
-    open_tabs(window, desktop, "shop", "api")
-    desktop.press("Alt+1")
-    new_terminal(window, desktop)
-    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
-    desktop.press("Shift+Alt+PageDown")
-    wait_until(lambda: page(window) == "/home/work/api:")
-    desktop.press("Shift+Alt+PageDown")
-    desktop.press("Shift+Alt+PageUp")
-    wait_until(lambda: tab_order(window)[1] == "[shop]")
-    desktop.press("Shift+Alt+PageUp")
-    wait_until(lambda: tab_order(window)[0] == "[Projects]")
-    desktop.press("Shift+Alt+PageDown")
-    wait_until(lambda: tab_order(window)[1] == "[shop]")
-    desktop.press("Shift+Alt+Right")
-    desktop.type("x")
-    wait_until(lambda: page(window) == "/home/work/shop:M-ArrowRightx")
-    assert tab_order(window) == ["Projects", "[shop]", ">_ shop", "api"]
 
 
 def test_alt_and_a_digit_show_the_tab_of_that_place_whose_digit_its_tab_shows(
@@ -970,50 +945,48 @@ def test_the_tenth_tab_after_projects_and_those_after_it_show_no_digit(
     wait_until(lambda: page(window) == "/home/work/jay:")
 
 
-def test_with_the_switch_alt_and_the_arrows_change_the_tabs_in_place_of_the_page_keys(
+def test_with_the_switch_ctrl_tab_changes_the_tabs_in_place_of_alt_and_the_arrows(
     boxes, open_window, desktop, code_server, state_path
 ):
     code_server(boxes.vm("local", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
-    switch = preferences_switch(window, desktop, preferences.ARROWS)
+    switch = preferences_switch(window, desktop, preferences.CTRL_TAB)
     assert not switch.isChecked()
     desktop.press(" ")
-    wait_until(lambda: state.read(state_path).arrows_change_tabs)
+    wait_until(lambda: state.read(state_path).ctrl_tab_changes_tabs)
     desktop.press("Escape")
     preferences_closed(window)
     desktop.press("Alt+1")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    desktop.press("Alt+Right")
+    desktop.press("Ctrl+Tab")
     wait_until(lambda: page(window) == "/home/work/api:")
-    # Shift+Alt with the arrows stays code-server's selection; with the page keys it still goes to
-    # the group before.
-    desktop.press("Shift+Alt+Left")
-    desktop.press("Alt+PageDown")
-    wait_until(lambda: page(window) == "/home/work/api:M-ArrowLeftM-PageDown")
-    desktop.press("Shift+Alt+PageUp")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    # Alt with the arrows is the page's again: a shell's words, code-server's split terminal.
     desktop.press("Alt+Left")
+    wait_until(lambda: page(window) == "/home/work/api:M-ArrowLeft")
+    desktop.press("Ctrl+Shift+Tab")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.press("Ctrl+Shift+Tab")
     wait_until(lambda: tab_order(window) == ["[Projects]", "shop", "api"])
     close(window)
     window = open_window()
-    assert preferences_switch(window, desktop, preferences.ARROWS).isChecked()
+    assert preferences_switch(window, desktop, preferences.CTRL_TAB).isChecked()
 
 
-def test_alt_and_the_arrows_change_the_tabs_also_when_the_switch_can_not_be_kept(
+def test_ctrl_tab_changes_the_tabs_also_when_the_switch_can_not_be_kept(
     boxes, open_window, desktop, code_server, state_path
 ):
     code_server(boxes.vm("local", "web", "work/shop"))
     window = open_window()
     open_tabs(window, desktop, "shop")
     state_path.with_suffix(".new").mkdir(parents=True)
-    preferences_switch(window, desktop, preferences.ARROWS)
+    preferences_switch(window, desktop, preferences.CTRL_TAB)
     desktop.press(" ")
     wait_until(lambda: "This is gone once Horda ends: [Errno 21]" in labels(window))
     desktop.press("Escape")
     preferences_closed(window)
-    desktop.press("Alt+Right")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    desktop.press("Ctrl+Shift+Tab")
+    wait_until(lambda: tab_order(window) == ["[Projects]", "shop"])
 
 
 def test_a_click_on_a_groups_label_shows_its_first_tab_and_again_the_next(
@@ -1137,11 +1110,12 @@ def test_other_keys_that_change_tabs_elsewhere_go_to_the_page(
         desktop.press(f"Ctrl+{key}")
         pressed += f"^{key}"
         wait_until(lambda pressed=pressed: page(window) == f"/home/work/shop:{pressed}")
-    # And Alt with the arrows, which code-server shrinks and expands the selection with, and Alt+W,
-    # which finds whole words.
+    # And Alt with the page keys, which were Horda's once, Shift+Alt with the arrows, which
+    # code-server shrinks and expands the selection with, and Alt+W, which finds whole words.
     for keys, written in (
-        ("Alt+Left", "M-ArrowLeft"),
-        ("Alt+Right", "M-ArrowRight"),
+        ("Alt+PageUp", "M-PageUp"),
+        ("Alt+PageDown", "M-PageDown"),
+        ("Shift+Alt+PageUp", "M-PageUp"),
         ("Shift+Alt+Left", "M-ArrowLeft"),
         ("Shift+Alt+Right", "M-ArrowRight"),
         ("Alt+w", "M-w"),

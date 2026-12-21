@@ -210,7 +210,7 @@ def test_horda_keys_in_the_menu_close_it_and_do_what_they_do_elsewhere(
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
     open_menu(window, desktop)
-    desktop.press("Alt+PageUp")
+    desktop.press("Alt+Left")
     wait_until(lambda: tab_order(window) == ["[Projects]", "shop"])
     menu_closed(window)
     desktop.press("Alt+1")

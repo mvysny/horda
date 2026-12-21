@@ -46,6 +46,15 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
 - **One class for each system** (owner, 2026-12-20): what Linux and a Mac each do their own way
   goes through `horda.host.HOST`, `horda.linux.Linux` or `horda.mac.Mac` (`D_host`). The Mac's is
   a skeleton, never run on a Mac: the next session tries it in the macOS VM, see "A way in".
+- **The first trial** (owner, 2026-12-21): Horda ran on macOS 27.3 in UTM, from Homebrew's PySide
+  and a venv, with its ssh, OpenSSH 10.6p1. A box added as `localhost:8500`, the end of a tunnel
+  to the dev box, showed its VMs, and a folder opened in code-server and a terminal, both working.
+  Option's keys typed characters in place of Horda's, which brought the keys below. Whether the
+  pages are drawn with the GPU is still open: Activity Monitor's GPU Time of QtWebEngineProcess
+  would tell.
+- **Keys** (owner, 2026-12-21): a Mac's own, ⌘ where Linux has Alt, in `horda.tab_keys.MAC`,
+  and why in `D_keys`. To try on the Mac: that ⌘ with a digit and ⌘⇧ with a bracket reach Horda
+  with the `kVK_` codes that `R_mac_keys` has from `Events.h`.
 
 This idea goes against the promise "on Fedora's packages alone": a Mac takes PySide and fzf from
 Homebrew, and pyte and PyYAML from PyPI into a venv. AGENTS.md's "Linux everywhere" makes room for
@@ -77,15 +86,12 @@ The event loop, once the worst, is no blocker any more: Horda runs on Qt's alone
    `startSystemMove` works on Cocoa, but `startSystemResize` doesn't (Qt's 5.15 blog says so, and
    nothing found since says otherwise), so dragging the window's edge does nothing. The traffic
    lights go missing, and with them the Mac's full screen. See `Q_frame`.
-4. **Keys.** By default, Qt on a Mac reports ⌘ as `ControlModifier` and the Control key as
-   `MetaModifier`. `terminal_input.key_bytes` would then send ^C for ⌘C, and the Control key would
-   send nothing that a shell knows. Option (Alt) types characters: ⌥1 types ¡, and on a German
-   layout ⌥L types @. So Alt+digit and Alt+T, which Horda takes, belong to typing there.
-   `nativeScanCode()`, by which `Window._keys` finds a digit by its place on the keyboard, tells
-   nothing on macOS, says Qt's doc; `nativeVirtualKey()` does. A MacBook has no Home, Page Up,
-   Page Down or Insert key, and its F-keys are media keys unless Fn is held, which hits Files'
-   F3–F8 and Insert. macOS also keeps ⌃← and ⌃→ for Spaces and ⌃↑ for Mission Control. See
-   `Q_keys`.
+4. **Keys.** Horda's own are a Mac's now (`D_keys`), but the terminal's are still Linux's: Qt
+   reports ⌘ as `ControlModifier` and the Control key as `MetaModifier`, so
+   `terminal_input.key_bytes` sends ^C for ⌘C, and the Control key sends nothing that a shell
+   knows. A MacBook has no Home, Page Up, Page Down or Insert key, and its F-keys are media keys
+   unless Fn is held, which hits Files' F3–F8 and Insert. macOS also keeps ⌃← and ⌃→ for Spaces
+   and ⌃↑ for Mission Control. See `Q_keys`.
 5. **Few automated tests on a Mac.** The owner tries it there by hand, but the dev box is Linux,
    macOS runs legally only on Apple's hardware, and the tests stand on mutter's RemoteDesktop over
    D-Bus, with Linux key codes (`tests/desktop.py`). CI's macOS job runs `tests_mac/` on
@@ -271,11 +277,10 @@ A Mac needs `pyside` and `fzf` from Homebrew, and pyte and PyYAML from elsewhere
   traffic lights' way by `QWindow.safeAreaMargins()`, as Safari and Chrome look. That means no
   buttons of Horda's own on a Mac. QTBUG-137887 broke this for a Widgets main window until 6.9.1.
   Or keep the frame that Horda draws itself and resize by hand.
-- `Q_keys`: which keys on a Mac? ⌘1–⌘9 for tabs, as Safari, Chrome, Terminal and iTerm2 do?
-  VS Code takes ⌘1–⌘9 and ⌘W for itself, which is `D_keys`'s argument again, in ⌘. The real
-  Control key is mostly free in VS Code on a Mac. Does Option in a terminal act as Meta (ESC
-  before the key) or type characters? Terminal.app and iTerm2 make it a setting. And
-  `AA_MacDontSwapCtrlAndMeta`, or swap them in `terminal_input`?
+- `Q_keys`: answered for Horda's own keys (`D_keys`). Left: in a terminal, should ⌘C copy and the
+  Control key be Control, as in Terminal (`AA_MacDontSwapCtrlAndMeta`, or a swap in
+  `terminal_input`)? And should Option be Meta there, ESC before the key, which Terminal and iTerm2
+  make a setting?
 - `Q_app_bundle`: a `Horda.app` with an `Info.plist` and a launcher script, written at each start
   as `desktop_entry.py` writes the desktop entry. It gives the name, the icon, a bundle id for
   notifications, and a PATH set by the launcher. Is an unsigned bundle enough? Gatekeeper and

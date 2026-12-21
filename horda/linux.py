@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QSocketNotifier
 
-from horda import dbus, desktop_entry, sandbox
+from horda import dbus, desktop_entry, sandbox, tab_keys
 from horda.notices import Notices
 
 assert sys.platform == "linux"  # and mypy checks the rest as on Linux alone, see D_host
@@ -24,6 +24,8 @@ class Linux:
     fallback_font = "Monospace 10"
     """VTE's own, see R_vte. Not GNOME's, which Qt doesn't give (R_qt_fonts), and which the
     preferences pick from all the same."""
+
+    keys = tab_keys.LINUX
 
     def watch_wake(self, on_woken: Callable[[], None]) -> Callable[[], None]:
         """As logind tells of it. Without logind, as in a container, it never calls."""

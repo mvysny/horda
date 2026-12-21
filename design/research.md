@@ -54,6 +54,8 @@ as they change by the week.
 - Ctrl+0 moves the focus to the side bar, wherever it is; Ctrl+= and Ctrl+- it leaves to the browser, which zooms with them. **[verified 2026-12-14, same]**
 - In its own terminal, Alt with a letter goes to the shell and opens no menu: `terminal.integrated.allowMnemonics` is false by default. **[src: VS Code 1.150.0, `workbench.js`]**
 - Whether the menus' letters change with the display language: **[unverified]**
+- Ctrl+Tab and Ctrl+Shift+Tab open the group's editors by when they were used, the one before first, so that a Ctrl+Tab flips back to it; on a Mac ⌃Tab and ⌃⇧Tab, the Control key's. Ctrl+T, ⌘T on a Mac, is Go to Symbol in Workspace. **[src: code-server 4.151.0, `workbench.js`]**
+- On a Mac: ⌘1 to ⌘8 focus the first to the eighth editor group, and ⌘2 to ⌘8 make it if there is none, as ⌘2 splits the editor; ⌘0 focuses the side bar. ⌘⌥← and ⌘⌥→ show the editor before or after, and so do ⌘⇧[ and ⌘⇧] as second keys, which in its terminal panel show the terminal before or after. ⌥⌘T, a Mac's alone, is Close Other Editors in Group; ⌥⌘0 lays the editor groups out the other way; ⌘⌥1 to ⌘⌥9 are free. ⌥← and ⌥→ move by a word; ⌘⌥W switches whole words in the terminal's and the chat's find. **[src: code-server 4.151.0, `workbench.js`, its keybindings' `mac` keys read by command and KeyMod]**
 
 ## R_code_server_proxy — How does code-server pass on the page of an app in its machine, and what does it ask first?
 
@@ -554,6 +556,15 @@ as they change by the week.
 - A `Gio.Notification` goes to `org.gtk.Notifications` instead, which takes only an app with a desktop entry, and whose click activates an action of the app through `Shell.App.activate_action`. **[src: same, `GtkNotificationDaemon`, `GtkNotificationDaemonAppSource`]**
 - GDBus delivers those signals to a subscription that names the server's well-known name as the sender. **[verified 2026-12-17, GLib 2.90 and PyGObject 3.58, a stand-in server on a bus of its own]**
 - Given that token in `XDG_ACTIVATION_TOKEN`, Qt's Wayland sends it as `xdg_activation_v1.activate` for the window's surface. **[verified 2026-12-17, Qt 6.12.1 and mutter 51.2 headless, `WAYLAND_DEBUG=client` during Horda's test of the click]**
+
+## R_mac_keys — What does a Mac's keyboard send, and what does Qt make of it there?
+
+- An Apple keyboard sends ⌘ as the USB HID usage Left GUI and Option as Left Alt, which is what a PC's keyboard sends for its Windows key and its Alt key: a VM in UTM or Parallels gets Super and Alt for them, in their order on the Mac's keyboard, where ⌘ is beside the space bar and Alt is on a PC's. **[docs, USB HID Usage Tables, Keyboard page: 0xE2 Left Alt, 0xE3 Left GUI]**
+- Qt on macOS reports ⌘ as `ControlModifier` and the Control key as `MetaModifier`, unless `AA_MacDontSwapCtrlAndMeta`: ⌘C in Horda's terminal sent Ctrl+C. **[docs, Qt 6 `Qt::KeyboardModifier`; verified 2026-12-21, owner, macOS 27.3 in UTM, Homebrew's PySide]**
+- Option with a digit types a character, ™ for Option+2 on a US layout, and Horda's Alt with a digit found no digit: `nativeScanCode()` tells nothing on macOS, `nativeVirtualKey()` gives the key's `kVK_` code. **[docs, Qt 6 `QKeyEvent`; verified 2026-12-21, owner, same]**
+- ⌘⌥W comes to Horda as Ctrl+Alt+W with the key W, not as the ∑ that Option+W types. **[verified 2026-12-21, owner, same]**
+- `kVK_ANSI_1` to `kVK_ANSI_9` are 0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C and 0x19, `kVK_ANSI_0` 0x1D, `kVK_ANSI_LeftBracket` 0x21 and `kVK_ANSI_RightBracket` 0x1E. **[src: HIToolbox's `Events.h`, as known; unverified on a Mac]**
+- Terminal changes its tabs with ⌘1 to ⌘9 and with ⌥⌘1 to ⌥⌘9 alike, though its Window menu names the latter; Mail shows a mailbox with ⌘1 to ⌘9 and the message viewer with ⌘0. **[verified 2026-12-21, owner, macOS 27.3]**
 
 ## R_gnome_keys — Which keys does GNOME keep from the windows?
 

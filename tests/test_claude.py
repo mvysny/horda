@@ -69,7 +69,7 @@ def test_c_in_the_menu_opens_claude_code_in_the_folder_another_each_time_after_t
     new_terminal(window, desktop)
     wait_until(lambda: tab_order(window)[1:] == ["shop", "✳ shop", "[>_ shop]"])
     wait_until(lambda: prompted(window))
-    desktop.press("Alt+PageUp")
+    desktop.press("Alt+Left")
     wait_until(lambda: tab_order(window)[1:] == ["shop", "[✳ shop]", ">_ shop"])
     open_claude(window, desktop)
     wait_until(lambda: tab_order(window)[1:] == ["shop", "✳ shop", "[✳ shop]", ">_ shop"])

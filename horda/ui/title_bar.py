@@ -66,8 +66,8 @@ RADIUS = 10
 """Of a band's ends, and of its label's corners."""
 
 KEYED = 10
-"""How many tabs, from the first, show the digit that Alt takes to them, Projects' 0 among them:
-see Window._alt_keys."""
+"""How many tabs, from the first, show the digit that Alt takes to them, ⌘ on a Mac, Projects' 0
+among them: see horda.tab_keys."""
 
 
 def under_font(font: QFont) -> QFont:
@@ -302,10 +302,10 @@ class TitleBar(QWidget):
 
 
 class Tab(QFrame):
-    """One line: the digit that Alt takes to it, if any, paler, as `1:`, by its `place` among the
-    tabs, Projects' `0:`; a page's icon, and its title, or its subtitle while it has one, an icon
-    for what the program in it says it is, if anything, a bell if the page rang one since it was
-    seen, and a button to close it. A pinned page has only its icon, or its title if there is no
+    """One line: the digit that Alt or ⌘ takes to it, if any, paler, as `1:`, by its `place` among
+    the tabs, Projects' `0:`; a page's icon, and its title, or its subtitle while it has one, an
+    icon for what the program in it says it is, if anything, a bell if the page rang one since it
+    was seen, and a button to close it. A pinned page has only its icon, or its title if there is no
     icon, and it can't be closed. A page without a title, as lazygit's, has only its icon.
 
     The subtitle ends its tooltip too, and then what the program says it is. A page whose subtitle

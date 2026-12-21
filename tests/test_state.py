@@ -83,14 +83,14 @@ def test_remembers_whether_the_pages_are_drawn_with_the_gpu(tmp_path):
     assert (read(path).pages_use_gpu, read(path).boxes) == (True, [at("tower")])
 
 
-def test_remembers_whether_alt_and_the_arrows_change_the_tabs(tmp_path):
+def test_remembers_whether_ctrl_tab_changes_the_tabs(tmp_path):
     path = tmp_path / "state.json"
-    assert read(path).arrows_change_tabs is False
-    change(path, arrows_change_tabs=True)
+    assert read(path).ctrl_tab_changes_tabs is False
+    change(path, ctrl_tab_changes_tabs=True)
     change(path, boxes=[at("tower")])
-    assert read(path).arrows_change_tabs is True
-    change(path, arrows_change_tabs=False)
-    assert (read(path).arrows_change_tabs, read(path).boxes) == (False, [at("tower")])
+    assert read(path).ctrl_tab_changes_tabs is True
+    change(path, ctrl_tab_changes_tabs=False)
+    assert (read(path).ctrl_tab_changes_tabs, read(path).boxes) == (False, [at("tower")])
 
 
 def test_remembers_whether_a_bell_shows_a_notification_and_a_critical_one(tmp_path):
@@ -110,12 +110,14 @@ def test_remembers_whether_a_bell_shows_a_notification_and_a_critical_one(tmp_pa
     )
 
 
-def test_forgets_the_switch_that_moved_the_tabs(tmp_path):
-    """Moving the tabs is gone: the switch for it, which an older Horda saved, is left behind."""
+@pytest.mark.parametrize("switch", ["arrows_move_tabs", "arrows_change_tabs"])
+def test_forgets_the_switches_that_are_gone(tmp_path, switch):
+    """Moving the tabs is gone, and Alt with the arrows changes them, without a switch: an older
+    Horda's switch for either is left behind."""
     path = tmp_path / "state.json"
-    path.write_text('{"boxes": [], "arrows_move_tabs": true}')
-    change(path, arrows_change_tabs=True)
-    assert "arrows_move_tabs" not in path.read_text()
+    path.write_text(f'{{"boxes": [], "{switch}": true}}')
+    change(path, ctrl_tab_changes_tabs=True)
+    assert switch not in path.read_text()
 
 
 def test_reads_the_first_version_which_had_no_ports_colours_zoom_theme_font_nor_recent(tmp_path):
@@ -166,8 +168,8 @@ def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
         '{"boxes": [], "only_clean_networks": 1}',
         '{"boxes": [], "pages_use_gpu": "no"}',
         '{"boxes": [], "pages_use_gpu": 0}',
-        '{"boxes": [], "arrows_change_tabs": "yes"}',
-        '{"boxes": [], "arrows_change_tabs": 1}',
+        '{"boxes": [], "ctrl_tab_changes_tabs": "yes"}',
+        '{"boxes": [], "ctrl_tab_changes_tabs": 1}',
         '{"boxes": [], "notify_of_bells": "yes"}',
         '{"boxes": [], "bell_notices_critical": 1}',
     ],

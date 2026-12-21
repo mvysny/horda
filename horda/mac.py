@@ -10,6 +10,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QSocketNotifier, QTimer
 
+from horda import tab_keys
+
 assert sys.platform == "darwin"  # and mypy checks the rest as on a Mac alone, see D_host
 
 _watched: set[QSocketNotifier] = set()
@@ -20,6 +22,8 @@ class Mac:
     fallback_font = "Menlo 12"
     """Menlo is on every Mac; SF Mono, Terminal's own, is not for every app on older ones. To
     verify: the size, against Monospace 10 on Linux."""
+
+    keys = tab_keys.MAC
 
     def watch_wake(self, on_woken: Callable[[], None]) -> Callable[[], None]:
         """Not yet, so it never calls: a connection that died in a suspend is noticed after ssh's
