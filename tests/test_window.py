@@ -33,6 +33,7 @@ from horda.ui.toasts import Toast
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 from tests.window import (
+    band_tinge,
     bands,
     button,
     click,
@@ -1523,11 +1524,13 @@ def test_a_worktree_inside_a_project_gets_a_group_right_after_the_projects(
     assert name > 0.9 and 0.4 < under < 0.8, (name, under)
     new_terminal(window, desktop)
     wait_until(lambda: bands(window) == ["shop | IDE", "shop/fix | IDE [>_ fix]", "api | IDE"])
-    # Its tabs are deeper in the VM's colour than the project's, of the same VM, all but the one
-    # that is shown.
+    # Its band is deeper in the VM's colour than the project's, of the same VM. Its tabs are as the
+    # project's, but for the band that shows through them faintly; the one that is shown has none.
     assert shown_group(window) == "shop/fix"
+    deeper, band = band_tinge(window, "shop/fix"), band_tinge(window, "shop")
+    assert deeper > band + 0.08, (deeper, band)
     shown, other = tinge(window, "shop/fix", "IDE"), tinge(window, "shop", "IDE")
-    assert shown > other + 0.1, (shown, other)
+    assert abs(shown - other) < 0.03, (shown, other)
     assert abs(tinge(window, "shop/fix", "fix")) < 0.02
 
 

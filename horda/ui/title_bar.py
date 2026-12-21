@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 from horda.terminal import Status
 from horda.ui.rows import DIM, dim, heading, tool_button, tooltip
 from horda.ui.tab_view import Page, TabView
-from horda.ui.tint import mix, rgba, symbolic, text_colour, window_colour
+from horda.ui.tint import rgba, symbolic, text_colour, window_colour
 
 TAB_HEIGHT = 34
 """As tall as a button in a header bar; taller if the font needs it, see `tab_height`."""
@@ -59,8 +59,8 @@ TAB_COVER = 0.90
 the tab that is shown has all of it."""
 
 SHOWN_TINT = 0.15
-"""How deep a layer of its colour lies over the group whose tab is shown, its band and its tabs
-alike, all but the tab that is shown, which keeps the window's colour. See D_title_bar."""
+"""How deep a layer of its colour lies over the band of the group whose tab is shown, which shows
+through its tabs as through any group's. See D_title_bar."""
 
 TAB_GAP = 3
 """Between a group's label and its first tab, between two of its tabs and after the last, where the
@@ -319,8 +319,8 @@ class Tab(QFrame):
     pressed one, on a line of the text's colour. A group's tab is in the window's own colour over
     its group's band, which shows through it faintly, less under the pointer and not at all while
     it is shown, on a line of its VM's colour, or of the text's for a VM without one: the band and
-    its label say the VM, see Band. In the group whose tab is shown, the others have SHOWN_TINT
-    of that colour.
+    its label say the VM, see Band. The band of the group whose tab is shown is deeper, and so
+    faintly are the others of its tabs.
     """
 
     def __init__(self, view: TabView, page: Page, menu: Callable[[], None]) -> None:
@@ -334,7 +334,6 @@ class Tab(QFrame):
         self._view = view
         self._menu = menu
         self._shown = False
-        self._in_shown_group = False
         self._key = QLabel()
         dim(self._key)
         self._icon = QLabel()
@@ -455,12 +454,6 @@ class Tab(QFrame):
             self._shown = shown
             self._style()
 
-    def mark_in_shown_group(self, shown: bool) -> None:
-        """Whether its group is the one whose tab is shown."""
-        if shown != self._in_shown_group:
-            self._in_shown_group = shown
-            self._style()
-
     def mousePressEvent(self, event: QMouseEvent) -> None:
         button = event.button()
         if button == Qt.MouseButton.LeftButton:
@@ -480,12 +473,9 @@ class Tab(QFrame):
             line = rgba(text, 1)
         else:
             window = window_colour()
-            colour = text if self.page.colour is None else self.page.colour
-            # Over the band, which is deeper too: as a layer of SHOWN_TINT over both.
-            cover = mix(window, colour, SHOWN_TINT if self._in_shown_group else 0)
-            normal, hover = rgba(cover, TAB_COVER), rgba(cover, (TAB_COVER + 1) / 2)
+            normal, hover = rgba(window, TAB_COVER), rgba(window, (TAB_COVER + 1) / 2)
             shown = rgba(window, 1)
-            line = rgba(colour, 1)
+            line = rgba(text if self.page.colour is None else self.page.colour, 1)
         background = shown if self._shown else normal
         under = line if self._shown else "transparent"
         sheet = (
@@ -566,9 +556,8 @@ class GroupLabel(QWidget):
 class Band(QFrame):
     """A group's label and its tabs, on a band of the VM's colour, faint, with rounded ends, which
     shows between the tabs and after the last, so that it wraps them; of the text's colour, fainter
-    still, for a VM without one. While one of its tabs is shown, it and its other tabs lie under a
-    layer of that colour, SHOWN_TINT deep. One item of the flow, so that the bar wraps between
-    groups.
+    still, for a VM without one. While one of its tabs is shown, it lies under a layer of that
+    colour, SHOWN_TINT deep. One item of the flow, so that the bar wraps between groups.
 
     Its colour is its tabs' pages', which are all of one VM. See D_title_bar."""
 
@@ -612,8 +601,6 @@ class Band(QFrame):
         depth = GREY_BAND if self.tint is None else BAND_TINT
         if self.active:
             depth = 1 - (1 - depth) * (1 - SHOWN_TINT)
-        for tab in self._tabs:
-            tab.mark_in_shown_group(self.active)
         sheet = f"#band {{ background: {rgba(colour, depth)}; border-radius: {RADIUS}px; }}"
         # Not again when only a tab's title changed: a style sheet costs.
         if sheet != self.styleSheet():

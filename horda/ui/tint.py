@@ -10,27 +10,11 @@ from horda import state
 
 def rgba(colour: str | QColor, alpha: float) -> str:
     """`#rrggbb`, or a colour of the palette, at `alpha`, as a style sheet writes it."""
-    colour = _checked(colour)
-    return f"rgba({colour.red()}, {colour.green()}, {colour.blue()}, {alpha})"
-
-
-def mix(base: QColor, colour: str | QColor, share: float) -> QColor:
-    """`base` with `share` of `colour`, `#rrggbb` or a colour of the palette, mixed in, as a layer
-    of `colour` that deep over it shows."""
-    colour = _checked(colour)
-    return QColor.fromRgbF(
-        base.redF() + (colour.redF() - base.redF()) * share,
-        base.greenF() + (colour.greenF() - base.greenF()) * share,
-        base.blueF() + (colour.blueF() - base.blueF()) * share,
-    )
-
-
-def _checked(colour: str | QColor) -> QColor:
     if isinstance(colour, str):
-        # Checked again: it becomes part of a style sheet.
+        # Checked again: it becomes part of the style sheet.
         assert state.COLOUR.fullmatch(colour), colour
-        return QColor(colour)
-    return colour
+        colour = QColor(colour)
+    return f"rgba({colour.red()}, {colour.green()}, {colour.blue()}, {alpha})"
 
 
 def text_colour() -> QColor:

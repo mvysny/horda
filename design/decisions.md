@@ -1196,15 +1196,17 @@ tinted as before: the colour drowned the label again. The owner's call, 2026-12-
 a tinted label, a solid one and a band in the colour; nine tabs in one row took 1693 pixels, 36
 more than with the tabs tinted, for the labels' room on their colour.
 
-The group whose tab is shown lies under a layer of its colour, 15% deep (`title_bar.SHOWN_TINT`),
-its band and its tabs alike, all but the tab that is shown: it says which project is shown, as the
-line says which tab. Its tabs are tinted where the others' are nearly the window's colour, so the
-one that is shown, in the window's own, stands out the more among them. Why not its label solid in
-the colour, its text white, as it was: at a glance it was taken for the tab that is shown. Why not
-only the band deeper: a project and its worktree are two groups of one VM side by side, and the
-band alone didn't tell them apart. Why not the other groups fainter: that fades every VM's colour,
-which the bands are for. The owner's call, 2026-12-21, from mockups at 10% and 20%, of the band
-alone and of the others fainter; no tab moves, as the label has no fill to make room for.
+The band of the group whose tab is shown lies under a layer of its colour, 15% deep
+(`title_bar.SHOWN_TINT`): it says which project is shown, as the line says which tab. Its tabs are
+as every group's, and the deeper band shows through them as faintly as any band does. Why not its
+label solid in the colour, its text white, as it was: at a glance it was taken for the tab that is
+shown. Why not its tabs under the layer too, as first built: the other groups' tabs looked far
+lighter than its own, where a tab should look the same in every group. A project and its worktree,
+two groups of one VM side by side, then differ by the band alone, which in the mockups said less
+than the tabs did. Why not the other groups fainter: that fades every VM's colour, which the bands
+are for. The owner's calls, 2026-12-21, from mockups at 10% and 20%, of the band alone and of the
+others fainter, and then from the tabs under the layer; no tab moves, as the label has no fill to
+make room for.
 
 Each tab is one line, after the digit that Alt takes to it, if any (`D_keys`). code-server's says
 `IDE`; lazygit's is its icon alone; a terminal's is a terminal's icon, or Claude Code's

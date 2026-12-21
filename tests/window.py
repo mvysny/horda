@@ -218,13 +218,25 @@ def tinge(window: Window, group: str, text: str) -> float:
     1 for the group's."""
     grouped = (tab for tab in _tabs(window) if not tab.page.pinned and tab.text == text)
     tab = next(tab for tab in grouped if _named(_band(tab).label.said) == group)
-    band = _band(tab)
+    return _tinge_at(window, _band(tab), tab.mapTo(window, QPoint(tab.width() // 2, 3)))
+
+
+def band_tinge(window: Window, group: str) -> float:
+    """How deep in its colour the band of the group named as `bands` names it is, before its
+    label's name, as it is on the window: 0 for the window's own colour, 1 for the group's."""
+    labels = (w for w in widgets(window) if isinstance(w, GroupLabel))
+    label = next(label for label in labels if _named(label.said) == group)
+    band = label.parentWidget()
+    assert isinstance(band, Band), band
+    return _tinge_at(window, band, label.mapTo(window, QPoint(4, label.height() // 2)))
+
+
+def _tinge_at(window: Window, band: Band, at: QPoint) -> float:
     colour = QApplication.palette().color(QPalette.ColorRole.WindowText)
     if band.tint is not None:
         colour = QColor(band.tint)
     image = window.grab().toImage()
     ratio = image.devicePixelRatio()
-    at = tab.mapTo(window, QPoint(tab.width() // 2, 3))
     found = image.pixelColor(round(at.x() * ratio), round(at.y() * ratio))
     base = QApplication.palette().color(QPalette.ColorRole.Window)
     return _along(found, base, colour)
