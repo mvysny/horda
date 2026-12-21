@@ -293,6 +293,10 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
 - **A file's path in a terminal,** such as that of a picture Claude Code made, opens in the IDE tab
   of the terminal's group with Shift and a click, and Horda shows that tab. The path starts at `/`
   or `~/`; with `:42` after it, the editor goes to that line. The file can be anywhere in the VM.
+- **A rectangle in a terminal** is selected with Ctrl+Shift and a drag, as Ctrl and a drag do in
+  GNOME Terminal and Alacritty. What it copies leaves out the indent that its lines share, the
+  spaces at their ends and the blank lines above and below them, so that indented code copies as
+  it was written.
 - **A VM's state** is the icon in front of it: a green ▶ while it runs, a grey ■ while it is off,
   and its name dimmed, a grey ⏸ while it is paused or shutting down.
 - **Start** a VM with the Start in its row. Its folders can be found as soon as it answers.

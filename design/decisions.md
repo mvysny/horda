@@ -740,6 +740,28 @@ the window before it, and nothing opens; the next click does.
 These requests are code-server's own, not documented, and may change with it: then a bar above the
 page says what went wrong, and Ctrl+O is still there.
 
+## D_rectangle_copy — Why does a drag with Ctrl and Shift select a rectangle, and why does its copy lose the margins that its lines share?
+
+What a terminal shows often stands in columns: code that an agent printed indented, a table, line
+numbers beside a file. A rectangle takes one column without what stands beside it, so a drag with
+Ctrl as well as Shift selects one in both terminals: VTE and Alacritty select a rectangle with Ctrl,
+and Shift takes the mouse back from tmux for any selection (`D_terminal_links`). Why not
+qtermwidget's own keys, Ctrl+Alt+Shift: nobody would find them, the owner's call, 2026-12-21; and no
+setting changes them, while its Ctrl and Shift copy the lines run together as one
+(`R_qtermwidget`). So Horda adds Alt to such a press, and qtermwidget draws its own rectangle.
+
+The copy keeps what is within the rectangle and loses its margins: a drag is never exact, so the
+left edge lands somewhere in the indent, the right edge past the lines' ends, the top and the bottom
+on blank lines. Each line loses the spaces at its end, all lose the indent that every line with
+text shares, as Python's `textwrap.dedent` does, and the blank lines at the top and the bottom go.
+An indent within stays, and a blank line between paragraphs. A wide character that the left edge
+cuts in half is a space, so that the lines' columns stay. Why not qtermwidget's text: it keeps the
+spaces at the lines' ends, leaves out a wide character's right half, which would move its line by a
+column, and runs a line that wrapped on into the next (`R_qtermwidget`); Horda makes the text from
+the cells that the screen shows, `horda.terminal.rectangle_text`. Why only a rectangle: a selection
+that runs from line to line starts mid-line, where the user pressed, so its first line's indent is
+not the others'.
+
 ## D_terminal_tmux — Why is a terminal a tmux session, why does it take only Horda's tmux keys, and why does closing its tab end it?
 
 A terminal tab shows a tmux session in its VM, one session a tab, so the shell and the agent in it

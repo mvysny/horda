@@ -3,7 +3,7 @@ it, made into the bytes that xterm sends its program."""
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import product
 
 import shiboken6
@@ -30,7 +30,7 @@ from pyte.screens import Char
 
 from horda import links, themes
 from horda.links import Link
-from horda.terminal import COLOURS, Status, Terminal
+from horda.terminal import COLOURS, Status, Terminal, rectangle_text
 from horda.terminal_style import FALLBACK_FONT
 from horda.themes import Theme
 from horda.ui.link_popup import LinkPopup
@@ -54,10 +54,12 @@ _BUTTONS = {
 
 @dataclass(frozen=True)
 class _Selection:
-    """Cells from `anchor`, where the drag started, to `head`, where it is: (column, line)."""
+    """Cells from `anchor`, where the drag started, to `head`, where it is: (column, line). As text
+    runs, from line to line, or, if `rectangle`, the rectangle that has them at its corners."""
 
     anchor: tuple[int, int]
     head: tuple[int, int]
+    rectangle: bool = False
 
     def bounds(self) -> tuple[tuple[int, int], tuple[int, int]]:
         """The first cell, and the one after the last, by line and then column."""
@@ -69,6 +71,9 @@ class _Selection:
         (start, top), (end, bottom) = self.bounds()
         if not top <= line <= bottom:
             return 0, 0
+        if self.rectangle:
+            left, right = sorted((self.anchor[0], self.head[0]))
+            return left, right + 1
         return (start if line == top else 0), (end if line == bottom else width)
 
 
@@ -89,7 +94,8 @@ class TerminalView(QWidget):
     `reported` and `outdated` of what the program in tmux's pane says it does, see StatusReader.
 
     The mouse goes to the program when it asks for it, as tmux does; with Shift held, it selects
-    instead, which Ctrl+Shift+C copies, and Ctrl+Shift+V pastes. There is no scrollback of its own:
+    instead, which Ctrl+Shift+C copies, and Ctrl+Shift+V pastes. With Ctrl as well, it selects a
+    rectangle, whose text is rectangle_text's (D_rectangle_copy). There is no scrollback of its own:
     tmux keeps what scrolled off, see D_terminal_tmux.
 
     With Shift held, a web address that the screen shows is underlined under the pointer, which
@@ -346,7 +352,7 @@ class TerminalView(QWidget):
             self._send_mouse(button, event, pressed=True)
         elif event.button() == Qt.MouseButton.LeftButton:
             cell = self._cell_at(event.position())
-            self._selection = _Selection(cell, cell)
+            self._selection = _Selection(cell, cell, rectangle=bool(self._held & CTRL))
             self._selecting = True
             self.update()
         elif event.button() == Qt.MouseButton.MiddleButton:
@@ -368,7 +374,7 @@ class TerminalView(QWidget):
                 self._send_mouse(self._pressed, event, pressed=True, moved=True)
         elif self._selecting and self._selection is not None:
             cell = self._cell_at(event.position())
-            self._selection = _Selection(self._selection.anchor, cell)
+            self._selection = replace(self._selection, head=cell)
             self.update()
         self._hover()
 
@@ -722,9 +728,11 @@ class TerminalView(QWidget):
             return ""
         screen = self._terminal.screen
         (_, top), (_, bottom) = self._selection.bounds()
-        lines = []
+        rows = []
         for line in range(top, bottom + 1):
             start, end = self._selection.columns(line, screen.columns)
             cells = screen.buffer[line]
-            lines.append("".join(cells[column].data for column in range(start, end)).rstrip())
-        return "\n".join(lines)
+            rows.append([cells[column].data for column in range(start, end)])
+        if self._selection.rectangle:
+            return rectangle_text(rows)
+        return "\n".join("".join(cells).rstrip() for cells in rows)

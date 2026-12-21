@@ -19,10 +19,13 @@ from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
 from tests.test_terminal_tab import (
     ARROW,
+    BLOCK,
     HAND,
     SET_LINKS,
     TEXT,
     asks_before_a_link_opens,
+    copied_rectangle,
+    drag_rectangle,
     popup,
     report,
     ring,
@@ -84,6 +87,23 @@ def test_types_prints_copies_and_pastes_and_its_end_closes_the_tab(
     wait_until(lambda: "\npasted\n" in terminal(window))
     enter(desktop, "exit")
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
+
+
+def test_a_drag_with_ctrl_and_shift_copies_a_rectangle_without_its_margins(
+    boxes, open_window, desktop, code_server
+):
+    """As in Horda's own terminal, where qtermwidget's own rectangle takes Ctrl+Alt+Shift, and
+    Ctrl+Shift copies its lines as one; and its copy would keep the spaces at the lines' ends
+    (R_qtermwidget). See D_rectangle_copy."""
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/work/shop/block.txt").write_text(BLOCK)
+    code_server(vm)
+    window = open_window(qtermwidget=True)
+    open_shell(window, desktop)
+    enter(desktop, "cat block.txt")
+    wait_until(lambda: "\na4    make test\n" in terminal(window))
+    drag_rectangle(window, desktop)
+    copied_rectangle(desktop)
 
 
 def test_the_title_goes_in_the_tab_as_text_and_a_bell_marks_it(

@@ -26,6 +26,8 @@ LIBRARY = "libqtermwidget6.so.2"
 
 _P = ctypes.c_void_p
 _INT = ctypes.c_int
+_INT_AT = ctypes.POINTER(ctypes.c_int)
+"""An `int&`, which the C++ ABI passes as a pointer."""
 _BOOL = ctypes.c_bool
 
 _SIGNATURES: dict[str, tuple[str, Any, list[Any]]] = {
@@ -41,6 +43,8 @@ _SIGNATURES: dict[str, tuple[str, Any, list[Any]]] = {
     "copy": ("_ZN11QTermWidget13copyClipboardEv", None, [_P]),
     "select_from": ("_ZN11QTermWidget17setSelectionStartEii", None, [_P, _INT, _INT]),
     "select_to": ("_ZN11QTermWidget15setSelectionEndEii", None, [_P, _INT, _INT]),
+    "selected_from": ("_ZN11QTermWidget17getSelectionStartERiS0_", None, [_P, _INT_AT, _INT_AT]),
+    "selected_to": ("_ZN11QTermWidget15getSelectionEndERiS0_", None, [_P, _INT_AT, _INT_AT]),
     "columns": ("_ZN11QTermWidget18screenColumnsCountEv", _INT, [_P]),
     "lines": ("_ZN11QTermWidget16screenLinesCountEv", _INT, [_P]),
     "hot_spot_at": ("_ZNK11QTermWidget12getHotSpotAtERK6QPoint", _P, [_P, _P]),
@@ -365,6 +369,21 @@ class QTermWidget:
         if lines:
             self._call("select_from", 0, 0)
             self._call("select_to", lines - 1, columns)
+
+    def selected(self) -> tuple[tuple[int, int], tuple[int, int]] | None:
+        """The first cell selected and the last, (line, column) each, as `rows` counts them: of a
+        rectangle, its top left corner and its bottom right one, whichever way it was dragged.
+        None where no more than a cell is selected: where nothing is, both are the cursor's cell
+        (R_qtermwidget)."""
+        if self.gone:
+            return None
+        corners = []
+        for name in ("selected_from", "selected_to"):
+            line, column = ctypes.c_int(), ctypes.c_int()
+            self._call(name, ctypes.byref(line), ctypes.byref(column))
+            corners.append((line.value, column.value))
+        first, last = corners
+        return None if first == last else (first, last)
 
     def send(self, text: str) -> None:
         """Types `text` to the program as qtermwidget types a key, after the keys before it. It

@@ -29,6 +29,7 @@ from tests.desktop import Desktop, wait_until
 from tests.window import (
     bands,
     button,
+    cell_size,
     click,
     close,
     fetch,
@@ -847,6 +848,60 @@ def test_copies_and_pastes_with_ctrl_shift(boxes, open_window, desktop, code_ser
     wait_until(lambda: terminal(window).rstrip().endswith("echo pasted"))
     desktop.press("Enter")
     wait_until(lambda: "\npasted\n" in terminal(window))
+
+
+BLOCK = "\na1    make build\na2      --verbose\n\na4    make test\n\n"
+"""Lines indented, one more than the others, between blank lines, with text left of them."""
+
+RECTANGLE = "make build\n  --verbose\n\nmake test"
+"""What `drag_rectangle` copies of BLOCK."""
+
+
+def drag_rectangle(window: Window, desktop: Desktop) -> None:
+    """Drags a rectangle with Ctrl and Shift over BLOCK, which the terminal shown shows: from the
+    blank line above it, right of a1 and left of the indent, to the blank line below it, past its
+    lines' ends. Lets go of the keys once the window has taken in the release (R_headless_keys)."""
+    shown = point_at_text(window, desktop, "build")  # a1's line, column 13.5
+    width, height = cell_size(shown)
+    desktop.move(-10 * width, -height, 2)
+    with desktop.holding("Ctrl"), desktop.holding("Shift"):
+        pause(0.3)
+        desktop.button(True)
+        desktop.move(27 * width, 5 * height, 5)
+        desktop.button(False)
+        pause(0.3)
+
+
+def test_a_drag_with_ctrl_and_shift_copies_a_rectangle_without_its_margins(
+    boxes, open_window, desktop, code_server
+):
+    # As VTE and Alacritty select one with Ctrl, with Shift as tmux takes the mouse: its lines
+    # without the indent that they share, the spaces at their ends and the blank lines around them.
+    # See D_rectangle_copy.
+    vm = boxes.vm("local", "web", "work/shop")
+    (vm / "home/work/shop/block.txt").write_text(BLOCK)
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    enter(desktop, "cat block.txt")
+    wait_until(lambda: "\na4    make test\n" in terminal(window))
+    drag_rectangle(window, desktop)
+    copied_rectangle(desktop)
+
+
+def copied_rectangle(desktop: Desktop) -> None:
+    """Waits until the primary selection holds RECTANGLE, and then the clipboard, after
+    Ctrl+Shift+C."""
+    clipboard = QGuiApplication.clipboard()
+
+    def selected() -> str:
+        return clipboard.text(QClipboard.Mode.Selection)
+
+    wait_until(lambda: selected() == RECTANGLE, instead=selected)
+    desktop.press("Ctrl+Shift+c")
+    wait_until(lambda: clipboard.text() == RECTANGLE, instead=clipboard.text)
 
 
 HAND = Qt.CursorShape.PointingHandCursor

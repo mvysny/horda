@@ -10,7 +10,7 @@ unasked, and what pyte answers goes back to the program alone. See D_terminal_es
 D_terminal_links, D_program_status and R_pyte. For qtermwidget, which keeps what it reads
 to itself, Horda reads the title and the modes out of the bytes, and makes the window operations
 nothing: `TitleReader`, `ModeReader`, `WindowOpsFilter`. For both, `StatusReader` reads what the
-program says it does.
+program says it does, and `rectangle_text` makes the text that a rectangle of the screen copies.
 """
 
 import base64
@@ -25,7 +25,7 @@ import struct
 import termios
 import unicodedata
 from collections import namedtuple
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
@@ -108,6 +108,26 @@ def plain_title(title: str) -> str:
     cut = title[:TITLE_LENGTH]
     kept = "".join(c for c in cut if c.isspace() or unicodedata.category(c) not in _HIDDEN)
     return " ".join(kept.split())
+
+
+def rectangle_text(rows: Iterable[Sequence[str]]) -> str:
+    """What a rectangle of a terminal's cells copies, from each line's cells in it, a cell's text
+    each, `""` for the right half of a wide character: each line without the spaces at its end and
+    without the indent that every line with text shares, so that what is indented within it stays
+    so, and no blank lines at its top or its bottom. A wide character that its left edge cuts in
+    half is a space there, which keeps the lines' columns. See D_rectangle_copy."""
+    lines = []
+    for row in rows:
+        cells = list(row)
+        if cells and cells[0] == "":
+            cells[0] = " "
+        lines.append("".join(cells).rstrip())
+    while lines and not lines[-1]:
+        lines.pop()
+    while lines and not lines[0]:
+        lines.pop(0)
+    indent = min((len(line) - len(line.lstrip(" ")) for line in lines if line), default=0)
+    return "\n".join(line[indent:] for line in lines)
 
 
 class TitleReader:

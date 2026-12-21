@@ -31,6 +31,7 @@ from horda.terminal import (
     TitleReader,
     WindowOpsFilter,
     read_status,
+    rectangle_text,
 )
 from tests.boxes import tmux_passes_status
 from tests.desktop import wait_until
@@ -221,6 +222,22 @@ def test_hears_through_tmux_what_the_panes_program_says_it_does(tmux):
     tmux("kill-server")
     wait_until(lambda: not terminal.running)
     assert terminal.status is None
+
+
+def test_a_rectangle_copies_its_lines_without_the_margins_that_they_share():
+    def rectangle(*lines: str) -> str:
+        return rectangle_text([list(line) for line in lines])
+
+    # The indent within stays, and the blank line between; the spaces at the ends, the indent
+    # that all share and the blank lines around go.
+    assert rectangle("   ", "  def f():  ", "      return 1", "   ", "  def g():", " ") == (
+        "def f():\n    return 1\n\ndef g():"
+    )
+    assert rectangle("x  ", "  y") == "x\n  y"
+    assert rectangle("   ", "  ") == ""
+    assert rectangle_text([]) == ""
+    # A wide character's right half, cut off at the left edge, is a space; a whole one is itself.
+    assert rectangle_text([["", "a"], [" ", "界", "", "b"], [" ", " ", "c"]]) == "a\n界b\n c"
 
 
 def test_reads_what_a_program_says_it_does_also_cut_between_pieces():

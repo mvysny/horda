@@ -48,6 +48,7 @@ from horda.terminal import (
     TitleReader,
     WindowOpsFilter,
     plain_title,
+    rectangle_text,
 )
 from horda.terminal_style import FALLBACK_FONT
 from horda.themes import Theme
@@ -143,8 +144,10 @@ class QTermView(QWidget):
     it has none (D_terminal_links). The path of a file, which qtermwidget doesn't look for, Horda
     finds in the text itself, see `_path_at`; the pointer alone shows it, as it is qtermwidget that
     underlines (D_open_paths). Horda pastes, not qtermwidget, and nothing dropped is typed
-    (D_qtermwidget). The program ends with qtermwidget's widget, however that goes. Raises
-    RuntimeError if qtermwidget can't draw here.
+    (D_qtermwidget). A drag with Ctrl as well as Shift selects a rectangle, as in TerminalView: the
+    rectangle is qtermwidget's, its text Horda's, see `_rectangle_text` (D_rectangle_copy). The
+    program ends with qtermwidget's widget, however that goes. Raises RuntimeError if qtermwidget
+    can't draw here.
     """
 
     exited = Signal(int)
@@ -198,7 +201,12 @@ class QTermView(QWidget):
         self._scale = 1.0
         self._wheel_clicks = WheelClicks()
         self._passing = False
-        """A wheel's click on its way to qtermwidget, which it takes as it is."""
+        """An event on its way to qtermwidget, which it takes as it is: a wheel's click, or the
+        release that ends a rectangle, see `_end_rectangle`."""
+        self._dragging_rectangle = False
+        """Whether the left button is down, pressed with Ctrl, for a selection: a rectangle's."""
+        self._rectangle = False
+        """Whether what qtermwidget shows selected is a rectangle that a drag with Ctrl made."""
         self._middle_pasted = False
         """A middle button pressed, which pasted: its release is no click of the program's."""
         self._pressed: tuple[Qt.KeyboardModifier, QPoint, HotSpot | None] | None = None
@@ -281,6 +289,7 @@ class QTermView(QWidget):
 
     def select_all(self) -> None:
         """Selects all that the screen shows, for Ctrl+Shift+C to copy."""
+        self._rectangle = False
         self._native.select_all()
 
     def text(self) -> str:
@@ -345,8 +354,13 @@ class QTermView(QWidget):
         self._apply_font()
 
     def copy(self) -> None:
-        """What is selected, to the clipboard."""
-        self._native.copy()
+        """What is selected, to the clipboard: a rectangle as `_rectangle_text` has it, the rest as
+        qtermwidget copies it."""
+        text = self._rectangle_text() if self._rectangle else None
+        if text is None:
+            self._native.copy()
+        elif text:
+            QGuiApplication.clipboard().setText(text, QClipboard.Mode.Clipboard)
 
     def paste(self, mode: QClipboard.Mode = QClipboard.Mode.Clipboard) -> None:
         """The clipboard, typed after the keys before it, as TerminalView pastes it: qtermwidget's
@@ -364,9 +378,13 @@ class QTermView(QWidget):
         events one, and else nowhere, where qtermwidget would type arrows into the shell; a middle
         click that doesn't go to the program pastes what is selected, Horda's way. The left
         button's press keeps its keys and the hot spot under it, before qtermwidget activates
-        that, and its release follows the address, see `_link`. A key, a press, the focus gone or
-        a resize closes the popup; the key Escape does nothing else. The pointer is TerminalView's,
-        see `_point`."""
+        that, and its release follows the address, see `_link`. A press that selects, with Ctrl
+        held, gets Alt as well, with which qtermwidget selects a rectangle, and its release ends
+        that, see `_end_rectangle`; qtermwidget's own Ctrl alone would copy the lines as one
+        (R_qtermwidget). A key, a press, the focus gone or a resize closes the popup; the key
+        Escape does nothing else. The pointer is TerminalView's, see `_point`."""
+        if self._passing:
+            return False
         kind = event.type()
         self._watch_pointer(event)
         closing = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
@@ -389,19 +407,27 @@ class QTermView(QWidget):
                 self._native.send(own.decode())
                 return True
         elif kind == QEvent.Type.Wheel and isinstance(event, QWheelEvent):
-            if self._passing:
-                return False
             if self._mouse_to_program(event):
                 self._wheel(event)
             return True
         elif isinstance(event, QMouseEvent) and event.button() == Qt.MouseButton.LeftButton:
             if kind == QEvent.Type.MouseButtonPress:
+                held = event.modifiers()
                 at = event.position().toPoint()
-                self._pressed = (event.modifiers(), at, self._native.hot_spot_at(at.x(), at.y()))
+                self._pressed = (held, at, self._native.hot_spot_at(at.x(), at.y()))
                 self._activated = None
-                self._path = self._path_at(at) if event.modifiers() & SHIFT else None
+                self._path = self._path_at(at) if held & SHIFT else None
+                if not self._mouse_to_program(event):
+                    self._rectangle = False  # qtermwidget lets go of what was selected
+                    self._dragging_rectangle = bool(held & CTRL)
+                    if held & CTRL:
+                        event.setModifiers(held | ALT)
             elif kind == QEvent.Type.MouseButtonRelease:
+                rectangle, self._dragging_rectangle = self._dragging_rectangle, False
                 self._released(event)
+                if rectangle:
+                    self._end_rectangle(event)
+                    return True
         elif isinstance(event, QMouseEvent) and event.button() == Qt.MouseButton.MiddleButton:
             pressed = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
             if kind in pressed and not self._mouse_to_program(event):
@@ -633,6 +659,33 @@ class QTermView(QWidget):
             self.followed.emit(activated)
         else:
             self._popup.ask(activated, at, self.cell_height)
+
+    def _end_rectangle(self, event: QMouseEvent) -> None:
+        """The release that ends a rectangle, to qtermwidget, which puts its own text of it in the
+        primary selection; then Horda's in its place, see `_rectangle_text`."""
+        self._passing = True
+        try:
+            QGuiApplication.sendEvent(self._display, event)
+        finally:
+            self._passing = False
+        event.accept()
+        self._rectangle = True
+        text = self._rectangle_text()
+        if text:
+            QGuiApplication.clipboard().setText(text, QClipboard.Mode.Selection)
+
+    def _rectangle_text(self) -> str | None:
+        """The text of the rectangle that is selected, see rectangle_text, from the cells that the
+        screen shows: qtermwidget's own copy keeps the spaces at the lines' ends, and runs a line
+        that wrapped on into the next (R_qtermwidget). None where no more than a cell is selected,
+        or where qtermwidget doesn't say for sure what its cells show, see QTermWidget.rows: there
+        qtermwidget's copy is what there is."""
+        corners = self._native.selected()
+        rows = self._native.rows()
+        if corners is None or rows is None:
+            return None
+        (top, left), (bottom, right) = corners
+        return rectangle_text(row[left : right + 1] for row in rows[top : bottom + 1])
 
     def _path_at(self, at: QPoint) -> Link | None:
         """The path of a file that the screen shows at this point of qtermwidget's display, where
