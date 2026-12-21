@@ -211,7 +211,8 @@ that the window opens and that a page is drawn (`tests_mac/`). Horda works on a 
 has opened projects of a box in code-server and in terminals there, on macOS 27.3 in a VM. Some
 of it isn't there yet:
 
-- **Keys are a Mac's, and new:** ⌘ takes Alt's place, see [Keys](#keys). Option keeps typing
+- **Keys are a Mac's, and new:** ⌘ takes Alt's place, see [Keys](#keys), but ⌃Tab doesn't change
+  the tabs, even when the preferences say it should. Option keeps typing
   characters and moving by a word. A terminal takes ⌘C for Ctrl+C, as Qt hands Horda ⌘ as
   Control, and the Control key with a letter not as a shell knows it.
 - **The window draws its own frame:** dragging its edge doesn't resize it, and it has no traffic
@@ -414,7 +415,7 @@ with ⌘ for Ctrl:
 |---|---|---|
 | The tab of a digit, Projects | Alt+1 to Alt+9, Alt+0 or Alt+Home | ⌘1 to ⌘9, ⌘0 |
 | The tab before or after | Alt+Left, Alt+Right | ⌘⇧[, ⌘⇧] |
-| The same, if the preferences say so | Ctrl+Shift+Tab, Ctrl+Tab | ⌃⇧Tab, ⌃Tab |
+| The same, if the preferences say so | Ctrl+Shift+Tab, Ctrl+Tab | ⌃⇧Tab, ⌃Tab: not yet |
 | The action menu | Alt+T | ⌥⌘T |
 | Close the tab | Ctrl+Alt+W | ⌥⌘W |
 | Zoom back to 100 % | Ctrl+0 | ⌘- or ⌘= up to it, as ⌘0 is Projects |

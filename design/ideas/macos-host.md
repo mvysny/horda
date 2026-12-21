@@ -54,7 +54,8 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
   would tell.
 - **Keys** (owner, 2026-12-21): a Mac's own, ⌘ where Linux has Alt, in `horda.tab_keys.MAC`,
   and why in `D_keys`. ⌘ with a digit, ⌘0 and ⌘⇧ with a bracket work there, by the `kVK_` codes
-  of `R_mac_keys`.
+  of `R_mac_keys`. ⌃Tab, which the preferences' switch gives the tabs, doesn't change them there:
+  a known gap, left as it is (owner, 2026-12-21).
 
 This idea goes against the promise "on Fedora's packages alone": a Mac takes PySide and fzf from
 Homebrew, and pyte and PyYAML from PyPI into a venv. AGENTS.md's "Linux everywhere" makes room for
