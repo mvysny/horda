@@ -207,8 +207,9 @@ A trial, for now. Horda runs on macOS and reaches your Linux boxes and their VMs
 does from Linux; the boxes and the VMs need what they need above. Your Mac is no box: Horda looks
 for no VMs on it, unless it finds `virsh` there, and then shows an error for it, so leave Homebrew's
 libvirt off. At every push, CI checks on a Mac that Horda starts, that a terminal's program runs,
-that the window opens and that a page is drawn (`tests_mac/`), but nobody has worked in Horda on a
-Mac yet, and some of it isn't there:
+that the window opens and that a page is drawn (`tests_mac/`). Horda works on a Mac: its owner
+has opened projects of a box in code-server and in terminals there, on macOS 27.3 in a VM. Some
+of it isn't there yet:
 
 - **Keys are a Mac's, and new:** ⌘ takes Alt's place, see [Keys](#keys). Option keeps typing
   characters and moving by a word. A terminal takes ⌘C for Ctrl+C, as Qt hands Horda ⌘ as

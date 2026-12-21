@@ -53,8 +53,8 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
   pages are drawn with the GPU is still open: Activity Monitor's GPU Time of QtWebEngineProcess
   would tell.
 - **Keys** (owner, 2026-12-21): a Mac's own, ⌘ where Linux has Alt, in `horda.tab_keys.MAC`,
-  and why in `D_keys`. To try on the Mac: that ⌘ with a digit and ⌘⇧ with a bracket reach Horda
-  with the `kVK_` codes that `R_mac_keys` has from `Events.h`.
+  and why in `D_keys`. ⌘ with a digit, ⌘0 and ⌘⇧ with a bracket work there, by the `kVK_` codes
+  of `R_mac_keys`.
 
 This idea goes against the promise "on Fedora's packages alone": a Mac takes PySide and fzf from
 Homebrew, and pyte and PyYAML from PyPI into a venv. AGENTS.md's "Linux everywhere" makes room for

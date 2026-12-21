@@ -563,7 +563,7 @@ as they change by the week.
 - Qt on macOS reports ⌘ as `ControlModifier` and the Control key as `MetaModifier`, unless `AA_MacDontSwapCtrlAndMeta`: ⌘C in Horda's terminal sent Ctrl+C. **[docs, Qt 6 `Qt::KeyboardModifier`; verified 2026-12-21, owner, macOS 27.3 in UTM, Homebrew's PySide]**
 - Option with a digit types a character, ™ for Option+2 on a US layout, and Horda's Alt with a digit found no digit: `nativeScanCode()` tells nothing on macOS, `nativeVirtualKey()` gives the key's `kVK_` code. **[docs, Qt 6 `QKeyEvent`; verified 2026-12-21, owner, same]**
 - ⌘⌥W comes to Horda as Ctrl+Alt+W with the key W, not as the ∑ that Option+W types. **[verified 2026-12-21, owner, same]**
-- `kVK_ANSI_1` to `kVK_ANSI_9` are 0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C and 0x19, `kVK_ANSI_0` 0x1D, `kVK_ANSI_LeftBracket` 0x21 and `kVK_ANSI_RightBracket` 0x1E. **[src: HIToolbox's `Events.h`, as known; unverified on a Mac]**
+- `kVK_ANSI_1` to `kVK_ANSI_9` are 0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C and 0x19, `kVK_ANSI_0` 0x1D, `kVK_ANSI_LeftBracket` 0x21 and `kVK_ANSI_RightBracket` 0x1E: Horda's ⌘1 to ⌘9, ⌘0, ⌘⇧[ and ⌘⇧] find their keys by them. **[src: HIToolbox's `Events.h`; verified 2026-12-21, owner, macOS 27.3 in UTM, Horda's keys]**
 - Terminal changes its tabs with ⌘1 to ⌘9 and with ⌥⌘1 to ⌥⌘9 alike, though its Window menu names the latter; Mail shows a mailbox with ⌘1 to ⌘9 and the message viewer with ⌘0. **[verified 2026-12-21, owner, macOS 27.3]**
 
 ## R_gnome_keys — Which keys does GNOME keep from the windows?
