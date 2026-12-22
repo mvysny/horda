@@ -173,7 +173,8 @@ manifest by hand, from the needs listed here and not from the one that an agent 
 Horda at 6db3ae0, unchanged, as a Flatpak on `io.qt.PySide.BaseApp` 6.11, built on Ubuntu 26.04 and
 run there and on Fedora 45 with SELinux enforcing, in the VMs of `bin/vms`, on a headless weston.
 The VM played the box, with a stand-in for `virsh`, and, at its own address through the box, the
-VM; code-server was the tests' stand-in. Its manifest has since grown into `flatpak/io.github.mvysny.Horda.yml`.
+VM; code-server was the tests' stand-in. Its manifest has since grown into
+`flatpak/io.github.mvysny.Horda.yml`.
 
 1. **Does a page have its whole sandbox? All but the network namespace,** see "The page's sandbox".
 2. **Does ssh do with `config`, `known_hosts` and the agent? Yes:** the box, the VM through it, the
@@ -184,9 +185,10 @@ VM; code-server was the tests' stand-in. Its manifest has since grown into `flat
 
 - Nothing was written outside `~/.var/app/<id>/` in a start of Horda alone, which wrote its desktop
   entry there.
-- Sizes: 1.0 GB installed, most of it the BaseApp, 328 MB to download, and the KDE runtime's 1.1 GB
-  once. The BaseApp's `cleanup-BaseApp.sh` wasn't run, which would make it smaller.
-- The build takes about 2 minutes once the SDK, 3.2 GB, is there: only qtermwidget is compiled.
+- Sizes, of the package for the desktop below: one file of 193 MB, 926 MB installed, most of it the
+  BaseApp, and the KDE runtime's 1.1 GB once.
+- The build took under 8 minutes in the VM, once the SDK, 3.2 GB, was there: only qtermwidget is
+  compiled.
 
 Not tried: a real code-server, a real `virsh`, the GPU, a notification, a wake, a link through the
 portal, Files.
@@ -198,7 +200,14 @@ barrier that one flag upstream would bring.
 
 The owner uses the Flatpak on their own desktop first, and reports the missing flag to Flathub only
 with that experience. The trial's manifest shares what is needed for boxes over ssh, and no
-`virsh`, so this computer's own VMs don't show. To look at, as the VMs couldn't tell:
+`virsh`, so this computer's own VMs don't show.
+
+The package is `flatpak/build.sh`'s, of Horda with `horda.flatpak`. Installed from its one file on
+Fedora 45 in a VM, it does what the experiment's did, and its toast on the sandbox is true there.
+Files' `~/Downloads` is there where the desktop's user folders name it (`user-dirs.dirs`). It
+shouldn't run beside the checkout's Horda: both take the same port here for a VM's code-server.
+
+To look at, as the VMs couldn't tell:
 
 - **The GPU:** are pages drawn with it, and as quickly as from the checkout?
 - **A real code-server,** for a day's work: extensions, Claude Code's chat, the clipboard.
