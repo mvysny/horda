@@ -5,7 +5,15 @@ from dataclasses import dataclass
 from functools import cache, partial
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
-from PySide6.QtGui import QFont, QFontMetrics, QIcon, QMouseEvent
+from PySide6.QtGui import (
+    QFont,
+    QFontMetrics,
+    QIcon,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QResizeEvent,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -65,6 +73,10 @@ the tab that is shown. See D_title_bar."""
 SHOWN_TINT = 0.15
 """How deep a layer of its colour lies over the band of the group whose tab is shown, which shows
 through its tabs as through any group's. See D_title_bar."""
+
+UNFOCUSED_VEIL = 0.5
+"""How much of the window's colour lies over the whole bar while another window has the focus, as
+libadwaita fades a header bar there. See D_title_bar."""
 
 TAB_GAP = 3
 """Between a group's label and its first tab, between two of its tabs and after the last, where the
@@ -175,6 +187,7 @@ class TitleBar(QWidget):
     a tab's page, its close button or the middle button closes it. A right click shows the page
     too, and then calls `menu`, for the page's menu rather than the window's, see D_title_bar. The
     rest of the bar moves the window, and a double click there maximizes it, as a title bar does.
+    While the window doesn't have the focus the bar is paler, see `mark_focused`.
     """
 
     def __init__(
@@ -205,6 +218,7 @@ class TitleBar(QWidget):
         bar.addWidget(name, 0, Qt.AlignmentFlag.AlignTop)
         bar.addWidget(self._strip, 1)
         bar.addLayout(self._controls(height), 0)
+        self._veil = _Veil(self)
         view.changed.connect(self._list)
         view.retabbed.connect(self._retab)
         view.currentChanged.connect(lambda _: self._show())
@@ -217,6 +231,15 @@ class TitleBar(QWidget):
 
     def tab_of(self, page: Page) -> "Tab":
         return self._tabs[page]
+
+    def mark_focused(self, focused: bool) -> None:
+        """Whether the window has the focus; without it, all of the bar fades into the window's
+        colour."""
+        self._veil.setVisible(not focused)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._veil.setGeometry(self.rect())
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         window = self.window().windowHandle()
@@ -305,6 +328,22 @@ class TitleBar(QWidget):
             window.showNormal()
         else:
             window.showMaximized()
+
+
+class _Veil(QWidget):
+    """The window's colour, UNFOCUSED_VEIL deep, over all that its parent shows; the pointer goes
+    through it. Hidden at first."""
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.hide()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setOpacity(UNFOCUSED_VEIL)
+        painter.fillRect(self.rect(), window_colour())
+        painter.end()
 
 
 class Tab(QFrame):

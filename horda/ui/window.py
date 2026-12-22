@@ -870,9 +870,13 @@ class Window(QWidget):
         self.come_forward(token)
 
     def _focus_came(self, window: QWindow | None) -> None:
-        """Another window has the focus, or none: the bells' notifications are taken back once
-        this one has it, as its tabs show the bells."""
-        if self._watching and self._focused():
+        """Another window has the focus, or none: the title bar fades unless this one has it, and
+        the bells' notifications are taken back once it has, as its tabs show the bells."""
+        if not self._watching:
+            return
+        focused = self._focused()
+        self._title_bar.mark_focused(focused)
+        if focused:
             self._notices.withdraw()
 
     def _focused(self) -> bool:

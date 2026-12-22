@@ -312,6 +312,7 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
   project is shown. In Projects, each folder names its VM on a pill of that colour. A new
   VM gets the colour that the fewest others have; the dot in front of its name changes it or takes
   it away.
+- **The title bar fades** while another window has the focus, as other apps' do on GNOME.
 - **Add a box** at the bottom of Boxes. Forget, in the `⋮` menu next to a box, only makes
   Horda forget it.
 - **The tabs** are in the title bar, after Horda's name, in groups: a folder's, its label first,

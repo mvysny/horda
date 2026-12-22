@@ -16,8 +16,8 @@ from uuid import UUID
 import pytest
 import shiboken6
 from PySide6.QtCore import QPoint, QStandardPaths, QTimer
-from PySide6.QtGui import QColor, QIcon, QPalette
-from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QToolButton
+from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPalette
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QToolButton, QWidget
 
 from horda import sandbox, state
 from horda.boxes import LOCAL, VM, State, at
@@ -52,6 +52,7 @@ from tests.window import (
     new_box,
     new_terminal,
     open_folder,
+    open_menu,
     open_tabs,
     page,
     page_process,
@@ -1533,6 +1534,34 @@ def test_a_worktree_inside_a_project_gets_a_group_right_after_the_projects(
     shown, other = tinge(window, "shop/fix", "IDE"), tinge(window, "shop", "IDE")
     assert other > 0.1 and abs(shown - other) < 0.03, (shown, other)
     assert abs(tinge(window, "shop/fix", "fix")) < 0.02
+
+
+def test_the_title_bar_fades_while_another_window_has_the_focus(
+    boxes, open_window, desktop, code_server
+):
+    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    window = open_window()
+    open_tabs(window, desktop, "shop", "api")
+    # On Projects, so that neither group's tab is shown.
+    wait_until(lambda: bands(window) == ["shop | IDE", "api | IDE"])
+    wait_until(lambda: QGuiApplication.focusWindow() is window.windowHandle())
+    band, tab = band_tinge(window, "api"), tinge(window, "shop", "IDE")
+    ink, _ = label_inks(window, "api")
+    assert ink > 0.9, ink
+    other = QWidget()
+    other.show()
+    wait_until(lambda: QGuiApplication.focusWindow() is other.windowHandle())
+    # Halfway into the window's colour: the bands, the tabs and the text.
+    wait_until(lambda: abs(band_tinge(window, "api") - band / 2) < 0.02)
+    assert abs(tinge(window, "shop", "IDE") - tab / 2) < 0.02
+    assert label_inks(window, "api")[0] < 0.7
+    other.close()
+    wait_until(lambda: QGuiApplication.focusWindow() is window.windowHandle())
+    wait_until(lambda: abs(band_tinge(window, "api") - band) < 0.02)
+    # Alt+T's menu is Horda's own: the bar stays as it is.
+    open_menu(window, desktop)
+    wait_until(lambda: QGuiApplication.focusWindow() not in (None, window.windowHandle()))
+    assert abs(band_tinge(window, "api") - band) < 0.02
 
 
 def test_an_app_opens_in_the_normal_browser_at_a_port_of_horda_s_own(

@@ -1210,6 +1210,13 @@ groups fainter: that fades every VM's colour, which the bands are for. The owner
 2026-12-21, from mockups at 10% and 20%, of the band alone and of the others fainter, and then from
 the window; no tab moves, as the label has no fill to make room for.
 
+While another window has the focus, the whole bar fades halfway into the window's colour
+(`title_bar.UNFOCUSED_VEIL`), as Firefox's tabs and GNOME's header bars do: Horda draws its own
+title bar, so nothing else would say that the keys go elsewhere. A dialog or a menu of Horda's
+doesn't fade it: the focus is still Horda's, as it is for the bells. Why a veil over the bar and
+not paler colours in each tab: it fades the text, the icons and the window's buttons alike, and
+rewrites no style sheet at each change of the focus.
+
 Each tab is one line, after the digit that Alt takes to it, if any (`D_keys`). code-server's says
 `IDE`; lazygit's is its icon alone; a terminal's is a terminal's icon, or Claude Code's
 (`D_claude`), and the title its program set, such as an agent's `✳ Claude Code`, or fish's folder,
