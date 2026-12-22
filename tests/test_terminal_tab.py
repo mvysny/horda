@@ -394,9 +394,7 @@ def test_the_terminal_button_of_a_vm_that_is_off_starts_it_and_the_tab_waits_unt
     wait_until(lambda: prompted(window))
 
 
-def test_a_terminal_says_why_its_vm_does_not_start_and_starts_it_again(
-    boxes, open_window, desktop
-):
+def test_a_terminal_says_why_its_vm_does_not_start_and_starts_it_again(boxes, open_window, desktop):
     web = boxes.vm("local", "web", state="off")
     (web / "cannot-start").touch()
     window = open_window()
