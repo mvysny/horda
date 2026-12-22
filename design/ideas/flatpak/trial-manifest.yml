@@ -1,0 +1,42 @@
+# The manifest of the experiment in ../flatpak.md: `files/` held Horda in `src`, fzf, and the pure
+# Python packages in `py`, copied from Ubuntu 26.04. One to keep takes them from their sources.
+id: io.github.mvysny.HordaTrial
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+base: io.qt.PySide.BaseApp
+base-version: '6.11'
+command: horda
+separate-locales: false
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --device=dri
+  - --socket=ssh-auth
+  - --filesystem=~/.ssh/config:ro
+  - --filesystem=~/.ssh/known_hosts:ro
+  - --talk-name=org.freedesktop.Notifications
+  - --system-talk-name=org.freedesktop.login1
+  - --env=QTWEBENGINEPROCESS_PATH=/app/bin/QtWebEngineProcess
+modules:
+  - name: lxqt-build-tools
+    buildsystem: cmake-ninja
+    builddir: true
+    sources:
+      - {type: git, url: 'https://github.com/lxqt/lxqt-build-tools.git', tag: '2.5.0', commit: ca90f9b0c5eedc3ab89d4031811dff833392bf3b}
+  - name: qtermwidget
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts: [-DCMAKE_BUILD_TYPE=Release, -DQTERMWIDGET_BUILD_PYTHON_BINDING=OFF]
+    sources:
+      - {type: git, url: 'https://github.com/lxqt/qtermwidget.git', tag: '2.5.0', commit: 9b88d2659dbaeb297ff9a90debb76e5a5016209b}
+  - name: horda
+    buildsystem: simple
+    build-commands:
+      - site=$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib", vars={"base":"/app"}))'); mkdir -p $site; cp -r py/* $site/
+      - mkdir -p /app/share/horda /app/bin; cp -r src/* /app/share/horda/
+      - install -m755 fzf /app/bin/fzf
+      - printf '#!/bin/sh\nexec python3 /app/share/horda/bin/horda "$@"\n' > /app/bin/horda; chmod 755 /app/bin/horda
+    sources:
+      - {type: dir, path: files}

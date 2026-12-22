@@ -1,9 +1,8 @@
 # Horda as a Flatpak
 
 A second way to install Horda, beside the checkout: one package with Qt, Qt WebEngine and the rest
-inside, on any distribution, and a Horda that reaches less of the computer it runs on. Nothing is
-built yet: what follows is from docs, manifests and Horda's code, 2026-12-22, but for what says
-otherwise.
+inside, on any distribution, and a Horda that reaches less of the computer it runs on. A trial
+build runs, see "The experiment"; the rest is from docs, manifests and Horda's code, 2026-12-22.
 
 ## Decided (owner, 2026-12-22)
 
@@ -15,6 +14,8 @@ otherwise.
   it doesn't is under "What the hash proves".
 - **Horda then ships Chromium's fixes itself,** as Orca does with Electron's, and
   `electron-app.md` would too. That is accepted; what differs is under "Chromium is ours to ship".
+- **Handed out from a repository of our own, to begin with,** not Flathub. So no rule of Flathub's
+  keeps an agent from writing the manifest; see "Where to hand it out".
 
 ## What it would give
 
@@ -24,7 +25,7 @@ otherwise.
   connections, so the boxes and the VMs are no safer than before.
 - **Ubuntu gets a page engine with fixes:** Flathub's Qt WebEngine is 6.11.3, with Chrome's up to
   2026-10-15, where 26.04's own stops at 2026-01-20 (`R_qt_webengine_updates`).
-- **No AppArmor profile to set up on Ubuntu:** to verify. Flatpak's own bubblewrap makes the
+- **No AppArmor profile to set up on Ubuntu:** verified. Flatpak's own bubblewrap makes the
   namespaces, not Horda.
 - **One install for every distribution,** where the README has a list of packages for each.
 
@@ -52,16 +53,36 @@ otherwise.
 
 Inside a Flatpak a program can't make user namespaces, so Chromium as Qt ships it has seccomp's
 filters alone there, as on Ubuntu without the profile. Flathub's `io.qt.qtwebengine.BaseApp` patches
-Chromium to start its zygote through Flatpak's portal, in a sandbox without the app's permissions,
-so without its network and files; `io.qt.PySide.BaseApp` is PySide6 on top of it. Another PySide
-app, Amberfader, reports that this works, with 6.11.2, and what it had to change:
+Chromium to start its zygote through Flatpak's portal, in a sandbox without the app's files;
+`io.qt.PySide.BaseApp` is PySide6 on top of it. Another PySide app, Amberfader, does it so.
 
-- `QTWEBENGINEPROCESS_PATH` has to name the BaseApp's `QtWebEngineProcess`, as Python is the browser
-  process.
-- The zygote isn't a child of the app.
-- Every process has Flatpak's own seccomp filter, so `Seccomp: 2` alone proves nothing; a page's
-  process has more `Seccomp_filters` than the app's. `horda/sandbox.py` checks for `Seccomp: 2`, so
-  it would pass a page that has no filters of its own.
+What a page's process then has, in Horda's own code tab, the same on both VMs, as `/proc` says:
+
+| | In the Flatpak | From a checkout, where the sandbox is whole |
+|---|---|---|
+| Files | the runtime and the app, an empty home, no `~/.ssh` | an empty folder |
+| Processes | a PID namespace of its own | the same |
+| Seccomp | Chromium's filters, on top of Flatpak's | Chromium's |
+| Network | **the host's namespace** | one of its own |
+| User namespace | Horda's, with no capabilities in it | one of its own |
+
+- **The network is a gap in Flathub's patch, not in Flatpak.** `flatpak-spawn --sandbox` keeps the
+  app's network, and only with `--no-network` is there a namespace of its own; the patch never sets
+  that flag of the portal's `Spawn`. With the flag added, by a shim preloaded in the trial (flags
+  100 became 108), the page had a network namespace with `lo` alone, and still loaded, on both VMs.
+- **`chrome://sandbox` doesn't show it:** it says "Network namespaces: Yes" and "You are adequately
+  sandboxed", as the patch sets that by hand for any Flatpak. Horda's own look into `/proc` found
+  it, and its toast says so.
+- **Chromium's filters still keep the page off the network:** `socket(AF_INET)`, called in the
+  page's process with gdb, gave EPERM, and in the zygote, which lacks those filters, a socket. So
+  what is missing is the second barrier, behind which a page without its filters would be.
+- The shared user namespace comes with the portal's way of showing the page's PID to the app
+  (likely, not looked up).
+
+`Q_no_network`: get the flag into Flathub's patch, which is the place for it, by an issue or a pull
+request of the owner's? Until it is there, the Flatpak's page has one barrier fewer than from a
+checkout on Fedora, or on Ubuntu with the profile, and more of them than on Ubuntu without it. A shim of ours, or
+a Chromium built by us, would be too much to keep up.
 
 ## VMs on this computer
 
@@ -83,8 +104,7 @@ override: the README can then say what it costs, at the moment it is paid.
   binaries, as they are from Fedora, but with another builder to trust.
 - **An update can run before it is read,** as a software centre may install it by itself.
   `flatpak mask` holds an app's updates back, and the README would have to say so.
-- Building it from the checkout keeps today's order, read and then run, and is how the first
-  experiment goes anyway.
+- Building it from the checkout keeps today's order, read and then run.
 - The promise "Reviewable before it runs" says "from its checkout, on Fedora's packages alone, with
   no build step". It would have to say that this is the main way, and what the Flatpak keeps of it;
   `D_reviewable` too. The pure Python packages, pyte, wcwidth and jeepney, and PyYAML would come
@@ -117,45 +137,63 @@ nobody looking for weeks is what would hurt.
   disclosed, with which parts and how much, and the reviewers decide; the manifest must hold nothing
   that AI wrote or helped to write; and no agent may open the pull request or write in it. Horda is
   mostly written by agents, so it may be refused, and **the owner would have to write the manifest
-  by hand**. This file therefore says what the manifest needs, and holds no draft of one.
+  by hand**.
 - **A repository of our own,** such as on GitHub Pages: no such rules, and signed with a key of
   ours, but the user adds it by hand, and software centres don't list it. The runtime still comes
   from Flathub.
 - **Built from the checkout** by the user: nothing to host, but no easier than the packages.
 
-`Q_hand_out`: which one? It decides who may write the manifest, so it comes before the first one
-that is meant to last; an experiment's is thrown away.
+Decided: a repository of our own at first. Should Horda go to Flathub later, the owner writes that
+manifest by hand, from the needs listed here and not from the one that an agent wrote.
 
 ## What changes in Horda
 
-- `horda/sandbox.py`: tell a page's own filters from Flatpak's, and see that its namespaces are its
-  own.
-- `horda/unique.py`: its socket and lock lie in the runtime folder, which each start of a Flatpak
-  has for itself; what they share is `app/<id>` below it. Else a second start is a second Horda.
-- `horda/desktop_entry.py`: writes nothing; the package brings the entry and the icon. The app id is
-  then a real one, such as `io.github.mvysny.Horda`, not `local.Horda`.
+- `horda/sandbox.py`: a page's own filters have to be told from Flatpak's, as `Seccomp: 2` is there
+  without them: its `Seccomp_filters` is 2, Horda's 1. The user namespace is always shared there, so
+  that alone is no finding. The toast is wrong in a Flatpak: the page couldn't reach the user's
+  files, and the README's profile is no cure.
+- `horda/unique.py`: nothing. All starts of a Flatpak share their runtime folder, and a second start
+  ended at once, with 0 (Flatpak 1.16.6).
+- `horda/desktop_entry.py`: writes nothing; the package brings the entry and the icon. Today's lands
+  in the app's own folder, where GNOME doesn't look. The app id is then a real one, such as
+  `io.github.mvysny.Horda`, not `local.Horda`.
 - `ssh.advice_for_box` and its like: the commands they give are for a terminal outside the sandbox,
   which they are already; a key that isn't in the agent needs a word of its own.
 - The bundle: qtermwidget, fzf, pyte, wcwidth, jeepney and PyYAML; Python, OpenSSH and Qt are there.
 - Terminals run ssh alone, so nothing needs a shell on the host, and the permission to start
   programs there, `org.freedesktop.Flatpak`, stays out: it would undo the sandbox.
 
-## First step: an experiment, thrown away afterwards
+## The experiment (2026-12-22)
 
-Built with `flatpak-builder` from the checkout, in a VM of `bin/vms`, on Fedora and on Ubuntu, with
-boxes over ssh only, on `io.qt.PySide.BaseApp` 6.11. It answers:
+Horda at 6db3ae0, unchanged, as a Flatpak on `io.qt.PySide.BaseApp` 6.11, built on Ubuntu 26.04 and
+run there and on Fedora 45 with SELinux enforcing, in the VMs of `bin/vms`, on a headless weston.
+The VM played the box, with a stand-in for `virsh`, and, at its own address through the box, the
+VM; code-server was the tests' stand-in. Its manifest is `flatpak/trial-manifest.yml`.
 
-1. Does a code tab's page have namespaces of its own and its own seccomp filters, on Ubuntu without
-   an AppArmor profile too?
-2. Does ssh reach a box, and a VM through it, with only `config`, `known_hosts` and the agent?
-3. Does a page draw with the GPU, and does qtermwidget load from the bundle through ctypes?
+1. **Does a page have its whole sandbox? All but the network namespace,** see "The page's sandbox".
+2. **Does ssh do with `config`, `known_hosts` and the agent? Yes:** the box, the VM through it, the
+   search, a code tab and a terminal, with the key in the agent alone. The two files are read-only
+   there, and nothing else of `~/.ssh` is seen.
+3. **Does qtermwidget load from the bundle? Yes,** 2.5.0 through ctypes, unpatched, and it draws a
+   terminal. **Whether the GPU draws a page is open:** the VMs have none.
 
-If 1 fails, the idea is off: the page's sandbox is worth more than the one around Horda. If 2 fails,
-the question is whether sharing `~/.ssh` whole, keys and all, is still worth it.
+- Nothing was written outside `~/.var/app/<id>/` in a start of Horda alone, which wrote its desktop
+  entry there.
+- Sizes: 1.0 GB installed, most of it the BaseApp, 328 MB to download, and the KDE runtime's 1.1 GB
+  once. The BaseApp's `cleanup-BaseApp.sh` wasn't run, which would make it smaller.
+- The build takes about 2 minutes once the SDK, 3.2 GB, is there: only qtermwidget is compiled.
+
+Not tried: a real code-server, a real `virsh`, the GPU, a notification, a wake, a link through the
+portal, Files.
+
+The rule was that the idea is off if a page has no sandbox of its own there. It has one, less a
+barrier that one flag upstream would bring.
+
+**Next:** the GPU and the untried rest, on the owner's own desktop.
 
 ## Open questions
 
-- `Q_local_vms`, `Q_rebuilds`, `Q_hand_out`: above.
+- `Q_local_vms`, `Q_rebuilds`, `Q_no_network`: above.
 - `Q_files`: which folders does Files get? `~/Downloads` alone is the narrowest that is of use; the
   user can add others with `flatpak override`. The pane has to say why the home looks empty.
 - `Q_x11`: Wayland alone, or X11 as a fallback, which lets a program watch the other X11 windows?
