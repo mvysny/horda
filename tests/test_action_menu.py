@@ -1,13 +1,17 @@
 """Alt+T's menu, in the whole window: what can be done in the tab that is shown, with its keys."""
 
 import time
+from dataclasses import replace
 
+from horda import state
+from horda.recent import Opened
 from horda.ui.window import Window
 from tests.desktop import wait_until
 from tests.window import (
     button,
     click,
     focus,
+    from_menu,
     labels,
     menu,
     menu_closed,
@@ -241,6 +245,25 @@ def test_c_and_i_in_the_menu_on_projects_open_the_folder_whose_row_has_the_focus
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]", "✳ shop"])
     menu_closed(window)
     wait_until(lambda: page(window) == "/home/work/shop:")
+
+
+def test_c_on_a_recent_folder_starts_its_vm_and_i_from_there_waits_with_it(
+    boxes, open_window, desktop, code_server, state_path
+):
+    web = boxes.vm("local", "web", "work/shop", state="off", claude=True)
+    code_server(web)
+    uuid = (web / "uuid").read_text().strip()
+    state.update(state_path, lambda saved: replace(saved, recent=[Opened(uuid, "work/shop")]))
+    window = open_window()
+    wait_until(lambda: rows(window).get("shop") == "~/work/shop · off [web]")
+    desktop.press("Tab")
+    wait_until(lambda: focus() is row(window, "shop"), instead=focus)
+    from_menu(window, desktop, "c")
+    wait_until(lambda: tab_order(window) == ["Projects", "[✳ shop]"])
+    wait_until(lambda: "claude in shop" in terminal(window), 10, lambda: labels(window))
+    from_menu(window, desktop, "i")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10, lambda: labels(window))
+    assert tab_order(window) == ["Projects", "[shop]", "✳ shop"]
 
 
 def test_horda_keys_in_the_menu_close_it_and_do_what_they_do_elsewhere(

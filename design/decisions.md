@@ -1036,8 +1036,10 @@ when the user last clicked says nothing of whether the update worked. A terminal
 too: its session (`D_terminal_tmux`) outlives a lost connection, a suspend and Horda's end, and
 closing its tab asks first while the update runs.
 
-Only while the VM runs: a terminal can't wait yet for a VM that boots, as a code tab does, so an
-off VM's row has Start alone, and Alt+T and then T on it say that the VM is off. Why not a terminal in every
+In a VM that is off, too: the tab starts it, says that it boots, and tries again every few seconds
+until it answers, as a code tab does, so that a project can start with a terminal or Claude Code
+wherever it is. What is typed meanwhile is dropped, as a command typed into a terminal that isn't
+there would otherwise run a minute later. Why not a terminal in every
 VM at once, from the box's `⋮`: the owner looks after one VM at a time. Why no terminal on the box
 itself: the owner reaches the box with plain ssh.
 

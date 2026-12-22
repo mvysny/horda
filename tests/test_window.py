@@ -230,8 +230,7 @@ def test_starts_a_vm_and_opens_its_folder(boxes, open_window, desktop, code_serv
     code_server(boxes.vm("tower", "web", "work/shop", state="off"))
     window = open_window("tower")
     wait_until(lambda: rows(window) == {"web": "Off"})
-    # No terminal until it runs: a terminal can't wait for a VM that boots yet.
-    assert not shown(window, "Terminal")
+    assert shown(window, "Terminal")
     button(window, "Start").setFocus()
     desktop.press("Enter")
     wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})

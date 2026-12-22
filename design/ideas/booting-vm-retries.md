@@ -13,17 +13,14 @@ reset by peer`.
 - The tries are few and spaced past the shut-out.
 - The window says the VM is still starting rather than showing ssh's reset.
 
-## Decided (2026-12-16, with the Terminal button)
-
-- A VM's Terminal, and Alt+T and then T on its row in Projects, start a VM that is off, and the terminal tab
-  waits until sshd lets it in, as a code tab does for a folder of an off VM. Until then, an off
-  VM's row has Start alone, and Alt+T and then T on it say that the VM is off (`Window._open_terminal_in`,
-  `D_vm_upkeep`).
+Since 2026-12-22 a terminal tab starts a VM that is off too, and waits for it (`D_vm_upkeep`). Its
+tries come every 3 seconds, as a code tab's: Ubuntu 26.04's cloud image, started so on the dev box,
+gave its prompt after 46 seconds, and the tab met no shut-out.
 
 ## Open
 
 - `Q_young`: until when is a VM "still starting": since the box first reported it running, or since
   its lease appeared? A VM that runs for hours and then resets connections is something else.
 - `Q_where`: the row, the terminal tab and code-server each try again on their own schedule
-  (`vm_row.RETRY_SECONDS`, `terminal_tab.RETRY_SECONDS`, `code_server.RETRY_SECONDS`); which of them meet a
+  (`vm_row.RETRY_SECONDS`, `terminal_tab.BOOT_RETRY_SECONDS`, `code_server.RETRY_SECONDS`); which of them meet a
   booting VM, and does one schedule serve all three?

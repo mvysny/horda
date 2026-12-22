@@ -38,9 +38,9 @@ class VMRow(Row):
     words what they do. Icons alone, a green ▶ that started the VM and a red ■ that shut it down,
     were read as its state, the opposite one.
 
-    Terminal is there only while the VM runs: a terminal can't wait yet for a VM that boots, see
-    design/ideas/booting-vm-retries.md. It hands the VM to `on_terminal`, for a shell in its home
-    folder, where the owner looks after the VM, see D_vm_upkeep.
+    Terminal hands the VM to `on_terminal`, for a shell in its home folder, where the owner looks
+    after the VM, see D_vm_upkeep; the tab starts a VM that is off. It is gone while the VM starts
+    or shuts down.
 
     Before the buttons, how many of the box's cores it uses: where the box's meter says that
     something runs, this says where.
@@ -290,7 +290,10 @@ class VMRow(Row):
         self._status.setStyleSheet(f"color: {colour};" if colour else "color: palette(mid);")
         self.dim_title(state is not State.RUNNING)
         self._start.setVisible(state is State.OFF and not self._starting)
-        self._terminal.setVisible(state is State.RUNNING and not self._shutting_down)
+        off, runs = state is State.OFF, state is State.RUNNING
+        self._terminal.setVisible(
+            (off and not self._starting) or (runs and not self._shutting_down)
+        )
         self._shutdown.setVisible(state is State.RUNNING and not self._asking_down)
         self._waiting.setVisible(self._starting or self._shutting_down)
         lines: list[str] = []

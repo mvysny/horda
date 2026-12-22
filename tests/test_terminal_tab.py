@@ -326,9 +326,9 @@ def test_alt_t_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
     boxes, open_window, desktop, code_server
 ):
     """On a VM's row in its home folder, in the VM's own group; on a folder's in that folder, in
-    its group. A VM that is off gets none, and Horda says why."""
+    its group. A paused VM gets none, and Horda says why."""
     web = boxes.vm("local", "web", "work/shop", "work/api")
-    boxes.vm("local", "phone", state="off")
+    boxes.vm("local", "phone", state="paused")
     code_server(web)
     window = open_window()
     open_shop(window, desktop)
@@ -339,7 +339,7 @@ def test_alt_t_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
         desktop.press("Down")
         wait_until(lambda title=title: focus() is row(window, title))
     from_menu(window, desktop, "t")
-    wait_until(lambda: "No terminal in phone: it is off" in labels(window))
+    wait_until(lambda: "No terminal in phone: it is paused or shutting down" in labels(window))
     assert tab_order(window) == ["[Projects]", "shop"]
     desktop.press("Down")
     wait_until(lambda: focus() is row(window, "web"))
@@ -359,6 +359,68 @@ def test_alt_t_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
     wait_until(lambda: tab_order(window)[2] == "[>_ api]" and prompted(window))
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{web / 'home/work/api'}\n" in terminal(window))
+
+
+def test_the_terminal_button_of_a_vm_that_is_off_starts_it_and_the_tab_waits_until_it_booted(
+    boxes, open_window, desktop
+):
+    web = boxes.vm("tower", "web", state="off")
+    address = (web / "address").read_text()
+    (web / "address").write_text("")  # it boots, and has none yet
+    window = open_window("tower")
+    wait_until(lambda: rows(window) == {"web": "Off"})
+    button(window, "Terminal").setFocus()
+    desktop.press("Enter")
+    wait_until(
+        lambda: "web on tower is booting up…\nit has no network address yet" in labels(window)
+    )
+    assert tab_order(window) == ["Projects", "[>_ ~]"]
+    # It says so all along, also while it tries again.
+    enter(desktop, "touch typed-while-it-boots")
+    # sshd's turn to refuse, as before anybody may log in.
+    (web / "refuses-login").touch()
+    (web / "address").write_text(address)
+    wait_until(lambda: "booting up…\nweb: Permission denied" in labels(window), 10)
+    (web / "refuses-login").unlink()
+    wait_until(lambda: prompted(window), 10)
+    assert "booting" not in labels(window)
+    enter(desktop, "pwd; ls")
+    wait_until(lambda: f"\n{web / 'home'}\n" in terminal(window))
+    assert not (web / "home" / "typed-while-it-boots").exists()
+    # The VM runs now, for a terminal from this one too: it isn't started again.
+    (web / "cannot-start").touch()
+    (web / "state").write_text("off\n")
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+
+
+def test_a_terminal_says_why_its_vm_does_not_start_and_starts_it_again(
+    boxes, open_window, desktop
+):
+    web = boxes.vm("local", "web", state="off")
+    (web / "cannot-start").touch()
+    window = open_window()
+    wait_until(lambda: rows(window) == {"web": "Off"})
+    button(window, "Terminal").setFocus()
+    desktop.press("Enter")
+    wait_until(lambda: "web didn't start: error: Failed to start domain" in labels(window))
+    (web / "cannot-start").unlink()
+    button(window, "Try again").click()
+    wait_until(lambda: prompted(window), 10)
+    assert "Try again" not in labels(window) and "start" not in labels(window)
+
+
+def test_a_tab_that_waits_for_its_vm_closes_at_once(boxes, open_window, desktop):
+    web = boxes.vm("local", "web", state="off")
+    (web / "address").write_text("")
+    window = open_window()
+    wait_until(lambda: rows(window) == {"web": "Off"})
+    button(window, "Terminal").setFocus()
+    desktop.press("Enter")
+    wait_until(lambda: "web is booting up…" in labels(window))
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: tab_order(window) == ["[Projects]"])
+    assert not toasts(window)
 
 
 def test_says_when_ssh_fails_and_connects_again(boxes, open_window, desktop, code_server):

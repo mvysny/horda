@@ -303,7 +303,8 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
   and its name dimmed, a grey ⏸ while it is paused or shutting down.
 - **Start** a VM with the Start in its row. Its folders can be found as soon as it answers.
 - **A terminal in a VM's home folder,** for looking after the VM, such as updating it: Terminal in
-  its row, while it runs. The terminal opens in the VM's own group, after the projects.
+  its row, which also starts a VM that is off: the terminal says that it boots, and is there once
+  the VM answers. It opens in the VM's own group, after the projects.
 - **Shut a VM down** with Shut down: its system is asked to shut down, as by its power button,
   and a spinner turns until the VM is off. A VM that ignores the
   request goes on running; Shut down asks again.

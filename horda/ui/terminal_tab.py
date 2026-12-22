@@ -4,6 +4,7 @@ import logging
 import os
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from typing import Protocol
@@ -12,9 +13,9 @@ from PySide6.QtCore import QTimer, Signal, SignalInstance
 from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from horda import links, opening, process, shell, ssh
+from horda import boxes, links, opening, process, shell, ssh
 from horda.apps import Apps, browse
-from horda.boxes import VM
+from horda.boxes import VM, State
 from horda.host import HOST
 from horda.master import Master
 from horda.terminal import Status
@@ -28,6 +29,9 @@ from horda.ui.tint import symbolic
 RETRY_SECONDS = (0, 1, 2, 5, 10, 30)
 """How long a terminal that lost its connection waits before each try to connect again; the last
 one for every further try."""
+
+BOOT_RETRY_SECONDS = 3
+"""How long a terminal whose VM boots waits before each try, as a code tab does."""
 
 STEADY_SECONDS = 30
 """How long a connection has to last for the tries to start from the first again."""
@@ -117,6 +121,9 @@ class TerminalTab(QWidget):
 
     What is typed before the first connection's ssh runs waits for it in the terminal's pty.
 
+    In a VM that is off, the tab starts the VM, and says that it boots until it answers, as a
+    code tab does; what is typed meanwhile is dropped, as whenever the tab says that it connects.
+
     The session outlives the connection: a lost one connects again by itself, at once and then
     less and less often, and so does each terminal when this computer wakes up. `ended` says that
     the session ended, and the tab should close; closing it ends the session, see `end`. Closing
@@ -160,6 +167,9 @@ class TerminalTab(QWidget):
     ) -> None:
         super().__init__()
         self.vm = vm
+        """The VM as it was when the tab opened, but running once the tab started it."""
+        self._booting = False
+        """The tab started the VM, which hasn't answered since."""
         self._group = group
         self._master = master
         self._apps = apps
@@ -224,7 +234,8 @@ class TerminalTab(QWidget):
         self._let_go = master.hold()
         self._let_apps_go = apps.hold()
         self._unwatch = HOST.watch_wake(self._woken)
-        self._wait_for_keys()
+        if vm.state is not State.OFF:
+            self._wait_for_keys()
         self._connect()
 
     @property
@@ -449,11 +460,34 @@ class TerminalTab(QWidget):
             self._failures = 0
             self._connect()
 
+    def _start_vm(self) -> None:
+        self._attempt += 1
+        attempt = self._attempt
+        label = self.vm.label
+
+        def started(answer: process.Answer) -> None:
+            if attempt != self._attempt:
+                return  # the tab was closed meanwhile
+            if answer.error is not None:
+                self._say(f"{label} didn't start: {answer.error}", button="Try again")
+                return
+            self.vm = replace(self.vm, state=State.RUNNING)
+            self._booting = True
+            self._banner.say(f"{label} is booting up…", None)
+            self._connect()
+
+        self._say(f"Starting {label}…", None)
+        process.ask(ssh.on_box(self.vm.box, boxes.start_command(self.vm)), started)
+
     def _connect(self) -> None:
+        if self.vm.state is State.OFF:
+            self._start_vm()
+            return
         self._attempt += 1
         attempt = self._attempt
         self._lost = self._again = False
-        self._banner.hide()
+        if not self._booting:
+            self._banner.hide()
         # A lost connection leaves a hidden cursor and the mouse sent to tmux, which the reset puts
         # right. What the screen shows stays: should the session be gone, its last words are still
         # there to read; once attached, tmux draws it all again.
@@ -469,7 +503,7 @@ class TerminalTab(QWidget):
 
         def lost(problem: str) -> None:
             if attempt == self._attempt:
-                self._say(f"{self.vm.label}: {problem}", retry=True)
+                self._unreached(problem)
 
         self._master.reach(located, lost)
 
@@ -481,17 +515,22 @@ class TerminalTab(QWidget):
         def answered(answer: process.Answer) -> None:
             if attempt != self._attempt:
                 return
+            problem = answer.error and ssh.advice_for_vm(self.vm, route, answer.error)
+            if problem and answer.status in (ssh.FAILED, None):
+                self._unreached(problem)
+                return
+            self._booting = False
             if answer.status == shell.NO_TMUX:
                 self._say(f"{self.vm.label} has no tmux, which Horda's terminals need.")
             elif answer.status == shell.NO_PROGRAM and self.program is not None:
                 word = self.program.value
                 said = f"{self.vm.label} has no {word} where its login shell looks."
                 self._say(said, button="Try again")
-            elif answer.error is not None:
-                problem = ssh.advice_for_vm(self.vm, route, answer.error)
-                self._say(f"{self.vm.label}: {problem}", retry=answer.status in (ssh.FAILED, None))
+            elif problem:
+                self._say(f"{self.vm.label}: {problem}")
             else:
                 self._created = True
+                self._banner.hide()
                 self._start(route, socket)
 
         process.ask(ssh.in_vm(self.vm, route, ssh.in_sh(command), via=socket), answered)
@@ -533,6 +572,16 @@ class TerminalTab(QWidget):
                 self._failures = 0
             self._say(f"The connection to {label} ended.", retry=True)
 
+    def _unreached(self, problem: str) -> None:
+        """The VM can't be reached: says so, and tries again by itself. While it boots, why not is
+        said too, as it might never answer: such as an unknown key."""
+        if not self._booting:
+            self._say(f"{self.vm.label}: {problem}", retry=True)
+            return
+        self._say(f"{self.vm.label} is booting up…\n{problem}", None)
+        self._lost = True
+        self._try_in(BOOT_RETRY_SECONDS)
+
     def _say(self, problem: str, button: str | None = "Connect again", retry: bool = False) -> None:
         """Shows the problem, and a button that connects again; with `retry`, connects again later
         by itself. Horda's own words, in the banner rather than in the terminal, where an error
@@ -545,9 +594,12 @@ class TerminalTab(QWidget):
             self._retry()
 
     def _retry(self) -> None:
-        attempt = self._attempt
         seconds = RETRY_SECONDS[min(self._failures, len(RETRY_SECONDS) - 1)]
         self._failures += 1
+        self._try_in(seconds)
+
+    def _try_in(self, seconds: int) -> None:
+        attempt = self._attempt
 
         def again() -> None:
             if attempt == self._attempt and not self._closed:

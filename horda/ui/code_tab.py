@@ -152,7 +152,8 @@ class CodeTab(QWidget):
 
     @property
     def vm(self) -> VM:
-        """The folder's VM, as it was when the tab opened."""
+        """The folder's VM, as it was when the tab opened, but running once the tab started it: a
+        terminal opened from here then doesn't start it again."""
         return self.folder.vm
 
     @property
@@ -300,6 +301,7 @@ class CodeTab(QWidget):
             return
         self._starting = False
         self._booting = True
+        self.folder = replace(self.folder, vm=replace(self.folder.vm, state=State.RUNNING))
         self._listen()
 
     def _end_page(self) -> None:

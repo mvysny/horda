@@ -537,10 +537,9 @@ class Window(QWidget):
             self._projects.remember(Folder(vm, folder))
 
     def _open_terminal_in(self, vm: VM, folder: str, program: Program | None = None) -> None:
-        """From Projects: last in the folder's group, or the VM's own for its home folder. Not in
-        a VM that doesn't run: a terminal can't wait for one that boots yet, see
-        design/ideas/booting-vm-retries.md."""
-        if vm.state is not State.RUNNING:
+        """From Projects: last in the folder's group, or the VM's own for its home folder. The tab
+        starts a VM that is off; not in one that is paused or shuts down."""
+        if vm.state is State.OTHER:
             self._toasts.say(f"No terminal in {vm.label}: it is {vm.state.value}")
             return
         master, apps = self._master(vm), self._apps_of(vm)
@@ -635,8 +634,7 @@ class Window(QWidget):
         tab = _vm_tab(shown.widget)
         if tab is None or not isinstance(shown.group, Group) or shown.group.own:
             return None
-        # The tab may have its VM from when it was off, as in _open_code; it answers, or the dialog
-        # says why not.
+        # The tab may have its VM from when it was off; it answers, or the dialog says why not.
         return replace(tab.vm, state=State.RUNNING), shown.group.folder
 
     def _delete_worktree(self) -> None:
@@ -734,10 +732,7 @@ class Window(QWidget):
             said = f"code-server opens folders in the home of {tab.vm.label} only, not {tab.where}"
             self._toasts.say(said)
             return None
-        # It runs, as the session is there. The terminal may have its VM from a folder's tab that
-        # started it, and so as it was then, off: a new tab would start it again.
-        running = replace(tab.vm, state=State.RUNNING)
-        return self._code_of(Folder(running, folder))
+        return self._code_of(Folder(tab.vm, folder))
 
     def _open_file(self, page: Page, terminal: TerminalTab, file: File) -> None:
         """A file whose path was clicked in the terminal, this page's: in the code-server of its
