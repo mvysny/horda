@@ -79,10 +79,11 @@ What a page's process then has, in Horda's own code tab, the same on both VMs, a
 - The shared user namespace comes with the portal's way of showing the page's PID to the app
   (likely, not looked up).
 
-`Q_no_network`: get the flag into Flathub's patch, which is the place for it, by an issue or a pull
-request of the owner's? Until it is there, the Flatpak's page has one barrier fewer than from a
-checkout on Fedora, or on Ubuntu with the profile, and more of them than on Ubuntu without it. A shim of ours, or
-a Chromium built by us, would be too much to keep up.
+The place for the flag is Flathub's patch. The owner reports it there, in their own words, once they
+have used the Flatpak on their desktop for a while (owner, 2026-12-22). Until it is fixed, the
+Flatpak's page has one barrier fewer than from a checkout on Fedora, or on Ubuntu with the profile,
+and more of them than on Ubuntu without it. A shim of ours, or a Chromium built by us, would be too
+much to keep up.
 
 ## VMs on this computer
 
@@ -189,11 +190,26 @@ portal, Files.
 The rule was that the idea is off if a page has no sandbox of its own there. It has one, less a
 barrier that one flag upstream would bring.
 
-**Next:** the GPU and the untried rest, on the owner's own desktop.
+## Next: the owner's desktop (owner, 2026-12-22)
+
+The owner uses the Flatpak on their own desktop first, and reports the missing flag to Flathub only
+with that experience. The trial's manifest shares what is needed for boxes over ssh, and no
+`virsh`, so this computer's own VMs don't show. To look at, as the VMs couldn't tell:
+
+- **The GPU:** are pages drawn with it, and as quickly as from the checkout?
+- **A real code-server,** for a day's work: extensions, Claude Code's chat, the clipboard.
+- **ssh with the real `~/.ssh/config`:** its `Include`s and `ProxyCommand`s, and whether the
+  desktop's own agent has the keys.
+- **A bell's notification,** and whether a click on it shows the tab.
+- **A wake from a suspend:** do the connections come back at once?
+- **Links,** which go through the portal to the normal browser, and an app's at a port of Horda's.
+- **Files:** what the right pane shows, as the home is empty there; it answers `Q_files`.
+- **The icon and the focus** in GNOME, once the package brings a desktop entry.
+- **The toast on the page's sandbox** comes at every code tab. That is the known gap, not a new one.
 
 ## Open questions
 
-- `Q_local_vms`, `Q_rebuilds`, `Q_no_network`: above.
+- `Q_local_vms`, `Q_rebuilds`: above.
 - `Q_files`: which folders does Files get? `~/Downloads` alone is the narrowest that is of use; the
   user can add others with `flatpak override`. The pane has to say why the home looks empty.
 - `Q_x11`: Wayland alone, or X11 as a fallback, which lets a program watch the other X11 windows?
