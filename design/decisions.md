@@ -938,6 +938,16 @@ before the folder goes, as git deletes it under a running program too. The branc
 `git branch -d` finds it merged; else it stays, and W with its name takes it up again. That keeps a
 branch that was merged by squashing, which to git looks unmerged.
 
+**Asked by itself once the last tab closed.** The owner's call, 2026-12-22: no tab leads to D any
+more then, and worktrees that are done with pile up unseen. It asks whether or not all is merged,
+and says which: what isn't may be given up all the same. Merged is what the project's own worktree
+has checked out, so a branch that was only pushed isn't, nor one merged by squashing. The VM is
+asked first, and the dialog comes only if there is something to delete: not for a worktree that is
+gone, as an agent may have deleted its own, nor for a locked one, nor if the VM doesn't answer, as
+the user asked for nothing. Nor if the user went on to a menu, a dialog or a new tab of the worktree
+meanwhile, or if a session ended by itself in a tab that isn't shown: the question would take the
+keys typed elsewhere. Enter keeps the worktree.
+
 Why not close the tabs of a worktree that was deleted elsewhere: Horda would have to ask every VM
 again and again whether the folders are there, and an agent that deletes its own worktree once its
 branch is merged would lose its last words with its tab. Its programs fail soon enough; Close

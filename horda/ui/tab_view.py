@@ -53,12 +53,14 @@ class TabView(QStackedWidget):
     Showing a page gives the focus back to where it was in it, as a browser does, or else to the
     page itself. `changed` says that a page came, went or moved, or that the groups changed;
     `retabbed` that a page's tab changed, which a terminal's title may do many times a second;
-    `shown` that another page is shown.
+    `shown` that another page is shown; `emptied` that `close_page` closed the last page of a
+    group, this one.
     """
 
     changed = Signal()
     retabbed = Signal(Page)
     shown = Signal()
+    emptied = Signal(Page)
 
     def __init__(
         self, arrange: Callable[[list[Hashable]], list[Hashable]] = lambda groups: groups
@@ -185,10 +187,23 @@ class TabView(QStackedWidget):
         shown, its heir is shown now, see `_heir`."""
         if page.pinned or page not in self._pages:
             return
-        if page.closing is None:
+
+        def close(may: bool) -> None:
+            if not may or page not in self._pages:
+                return
             self._close(page)
+            if not self.pages_of(page.group):
+                self.emptied.emit(page)
+
+        if page.closing is None:
+            close(True)
         else:
-            page.closing(lambda may: self._close(page) if may else None)
+            page.closing(close)
+
+    def drop_page(self, page: Page) -> None:
+        """Closes a page that is over by itself, without asking its `closing`, nor saying that its
+        group is `emptied`: the user did nothing."""
+        self._close(page)
 
     def close_group(self, group: Hashable) -> None:
         """Closes every page of the group at once, without asking any `closing`. The one that is

@@ -170,7 +170,7 @@ def test_a_name_is_never_part_of_a_command_and_git_refuses_what_is_no_branch(vm,
 
 def test_says_what_would_be_lost_and_what_stays(vm, shop):
     add(vm, FIX)
-    assert losses(vm, FIX) == Losses()
+    assert losses(vm, FIX) == Losses(into="master") and losses(vm, FIX).merged
     there = shop / ".claude/worktrees/fix"
     (there / ".env").write_text("SECRET=1")  # ignored: git says nothing of it
     (there / "two.py").write_text("")
@@ -183,13 +183,32 @@ def test_says_what_would_be_lost_and_what_stays(vm, shop):
     # `12` is a file, not how many there are; git quotes a name with a space.
     assert found.files == ["shop.py", "12", '"a b.txt"', "d", "e"]
     assert found.forced and found.locked is None and not found.submodules
+    assert (found.unmerged, found.into, found.merged) == (1, "master", False)
     # Merged, its commit is no more its branch's alone.
     git(shop, "merge", "-q", "worktree-fix")
-    assert losses(vm, FIX).kept == 0
+    found = losses(vm, FIX)
+    assert (found.kept, found.unmerged) == (0, 0)
+    assert not found.merged  # for what isn't committed
     # Commits on no branch go with it.
     git(there, "checkout", "-q", "--detach")
     commit(there, "loose")
     assert losses(vm, FIX).commits == 1
+
+
+def test_a_branch_that_was_pushed_is_not_merged_yet(vm, shop):
+    add(vm, FIX)
+    there = shop / ".claude/worktrees/fix"
+    (there / "two.py").write_text("")
+    commit(there, "two")
+    git(shop, "update-ref", "refs/remotes/origin/worktree-fix", "worktree-fix")
+    found = losses(vm, FIX)
+    assert (found.kept, found.unmerged, found.merged) == (0, 1, False)
+    # Into what the project has checked out, on a branch or not.
+    git(shop, "checkout", "-q", "--detach", "worktree-fix")
+    assert losses(vm, FIX) == Losses() and losses(vm, FIX).merged
+    # A project without a commit has nothing merged.
+    git(shop, "checkout", "-q", "--orphan", "empty")
+    assert losses(vm, FIX) == Losses(unmerged=2, into="empty")
 
 
 def test_says_that_it_is_locked_or_gone_or_no_worktree(vm, shop):

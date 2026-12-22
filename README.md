@@ -359,8 +359,10 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
   `worktree-fix`, so `claude --worktree fix` finds it too, and one that Claude Code made is in the
   list. Put `.claude/worktrees/` into the project's `.gitignore`, or git shows them as untracked.
 - **Delete Worktree,** D in the action menu, closes all of a worktree's tabs and deletes it. It asks
-  first, and says which files aren't committed and what still runs. Files that git ignores go too.
-  The branch goes if it is merged, and else stays: W with the same name takes it up again.
+  first, and says which files aren't committed, whether all is merged into what the project has
+  checked out, and what still runs. Files that git ignores go too. The branch goes if it is merged,
+  and else stays: W with the same name takes it up again. Close a worktree's last tab, and Horda
+  asks the same by itself; Enter keeps it.
 - **Files**, F in the action menu, copies files between this computer and a VM, as Krusader or
   Midnight Commander does: the VM on the left, this computer on the right, in the folder of the tab
   you are in, or in the VM's home folder from its row in Projects. F5 copies to the other pane what

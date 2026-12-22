@@ -163,6 +163,11 @@ class Losses:
     """How many commits are on no branch, as with a detached HEAD."""
     kept: int = 0
     """How many commits its branch has that no other has: the branch then stays."""
+    unmerged: int = 0
+    """How many of its commits aren't in what the project's own worktree has checked out. One that
+    was merged by squashing counts, as git can't tell."""
+    into: str = ""
+    """The branch that the project's own worktree has checked out; empty if none."""
     submodules: bool = False
     locked: str | None = None
     """Why it is locked, maybe empty: git then refuses to delete it. None if it isn't."""
@@ -171,6 +176,11 @@ class Losses:
     def forced(self) -> bool:
         """Whether git deletes it only if told to lose what is there."""
         return bool(self.changed or self.submodules)
+
+    @property
+    def merged(self) -> bool:
+        """Whether all that was done in it is committed, and in what the project has."""
+        return not (self.forced or self.commits or self.kept or self.unmerged)
 
 
 def losses_command(worktree: Worktree, sessions: Iterable[str]) -> str:
@@ -189,8 +199,8 @@ def losses_command(worktree: Worktree, sessions: Iterable[str]) -> str:
             "up=$(git rev-parse --show-cdup) || exit 1",
             # A clone's are the same; a plain folder is inside the project's own worktree.
             'own="$(git rev-parse --git-dir)"',
-            'if [ -n "$up" ] || [ "$own" = "$(git rev-parse --git-common-dir)" ];'
-            f" then exit {NO_WORKTREE}; fi",
+            'all="$(git rev-parse --git-common-dir)"',
+            f'if [ -n "$up" ] || [ "$own" = "$all" ]; then exit {NO_WORKTREE}; fi',
             'lock="$(git rev-parse --git-path locked)"',
             'if [ -e "$lock" ]; then echo "locked $(head -n 1 "$lock")"; fi',
             # A line each, as git puts an odd name in quotes; and at the end, how many there are.
@@ -200,6 +210,11 @@ def losses_command(worktree: Worktree, sessions: Iterable[str]) -> str:
             f"branch={_text(worktree.branch)}",
             'if git show-ref --verify --quiet "refs/heads/$branch"; then'
             f' echo kept $({count} "refs/heads/$branch" --not --exclude="$branch" {others}); fi',
+            # The HEAD beside what all worktrees share is the project's own worktree's.
+            'echo "into $(git --git-dir="$all" symbolic-ref -q --short HEAD)"',
+            # With no commit there, all of them count.
+            'main=$(git --git-dir="$all" rev-parse -q --verify HEAD)',
+            f"echo unmerged $({count} HEAD --not $main)",
             'if git ls-files --stage | grep -q "^160000 "; then echo submodules; fi',
         ]
     )
@@ -222,6 +237,8 @@ def parse_losses(output: bytes) -> Losses:
         files=said.get("file", []),
         commits=number("commits"),
         kept=number("kept"),
+        unmerged=number("unmerged"),
+        into=said.get("into", [""])[0],
         submodules="submodules" in said,
         locked=said["locked"][0] if "locked" in said else None,
     )

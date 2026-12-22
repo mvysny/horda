@@ -179,6 +179,7 @@ class Window(QWidget):
                 self._show_preferences,
             )
             self._projects.regrouped.connect(self._tabs.regroup)
+            self._tabs.emptied.connect(self._offer_to_delete)
         except StateError as e:
             # Never start without the boxes: adding one would then overwrite the file.
             self._tabs.addWidget(
@@ -642,6 +643,30 @@ class Window(QWidget):
         dialog.confirmed.connect(partial(self._delete_now, vm, worktree))
         dialog.open()
 
+    def _offer_to_delete(self, page: Page) -> None:
+        """The user closed the last tab of a group, this page: if the group is a worktree's, asks
+        whether to delete that too, once the VM said that it is there and not locked. Else, or if
+        the VM doesn't answer, says nothing, as the user asked for nothing; nor if they went on
+        meanwhile, to a menu, a dialog or a new tab of the worktree. See D_worktrees."""
+        tab, group = _vm_tab(page.widget), page.group
+        if not self._watching or tab is None or not isinstance(group, Group):
+            return
+        worktree = worktrees.at(group.folder)
+        if worktree is None:
+            return
+        vm = tab.vm
+        dialog = DeleteWorktree(self._master(vm), worktree, 0, [], self)
+
+        def looked(there: bool) -> None:
+            busy = self._menu is not None or QApplication.activeModalWidget() is not None
+            if there and self._watching and not busy and not self._tabs.pages_of(group):
+                dialog.open()
+            else:
+                dialog.deleteLater()
+
+        dialog.looked.connect(looked)
+        dialog.confirmed.connect(partial(self._delete_now, vm, worktree))
+
     def _delete_now(self, vm: VM, worktree: Worktree, force: bool) -> None:
         """The tabs first: git would delete the folder under what runs in them."""
         group = Group(vm.id, worktree.folder)
@@ -838,7 +863,7 @@ class Window(QWidget):
             rank=TERMINAL_RANK,
             changing=terminal.titles_change,
         )
-        terminal.ended.connect(lambda: self._tabs.close_page(page))
+        terminal.ended.connect(lambda: self._session_ended(page))
         terminal.told.connect(lambda said: self._toasts.say(said, 0))
         terminal.opens.connect(lambda file: self._open_file(page, terminal, file))
         terminal.rang.connect(lambda: self._rang(page, terminal))
@@ -854,6 +879,15 @@ class Window(QWidget):
         self._tabs.add(page, after)
         self._paint(vm)
         return page
+
+    def _session_ended(self, page: Page) -> None:
+        """Its tab closes, as if the user closed it if it is shown, where they ended the session
+        most likely. In the background no question may follow: it would take the keys typed in
+        another tab."""
+        if page is self._tabs.selected():
+            self._tabs.close_page(page)
+        else:
+            self._tabs.drop_page(page)
 
     def _rang(self, page: Page, terminal: TerminalTab) -> None:
         """A bell in a terminal: on its tab until it is seen, see TabView.ring; and while the window

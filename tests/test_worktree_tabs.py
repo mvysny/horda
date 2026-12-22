@@ -93,6 +93,21 @@ def make_fix(window: Window, desktop: Desktop) -> None:
     wait_until(lambda: loaded(window) and has_keys(window))
 
 
+def offered(window: Window) -> None:
+    """Waits for the question that comes by itself once a worktree's last tab closed."""
+
+    def there() -> bool:
+        shown, focused = dialog(window), focus()
+        return shown is not None and focused is not None and shown.isAncestorOf(focused)
+
+    wait_until(there, 10, lambda: (tab_order(window), labels(window)))
+
+
+def asks_nothing(window: Window) -> None:
+    """Waits until no such question is there, nor one that waits hidden for the VM's answer."""
+    wait_until(lambda: not window.findChildren(DeleteWorktree), 10, lambda: labels(window))
+
+
 def test_w_makes_a_worktree_and_opens_it_right_after_its_project(vm, open_window, desktop):
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
@@ -274,6 +289,73 @@ def test_d_leaves_a_locked_worktree_and_closes_the_tabs_of_one_that_is_gone(
     button(window, "Close its tabs").click()
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
     wait_until(lambda: "worktree-fix" not in git(shop, "branch"))
+
+
+def test_closing_the_last_tab_offers_to_delete_the_worktree(vm, open_window, desktop):
+    shop = vm / "home/work/shop"
+    there = shop / ".claude/worktrees/fix"
+    window = open_window()
+    open_shop(window, desktop)
+    make_fix(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    # Not while it has another tab.
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[fix]"])
+    asks_nothing(window)
+    (there / "basket.py").write_text("")
+    commit(there, "a basket")
+    desktop.press("Ctrl+Alt+w")
+    offered(window)
+    assert tab_order(window) == ["Projects", "[shop]"]
+    said = labels(window)
+    assert "Delete the worktree fix of shop?" in said and "Its last tab is closed." in said
+    assert "Not merged into master: 1 commit." in said
+    assert "The branch worktree-fix stays, with 1 commit that no other has." in said
+    # Enter keeps it.
+    assert focus() is button(window, "Keep")
+    desktop.press("Enter")
+    closed(window)
+    assert there.exists()
+    # Merged, it says so, and goes with its branch; also when a shell's end closed the last tab.
+    git(shop, "merge", "-q", "worktree-fix")
+    make_fix(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    desktop.press("Alt+2")
+    wait_until(lambda: page(window) == FIX and has_keys(window))
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ fix]"])
+    wait_until(lambda: has_keys(window))
+    desktop.type("exit")
+    desktop.press("Enter")
+    offered(window)
+    assert "Everything else in it is committed, and merged into master." in labels(window)
+    assert "stays" not in labels(window)
+    button(window, "Delete").click()
+    wait_until(lambda: not there.exists())
+    wait_until(lambda: "worktree-fix" not in git(shop, "branch"))
+    assert tab_order(window) == ["Projects", "[shop]"]
+
+
+def test_closing_the_last_tab_asks_nothing_of_a_worktree_that_is_locked_or_gone(
+    vm, open_window, desktop
+):
+    shop = vm / "home/work/shop"
+    window = open_window()
+    open_shop(window, desktop)
+    make_fix(window, desktop)
+    git(shop, "worktree", "lock", ".claude/worktrees/fix")
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
+    asks_nothing(window)
+    make_fix(window, desktop)
+    git(shop, "worktree", "unlock", ".claude/worktrees/fix")
+    git(shop, "worktree", "remove", ".claude/worktrees/fix")
+    desktop.press("Ctrl+Alt+w")
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
+    asks_nothing(window)
+    assert toasts(window) == []
 
 
 def test_a_worktrees_terminals_are_in_its_group_again_once_horda_starts_again(

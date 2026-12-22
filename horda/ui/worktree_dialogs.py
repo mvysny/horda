@@ -1,5 +1,6 @@
 """What Alt+T and then W and D ask: which worktree of a project to open or make, and whether to
-delete one. Each asks git in the VM by itself. See D_worktrees."""
+delete one, which is also asked once its last tab closed. Each asks git in the VM by itself. See
+D_worktrees."""
 
 import shiboken6
 from PySide6.QtCore import Qt, Signal
@@ -215,9 +216,11 @@ class DeleteWorktree(QDialog):
     """Asks whether to delete a worktree with its tabs, once the VM said what would be lost with
     it, or what runs in its `terminals`. Enter doesn't delete: it cancels. `confirmed` says that
     the user wants it gone, and whether git has to be forced to lose files; the window then closes
-    the tabs."""
+    the tabs. `looked` says that the VM answered, and whether there is a worktree that can be
+    deleted: with no `tabs` left, the window shows the dialog only then."""
 
     confirmed = Signal(bool)
+    looked = Signal(bool)
 
     def __init__(
         self,
@@ -233,13 +236,15 @@ class DeleteWorktree(QDialog):
         self.setMinimumWidth(WIDTH)
         self._master = master
         self._worktree = worktree
-        self._tabs = "Its tab closes" if tabs == 1 else f"Its {tabs} tabs close"
+        closing = "Its tab closes" if tabs == 1 else f"Its {tabs} tabs close"
+        self._tabs = closing if tabs else "Its last tab is closed"
         self._terminals = terminals
         self._forced = False
         self._text = label("Looking at what would be lost…", wrap=True)
         self._text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         buttons = QDialogButtonBox()
-        cancel = buttons.addButton("Cancel", QDialogButtonBox.ButtonRole.RejectRole)
+        leave = "Cancel" if tabs else "Keep"
+        cancel = buttons.addButton(leave, QDialogButtonBox.ButtonRole.RejectRole)
         self._button = buttons.addButton("Delete", QDialogButtonBox.ButtonRole.DestructiveRole)
         cancel.setDefault(True)
         cancel.clicked.connect(self.reject)
@@ -251,6 +256,9 @@ class DeleteWorktree(QDialog):
         title = f"Delete the worktree {worktree.name} of {worktree.project_name}?"
         for widget in (heading(title), self._text, buttons):
             lines.addWidget(widget)
+        # Else Delete, the first button, has the focus if the dialog is shown once the VM answered,
+        # and Enter presses the button that has it, not the default.
+        cancel.setFocus()
         sessions = [terminal.session for terminal in terminals]
         fine = (0, worktrees.GONE, worktrees.NO_GIT, worktrees.NO_WORKTREE)
         command = worktrees.losses_command(worktree, sessions)
@@ -264,6 +272,7 @@ class DeleteWorktree(QDialog):
         if not shiboken6.isValid(self):
             return
         losses = worktrees.parse_losses(answer.output)
+        there = False
         where = f"~/{self._worktree.folder}"
         if answer.status == worktrees.NO_GIT:
             self._text.setText(_no_git(self._master))
@@ -278,12 +287,14 @@ class DeleteWorktree(QDialog):
             )
         else:
             gone = answer.status == worktrees.GONE
+            there = not gone
             files = f"{where} is gone already." if gone else self._losses(losses)
             self._text.setText("\n\n".join([f"{self._tabs}. {files}", *self._running(losses)]))
             self._forced = losses.forced
             self._button.setText("Close its tabs" if gone else "Delete")
             self._button.setEnabled(True)
         _grow(self)
+        self.looked.emit(there)
 
     def _losses(self, losses: Losses) -> str:
         """What goes with the folder, and what stays."""
@@ -300,6 +311,11 @@ class DeleteWorktree(QDialog):
             said.append(f"Lost: {_commits(losses.commits)} on no branch.")
         if losses.submodules:
             said.append("It has submodules, whose own commits go too.")
+        into = losses.into or f"what {self._worktree.project_name} has checked out"
+        if losses.merged:
+            said.append(f"Everything else in it is committed, and merged into {into}.")
+        if losses.unmerged:
+            said.append(f"Not merged into {into}: {_commits(losses.unmerged)}.")
         if losses.kept:
             branch, only = self._worktree.branch, _commits(losses.kept)
             said.append(f"The branch {branch} stays, with {only} that no other has.")
@@ -320,7 +336,7 @@ def _grow(dialog: QDialog) -> None:
     """Makes room for a text that came once the dialog was shown: Qt makes a dialog as high as a
     wrapped text needs only as it shows it, and cuts a longer one off."""
     lines = dialog.layout()
-    if lines is not None:
+    if lines is not None and dialog.isVisible():
         needed = lines.totalHeightForWidth(dialog.width())
         if needed > dialog.height():
             dialog.resize(dialog.width(), needed)
