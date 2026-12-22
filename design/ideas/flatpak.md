@@ -95,6 +95,10 @@ leaves this computer out, and boxes over ssh work as ever.
 default, the most common setup works at once, and the Flatpak isolates nobody. Leaning to the
 override: the README can then say what it costs, at the moment it is paid.
 
+Or neither: this computer as the box `localhost`, over ssh, with nothing of libvirt in the bundle.
+An ordinary login there bypasses the sandbox altogether, unless the key is held to what Horda needs:
+`strict-box-commands.md`.
+
 ## What the hash proves
 
 - The manifest pins Horda by its commit, and every other source by a hash. Anybody can read exactly
