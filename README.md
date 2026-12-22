@@ -266,14 +266,16 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
   about 1100 pixels, Boxes is below Projects. Projects has the search, and the matches show there;
   Boxes has the boxes and their VMs.
 - **Recent:** the last 20 folders you opened, under the search, newest first. A folder in a VM that
-  is off opens all the same: its tab starts the VM, says that it boots, and shows code-server once
-  the VM answers. A folder that is gone, or whose VM or box is, is left out. Its `×`, or Delete,
+  is off opens all the same: its tab starts the VM, says that it boots, and shows code-server, or
+  the terminal, once the VM answers. A folder that is gone, or whose VM or box is, is left out. Its `×`, or Delete,
   takes a folder off the list at once; it is back the next time you open it.
-- **Preferences**, the button at the bottom of Projects, or Alt+T and then `,`: whether Ctrl+Tab
-  changes the tabs in place of Alt with the arrows; whether a bell shows a desktop
-  notification, and a critical one; whether Horda connects only to VMs that no other VM can pose
-  as; and
-  whether Chromium draws code-server's pages with the GPU, from Horda's next start, should a page
+- **What a project opens with** is its IDE, or a terminal or Claude Code alone if the preferences
+  say so, for when you want to chat right away, or an IDE that starts compiling is in the way. A
+  worktree opens with the same. A project that has tabs already shows its first one.
+- **Preferences**, the button at the bottom of Projects, or Alt+T and then `,`: what a project opens
+  with; whether Ctrl+Tab changes the tabs in place of Alt with the arrows; whether a bell shows a
+  desktop notification, and a critical one; whether Horda connects only to VMs that no other VM can
+  pose as; and whether Chromium draws code-server's pages with the GPU, from Horda's next start, should a page
   glitch or the GPU's memory fill up. Escape closes them.
 - **A link** in code-server opens in your normal browser, also one in an extension's panel, such as
   Claude Code's chat. A link to an app that runs in the VM, such as the `localhost:8080` that a web
@@ -353,7 +355,7 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
   terminal where you start it by hand gets its icon too, with tmux 3.9.
 - **A git worktree,** so that an agent works on a branch of its own, beside you or another agent:
   Open Worktree, W in the action menu, lists those of the project you are in. Type a name, or a
-  part of it: Enter opens the first match in a group of its own, code-server first, or makes a new
+  part of it: Enter opens the first match in a group of its own, as a project, or makes a new
   worktree if none matches, from the commit that your tab's folder is at; with Down you get to the
   new one also past a match. From there, C, T, G and F open in the worktree.
   They are where Claude Code has its own, in the project's `.claude/worktrees/`, on a branch such as

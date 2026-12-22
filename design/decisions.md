@@ -928,10 +928,10 @@ which Claude Code copies ignored files such as `.env` into a new one.
 
 It starts from the commit that the tab's folder is at, where Claude Code starts from the remote's
 default branch and so leaves out what isn't pushed. The project is the group's, wherever a
-terminal's shell went, as everything of a tab's is its group's. The worktree's code-server comes
-up, as in any folder's group, and the menu's letters work from there. Why not Shift+C for Claude
-Code in a worktree, and the like: every letter would want its second, and each would ask for the
-name again.
+terminal's shell went, as everything of a tab's is its group's. The worktree opens with what a
+project opens with (`D_first_tab`), and the menu's letters work from there. Why not Shift+C for
+Claude Code in a worktree, and the like: every letter would want its second, and each would ask for
+the name again.
 
 **Deleting.** D asks first, always, as git deletes ignored files without a word, and says what else
 goes: files that aren't committed, commits on no branch, what still runs. `--force` only if it said
@@ -1314,10 +1314,35 @@ costs no page for each project, nor Chromium before any is looked at. Why not ke
 tabs in the saved state: that is a second list of what is open, which may disagree with the
 sessions, and a code tab of a VM that is off would start it. What that gives up: a project with
 code-server alone doesn't come back, as Recent is two keys away, and one whose code-server was
-closed while its terminals ran has it again. Not for a session without the option, which may have
-started anywhere, as in `shop/src`; nor for the VM's own group, which has no folder to open; nor
-beside a tab that the group has already, as of a folder opened before the VM listed its sessions.
+closed while its terminals ran has it again. Not if projects open with something else
+(`D_first_tab`): one step with Alt+Right would then start the IDE. Not for a session without the
+option, which may have started anywhere, as in `shop/src`; nor for the VM's own group, which has no
+folder to open; nor beside a tab that the group has already, as of a folder opened before the VM
+listed its sessions.
 The owner's call, 2026-12-18.
+
+## D_first_tab — Why do the preferences say what a project opens with, and why does a project with tabs show its first?
+
+A project opened with its code-server alone until 2026-12-22. But often the owner wants to chat with
+Claude Code right away, in its terminal, and an IDE that comes up beside it starts to index and
+compile, which gets in the agent's way. So the preferences say what a project opens with: the IDE,
+as before, a terminal or Claude Code (`horda.first_tab`, `Window._open_project`). It is the usual
+choice, and the menu's I, T and C on the folder's row in Projects are for the other times
+(`D_keys`). Why not a choice for each project: a list to keep, for what one key does. The owner's
+call.
+
+It counts wherever Horda opens a project of itself: from Projects, and a worktree with W, where an
+agent is most likely wanted at once (`D_worktrees`). And if it isn't the IDE, no code-server comes
+back beside a project's terminals either (`D_tab_groups`). Not where the user asked for the IDE: a
+folder that code-server opens in a window of its own (`D_links`), a file's path clicked in a terminal
+(`D_open_paths`), or I.
+
+It is the first tab and no more: a project that has tabs shows its first one, whatever that is.
+Otherwise each Enter on a project would start another Claude Code, as each C does. So an IDE that was
+closed doesn't come back by opening its project, as it did, but with I.
+
+A VM that is off starts all the same, and the terminal waits for it (`D_vm_upkeep`). Why not the IDE
+there, which waited already: it would bring back what the choice is to avoid.
 
 ## D_keys — Why does Horda take Alt with the digits and the arrows, and ⌘ on a Mac, rather than Ctrl+Tab, or Alt+P for Projects?
 

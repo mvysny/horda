@@ -33,6 +33,7 @@ from horda.apps import Apps
 from horda.boxes import VM, State
 from horda.code_server import CodeServer, local_port
 from horda.colours import Colours
+from horda.first_tab import FirstTab, Kind
 from horda.folders import Folder
 from horda.gpu import Gpu
 from horda.guard import Guard
@@ -167,13 +168,14 @@ class Window(QWidget):
             self._gpu = Gpu(state_path)
             self._tab_keys = TabKeys(state_path)
             self._drawing = TerminalDrawing(state_path)
+            self._first_tab = FirstTab(state_path)
             app_id = QGuiApplication.desktopFileName()
             self._notices = HOST.notices(state_path, app_id, self._say_unnoticed)
             self._projects = ProjectsTab(
                 state_path,
                 self._colours,
                 self._guard,
-                self._open,
+                self._open_project,
                 self._found,
                 self._open_terminal_in,
                 self._show_preferences,
@@ -390,6 +392,19 @@ class Window(QWidget):
             edges |= Qt.Edge.BottomEdge
         return edges
 
+    def _open_project(self, folder: Folder) -> None:
+        """Shows the first tab of the folder's group; if it has none, opens what the preferences
+        say, see D_first_tab."""
+        vm, kind = folder.vm, self._first_tab.kind
+        pages = self._tabs.pages_of(Group.of(vm.id, folder.path))
+        if pages:
+            self._tabs.select(pages[0])
+        elif kind is Kind.IDE:
+            self._open(folder)
+        else:
+            program = Program.CLAUDE if kind is Kind.CLAUDE else None
+            self._open_terminal_in(vm, folder.path, program)
+
     def _open(self, folder: Folder) -> None:
         """Shows the folder's code-server, and opens it first, in the folder's group, if it has
         no tab."""
@@ -601,10 +616,10 @@ class Window(QWidget):
         self._tabs.select(page)
 
     def _open_worktree(self) -> None:
-        """Alt+T's W alone: asks which worktree of the project, there or new, and opens its
-        code-server in a group of its own. The project is the one of the group that is shown,
-        wherever a terminal's shell went; or from Projects, the one of the row that has the focus.
-        See D_worktrees."""
+        """Alt+T's W alone: asks which worktree of the project, there or new, and opens it in a
+        group of its own, as a project, see `_open_project`. The project is the one of the group
+        that is shown, wherever a terminal's shell went; or from Projects, the one of the row that
+        has the focus. See D_worktrees."""
         place = self._worktrees_of()
         if place is None:
             return
@@ -615,7 +630,7 @@ class Window(QWidget):
 
         def picked(worktree: Worktree) -> None:
             opened = Folder(vm, worktree.folder)
-            self._open(opened)
+            self._open_project(opened)
             self._projects.remember(opened)
 
         dialog = PickWorktree(self._master(vm), folder, self)
@@ -796,15 +811,22 @@ class Window(QWidget):
 
     def _show_preferences(self) -> None:
         shown = Preferences(
-            self._style, self._guard, self._gpu, self._tab_keys, self._drawing, self._notices, self
+            self._style,
+            self._guard,
+            self._gpu,
+            self._tab_keys,
+            self._drawing,
+            self._notices,
+            self._first_tab,
+            self,
         )
         shown.open()
 
     def _found(self, vm: VM, sessions: list[Session], problem: str | None) -> None:
         """A tab for each session that has none yet, in the background, the oldest first: in the
         group it was opened in, or else in the group of the folder it started in. A folder's group
-        that comes back so gets its code-server's tab too, see D_tab_groups. And if the VM didn't
-        say which sessions it has, why."""
+        that comes back so gets its code-server's tab too, if projects open with it, see
+        D_tab_groups. And if the VM didn't say which sessions it has, why."""
         there = {page.group for page in self._tabs.pages()}
         back: set[Group] = set()
         terminals = [page.widget for page in self._tabs.pages()]
@@ -827,8 +849,9 @@ class Window(QWidget):
                     if not group.own and group not in there:
                         back.add(group)
                 self._add_terminal(terminal, group)
-        for group in back:
-            self._add_code(Folder(vm, group.folder))
+        if self._first_tab.kind is Kind.IDE:
+            for group in back:
+                self._add_code(Folder(vm, group.folder))
         if len(sessions) > MOST_SESSIONS:
             problem = f"{len(sessions)} sessions, and only the first {MOST_SESSIONS} get a tab"
         if problem is not None:

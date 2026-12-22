@@ -44,6 +44,8 @@ class Saved:
     files_here: str | None = None
     """The folder of this computer that a Files tab showed last, as os.fsdecode() has it; None until
     then."""
+    first_tab: str = "ide"
+    """What a project opens with, by its name, see horda.first_tab."""
     only_clean_networks: bool = False
     """Whether Horda connects only to VMs whose network is clean, see horda.guard."""
     pages_use_gpu: bool = True
@@ -81,6 +83,7 @@ def read(path: Path) -> Saved:
         # A folder's "digit", from the Horda whose Alt and a digit went to a folder, is left out.
         opened = [Opened(folder["vm"], folder["path"]) for folder in saved.get("recent", [])]
         files_here = saved.get("files_here")
+        first_tab = saved.get("first_tab", _DEFAULTS.first_tab)
         # Any, as each is checked to be a bool right below.
         flags: dict[str, Any] = {name: saved.get(name, getattr(_DEFAULTS, name)) for name in _FLAGS}
         if not all(isinstance(vm, str) and type(port) is int for vm, port in given.items()):
@@ -96,6 +99,8 @@ def read(path: Path) -> Saved:
             raise ValueError("the font is no name")
         if not (files_here is None or isinstance(files_here, str)):
             raise ValueError("the folder of the files is no path")
+        if not isinstance(first_tab, str):
+            raise ValueError("the first tab is no name")
         if not all(isinstance(each.vm, str) and isinstance(each.path, str) for each in opened):
             raise ValueError("a recent folder is no VM and path")
         for name, value in flags.items():
@@ -106,7 +111,16 @@ def read(path: Path) -> Saved:
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise StateError(f"Can't read {path}: {e!r}") from e
     return Saved(
-        added, dict(given), dict(painted), float(level), theme, font, opened, files_here, **flags
+        added,
+        dict(given),
+        dict(painted),
+        float(level),
+        theme,
+        font,
+        opened,
+        files_here,
+        first_tab,
+        **flags,
     )
 
 

@@ -4,13 +4,15 @@ import math
 from collections.abc import Callable
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QFont, QResizeEvent
+from PySide6.QtGui import QFont, QResizeEvent, QWheelEvent
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDialog,
     QFontComboBox,
     QFrame,
     QHBoxLayout,
+    QScrollArea,
     QSizePolicy,
     QSpinBox,
     QTabWidget,
@@ -18,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from horda.first_tab import FirstTab, Kind
 from horda.gpu import Gpu
 from horda.guard import Guard
 from horda.host import HOST, Notices
@@ -60,6 +63,15 @@ CTRL_TAB_DETAIL = (
     f" code-server's {_AFTER}, which goes back to the editor used before, is then Horda's."
 )
 
+FIRST_TAB = "Open projects in"
+
+FIRST_TABS = {Kind.IDE: "IDE", Kind.TERMINAL: "Terminal", Kind.CLAUDE: "Claude Code"}
+
+FIRST_TAB_DETAIL = (
+    "The first tab of a project, or of a worktree, that has none yet; the menu of its tab opens the"
+    " others. With Terminal or Claude Code, code-server starts only when you ask for it."
+)
+
 NOTICES = "Show a notification when a terminal rings its bell"
 
 NOTICES_DETAIL = (
@@ -98,6 +110,10 @@ GPU_DETAIL = (
 )
 
 
+WIDTH = 660
+"""How wide the preferences are, at least."""
+
+
 class Preferences(QDialog):
     """Horda's settings in two tabs: how the terminals look, see TerminalPage, and the rest, see
     GeneralPage. It opens at the terminals' look, with the focus in its colours; Ctrl+Tab goes to
@@ -111,21 +127,33 @@ class Preferences(QDialog):
         tab_keys: TabKeys,
         drawing: TerminalDrawing,
         notices: Notices,
+        first_tab: FirstTab,
         parent: QWidget,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Preferences")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(WIDTH)
         terminal = TerminalPage(style)
         tabs = QTabWidget()
         tabs.addTab(terminal, "Terminal")
-        tabs.addTab(GeneralPage(guard, gpu, tab_keys, drawing, notices), "General")
+        general = GeneralPage(guard, gpu, tab_keys, drawing, notices, first_tab)
+        # As high as its texts need, which a QTabWidget doesn't ask, and cuts them off.
+        scrolled = QScrollArea()
+        scrolled.setWidget(general)
+        scrolled.setWidgetResizable(True)
+        scrolled.setFrameShape(QFrame.Shape.NoFrame)
+        scrolled.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        tabs.addTab(scrolled, "General")
         page = QVBoxLayout(self)
         page.setContentsMargins(12, 12, 12, 12)
         page.addWidget(tabs)
         # Once in the dialog: a widget that moves into another window loses the focus it had.
         terminal.setFocus()
+        # All of it at once where the screen has the room, and else it scrolls.
+        around = tabs.tabBar().sizeHint().height() + 40
+        height = general.heightForWidth(WIDTH - 40) + around
+        self.resize(WIDTH, min(height, parent.screen().availableGeometry().height() * 9 // 10))
 
 
 class TerminalPage(QWidget):
@@ -258,25 +286,35 @@ class _Sample(TerminalView):
 
 
 class GeneralPage(QWidget):
-    """Which keys go between the tabs, see horda.tab_keys; whether a bell shows a notification, and
-    a critical one, see horda.notices; whether Horda connects to a VM whose network lets another VM
-    pose as it, see horda.guard; whether qtermwidget draws the terminals, see
-    horda.terminal_drawing; and whether Qt WebEngine draws the pages with the GPU, see horda.gpu.
+    """What a project opens with, see horda.first_tab; which keys go between the tabs, see
+    horda.tab_keys; whether a bell shows a notification, and a critical one, see horda.notices;
+    whether Horda connects to a VM whose network lets another VM pose as it, see horda.guard;
+    whether qtermwidget draws the terminals, see horda.terminal_drawing; and whether Qt WebEngine
+    draws the pages with the GPU, see horda.gpu.
 
-    The keys count from the next key on, the notifications from the next bell on, the VMs from the
-    next connection on, the terminals from the next one on, the GPU from Horda's next start. If the
-    state file can't keep one, the page says so under it; if qtermwidget isn't there, why. Whether
-    the notification is critical can be changed only while there is one.
+    What a project opens with counts from the next one on, the keys from the next key on, the
+    notifications from the next bell on, the VMs from the next connection on, the terminals from the
+    next one on, the GPU from Horda's next start. If the state file can't keep one, the page says so
+    under it; if qtermwidget isn't there, why. Whether the notification is critical can be changed
+    only while there is one.
     """
 
     def __init__(
-        self, guard: Guard, gpu: Gpu, tab_keys: TabKeys, drawing: TerminalDrawing, notices: Notices
+        self,
+        guard: Guard,
+        gpu: Gpu,
+        tab_keys: TabKeys,
+        drawing: TerminalDrawing,
+        notices: Notices,
+        first_tab: FirstTab,
     ) -> None:
         super().__init__()
         page = QVBoxLayout(self)
         page.setContentsMargins(24, 24, 24, 24)
         page.setSpacing(18)
         lost = "This is gone once Horda ends"
+        page.addWidget(heading("Projects"))
+        page.addWidget(_FirstTabPicker(first_tab, lost))
         page.addWidget(heading("Keys"))
         page.addWidget(
             _Switch(CTRL_TAB, CTRL_TAB_DETAIL, tab_keys.ctrl_tab, tab_keys.set_ctrl_tab, lost)
@@ -304,34 +342,72 @@ class GeneralPage(QWidget):
         page.addStretch(1)
 
 
-class _Switch(QWidget):
-    """A switch that `keep` keeps each time it is turned. If that raises StateError or OSError,
-    it says so under the switch: `lost`, and why."""
+class _Setting(QWidget):
+    """What the user changes, `control`, and under it what it does, `detail`. If a change can't be
+    kept, see `keep`, it says so under that: `lost`, and why."""
 
-    def __init__(
-        self, title: str, detail: str, on: bool, keep: Callable[[bool], None], lost: str
-    ) -> None:
+    def __init__(self, control: QWidget, detail: str, lost: str) -> None:
         super().__init__()
-        self._keep = keep
         self._lost = lost
-        self.switch = QCheckBox(title)
-        self.switch.setChecked(on)
-        self.switch.toggled.connect(self._turned)
         said = label(detail, wrap=True)
         dim(said)
-        said.setContentsMargins(26, 0, 0, 0)
+        # Under a switch's title rather than its box.
+        said.setContentsMargins(26 if isinstance(control, QCheckBox) else 0, 0, 0, 0)
         self._problem = label(wrap=True, error=True)
         self._problem.setVisible(False)
         lines = QVBoxLayout(self)
         lines.setContentsMargins(0, 0, 0, 0)
-        lines.addWidget(self.switch)
+        lines.addWidget(control)
         lines.addWidget(said)
         lines.addWidget(self._problem)
 
-    def _turned(self, on: bool) -> None:
+    def keep(self, change: Callable[[], None]) -> None:
+        """Makes the change, which raises StateError or OSError if it can't be kept."""
         try:
-            self._keep(on)
+            change()
             self._problem.setVisible(False)
         except (StateError, OSError) as e:
             self._problem.setText(f"{self._lost}: {e}")
             self._problem.setVisible(True)
+
+
+class _Switch(_Setting):
+    """A switch that `keep_on` keeps each time it is turned."""
+
+    def __init__(
+        self, title: str, detail: str, on: bool, keep_on: Callable[[bool], None], lost: str
+    ) -> None:
+        switch = QCheckBox(title)
+        super().__init__(switch, detail, lost)
+        self.switch = switch
+        self.switch.setChecked(on)
+        self.switch.toggled.connect(lambda on: self.keep(lambda: keep_on(on)))
+
+
+class _Choices(QComboBox):
+    """A combo box that leaves the wheel to the page, which would else change it by scrolling."""
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        event.ignore()
+
+
+class _FirstTabPicker(_Setting):
+    """What a project opens with, one of FIRST_TABS."""
+
+    def __init__(self, first_tab: FirstTab, lost: str) -> None:
+        kinds = _Choices()
+        for kind, name in FIRST_TABS.items():
+            kinds.addItem(name, kind)
+        kinds.setCurrentText(FIRST_TABS[first_tab.kind])
+        named = label(FIRST_TAB)
+        named.setBuddy(kinds)
+        control = QWidget()
+        line = QHBoxLayout(control)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.addWidget(named)
+        line.addWidget(kinds)
+        line.addStretch(1)
+        super().__init__(control, FIRST_TAB_DETAIL, lost)
+        kinds.currentIndexChanged.connect(
+            lambda at: self.keep(lambda: first_tab.set_kind(kinds.itemData(at)))
+        )

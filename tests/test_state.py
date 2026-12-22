@@ -3,6 +3,7 @@ from dataclasses import replace
 import pytest
 
 from horda.boxes import at
+from horda.first_tab import FirstTab, Kind
 from horda.recent import Opened
 from horda.state import Saved, StateError, read, update
 
@@ -61,6 +62,17 @@ def test_a_recent_folders_digit_from_an_older_horda_is_left_out(tmp_path):
     assert read(path).recent == [Opened("0-web", "work/shop")]
     change(path, zoom=1.1)
     assert '"digit"' not in path.read_text()
+
+
+def test_remembers_what_a_project_opens_with(tmp_path):
+    path = tmp_path / "state.json"
+    assert FirstTab(path).kind is Kind.IDE
+    FirstTab(path).set_kind(Kind.CLAUDE)
+    change(path, boxes=[at("tower")])
+    assert (FirstTab(path).kind, read(path).boxes) == (Kind.CLAUDE, [at("tower")])
+    # One that only a later Horda knows.
+    change(path, first_tab="telepathy")
+    assert FirstTab(path).kind is Kind.IDE
 
 
 def test_remembers_whether_horda_connects_only_to_vms_whose_network_is_clean(tmp_path):
@@ -159,6 +171,8 @@ def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
         '{"boxes": [], "theme": ["catppuccin_latte"]}',
         '{"boxes": [], "font": 11}',
         '{"boxes": [], "font": {"family": "DejaVu Sans Mono"}}',
+        '{"boxes": [], "first_tab": 3}',
+        '{"boxes": [], "first_tab": null}',
         '{"boxes": [], "recent": 3}',
         '{"boxes": [], "recent": ["0-web"]}',
         '{"boxes": [], "recent": [{"vm": "0-web"}]}',
