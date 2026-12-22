@@ -695,8 +695,9 @@ def test_files_dropped_on_the_vm_s_pane_are_copied_and_on_this_computer_s_are_no
 
 
 def bar_colour(tab: FilesTab, pane: Pane) -> QColor:
-    """The colour of the pane's title bar, right of its path, as it is on the window."""
-    at = pane._bar.mapTo(tab, QPoint(pane._bar.width() - 40, pane._bar.height() // 2))
+    """The colour of the pane's title bar, as it is on the window: in its left margin, where no text
+    is. A path may reach the bar's right end, and how long it is changes with pytest's folder."""
+    at = pane._bar.mapTo(tab, QPoint(5, pane._bar.height() // 2))
     return tab.grab().toImage().pixelColor(at)
 
 
