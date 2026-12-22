@@ -11,6 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import QSocketNotifier, QTimer
 
 from horda import tab_keys
+from horda.sandbox import Problem
 
 assert sys.platform == "darwin"  # and mypy checks the rest as on a Mac alone, see D_host
 
@@ -66,7 +67,7 @@ class Mac:
     ) -> "_Notices":
         return _Notices()
 
-    def sandbox_problem(self, pid: int) -> str | None:
+    def sandbox_problem(self, pid: int) -> Problem | None:
         """Not yet, so nothing: Chromium's sandbox on a Mac is Seatbelt, which /proc doesn't
         show (Q_sandbox_check)."""
         return None

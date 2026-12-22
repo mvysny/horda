@@ -40,6 +40,7 @@ from horda.guard import Guard
 from horda.host import HOST
 from horda.master import Master
 from horda.opening import File
+from horda.sandbox import Problem
 from horda.shell import MOST_SESSIONS, Program, Session
 from horda.state import StateError
 from horda.tab_groups import Group, arranged
@@ -147,6 +148,7 @@ class Window(QWidget):
         """The toast that says Horda hit a bug, while it shows."""
         self._unsandboxed_toast: Toast | None = None
         """The toast that says a page runs without Chromium's whole sandbox, while it shows."""
+        self._said_known_gap = False
         self._tabs = TabView(self._arrange)
         self._title_bar = TitleBar(self._tabs, self._show_menu, self._describe, self._go_to)
         self._toasts = Toasts()
@@ -464,18 +466,21 @@ class Window(QWidget):
         inside it, see D_tab_groups."""
         self._open(folder)
 
-    def _unsandboxed(self, vm: VM, missing: str) -> None:
+    def _unsandboxed(self, vm: VM, missing: Problem) -> None:
         """Says that the page of a code tab that opened runs without Chromium's whole sandbox, as
         its process lacks what horda.sandbox says: for every such tab, but in one toast at a
-        time, as a few may open at once."""
+        time, as a few may open at once; and once a run if it is known of every page here."""
+        if missing.known:
+            if self._said_known_gap:
+                return
+            self._said_known_gap = True
         shows = self._unsandboxed_toast
         # Closed, it is hidden at once and deleted only later.
         if shows is not None and shiboken6.isValid(shows) and not shows.isHidden():
             return
         self._unsandboxed_toast = self._toasts.say(
-            f"The page of {vm.label} runs without Chromium's whole sandbox: its process {missing}."
-            " Should the VM break out of the page, it could reach your files. Horda's README says"
-            " how to give pages the sandbox, under Install.",
+            f"The page of {vm.label} runs without Chromium's whole sandbox: its process"
+            f" {missing.lacks}. {missing.means}",
             0,
         )
 

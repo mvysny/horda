@@ -7,6 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
+from horda.sandbox import Problem
 from horda.tab_keys import Keys
 
 
@@ -51,9 +52,9 @@ class Host(Protocol):
         gets why one couldn't be shown. Raises StateError if the state file is unusable."""
         ...
 
-    def sandbox_problem(self, pid: int) -> str | None:
-        """What a page's process `pid` lacks of Chromium's sandbox, in words that follow "its
-        process"; None if it lacks nothing, or if this computer can't tell."""
+    def sandbox_problem(self, pid: int) -> Problem | None:
+        """What a page's process `pid` lacks of Chromium's sandbox; None if it lacks nothing, or if
+        this computer can't tell."""
         ...
 
     def write_launcher(self, app_id: str) -> None:

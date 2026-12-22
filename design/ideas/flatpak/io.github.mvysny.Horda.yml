@@ -1,0 +1,77 @@
+# The trial Flatpak of ../flatpak.md, for boxes over ssh. `files/` holds the checkout's commit in
+# `src`, and what Ubuntu 26.04 packages of fzf and, in `py`, of pyte, wcwidth, jeepney and PyYAML.
+# A manifest to keep takes those from their sources, by hash.
+id: io.github.mvysny.Horda
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+base: io.qt.PySide.BaseApp
+base-version: '6.11'
+command: horda
+separate-locales: false
+build-options:
+  env:
+    BASEAPP_DISABLE_NUMPY: '1'
+cleanup-commands:
+  - /app/cleanup-BaseApp.sh
+cleanup: [/include, /lib/cmake, /lib/pkgconfig, /share/cmake]
+finish-args:
+  - --share=network
+  - --socket=wayland
+  - --device=dri
+  # The agent's socket and these two files, and no key: see "What the sandbox can hold".
+  - --socket=ssh-auth
+  - --filesystem=~/.ssh/config:ro
+  - --filesystem=~/.ssh/known_hosts:ro
+  # What Files copies to and from.
+  - --filesystem=xdg-download
+  - --talk-name=org.freedesktop.Notifications
+  - --system-talk-name=org.freedesktop.login1
+  # Python is the browser process, so Qt doesn't find it by itself.
+  - --env=QTWEBENGINEPROCESS_PATH=/app/bin/QtWebEngineProcess
+modules:
+  - name: lxqt-build-tools
+    buildsystem: cmake-ninja
+    builddir: true
+    cleanup: ['*']
+    sources:
+      - type: git
+        url: https://github.com/lxqt/lxqt-build-tools.git
+        tag: '2.5.0'
+        commit: ca90f9b0c5eedc3ab89d4031811dff833392bf3b
+  - name: qtermwidget
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts: [-DCMAKE_BUILD_TYPE=Release]
+    sources:
+      - type: git
+        url: https://github.com/lxqt/qtermwidget.git
+        tag: '2.5.0'
+        commit: 9b88d2659dbaeb297ff9a90debb76e5a5016209b
+  - name: horda
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/share/horda /app/lib/python3.13/site-packages
+      - cp -r py/* /app/lib/python3.13/site-packages/
+      - cp -r src/* /app/share/horda/
+      - install -Dm755 fzf /app/bin/fzf
+      - install -Dm755 horda.sh /app/bin/horda
+      - install -Dm644 src/horda/ui/icon.svg /app/share/icons/hicolor/scalable/apps/${FLATPAK_ID}.svg
+      - install -Dm644 horda.desktop /app/share/applications/${FLATPAK_ID}.desktop
+    sources:
+      - type: dir
+        path: files
+      - type: script
+        dest-filename: horda.sh
+        commands:
+          - exec python3 /app/share/horda/bin/horda "$@"
+      - type: inline
+        dest-filename: horda.desktop
+        contents: |
+          [Desktop Entry]
+          Type=Application
+          Name=Horda (Flatpak)
+          Comment=Your projects as tabs, whichever VM they live in
+          Exec=horda
+          Icon=io.github.mvysny.Horda
+          Categories=Development;

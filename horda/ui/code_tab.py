@@ -31,6 +31,7 @@ from horda.folders import Folder
 from horda.host import HOST
 from horda.master import Master
 from horda.opening import File
+from horda.sandbox import Problem
 from horda.ui.action_menu import written
 from horda.ui.banner import Banner
 from horda.ui.rows import Button, label
@@ -74,7 +75,7 @@ class CodeTab(QWidget):
         apps: Apps,
         profile: Callable[[], QWebEngineProfile],
         on_open: Callable[[Folder], None],
-        on_unsandboxed: Callable[[str], None],
+        on_unsandboxed: Callable[[Problem], None],
         on_advice: Callable[[str], None],
         zoom: float,
     ) -> None:

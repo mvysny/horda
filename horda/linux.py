@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QSocketNotifier
 
-from horda import dbus, desktop_entry, sandbox, tab_keys
+from horda import dbus, desktop_entry, flatpak, sandbox, tab_keys
 from horda.notices import Notices
 
 assert sys.platform == "linux"  # and mypy checks the rest as on Linux alone, see D_host
@@ -60,8 +60,9 @@ class Linux:
     def notices(self, state_path: Path, app_id: str, on_problem: Callable[[str], None]) -> Notices:
         return Notices(state_path, app_id, on_problem)
 
-    def sandbox_problem(self, pid: int) -> str | None:
+    def sandbox_problem(self, pid: int) -> sandbox.Problem | None:
         return sandbox.problem(pid)
 
     def write_launcher(self, app_id: str) -> None:
-        desktop_entry.write(app_id)
+        if flatpak.ID is None:  # else the package brings the entry, and this one nobody would see
+            desktop_entry.write(app_id)

@@ -153,15 +153,15 @@ manifest by hand, from the needs listed here and not from the one that an agent 
 
 ## What changes in Horda
 
-- `horda/sandbox.py`: a page's own filters have to be told from Flatpak's, as `Seccomp: 2` is there
-  without them: its `Seccomp_filters` is 2, Horda's 1. The user namespace is always shared there, so
-  that alone is no finding. The toast is wrong in a Flatpak: the page couldn't reach the user's
-  files, and the README's profile is no cure.
+- `horda/sandbox.py`: done. In a Flatpak it asks for files, PIDs, a network and filters of the
+  page's own; the filters by their number, as `Seccomp: 2` is there without them. The network alone
+  is a known gap, said once a run, as it is the same for every page and the user can't change it
+  there; anything more is said at every tab, as from a checkout. The user namespace isn't asked for:
+  it is always shared there, and the page's process has no rights in it.
 - `horda/unique.py`: nothing. All starts of a Flatpak share their runtime folder, and a second start
   ended at once, with 0 (Flatpak 1.16.6).
-- `horda/desktop_entry.py`: writes nothing; the package brings the entry and the icon. Today's lands
-  in the app's own folder, where GNOME doesn't look. The app id is then a real one, such as
-  `io.github.mvysny.Horda`, not `local.Horda`.
+- `horda/desktop_entry.py`: done. The package brings the entry and the icon, so none is written, and
+  the app id is the package's, `io.github.mvysny.Horda` (`horda/flatpak.py`).
 - `ssh.advice_for_box` and its like: the commands they give are for a terminal outside the sandbox,
   which they are already; a key that isn't in the agent needs a word of its own.
 - The bundle: qtermwidget, fzf, pyte, wcwidth, jeepney and PyYAML; Python, OpenSSH and Qt are there.
@@ -173,7 +173,7 @@ manifest by hand, from the needs listed here and not from the one that an agent 
 Horda at 6db3ae0, unchanged, as a Flatpak on `io.qt.PySide.BaseApp` 6.11, built on Ubuntu 26.04 and
 run there and on Fedora 45 with SELinux enforcing, in the VMs of `bin/vms`, on a headless weston.
 The VM played the box, with a stand-in for `virsh`, and, at its own address through the box, the
-VM; code-server was the tests' stand-in. Its manifest is `flatpak/trial-manifest.yml`.
+VM; code-server was the tests' stand-in. Its manifest has since grown into `flatpak/io.github.mvysny.Horda.yml`.
 
 1. **Does a page have its whole sandbox? All but the network namespace,** see "The page's sandbox".
 2. **Does ssh do with `config`, `known_hosts` and the agent? Yes:** the box, the VM through it, the
@@ -208,8 +208,8 @@ with that experience. The trial's manifest shares what is needed for boxes over 
 - **A wake from a suspend:** do the connections come back at once?
 - **Links,** which go through the portal to the normal browser, and an app's at a port of Horda's.
 - **Files:** what the right pane shows, as the home is empty there; it answers `Q_files`.
-- **The icon and the focus** in GNOME, once the package brings a desktop entry.
-- **The toast on the page's sandbox** comes at every code tab. That is the known gap, not a new one.
+- **The icon and the focus** in GNOME, where it is called Horda (Flatpak).
+- **The toast on the page's sandbox** comes once a run. That is the known gap, not a new one.
 
 ## Open questions
 

@@ -6,12 +6,13 @@ from pathlib import Path
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import QApplication
 
+from horda import flatpak
 from horda.gpu import Gpu
 from horda.state import StateError
 from horda.ui.window import Window  # and with it Qt WebEngine, before the QApplication is made
 from horda.unique import Unique
 
-APP_ID = "local.Horda"
+APP_ID = flatpak.ID or "local.Horda"
 
 
 def main() -> None:
