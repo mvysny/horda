@@ -10,6 +10,7 @@ base64, or in curl's config, on its stdin.
 import base64
 import json
 import os
+import posixpath
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
@@ -38,7 +39,8 @@ _LINE = re.compile(r"(.+?):([0-9]{1,9})(?:[:-].*)?")
 
 @dataclass(frozen=True)
 class File:
-    """A file in a VM: its path, from the root or from `~/`, and the line to go to, if any."""
+    """A file in a VM: its path, from the root, from `~/`, or relative until the VM said from which
+    folder, see `find_command`; and the line to go to, if any."""
 
     path: str
     line: int | None = None
@@ -62,28 +64,43 @@ def readings(texts: Iterable[str]) -> list[File]:
     return list(dict.fromkeys(files))
 
 
-def find_command(files: Sequence[File]) -> str:
-    """A `sh` command that says which of the files is there, the first one, for `parse_found`; ends
-    with NO_FILE if none is."""
-    names = " ".join(base64.b64encode(os.fsencode(file.path)).decode() for file in files)
+def find_command(files: Sequence[File], folders: Sequence[str] = (), first: str = "true") -> str:
+    """A `sh` command that says which of the files is there, the first one, and below which folder,
+    for `parse_found`; ends with NO_FILE if none is.
+
+    A relative path is looked for in the folder that `first` prints, a `sh` command, if any, and
+    then in each of `folders`, which are below the home folder, or from the root if they start with
+    `/`."""
+    names = " ".join(_encoded(file.path) for file in files)
+    places = "".join(
+        f' "{"" if folder.startswith("/") else "$HOME/"}$(echo {_encoded(folder)} | base64 -d)"'
+        for folder in folders
+    )
     return (
-        f'i=0; for p in {names}; do f="$(echo $p | base64 -d)";'
-        ' case "$f" in "~/"*) f="$HOME/${f#??}";; esac;'
-        ' if [ -f "$f" ]; then echo "$i $HOME"; exit 0; fi; i=$((i+1)); done;'
+        f'at="$({first})"; i=0; for p in {names}; do f="$(echo $p | base64 -d)";'
+        ' case "$f" in /*) set -- /;; "~/"*) set -- "$HOME"; f="${f#??}";;'
+        f' *) set -- "$at"{places};; esac;'
+        ' for d; do if [ -n "$d" ] && [ -f "$d/$f" ]; then'
+        ' printf "%s %s" "$i" "$d"; exit 0; fi; done; i=$((i+1)); done;'
         f" exit {NO_FILE}"
     )
+
+
+def _encoded(name: str) -> str:
+    return base64.b64encode(os.fsencode(name)).decode()
 
 
 def parse_found(files: Sequence[File], output: bytes) -> File:
     """The file that `find_command` found, its path from the root. Raises ValueError if the VM said
     something else."""
-    number, _, home = os.fsdecode(output.removesuffix(b"\n")).partition(" ")
-    if not number.isdecimal() or int(number) >= len(files) or not home.startswith("/"):
+    number, _, folder = os.fsdecode(output).partition(" ")
+    if not number.isdecimal() or int(number) >= len(files) or not folder.startswith("/"):
         raise ValueError("the VM's answer makes no sense")
     file = files[int(number)]
-    if not file.path.startswith("~/"):
+    if file.path.startswith("/"):
         return file
-    return File(f"{home.rstrip('/')}/{file.path.removeprefix('~/')}", file.line)
+    path = f"{folder.rstrip('/')}/{file.path.removeprefix('~/')}"
+    return File(posixpath.normpath(path), file.line)
 
 
 def find_window(

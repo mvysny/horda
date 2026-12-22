@@ -699,15 +699,24 @@ do that now, as on a web address (`D_terminal_links`), and Horda shows the IDE t
 group, which it opens if the group has none. That is Horda's to do (`D_purpose`): code-server opens
 the file, but only Horda knows which tab belongs to the terminal. The owner's call, 2026-12-20.
 
-**What counts as a path:** text from the root, in some folder there, or from `~/`, found by how it
-looks; a line after it, `:42`, is where the editor goes. Only the VM knows whether the file is there,
-so Horda asks it after the click, with the name as base64, and a toast says if it isn't. That also
-settles a path that Claude Code wrapped itself, with a margin: Horda asks for the two lines read as
-one, and then for the line alone. Why no relative paths: from which folder is a guess, see
-`design/ideas/open-paths.md`. Why no popup first, as for a link that a program set: the file opens
-in the VM that named it, in an editor that the VM shows anyway, so a misleading one costs nothing.
-So a link that a program set to a `file:` address opens there too, with Shift at once, and never
-reaches a program on this computer, where it would name another file.
+**What counts as a path:** text from the root, in some folder there, or from `~/`, or a relative
+one, found by how it looks; a line after it, `:42`, is where the editor goes. Only the VM knows
+whether the file is there, so Horda asks it after the click, with the name as base64, and a toast
+says if it isn't. That also settles a path that Claude Code wrapped itself, with a margin: Horda
+asks for the two lines read as one, and then for the line alone. Why no popup first, as for a link
+that a program set: the file opens in the VM that named it, in an editor that the VM shows anyway,
+so a misleading one costs nothing. So a link that a program set to a `file:` address opens there
+too, with Shift at once, and never reaches a program on this computer, where it would name another
+file.
+
+**From which folder a relative path goes** is a guess, and `horda/links.py:12` is what compilers,
+grep and Claude Code print most. So the VM looks in the folder that the terminal's program is in
+now, tmux's `pane_current_path`, then in the project's, and in the one that the shell started in,
+and the first that has the file wins. Text with a slash counts, and a name with an extension; far
+more looks like that than is a file, `and/or` above all, so the pointer is a hand there too while
+Shift is held, and a click says that there is no such file. Why not ask the VM first, as the pointer
+comes: that is an ssh for every word that it passes. A bare `Makefile` is no path: every word would
+be one. That relative paths open at all is the owner's call, 2026-12-22.
 
 qtermwidget looks for addresses, not for paths, so in its terminals Horda finds them in the text
 itself, laid out cell by cell as for the links (`horda.ui.qtermwidget.screen_rows`), and the pointer

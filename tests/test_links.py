@@ -258,18 +258,27 @@ def paths(lines: Sequence[str], column: int, line: int, columns: int = 40) -> tu
         ("│/srv/a.py│", "/srv/a.py"),
         ("/srv/a #1.png", "/srv/a"),
         ("file:///srv/a%20b.png", "file:///srv/a%20b.png"),
+        ("see horda/links.py:12.", "horda/links.py:12"),
+        ("horda/links.py:12:5: error", "horda/links.py:12:5"),
+        ("horda/links.py:12:import re", "horda/links.py:12"),
+        ("Update(README.md)", "README.md"),
+        ("edit README.md:35, then", "README.md:35"),
+        ("--file=../shop/a.py", "../shop/a.py"),
+        ("in .gitignore.", ".gitignore"),
+        ("run bin/check now", "bin/check"),
     ],
 )
 def test_finds_the_path_of_a_file(text, shown):
-    assert paths([text], text.index(shown) + 4, 0) == (shown,)
+    assert paths([text], text.index(shown) + 4, 0, 60) == (shown,)
 
 
 @pytest.mark.parametrize(
     "text",
     [
         "run /clear now",
-        "this and/or/that",
-        "horda/links.py:12",
+        "Done. Python 3.14 is at 12:30...",
+        "localhost:8080",
+        "a folder/ and a lone / too",
         "//example.com/a",
         "https://a.b/c/d",
     ],
@@ -284,10 +293,15 @@ def test_a_path_may_go_on_in_the_next_line_after_a_margin():
     lines = ["  It is at", "  /tmp/claude-1000/47f56d67-a777/s", "  cratchpad/a.png. Look at it."]
     whole = "/tmp/claude-1000/47f56d67-a777/scratchpad/a.png"
     assert paths(lines, 5, 1) == (whole, "/tmp/claude-1000/47f56d67-a777/s")
-    assert paths(lines, 5, 2) == (whole,)
+    assert paths(lines, 5, 2) == (whole, "cratchpad/a.png")
     assert paths(lines, 22, 2) == ()
     # One that ends well before the edge ends there.
     assert paths(["see /tmp/a/b.png", "  or not"], 6, 0) == ("/tmp/a/b.png",)
+    # Relative too, but the end of a sentence and the start of the next are no name.
+    lines = ["  " + "a" * 30 + "/link", "  s.py:12 has it"]
+    assert paths(lines, 5, 0) == ("a" * 30 + "/links.py:12", "a" * 30 + "/link")
+    lines = ["  It is a sentence that ends at the end.", "  Another one"]
+    assert not paths(lines, 37, 0) and not paths(lines, 4, 1)
 
 
 def test_a_link_that_a_program_set_to_a_file_names_its_path():

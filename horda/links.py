@@ -27,11 +27,21 @@ _ONE = re.compile(_CHARACTER)
 _BEFORE_PATH = r"(?<![^\s\"'`()\[\]{}<>=:,;|─-╿])"
 """What may stand right before a path: a space, a quote, a bracket or a mark, or nothing. Not a
 letter or a slash, or a part of `and/or/not` or of an address would be one."""
-_PATH = re.compile(
-    f"{_BEFORE_PATH}(?:(?:~|/(?:(?!/){_CHARACTER})+)/{_CHARACTER}+|file://{_CHARACTER}+)"
-)
+_WHOLE = f"(?:~|/(?:(?!/){_CHARACTER})+)/{_CHARACTER}+|file://{_CHARACTER}+"
 """A path from the root, in some folder there, as a lone `/clear` is a command of Claude Code's; one
 from the home folder; or a `file:` address."""
+_NAME = r"[^\x00-\x20\x7f-\x9f\s<>\"'{|}^`\\─-╿/()\[\]=:,;]"
+"""What a name in a relative path may hold: none of the marks that may stand before one, so that
+`Update(README.md)` has one, and `a.py:12:import` has its line."""
+_LINES = "(?::[0-9]+){0,2}"
+_RELATIVE = f"(?:{_NAME}+/)+{_NAME}+{_LINES}"
+"""A path with a slash in it, from a folder that only the VM knows. `and/or` looks like one too."""
+_BARE = f"{_NAME}*\\.[A-Za-z][A-Za-z0-9_+-]*{_LINES}"
+"""The name alone of a file that has an extension, or starts with a dot."""
+_PATH = re.compile(f"{_BEFORE_PATH}(?:{_WHOLE}|{_RELATIVE}|{_BARE})")
+_WRAPPED_PATH = re.compile(f"{_BEFORE_PATH}(?:{_WHOLE}|{_RELATIVE})")
+"""A path in lines read as one: no bare name, as a sentence that ends at the edge and the next one's
+first word would look like it."""
 
 WRAP_MARGIN = 8
 """How far from the right edge, in cells, a program that wraps its text itself may end a line that
@@ -133,8 +143,11 @@ def path_at(row: Row, lines: int, column: int, line: int) -> Link | None:
         bottom += 1
     read = [
         found
-        for at in (range(top, bottom + 1), range(line, line + 1))
-        if (found := _find(_PATH, cells, at, column, line, margins=False)) is not None
+        for pattern, at in (
+            (_WRAPPED_PATH, range(top, bottom + 1)),
+            (_PATH, range(line, line + 1)),
+        )
+        if (found := _find(pattern, cells, at, column, line, margins=False)) is not None
     ]
     if not read:
         return None

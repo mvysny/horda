@@ -387,9 +387,13 @@ class TerminalTab(QWidget):
 
     def _find_file(self, texts: tuple[str, ...]) -> None:
         """Asks the VM which of these texts, the VM's too, names a file that is there, and hands
-        that to `opens`; says so if none does."""
+        that to `opens`; says so if none does. A relative one is looked for in the folder that the
+        program in front is in, then in the project's, the group's, and in where the shell
+        started, see D_open_paths."""
         vm = self.vm.label
         files = opening.readings(texts)
+        folders = [self._group, self.folder] if self._group else [self.folder]
+        command = opening.find_command(files, folders, shell.pane_folder(self._session))
 
         def answered(answer: process.Answer) -> None:
             if self._closed:
@@ -407,7 +411,7 @@ class TerminalTab(QWidget):
                 return
             self.opens.emit(found)
 
-        self._master.ask(opening.find_command(files), answered, fine=(0, opening.NO_FILE))
+        self._master.ask(command, answered, fine=(0, opening.NO_FILE))
 
     def _warn(self, problem: str) -> None:
         """Says it in the window, unless the tab was closed meanwhile."""

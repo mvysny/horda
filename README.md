@@ -296,7 +296,9 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
   Shift, a link whose text is its very address opens at once.
 - **A file's path in a terminal,** such as that of a picture Claude Code made, opens in the IDE tab
   of the terminal's group with Shift and a click, and Horda shows that tab. The path starts at `/`
-  or `~/`; with `:42` after it, the editor goes to that line. The file can be anywhere in the VM.
+  or `~/`, and the file can be anywhere in the VM; or it is relative, such as `src/app.py` or
+  `README.md`, to the folder that the terminal is in now or to the project's. With `:42` after it,
+  the editor goes to that line.
 - **A rectangle in a terminal** is selected with Ctrl+Shift and a drag, as Ctrl and a drag do in
   GNOME Terminal and Alacritty. What it copies leaves out the indent that its lines share, the
   spaces at their ends and the blank lines above and below them, so that indented code copies as

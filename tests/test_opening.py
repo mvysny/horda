@@ -66,7 +66,30 @@ def test_finds_the_first_file_that_is_there_whatever_its_name_is(tmp_path):
     assert not (tmp_path / "evil").exists()
 
 
-@pytest.mark.parametrize("output", [b"", b"7 /home/dev\n", b"x /home/dev\n", b"0 home\n"])
+def test_finds_a_relative_path_in_the_first_folder_that_has_it(tmp_path):
+    for path in ("now/a.py", "home/shop/a.py", "home/shop/b.py", "srv $(x)/c.py"):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).touch()
+
+    def found(name: str, first: str) -> File | None:
+        files = [File(f"{name}:3"), File(name, 3)]
+        command = find_command(files, ["shop", str(tmp_path / "srv $(x)")], first)
+        assert "'" not in command and "\\" not in command  # see ssh.in_sh
+        environment = {"HOME": str(tmp_path / "home"), "PATH": "/usr/bin:/bin"}
+        answer = subprocess.run(["sh", "-c", command], env=environment, capture_output=True)
+        assert not answer.stderr
+        return None if answer.returncode == NO_FILE else parse_found(files, answer.stdout)
+
+    now = f'echo "{tmp_path}/now"'
+    assert found("a.py", now) == File(f"{tmp_path}/now/a.py", 3)
+    assert found("a.py", "true") == File(f"{tmp_path}/home/shop/a.py", 3)
+    assert found("./b.py", now) == File(f"{tmp_path}/home/shop/b.py", 3)
+    assert found("../now/a.py", now) == File(f"{tmp_path}/now/a.py", 3)
+    assert found("c.py", now) == File(f"{tmp_path}/srv $(x)/c.py", 3)
+    assert found("and/or", now) is None
+
+
+@pytest.mark.parametrize("output", [b"", b"7 /home/dev", b"x /home/dev", b"0 home"])
 def test_an_answer_that_makes_no_sense_is_no_file(output):
     with pytest.raises(ValueError):
         parse_found([File("~/a.png")], output)
@@ -114,6 +137,31 @@ def test_shift_click_on_a_path_opens_the_file_in_the_ide_tab_and_shows_it(
     # Nothing of Horda's stays in code-server's list, nor was anything opened on this computer.
     assert list(server.sockets.listed.values()) == [f"{home}/work/shop"]
     assert not (boxes.root / "opened").exists()
+
+
+def test_a_relative_path_opens_from_the_folder_that_the_shell_is_in_or_the_project(
+    boxes, open_window, desktop, code_server
+):
+    vm = boxes.vm("local", "web", "work/shop")
+    shop = vm / "home/work/shop"
+    (shop / "src").mkdir()
+    (shop / "src/inner.py").touch()
+    (shop / "README.md").touch()
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    enter(desktop, "cd src")
+    show(window, desktop, vm, "Update(README.md)", "inner.py:7", "gone/or.py")
+    shift_click_at(window, desktop, "gone/or")
+    wait_until(lambda: "There is no file gone/or.py in web" in toasts(window))
+    shift_click_at(window, desktop, "inner.py")
+    wait_until(lambda: page(window) == f"/home/work/shop:<{shop}/src/inner.py:7>")
+    desktop.press("Alt+2")
+    wait_until(lambda: prompted(window))
+    shift_click_at(window, desktop, "README")
+    wait_until(lambda: page(window).endswith(f"<{shop}/README.md>"))
 
 
 def test_says_that_there_is_no_such_file_and_stays(boxes, open_window, desktop, code_server):

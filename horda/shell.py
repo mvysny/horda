@@ -272,6 +272,13 @@ def attach(target: str) -> str:
     )
 
 
+def pane_folder(target: str) -> str:
+    """A `sh` command that prints the folder that the session's pane is in now, as tmux has it:
+    that of the program in front, such as Claude Code; nothing if the session is gone."""
+    shown = 'tmux display-message -p -t "$t:" "#{pane_current_path}" 2>/dev/null'
+    return f"{_target(target)}; {shown}"
+
+
 def running(target: str) -> str:
     """A `sh` command that prints the names of what runs in the session other than its panes' own
     programs, mostly shells: an agent, an editor, a build; one a line, and nothing if the session
