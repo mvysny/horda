@@ -25,6 +25,7 @@ from tests.window import (
     searched,
     tab,
     tab_order,
+    terminal,
     titles,
 )
 
@@ -191,15 +192,55 @@ def test_t_in_the_menu_on_projects_opens_a_terminal_at_the_row_that_has_the_focu
     desktop.press("Down")
     wait_until(lambda: focus() is row(window, "web"))
     open_menu(window, desktop)
-    assert menu(window)[:3] == [
+    assert menu(window)[:4] == [
         "New Terminal T",
         "Open in code-server I (greyed)",
         "Open in lazygit G (greyed)",
+        "Open in Claude Code C (greyed)",
     ]
     desktop.press("t")
     wait_until(lambda: tab_order(window) == ["Projects", "[>_ ~]"])
     menu_closed(window)
     wait_until(lambda: prompted(window))
+    # A VM is no folder: Recent has none.
+    desktop.press("Alt+0")
+    wait_until(lambda: list(rows(window)) == ["web"])
+
+
+def test_c_and_i_in_the_menu_on_projects_open_the_folder_whose_row_has_the_focus(
+    boxes, open_window, desktop, code_server
+):
+    """Without its code-server's tab first, so that no IDE starts before the user wants one."""
+    code_server(boxes.vm("local", "web", "work/shop", claude=True))
+    window = open_window()
+    wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
+
+    def go_to_shop() -> None:
+        desktop.press("Tab")
+        wait_until(lambda: focus() is row(window, "shop"), instead=focus)
+        open_menu(window, desktop)
+        assert menu(window)[1:4] == [
+            "Open in code-server I",
+            "Open in lazygit G (greyed)",
+            "Open in Claude Code C",
+        ]
+
+    desktop.type("shop")
+    wait_until(lambda: "shop" in rows(window))
+    go_to_shop()
+    desktop.press("c")
+    wait_until(lambda: tab_order(window) == ["Projects", "[✳ shop]"])
+    menu_closed(window)
+    wait_until(lambda: "claude in shop" in terminal(window))
+    # It is a recent folder now, as if it had been opened with Enter.
+    desktop.press("Alt+0")
+    desktop.press("Escape")
+    wait_until(lambda: list(rows(window)) == ["shop", "web"])
+    go_to_shop()
+    desktop.press("i")
+    wait_until(lambda: tab_order(window) == ["Projects", "[shop]", "✳ shop"])
+    menu_closed(window)
+    wait_until(lambda: page(window) == "/home/work/shop:")
 
 
 def test_horda_keys_in_the_menu_close_it_and_do_what_they_do_elsewhere(

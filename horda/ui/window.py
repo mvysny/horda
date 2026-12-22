@@ -500,16 +500,17 @@ class Window(QWidget):
     def _open_terminal(self, program: Program | None = None) -> None:
         """In the VM and the folder of the tab that is shown, in its group right after that tab,
         whatever folder the terminal starts in; from a terminal, where its shell is now. From
-        Projects, at the row that has the focus, see ProjectsTab.chosen, and a program never: it
-        would be in the home folder of a VM's row. With a `program`, lazygit or Claude Code runs
-        there rather than a shell.
+        Projects, at the row that has the focus, see ProjectsTab.chosen, but a program only at a
+        folder's: at a VM's it would be in the home folder. With a `program`, lazygit or Claude
+        Code runs there rather than a shell.
         """
         shown = self._tabs.selected()
         tab = None if shown is None else shown.widget
         if tab is self._projects:
             chosen = self._projects.chosen()
-            if chosen is not None and program is None:
-                self._open_terminal_in(*chosen)
+            if chosen is not None and (program is None or chosen[1]):
+                self._open_terminal_in(*chosen, program)
+                self._remember(*chosen)
             return
         if shown is None or not isinstance(shown.group, Group):
             return
@@ -529,7 +530,13 @@ class Window(QWidget):
         )
         self._tabs.select(self._add_terminal(terminal, shown.group, after=shown))
 
-    def _open_terminal_in(self, vm: VM, folder: str) -> None:
+    def _remember(self, vm: VM, folder: str) -> None:
+        """A folder opened from its row in Projects is a recent one, however it was opened; a VM's
+        home folder is none."""
+        if folder:
+            self._projects.remember(Folder(vm, folder))
+
+    def _open_terminal_in(self, vm: VM, folder: str, program: Program | None = None) -> None:
         """From Projects: last in the folder's group, or the VM's own for its home folder. Not in
         a VM that doesn't run: a terminal can't wait for one that boots yet, see
         design/ideas/booting-vm-retries.md."""
@@ -539,7 +546,13 @@ class Window(QWidget):
         master, apps = self._master(vm), self._apps_of(vm)
         group = Group.of(vm.id, folder)
         terminal = TerminalTab(
-            vm, folder, master, apps, group=group.folder, qtermwidget=self._drawing.qtermwidget
+            vm,
+            folder,
+            master,
+            apps,
+            program=program,
+            group=group.folder,
+            qtermwidget=self._drawing.qtermwidget,
         )
         self._tabs.select(self._add_terminal(terminal, group))
 
@@ -690,9 +703,18 @@ class Window(QWidget):
 
     def _open_code(self) -> None:
         """From a terminal or the files, shows its group's code-server, as after its tab was closed,
-        and opens it if the group has none, see `_code_beside`."""
+        and opens it if the group has none, see `_code_beside`. From Projects, the code-server of
+        the folder whose row has the focus."""
         shown = self._tabs.selected()
-        if shown is None or not isinstance(shown.widget, TerminalTab | FilesTab):
+        if shown is None:
+            return
+        if shown.widget is self._projects:
+            chosen = self._projects.chosen()
+            if chosen is not None and chosen[1]:
+                self._open(Folder(*chosen))
+                self._remember(*chosen)
+            return
+        if not isinstance(shown.widget, TerminalTab | FilesTab):
             return
         ide = self._code_beside(shown, shown.widget)
         if ide is not None:
@@ -753,14 +775,15 @@ class Window(QWidget):
             return
         in_vm = _vm_tab(shown.widget) is not None
         no_ide = isinstance(shown.widget, TerminalTab | FilesTab)
-        at_row = shown.widget is self._projects and self._projects.chosen() is not None
+        chosen = self._projects.chosen() if shown.widget is self._projects else None
+        at_row, at_folder = chosen is not None, chosen is not None and bool(chosen[1])
         in_project = self._worktrees_of() is not None
         in_worktree = in_vm and isinstance(shown.group, Group) and worktrees.at(shown.group.folder)
         actions = [
             Action("New Terminal", self._open_terminal if in_vm or at_row else None, "T"),
-            Action("Open in code-server", self._open_code if no_ide else None, "I"),
+            Action("Open in code-server", self._open_code if no_ide or at_folder else None, "I"),
             Action("Open in lazygit", self._open_lazygit if in_vm else None, "G"),
-            Action("Open in Claude Code", self._open_claude if in_vm else None, "C"),
+            Action("Open in Claude Code", self._open_claude if in_vm or at_folder else None, "C"),
             Action("Open in Files", self._open_files if in_vm or at_row else None, "F"),
             Action("Open Worktree…", self._open_worktree if in_project else None, "W"),
             Action("Close Tab", self._close_shown if in_vm else None, HOST.keys.close),

@@ -396,6 +396,7 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
 | Tab, then Up and Down | the search | go to the matches, or to the recent folders, and through them; Enter opens one |
 | Delete | a recent folder | takes it off Recent, as its `×` does |
 | Alt+T, then T | a folder or a VM in Projects | opens a terminal in that folder, or in the VM's home folder, in its group |
+| Alt+T, then I or C | a folder in Projects | opens its code-server, or Claude Code in it, and nothing else of it |
 | Escape | Projects | empties the search and goes back to the recent folders |
 | Tab, Enter, Backspace | Files | go to the other pane, into the folder or to the file's text, and to the folder above |
 | Insert, Space, Shift+Up, Shift+Down | Files | mark the file, or take the mark away, and go on; Ctrl+A marks all, and Escape none |

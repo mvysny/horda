@@ -891,6 +891,8 @@ Claude Code's again when Horda starts again.
 Another with each C, as terminals: agents work side by side in one project, each on a conversation
 of its own, where lazygit shows one repository however often it is opened. Each tab comes right
 after the tab it was opened from (`D_tab_groups`), and shows Claude Code's title as a terminal does.
+From a folder's row in Projects, C opens it with no code-server beside it, to chat right away; a VM's
+row has no C, as it would run in the home folder.
 Closing one asks only if Claude Code started something, a command or an MCP server; an idle one's
 conversation stays in the VM, and `claude --continue` takes it up again.
 
@@ -1372,7 +1374,8 @@ Project", P in Alt+T's menu, closes every tab of the group so, and has no key of
 
 Alt+T opens a menu under the tab, the one way in to what opens a tab or acts on one: what can be
 done there, each with its key, as keys used once a week are forgotten. In it, T opens a terminal; I,
-for IDE, shows the code-server of a terminal's group, opening it if the group has none; G opens
+for IDE, shows the code-server of a terminal's group, opening it if the group has none, or from
+Projects that of the folder whose row has the focus, as T and C open theirs there; G opens
 lazygit (`D_lazygit`), C Claude Code (`D_claude`), F the files (`D_files_tab`), W a worktree and D
 deletes one (`D_worktrees`), and `,` the preferences, as GNOME's apps have Ctrl+,. In the menu an
 action's last key alone does it, and with Alt held as well, so Alt+T twice opens a terminal; where
