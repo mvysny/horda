@@ -25,7 +25,7 @@ rest.
 | `AGENTS.md` (this) | promises, invariants, the module map, conventions, commands | every turn |
 | `design/decisions.md` | why this and not that — `D_` entries, FAQ-shaped | lazy |
 | `design/research.md` | what Qt WebEngine, qtermwidget, ssh, virsh and fzf actually do, and the tools nearest to Horda — `R_` entries, each claim with provenance | lazy |
-| `design/testing.md` | running the gate and the tests away from CI's Fedora, what their surroundings lack that a desktop has, pictures and mockups of the window | lazy |
+| `design/testing.md` | running the gate and the tests away from CI's Fedora, what their surroundings lack that a desktop has, pictures and mockups of the window, the box with VMs of its own | lazy |
 | `design/ideas/` | what comes next, one file per idea, deleted on graduation | transient |
 | doc comments | what one symbol does and why it is shaped so | at the symbol |
 
@@ -65,7 +65,7 @@ Every fact lives in exactly one of these; the others link to it.
 - `bin/check` — the gate: pytest, mypy as on Linux and as on a Mac, ruff, the doc tripwires; natively on Fedora 45+ or Ubuntu 26.04, which has no ruff; CI runs it on both (`.github/workflows/ci.yml`, `design/testing.md`).
 - `python3 -m pytest tests/test_window.py -k typing` — only the tests whose name matches.
 - `bin/testbed type=shop wait="web on tower" shot=/tmp/found.png` — the app on this computer's own folders and code-server, over the real ssh, with pictures of it; `--help` has the steps.
-- `bin/vms lease`, `reset`, `ssh fedora`, `release --shutdown` — `horda-fedora` and `horda-ubuntu`, real VMs on the dev box from their cloud images, with a guest agent and SELinux as shipped; the agent's own to create, break and destroy, and no other VM; `--help` has the rest.
+- `bin/vms lease`, `reset`, `ssh fedora`, `release --shutdown` — `horda-fedora` and `horda-ubuntu`, real VMs on the dev box from their cloud images, with a guest agent and SELinux as shipped, and `gateway`, a box with two VMs of its own inside (`design/testing.md`); the agent's own to create, break and destroy, and no other VM; `--help` has the rest.
 - `ruff format . bin/horda bin/testbed` — format the code.
 - `bin/horda` — run it; needs a display.
 

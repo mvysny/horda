@@ -1,8 +1,8 @@
 # Testing
 
 Where Horda is checked, how the tests leave the user's own things alone, and what the tests'
-surroundings lack that a desktop has: what running `bin/check`, the tests and pictures of the
-window has taught. Why the tests
+surroundings lack that a desktop has: what running `bin/check`, the tests, pictures of the
+window and the test VMs has taught. Why the tests
 drive the real window is a convention in `AGENTS.md`; what one test or helper does is its doc
 comment; what Qt or another upstream does in general is `research.md`'s. No slugs: cite a section
 by its heading.
@@ -174,6 +174,38 @@ test waited, in a copy of the checkout, before changing anything.
     asks for, and the desktop's font, as on GNOME, which changes every width.
   - Importing `horda.ui` loads Qt WebEngine, which works offscreen.
   - The window's buttons are Fusion's, not GNOME's.
+
+## A box with VMs of its own
+
+`bin/vms`' `gateway` stands for a whole setup of a user's: this computer is where Horda runs,
+`horda-gateway` is a box, and two VMs run inside it, on the box's own libvirt. `bin/vms --help`,
+"THE BOX", has what is in each.
+
+```
+this computer                 Horda, from its checkout
+└─ horda-gateway              the box: Fedora, SELinux enforcing, libvirt, sshd
+   ├─ <you>-vm-flow           the VM to work in, with code-server
+   └─ <you>-vm-android        its neighbour, which may turn hostile
+```
+
+- **What it is for:** whatever needs a real `virsh`, a real sshd and SELinux at once, such as the
+  gateway (`design/ideas/gateway.md`), and one VM posing as another, which takes two on one bridge.
+  `fedora` and `ubuntu` are quicker where one VM is enough.
+- **Why inside a VM and not on this computer's libvirt:** a box gets a user, an sshd file and a
+  program that runs as good as root. In a VM, a mistake there costs a reset, and the developer's own
+  VMs are out of reach.
+- **A round:** `bin/vms lease`, `bin/vms reset gateway`, `bin/vms ssh gateway`, then
+  `virsh -c qemu:///system start <you>-vm-flow` there, `bin/vms ssh flow` from here, and
+  `bin/vms release --shutdown`. The reset takes back the two VMs too, as their disks and definitions
+  are files of the box's.
+- **It starts clean,** in the sense of `D_vm_keys`: both VMs have the `clean-traffic` filter. A test of
+  a network that isn't takes a filter away first.
+- **What is to be tested isn't in it.** It is installed after each reset, so that its setup is tested
+  too.
+- **Its times compare only with each other:** the VMs run two levels deep or more, and there is no
+  real network in between. A reset takes half a minute, each VM inside some 80 s more to answer ssh
+  once started, and `create` four minutes (2026-12-23, on a dev box that is a VM itself).
+- It isn't part of the gate, and CI doesn't have it.
 
 ## Measuring
 

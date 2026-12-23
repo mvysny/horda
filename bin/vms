@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# vms — throwaway VMs on this computer to try Horda against: `horda-fedora` (Fedora 45) and
-# `horda-ubuntu` (Ubuntu 26.04), each under libvirt's qemu:///system on the `default` network, booted
+# vms — throwaway VMs on this computer to try Horda against: `horda-fedora` (Fedora 45),
+# `horda-ubuntu` (Ubuntu 26.04) and `horda-gateway`, a box with VMs of its own, each under libvirt's qemu:///system on the `default` network, booted
 # from its distro's cloud image, reset to a fresh install from a snapshot in seconds. They are the
 # agent's own: it creates, breaks, resets and destroys them at will, and no other VM.
 #
@@ -19,13 +19,23 @@
 #   bin/vms ip VM                    print the VM's address
 #   bin/vms destroy [VM...]          remove the VMs, their snapshots and their disks; images stay
 #
-# VM is `fedora` or `ubuntu`, both when left out. The usual run is `lease`, `reset`, the checks, then
+# VM is `fedora`, `ubuntu` or `gateway`; `fedora` and `ubuntu` when left out. `ssh` also takes `flow`
+# and `android`, the VMs inside `gateway`. The usual run is `lease`, `reset`, the checks, then
 # `release --shutdown`.
 #
 # WHAT A VM HAS
 #   Your user, with sudo and your ssh key, so `ssh <address>` gets in as it would to a VM of yours;
 #   the hostname `horda-fedora` or `horda-ubuntu`; qemu-guest-agent on its virtio channel; tmux.
-#   Fedora's SELinux enforces, as it ships. No code-server yet.
+#   Fedora's SELinux enforces, as it ships. No code-server.
+#
+# THE BOX
+#   `horda-gateway` is a Fedora that stands for a box of a user's, with libvirt and two small Fedora
+#   VMs of its own inside, `<you>-vm-flow` and `<you>-vm-android`: each has your user, tmux and git,
+#   and libvirt's clean-traffic filter with its address, and the first this computer's code-server,
+#   not running. They are off when the box boots; `virsh start <you>-vm-flow` in the box starts one,
+#   and `bin/vms ssh flow` logs in to it. A reset of the box resets them too. It needs nested virtualization, takes several minutes
+#   to create, and has 4 vCPUs, 4096 MB and a 30 GB disk by default. The gateway itself isn't in it
+#   (design/ideas/gateway.md).
 #
 # LEASES
 #   create, reset, ssh and destroy run only for the session that holds the lease; the others run
@@ -69,7 +79,9 @@ readonly USER_NAME
 readonly POOL='horda'
 readonly POOL_DIR="/var/lib/libvirt/images/$POOL"
 readonly SNAPSHOT='fresh'
-readonly ALL_VMS=(fedora ubuntu)
+readonly ALL_VMS=(fedora ubuntu gateway)
+# Those that a command means when no VM is named: the box takes minutes to make and twice the memory.
+readonly PLAIN_VMS=(fedora ubuntu)
 
 BIN_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly BIN_DIR
@@ -77,14 +89,18 @@ readonly BIN_DIR
 # What each VM is built from. Fedora's CHECKSUM is clearsigned and lists `SHA256 (file) = sum`;
 # Ubuntu's SHA256SUMS has a detached signature and lists `sum *file`.
 flavour() {
+  VM_CPUS="$CPUS" VM_MEMORY_MB="$MEMORY_MB" VM_DISK_GB="$DISK_GB" PACKAGES='qemu-guest-agent, tmux'
   case "$1" in
-    fedora)
-      NAME='horda-fedora'
+    fedora|gateway)
+      NAME="horda-$1"
       OSINFO='fedora-unknown'
       IMAGE_VOL='fedora-45-cloud-base-generic.qcow2'
       IMAGE_URL='https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images'
       IMAGE_FILE='Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2'
       SUMS_FILE='Fedora-Cloud-45-1.4-x86_64-CHECKSUM'
+      if [[ "$1" == gateway ]]; then
+        VM_CPUS="${VMS_CPUS:-4}" VM_MEMORY_MB="${VMS_MEMORY_MB:-4096}" VM_DISK_GB="${VMS_DISK_GB:-30}"
+      fi
       ;;
     ubuntu)
       NAME='horda-ubuntu'
@@ -94,10 +110,13 @@ flavour() {
       IMAGE_FILE='ubuntu-26.04-server-cloudimg-amd64.img'
       SUMS_FILE='SHA256SUMS'
       ;;
-    *) die "no VM '$1': it is fedora or ubuntu" ;;
+    *) die "no VM '$1': it is fedora, ubuntu or gateway" ;;
   esac
   DISK_VOL="$NAME.qcow2"
 }
+
+# The VMs in the box horda-gateway, at the addresses that bin/vms-inside gives them.
+declare -rA INSIDE_IP=([flow]=192.168.122.11 [android]=192.168.122.12)
 
 log() { printf '==> %s\n' "$*" >&2; }
 die() { printf 'vms: %s\n' "$*" >&2; exit 1; }
@@ -335,7 +354,7 @@ ensure_pool() {
 signed_sha() {
   local tmp="$1" keyring
   case "$NAME" in
-    horda-fedora)
+    horda-fedora|horda-gateway)
       keyring="$tmp/fedora.gpg"
       gpg --dearmor < "$BIN_DIR/keys/RPM-GPG-KEY-fedora-45-primary" > "$keyring"
       gpgv --keyring "$keyring" "$tmp/$SUMS_FILE" 2>/dev/null ||
@@ -380,6 +399,52 @@ do_image() {
   log "$IMAGE_VOL verified"
 }
 
+# ssh to `flow` or `android` in the box, $1, as the caller: through the box, as only it reaches them.
+inside_ssh() {
+  local inside="$1" ip
+  shift
+  ip="$(vm_ip)"
+  [[ -n "$ip" ]] || die "$NAME has no DHCP lease yet; is it still booting?"
+  # shellcheck disable=SC2029  # as in vm_ssh
+  LANG=C.UTF-8 LC_ALL=C.UTF-8 ssh "${ssh_opts[@]}" \
+    -o ProxyCommand="ssh ${ssh_opts[*]} -W %h:%p $USER_NAME@$ip" "$USER_NAME@${INSIDE_IP[$inside]}" "$@"
+}
+
+wait_inside() {
+  local inside="$1" tries=0
+  until inside_ssh "$inside" 'sudo cloud-init status --wait >/dev/null; true' 2>/dev/null; do
+    (( ++tries <= 90 )) || die "$inside in $NAME did not answer ssh in time"
+    sleep 2
+  done
+  log "$inside is up in $NAME"
+}
+
+# Makes the VM a box: libvirt, and two VMs in it, with this computer's code-server in the first.
+furnish_gateway() {
+  local image=/var/tmp/fedora.qcow2 inside
+  log "installing libvirt in $NAME"
+  vm_ssh "sudo dnf -yq --setopt=install_weak_deps=False install libvirt-daemon-driver-qemu \
+    libvirt-daemon-driver-nwfilter libvirt-daemon-driver-storage-core libvirt-daemon-driver-nodedev \
+    libvirt-daemon-config-network libvirt-daemon-config-nwfilter libvirt-daemon-log libvirt-client \
+    qemu-kvm-core qemu-img virt-install >/var/tmp/dnf.log 2>&1 || { tail -20 /var/tmp/dnf.log >&2; exit 1; }"
+  log "copying the image and making the VMs inside"
+  virsh_ vol-download --pool "$POOL" "$IMAGE_VOL" /dev/stdout | vm_ssh "cat > $image"
+  vm_ssh 'cat > /tmp/vms-inside' < "$BIN_DIR/vms-inside"
+  vm_ssh "sudo bash /tmp/vms-inside $USER_NAME $image" < "$SSH_KEY"
+  for inside in flow android; do wait_inside "$inside"; done
+  if [[ -d /usr/lib/code-server ]]; then
+    log "copying this computer's code-server into flow"
+    tar -C /usr/lib -cf - code-server | inside_ssh flow 'sudo tar -C /usr/lib -xf - &&
+      sudo restorecon -R /usr/lib/code-server && sudo ln -s /usr/lib/code-server/bin/code-server /usr/bin/'
+  else
+    log "this computer has no /usr/lib/code-server, so flow has none either"
+  fi
+  vm_ssh "for vm in flow android; do virsh -q -c qemu:///system shutdown $USER_NAME-vm-\$vm; done" >/dev/null
+  # shellcheck disable=SC2016  # for the box's shell
+  vm_ssh 'for i in $(seq 60); do [ -z "$(virsh -c qemu:///system list --name | tr -d "\n")" ] && exit; sleep 1; done; exit 1' ||
+    die "the VMs in $NAME did not shut down"
+}
+
 do_create() {
   local tmp
   vm_exists && die "$NAME already exists; run destroy first, or reset"
@@ -405,20 +470,21 @@ users:
     shell: /bin/bash
     ssh_authorized_keys:
       - $(cat "$SSH_KEY")
-packages: [qemu-guest-agent, tmux]
+packages: [$PACKAGES]
 runcmd:
   - [systemctl, start, qemu-guest-agent]
 EOF
-  log "creating $POOL/$DISK_VOL, a ${DISK_GB} GB overlay on $IMAGE_VOL"
-  virsh_ vol-create-as "$POOL" "$DISK_VOL" "${DISK_GB}G" --format qcow2 \
+  log "creating $POOL/$DISK_VOL, a ${VM_DISK_GB} GB overlay on $IMAGE_VOL"
+  virsh_ vol-create-as "$POOL" "$DISK_VOL" "${VM_DISK_GB}G" --format qcow2 \
     --backing-vol "$IMAGE_VOL" --backing-vol-format qcow2 >/dev/null
-  log "creating $NAME: $CPUS vCPU, $MEMORY_MB MB"
-  virt-install --connect qemu:///system --name "$NAME" --memory "$MEMORY_MB" --vcpus "$CPUS" \
+  log "creating $NAME: $VM_CPUS vCPU, $VM_MEMORY_MB MB"
+  virt-install --connect qemu:///system --name "$NAME" --memory "$VM_MEMORY_MB" --vcpus "$VM_CPUS" \
     --osinfo "$OSINFO" --import --disk "vol=$POOL/$DISK_VOL,bus=virtio" \
     --network network=default,model=virtio --graphics none --noautoconsole \
     --channel unix,target.type=virtio,name=org.qemu.guest_agent.0 \
     --cloud-init "user-data=$tmp/user-data,meta-data=$tmp/meta-data" >/dev/null
   wait_for_vm
+  if [[ "$NAME" == horda-gateway ]]; then furnish_gateway; fi
   log "shutting $NAME down for the $SNAPSHOT snapshot"
   shutdown_vm
   virsh_ snapshot-create-as "$NAME" "$SNAPSHOT" --description 'cloud-init done' >/dev/null
@@ -450,7 +516,7 @@ do_destroy() {
 each() {
   local fn="$1" vm
   shift
-  (( $# > 0 )) || set -- "${ALL_VMS[@]}"
+  (( $# > 0 )) || set -- "${PLAIN_VMS[@]}"
   for vm in "$@"; do flavour "$vm"; done   # every name checked before anything starts
   for vm in "$@"; do
     flavour "$vm"
@@ -459,7 +525,7 @@ each() {
 }
 
 one() {
-  [[ -n "${1:-}" ]] || die "which VM: fedora or ubuntu?"
+  [[ -n "${1:-}" ]] || die "which VM: fedora, ubuntu or gateway?"
   flavour "$1"
 }
 
@@ -477,7 +543,13 @@ main() {
     image) ensure_pool; each do_image "$@" ;;
     ip) one "${1:-}"; vm_ip ;;
     create|reset|destroy) need_lease; each "do_$cmd" "$@" ;;
-    ssh) need_lease; one "${1:-}"; shift; vm_ssh "$@" ;;
+    ssh)
+      need_lease
+      case "${1:-}" in
+        flow|android) flavour gateway; inside_ssh "$@" ;;
+        *) one "${1:-}"; shift; vm_ssh "$@" ;;
+      esac
+      ;;
   esac
 }
 
