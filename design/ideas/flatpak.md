@@ -33,14 +33,17 @@ build runs, see "The experiment"; the rest is from docs, manifests and Horda's c
 
 - **Files:** Horda's state, cache and the pages' profile go into the app's own folder,
   `~/.var/app/<id>/`, as Flatpak points the XDG folders there. Files, the tab, needs a real folder
-  of the user's to copy to and from, such as `~/Downloads`: `Q_files`.
+  of the user's to copy to and from: `~/Downloads`, to read and to write (owner, 2026-12-23). The user
+  can add others with `flatpak override`. In the home folder, which looks empty, the pane says which
+  folders the Flatpak sees (`horda.flatpak.hides`).
 - **ssh:** OpenSSH's client is in the freedesktop runtime. Nothing of `~/.ssh` and no agent, as Horda
   has a key of its own and keeps the boxes' keys itself, both in the app's own folder
-  (`D_own_key`). To do: the trial's manifest still shares `config`, `known_hosts` and the agent's
-  socket, which a Horda before the Gateway needed.
+  (`D_own_key`).
 - **Network:** all or nothing. Flatpak has no "localhost only", and ssh has to reach the boxes, so
   Horda gets the network. Horda could keep its *pages* to the port of their own code-server; that
   would hold a page that behaves, not an engine that was taken over, and doesn't need a Flatpak.
+- **The screen:** Wayland alone, without X11 as a fallback (owner, 2026-12-23), as X11 lets a program
+  watch the other X11 windows and type into them. In a session on X11 Horda doesn't start.
 - **D-Bus:** notifications on the session bus, logind's `PrepareForSleep` on the system bus. Links
   go through the desktop's portal.
 
@@ -94,15 +97,15 @@ has a key of its own.
 - It doesn't prove that the package was built from it: that is the builder's word, unless the user
   builds it too. For Horda's own part there is a check without a build: its Python is installed as
   source, so the installed files can be compared with the commit's. Qt, qtermwidget and fzf are
-  binaries, as they are from Fedora, but with another builder to trust.
+  binaries there, as they are from Fedora, but with another builder to trust.
 - **An update can run before it is read,** as a software centre may install it by itself.
   `flatpak mask` holds an app's updates back, and the README would have to say so.
 - Building it from the checkout keeps today's order, read and then run.
 - The promise "Reviewable before it runs" and `D_reviewable` allow such a build (owner, 2026-12-23).
   The Flatpak is then the way to use Horda, and the checkout the way to develop it, in a VM; both
   stay supported, and the README has to say so. The pure Python packages, pyte, wcwidth and jeepney,
-  and PyYAML would come from their release archives by hash, against "nothing from PyPI" in letter
-  if not in spirit.
+  and PyYAML come from their release archives by hash, against "nothing from PyPI" in letter if not
+  in spirit. fzf is built from its source, with each of its Go modules by hash.
 
 ## Chromium is ours to ship
 
@@ -122,8 +125,9 @@ syncs to Qt's Chromium 140 branch, and one brings back a fix for CVE-2026-125350
 is exploited in the wild. So Fedora's packages are ahead today, and Flathub's far ahead of Ubuntu's.
 The README's advice to choose Fedora stays.
 
-`Q_rebuilds`: what tells that a BaseApp moved, and builds Horda anew? A scheduled CI job could;
-nobody looking for weeks is what would hurt.
+The owner makes a release every so often (owner, 2026-12-23), so no job watches the BaseApps:
+`flatpak/release.sh` updates them and builds Horda anew, also when nothing of Horda's changed. How
+old Chromium's fixes are is then how long ago the last release was, on top of the table above.
 
 ## Where to hand it out
 
@@ -202,16 +206,9 @@ To look at, as the VMs couldn't tell:
 - **A bell's notification,** and whether a click on it shows the tab.
 - **A wake from a suspend:** do the connections come back at once?
 - **Links,** which go through the portal to the normal browser, and an app's at a port of Horda's.
-- **Files:** what the right pane shows, as the home is empty there; it answers `Q_files`.
+- **Files:** whether `~/Downloads` is enough, and whether what the pane says in the home is clear.
 - **The icon and the focus** in GNOME, where it is called Horda (Flatpak).
 - **The toast on the page's sandbox** comes once a run. That is the known gap, not a new one.
-
-## Open questions
-
-- `Q_rebuilds`: above.
-- `Q_files`: Files gets `~/Downloads` (owner, 2026-12-23); the user can add others with
-  `flatpak override`. The pane has to say why the home looks empty.
-- `Q_x11`: Wayland alone, or X11 as a fallback, which lets a program watch the other X11 windows?
 
 ## Sources (2026-12-22)
 

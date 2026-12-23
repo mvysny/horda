@@ -1,0 +1,122 @@
+# Horda as a Flatpak: design/ideas/flatpak.md says why each permission is there. Every source is
+# named by its hash. `build.sh` builds it, `release.sh` names a newer Horda in it.
+id: io.github.mvysny.Horda
+branch: stable
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+sdk-extensions: [org.freedesktop.Sdk.Extension.golang]
+base: io.qt.PySide.BaseApp
+base-version: '6.11'
+command: horda
+separate-locales: false
+build-options:
+  env:
+    BASEAPP_DISABLE_NUMPY: '1'
+cleanup-commands:
+  - /app/cleanup-BaseApp.sh
+cleanup: [/include, /lib/cmake, /lib/pkgconfig, /share/cmake]
+finish-args:
+  # The boxes, over ssh. Nothing of ~/.ssh and no agent: Horda has a key of its own.
+  - --share=network
+  # Wayland alone: with X11, a page that broke out could watch and type into the other windows.
+  - --socket=wayland
+  - --device=dri
+  # What Files copies to and from; the user adds others with `flatpak override`.
+  - --filesystem=xdg-download
+  - --talk-name=org.freedesktop.Notifications
+  - --system-talk-name=org.freedesktop.login1
+  # Python is the browser process, so Qt doesn't find it by itself.
+  - --env=QTWEBENGINEPROCESS_PATH=/app/bin/QtWebEngineProcess
+modules:
+  - name: lxqt-build-tools
+    buildsystem: cmake-ninja
+    builddir: true
+    cleanup: ['*']
+    sources:
+      - type: git
+        url: https://github.com/lxqt/lxqt-build-tools.git
+        tag: '2.5.0'
+        commit: ca90f9b0c5eedc3ab89d4031811dff833392bf3b
+  - name: qtermwidget
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts: [-DCMAKE_BUILD_TYPE=Release]
+    sources:
+      - type: git
+        url: https://github.com/lxqt/qtermwidget.git
+        tag: '2.5.0'
+        commit: 9b88d2659dbaeb297ff9a90debb76e5a5016209b
+  - name: fzf
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/golang/bin
+      env:
+        # Its modules are the files of fzf-modules.json; Go checks each against fzf's go.sum too.
+        GOPROXY: file:///run/build/fzf/goproxy
+        GOSUMDB: 'off'
+        GOTOOLCHAIN: local
+        CGO_ENABLED: '0'
+    build-commands:
+      - go build -trimpath -ldflags "-s -w -X main.version=0.76.0 -X main.revision=flatpak" -o fzf
+      - install -Dm755 fzf /app/bin/fzf
+      - install -Dm644 LICENSE /app/share/licenses/fzf/LICENSE
+    sources:
+      - type: git
+        url: https://github.com/junegunn/fzf.git
+        tag: v0.76.0
+        commit: 96b2a98076a60bfd837fff21ffa57ca4c671c3ef
+      - fzf-modules.json
+  # Python alone, so they are copied as they are, with no pip; PyYAML without its libyaml.
+  - name: python-packages
+    buildsystem: simple
+    build-commands:
+      - |
+        site=$(python3 -c 'import sys; print("/app/lib/python%d.%d/site-packages" % sys.version_info[:2])')
+        mkdir -p "$site"
+        cp -r pyte/pyte wcwidth/wcwidth jeepney/jeepney pyyaml/lib/yaml "$site"
+    sources:
+      - type: archive
+        url: https://files.pythonhosted.org/packages/ab/ab/b599762933eba04de7dc5b31ae083112a6c9a9db15b01d3109ad797559d9/pyte-0.8.2.tar.gz
+        sha256: 5af970e843fa96a97149d64e170c984721f20e52227a2f57f0a54207f08f083f
+        dest: pyte
+      - type: archive
+        url: https://files.pythonhosted.org/packages/26/a7/47de4acf6d05145685a9c8ac9de666af935a1cf491197e8add76d4c4f21d/wcwidth-0.9.6.tar.gz
+        sha256: 17ed780897b9dcc95eb71324425b2bc0500a6f4d4f2461db6ac4fd212daa3f3c
+        dest: wcwidth
+      - type: archive
+        url: https://files.pythonhosted.org/packages/7b/6f/357efd7602486741aa73ffc0617fb310a29b588ed0fd69c2399acbb85b0c/jeepney-0.9.0.tar.gz
+        sha256: cf0e9e845622b81e4a28df94c40345400256ec608d0e55bb8a3feaa9163f5732
+        dest: jeepney
+      - type: archive
+        url: https://files.pythonhosted.org/packages/e8/84/61687654a726c5a28b92f74c70745ee9bf769167e0222135399fe183abbe/pyyaml-6.0.5.tar.gz
+        sha256: 0a4ff1cc504d5eb9d6b29df2b701379809d9a98a6d30c09a0ae135feb9b3b5f4
+        dest: pyyaml
+  # As its source, so that what is installed can be compared with the commit.
+  - name: horda
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/share/horda
+      - cp -r bin horda LICENSE /app/share/horda/
+      - install -Dm755 horda.sh /app/bin/horda
+      - install -Dm644 horda/ui/icon.svg /app/share/icons/hicolor/scalable/apps/${FLATPAK_ID}.svg
+      - install -Dm644 horda.desktop /app/share/applications/${FLATPAK_ID}.desktop
+    sources:
+      - type: git
+        url: https://github.com/mvysny/horda.git
+        commit: f1d7dea4c0e34ecc18b57c3e0f45fd3eb3f1b66b
+        disable-submodules: true  # the Gateway, which only a box and the tests need
+      - type: script
+        dest-filename: horda.sh
+        commands:
+          - exec python3 /app/share/horda/bin/horda "$@"
+      - type: inline
+        dest-filename: horda.desktop
+        contents: |
+          [Desktop Entry]
+          Type=Application
+          Name=Horda (Flatpak)
+          Comment=Your projects as tabs, whichever VM they live in
+          Exec=horda
+          Icon=io.github.mvysny.Horda
+          Categories=Development;

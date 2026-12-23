@@ -258,6 +258,7 @@ class Pane(QWidget):
         self._held: list[Entry] = []
         self._hidden = True
         """Whether hidden files show."""
+        self._note = ""
         self._home = b""
         self._colour: str | None = None
         self._active = False
@@ -343,9 +344,11 @@ class Pane(QWidget):
         """Under the list, until the next folder comes, or a mark."""
         self._said.setText(text)
 
-    def show_folder(self, folder: bytes, held: list[Entry], cursor: bytes | None = None) -> None:
+    def show_folder(
+        self, folder: bytes, held: list[Entry], cursor: bytes | None = None, note: str = ""
+    ) -> None:
         """What the folder holds now, with the cursor on this name, or where it was if the folder
-        was shown already. Its marks stay, then."""
+        was shown already. Its marks stay, then. `note` is said under the list beside the count."""
         same = folder == self.folder
         row = self.list.currentIndex().row() if same else 0
         if cursor is None and same and self.current is not None:
@@ -353,6 +356,7 @@ class Pane(QWidget):
         marked = self._entries.marked if same else set()
         self.folder = folder
         self._held = held
+        self._note = note
         self._path.say(self.where)
         self._fill(cursor, row, marked)
 
@@ -432,7 +436,8 @@ class Pane(QWidget):
             self.say(f"{len(marked)} of {here} marked, {size}")
             return
         hidden = len(self._held) - here
-        self.say(many(here, "entry", "entries") + (f", {hidden} hidden" if hidden else ""))
+        said = many(here, "entry", "entries") + (f", {hidden} hidden" if hidden else "")
+        self.say(f"{said}. {self._note}" if self._note else said)
 
     def _style(self) -> None:
         """The bar in the colour, deeper where the keys are, and with a line under it; only an

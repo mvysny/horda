@@ -14,7 +14,7 @@ from PySide6.QtCore import QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QIcon, QKeyEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from horda import process, shell, state, wake
+from horda import flatpak, process, shell, state, wake
 from horda.boxes import VM
 from horda.copying import Answer, Choice, Job, Progress, Stopped, TooMany
 from horda.files import (
@@ -309,7 +309,8 @@ class FilesTab(QWidget):
         def came(found: tuple[bytes, list[Entry]]) -> None:
             if asked != self._asked[pane]:
                 return
-            pane.show_folder(*found, cursor)
+            note = "" if pane.remote else flatpak.hides(found[0])
+            pane.show_folder(*found, cursor, note)
             if not pane.remote:
                 self._keep(found[0])
 

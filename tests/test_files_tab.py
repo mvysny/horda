@@ -12,7 +12,7 @@ from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import QApplication, QPushButton
 
-from horda import state
+from horda import flatpak, state
 from horda.ui.cover import Question, Underway, Viewer
 from horda.ui.files_pane import Pane
 from horda.ui.files_tab import FilesTab
@@ -355,6 +355,36 @@ def test_f3_shows_text_and_refuses_what_is_binary(boxes, open_window, desktop, c
     wait_until(lambda: "b.bin is binary" in card(window))
     desktop.press("Enter")
     wait_until(lambda: card(window) == "")
+
+
+def test_in_a_flatpak_this_computer_s_pane_says_why_the_home_looks_empty(
+    boxes, open_window, desktop, code_server, tmp_path, monkeypatch, state_path
+):
+    code_server(boxes.vm("tower", "web", "work/shop"))
+    home = tmp_path / "me"
+    (home / "Downloads").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setattr(flatpak, "ID", "io.github.mvysny.Horda")
+    monkeypatch.setattr(flatpak, "INFO", tmp_path / "flatpak-info")
+    shared = "xdg-download;~/music:ro;!~/secret;xdg-config/kdeglobals:ro;"
+    flatpak.INFO.write_text(f"[Context]\nfilesystems={shared}\n")
+    state.update(state_path, lambda saved: replace(saved, files_here=str(home)))
+    window = open_window()
+    tab = open_shop(window, desktop)
+    said = "1 entry. A Flatpak sees only ~/Downloads, ~/music here"
+    assert said in labels(window)
+    # In a folder that is shared there is nothing to say.
+    desktop.press("Tab")
+    put_on(tab.right, "Downloads/")
+    desktop.press("Enter")
+    wait_until(lambda: tab.right.where == "~/Downloads")
+    assert "A Flatpak" not in labels(window)
+    # Nor with all of the home shared, as the user may.
+    flatpak.INFO.write_text("[Context]\nfilesystems=xdg-download;home;\n")
+    desktop.press("Backspace")
+    wait_until(lambda: tab.right.where == "~")
+    assert "A Flatpak" not in labels(window)
 
 
 def test_a_terminal_and_code_server_open_where_the_vm_s_pane_is(
