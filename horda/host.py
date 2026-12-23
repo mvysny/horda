@@ -63,7 +63,7 @@ class Host(Protocol):
         ...
 
 
-# Each run of mypy sees one of them, as on that system alone: bin/check runs it for both.
+# Each run of mypy sees one of them, as on that system alone: tests/check runs it for both.
 if sys.platform == "darwin":
     from horda.mac import Mac as _ThisComputer
 else:

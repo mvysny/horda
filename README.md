@@ -446,10 +446,10 @@ Then, the first line once in each checkout, as the tests run the real Gateway:
 
 ```
 git submodule update --init
-bin/check
+tests/check
 ```
 
-`bin/check` runs the tests, the type checker, the linter and the doc checks; CI runs the same, on
+`tests/check` runs the tests, the type checker, the linter and the doc checks; CI runs the same, on
 Fedora and on Ubuntu. Ubuntu has no ruff, so there it skips the linter, which CI's Fedora runs. The
 tests need no VM, no `virsh` and no screen: they open the real window on a headless GNOME compositor
 and press real keys. Some log in with the real ssh, to an sshd that they start for themselves, with

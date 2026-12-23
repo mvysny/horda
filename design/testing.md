@@ -1,7 +1,7 @@
 # Testing
 
 Where Horda is checked, how the tests leave the user's own things alone, and what the tests'
-surroundings lack that a desktop has: what running `bin/check`, the tests, pictures of the
+surroundings lack that a desktop has: what running `tests/check`, the tests, pictures of the
 window and the test VMs has taught. Why the tests
 drive the real window is a convention in `AGENTS.md`; what one test or helper does is its doc
 comment; what Qt or another upstream does in general is `research.md`'s. No slugs: cite a section
@@ -13,7 +13,7 @@ by its heading.
 
 - **On the developer's own computer, Fedora Workstation 45 or later, or Ubuntu 26.04;** any other
   is unsupported. The README's "Develop" has the packages of each. The owner's call, 2026-12-17.
-- **Ubuntu packages no ruff:** there `bin/check` skips the lint and the format check, and says so;
+- **Ubuntu packages no ruff:** there `tests/check` skips the lint and the format check, and says so;
   CI's Fedora job runs them.
 - **The versions differ from CI's:** Ubuntu 26.04 has Qt 6.10, Fedora 45 Qt 6.12, and older mypy,
   mutter, tmux, pytest and pyte. What passes here may fail there, and the other way. The owner

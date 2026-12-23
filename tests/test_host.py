@@ -18,7 +18,7 @@ print(type(HOST).__name__)
 
 
 def test_a_mac_loads_nothing_that_linux_alone_has():
-    """mypy, as bin/check runs it as on a Mac, finds a call that only Linux has; this finds a
+    """mypy, as tests/check runs it as on a Mac, finds a call that only Linux has; this finds a
     module that only Linux has, such as jeepney, loaded with the window."""
     loaded = subprocess.run(
         [sys.executable, "-c", AS_ON_A_MAC], cwd=CHECKOUT, capture_output=True, text=True

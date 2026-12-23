@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ ! -e gateway/horda-gateway ]; then
-    echo "bin/check: gateway/ is empty, and the tests need it: git submodule update --init" >&2
+    echo "tests/check: gateway/ is empty, and the tests need it: git submodule update --init" >&2
     exit 1
 fi
 python3 -m pytest -q
@@ -14,6 +14,6 @@ if command -v ruff >/dev/null; then
     ruff format --check . bin/horda tests/testbed
 else
     # Ubuntu packages no ruff: CI's Fedora job checks the style. See design/testing.md.
-    echo "bin/check: no ruff here, so no lint and no format check; CI's Fedora job runs them" >&2
+    echo "tests/check: no ruff here, so no lint and no format check; CI's Fedora job runs them" >&2
 fi
 design/verify_design_tripwires.sh
