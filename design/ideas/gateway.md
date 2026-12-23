@@ -305,13 +305,32 @@ Not tried: a real network between the Client and the box, days of use, a box wit
 each filtered port adds to the check, and the switch that lets a VM through whose network isn't
 clean.
 
-## Next
+## The plan (owner, 2026-12-23)
 
-1. The owner reads `gateway/`.
-2. The Client over it: the commands leave `boxes.py`, and `localhost` takes the place of `virsh`
-   here.
-3. The README's setup, and the Flatpak without the agent and `~/.ssh`.
-4. Its own repository.
+The Client's port is the test of whether the protocol has all it needs, so it comes before any review
+or split.
+
+1. **The Client moves onto the Gateway,** all of it, tried on `bin/vms`' `gateway`. On the branch
+   `gateway-client`: the Client then needs the Gateway on every box, and the owner's own gets it last,
+   so on master their everyday Horda would stop. In steps, each of which works on the testbed:
+   1. the Client's own key, and adding a box with its fingerprint;
+   2. the boxes and their VMs, start and shutdown;
+   3. what runs in a VM: the search, terminals, Files, worktrees;
+   4. ports: code-server and the apps' pages;
+   5. the old ways go: `virsh` here, the agent and `~/.ssh`, the preferences' switch for a network
+      that isn't clean;
+   6. the README's setup, and what the Flatpak shares.
+
+   Horda's own tests, which have stand-ins for boxes, move to the real Gateway script along the way.
+   The Gateway is then **feature complete.**
+2. **An agent reviews the Gateway here,** a fresh one, not the one that wrote it: it gets the code and
+   the promises, not the writer's conclusions, and tries to break it on the testbed too. What it finds
+   is fixed and tried there again.
+3. **The Gateway gets its own repository,** on GitHub, and the owner reviews it there in full. The
+   Client's tests then need a Gateway of a known version: how it is pinned is decided then.
+4. **The owner puts it on their own box,** and the branch is merged. The Gateway is **stable** only
+   once it has run there for a while: a real network, many VMs and long use may still ask for a
+   change.
 
 ## For v2
 
