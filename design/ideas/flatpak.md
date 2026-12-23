@@ -219,6 +219,9 @@ To look at, as the VMs couldn't tell:
 - **Files:** whether `~/Downloads` is enough, and whether what the pane says in the home is clear.
 - **The icon and the focus** in GNOME, where it is called Horda (Flatpak).
 - **The toast on the page's sandbox** comes once a run. That is the known gap, not a new one.
+- **"Mesa: The provided filesystem timestamp for the cache is bogus!"** on stderr is harmless: Flatpak
+  dates every file of a runtime to 1970, which Mesa refuses as its driver's date, so it keeps no
+  compiled shaders on disk and compiles them anew at each start. Nothing of Horda's to fix.
 
 ## Sources (2026-12-22)
 
