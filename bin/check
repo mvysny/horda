@@ -10,8 +10,8 @@ python3 -m pytest -q
 python3 -m mypy
 python3 -m mypy --platform darwin  # horda.mac, and no call that only Linux has: D_host
 if command -v ruff >/dev/null; then
-    ruff check . bin/horda bin/testbed
-    ruff format --check . bin/horda bin/testbed
+    ruff check . bin/horda tests/testbed
+    ruff format --check . bin/horda tests/testbed
 else
     # Ubuntu packages no ruff: CI's Fedora job checks the style. See design/testing.md.
     echo "bin/check: no ruff here, so no lint and no format check; CI's Fedora job runs them" >&2

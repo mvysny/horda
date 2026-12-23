@@ -459,11 +459,11 @@ have folders of their own.
 To see Horda at work on a computer without a screen, such as a VM:
 
 ```
-bin/testbed type=shop wait="web on tower" press=Enter wait=Outline shot=/tmp/editor.png
+tests/testbed type=shop wait="web on tower" press=Enter wait=Outline shot=/tmp/editor.png
 ```
 
 It takes this computer for the VM `web`, with your own folders and the code-server that runs here,
-and saves a picture. `bin/testbed --help` has the other steps.
+and saves a picture. `tests/testbed --help` has the other steps.
 
 ## License
 

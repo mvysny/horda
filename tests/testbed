@@ -14,7 +14,7 @@ steps, done in order:
   shot=FILE    save a picture of the window as a PNG
 
 example:
-  bin/testbed type=shop wait="web on tower" press=Enter wait=Outline shot=/tmp/editor.png
+  tests/testbed type=shop wait="web on tower" press=Enter wait=Outline shot=/tmp/editor.png
 """
 
 import argparse

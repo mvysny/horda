@@ -30,7 +30,7 @@ by its heading.
   ssh sessions too. CI's containers have no PackageKit. A test that gives a login shell a PATH of
   its own puts `gettext` on it.
 - **Runs at the same time don't disturb each other,** such as the gate, another agent's tests and
-  `bin/testbed`: each has its own compositor, buses and tmux, and its stand-in VMs their own ports
+  `tests/testbed`: each has its own compositor, buses and tmux, and its stand-in VMs their own ports
   (`tests.boxes.Boxes.vm`). Until 2026-12-18 every run's first VM had the same port, 25133, and one
   of two runs failed at a page that never came, its tab saying that the port is taken.
 - **No long `--basetemp`:** the stand-in VMs are folders in it, and where a test waits for what `pwd`
@@ -157,7 +157,7 @@ test waited, in a copy of the checkout, before changing anything.
   and natively on Ubuntu AppArmor refuses the tests' `python3` the namespaces
   (`R_qt_webengine_sandbox`). Every code tab would say so in a toast, so `tests/conftest.py` sets
   `HORDA_DANGEROUSLY_SKIP_SANDBOX_CHECK=1`, and only the tests of the check take it away.
-  `bin/testbed` sets it too, unless it is set to 0 already.
+  `tests/testbed` sets it too, unless it is set to 0 already.
 - **The pointer, after it rested on a code page:** in the headless mutter, Qt then stops following
   it, so a window test that points after one that hovered a page fails, every time in that order.
   Not flaky, and still open: such a test runs alone, or before the page-hovering ones.
@@ -165,7 +165,7 @@ test waited, in a copy of the checkout, before changing anything.
 ## Pictures and mockups
 
 - **The real window:** a throwaway test that calls `tests.window.save_png`, in the container's
-  copy. Not `bin/testbed`: it opens the code-server of this computer, and what it types lands in
+  copy. Not `tests/testbed`: it opens the code-server of this computer, and what it types lands in
   real files.
 - **A proposal:** drawn offscreen from Horda's own widgets and style sheets rather than in HTML,
   on any host with PySide6, as the owner picks from such sheets: today's real `TitleBar` above the
