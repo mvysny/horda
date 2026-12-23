@@ -1,32 +1,38 @@
-# A gateway on each box
+# The Gateway: a script on each box
 
-A small program on each box, the gateway, is all that Horda reaches there. It does five things and
-nothing else, and it, not Horda, logs in to the VMs:
+Horda becomes two programs, always called by these names here:
+
+- **the Client** is the app with the window, on the user's computer;
+- **the Gateway** is a small script on each box, all that the Client reaches there. It does five
+  things and nothing else, and it, not the Client, logs in to the VMs.
 
 ```
-today:    Horda ──login──> box
-          Horda ──login to each VM, through the box──> VM
+today:   Horda ──login──> box
+         Horda ──login to each VM, through the box──> VM
 
-gateway:  Horda ──one login──> box ──the box's own key──> its VMs
+then:    Client ──ssh as horda, the Client's key──> sshd on the box
+                                                     └─ Gateway: checks the request, does it, exits
+                                                          ├─ virsh: report, start, shutdown
+                                                          └─ ssh to the VM, the box's key: run, port
 ```
 
 Tried on 2026-12-23, see "The trial"; nothing of it is built. It began as a box that holds Horda to
-a few commands, and became the gateway in talking it over (owner, 2026-12-23).
+a few commands, and became the Gateway in talking it over (owner, 2026-12-23).
 
 ## Why
 
-- **Our own bugs are the threat,** more than a Horda taken over by a page or a terminal (owner).
+- **Our own bugs are the threat,** more than a Client taken over by a page or a terminal (owner).
   Horda logs in to a box as the user, who may do anything there, and it sends `rm -rf` to VMs
-  (`horda/copying.py`). Sent to the box by mistake, the gateway refuses it.
-- **Keys become simple.** Horda has one key, and each VM accepts one, its box's. A new computer is
-  one line on each box and nothing in the VMs. Fewer keys in fewer places are fewer that slip to
+  (`horda/copying.py`). Sent to the box by mistake, the Gateway refuses it.
+- **Keys become simple.** The Client has one key, and each VM accepts one, its box's. A new computer
+  is one line on each box and nothing in the VMs. Fewer keys in fewer places are fewer that slip to
   where they shouldn't be.
-- **It splits the problem.** The gateway changes rarely and with care; Horda, the client, can take
-  on more for the user's comfort.
+- **It splits the problem.** The Gateway changes rarely and with care; the Client can take on more
+  for the user's comfort.
 
 ## Decided (owner, 2026-12-23)
 
-- **Every box needs the gateway.** One way to reach a box, so none that is seldom used and rots.
+- **Every box needs the Gateway.** One way to reach a box, so none that is seldom used and rots.
 - **Over ssh, not HTTPS:** see "Why not".
 - **A user `horda` on the box,** not the user's own login.
 - **This computer is a box like any other,** over ssh to `localhost`. A unix socket is for v2.
@@ -34,33 +40,89 @@ a few commands, and became the gateway in talking it over (owner, 2026-12-23).
 - **The box may read the traffic to its VMs:** it has their disks and memory anyway.
 - **Any port of a VM's own `127.0.0.1` may be asked for,** with no list of allowed ones.
 - **Safe first, quick later,** where the two pull apart.
+- **JSON between the programs, TOML for what a person writes.** See "The protocol", "The config".
+- **The box's admin decides about VMs whose network isn't clean,** in the Gateway's config, not the
+  Client.
+- **The Client asks the user to accept a box's key,** and keeps it itself: see "Adding a box".
+- **A box is a host and a port, no jump host.** Tailscale is the way to one that is far away.
 - **A repository of its own, later.** It starts in this one, in `gateway/`: see "Where it lives".
-- **Horda runs in two ways, both supported:** from its checkout in a development VM, where an agent
-  drives it to see a change work, and as a Flatpak for use (`flatpak.md`).
+- **The Client runs in two ways, both supported:** from its checkout in a development VM, where an
+  agent drives it to see a change work, and as a Flatpak for use (`flatpak.md`).
 
-## What it does
+## The protocol
 
-| Request | |
+The request is ssh's command. What the Gateway itself says is JSON, one object to a line, on stdout:
+
+| Request | On stdout |
 |---|---|
-| `report` | its version, then the box's report every two seconds, as `REPORT_COMMAND` today |
-| `start <uuid>` | starts the VM |
-| `shutdown <uuid>` | asks the VM to shut down |
-| `run <uuid> <command>` | runs the command in the VM, with a terminal if ssh was asked for one |
-| `port <uuid> <port>` | passes bytes to and from a port of the VM's own `127.0.0.1` |
+| `report` | an object every two seconds, until the Client hangs up |
+| `start <uuid>` | one object; a VM that runs already is no error |
+| `shutdown <uuid>` | one object, once the VM is asked, not once it is off; one that is off is no error |
+| `run <uuid> <command>` | one object, then what the command prints |
+| `port <uuid> <port>` | one object, then the bytes of that port of the VM's own `127.0.0.1` |
 
-- One Python file, on the standard library alone, run with `python3 -I`.
-- Each request has to match one regular expression as a whole, with `re.fullmatch`. `grep -x` checks
-  line by line, so a second line would slip through.
-- It starts programs from lists of arguments, with no shell on the box. The command of `run` is one
-  argument to the ssh that logs in to the VM. The gateway doesn't look into it: the VM is where
-  Horda may do anything.
-- It names `qemu:///system` itself, so the README's `uri_default` step goes away. A user's own
+```
+{"ok": true}
+{"error": "NETWORK_NOT_CLEAN", "message": "phone has no clean-traffic filter"}
+{"version": 1, "vms": [{"uuid": "…", "name": "web", "state": "running", "cpu_time": 81230000000}],
+ "cores": 8, "cpu_busy": 5120, "cpu_total": 90210, "memory_used": …, "memory_total": …, "uptime": …}
+```
+
+(The last is one line too.)
+
+- **The exit status is 0 for OK, and anything else for an error,** which has a code, a constant that
+  the Client may act on, and a message, for the user to read. A code that the Client doesn't know is
+  an error like any other, with its message.
+- **The codes:** `BAD_REQUEST`, `NO_SUCH_VM`, `VM_NOT_RUNNING`, `NETWORK_NOT_CLEAN`,
+  `VM_UNREACHABLE`, which may still be booting, so the Client tries again, `VM_REFUSED_LOGIN`,
+  `LIBVIRT_ERROR`, `CONFIG_ERROR` and `INTERNAL_ERROR`.
+- **The first line of `run` and `port` is always the Gateway's,** so a VM can't pass its own output
+  off as an error of the Gateway's. A status or stderr alone couldn't tell: the command may exit
+  with any status and print anything. The line comes once the connection to the VM is up, and after
+  it the status and stderr are the command's.
+- **With a terminal, `run` has no such line,** as the user would see it: an error is its message, as
+  plain text.
+- **The Client never sees `virsh`'s own output,** so its wording can change without the Client. What
+  `boxes.py` reads today moves to the Gateway.
+- **Each request has to match one regular expression as a whole,** with `re.fullmatch`. `grep -x`
+  checks line by line, so a second line would slip through.
+- **No request has an address in it.** The Gateway finds the VM by its UUID.
+- **Files needs no request of its own:** it is a `run` of the VM's `sftp-server`.
+
+## The Gateway
+
+- **One Python file,** on the standard library alone, run with `python3 -I`. sshd starts it for each
+  request; in between, at most ssh's own connections to the VMs stay.
+- **It starts programs from lists of arguments, with no shell on the box.** The command of `run` is
+  one argument to the ssh that logs in to the VM. The Gateway doesn't look into it: the VM is where
+  the Client may do anything.
+- **It names `qemu:///system` itself,** so the README's `uri_default` step goes away. A user's own
   session, such as GNOME Boxes', isn't seen.
-- No request has an address in it. The gateway finds the VM by its UUID.
+- **Which VM answers** (`D_vm_keys`): it checks the network, `boxes.parse_network` as it is today,
+  and connects to the filter's IP right after.
+- **A VM's key isn't checked,** as today: where the network is clean, only the VM can answer at its
+  address. Nobody is asked to accept one.
+
+### The config
+
+`/etc/horda-gateway.toml`, root's, read at each request with Python's own `tomllib`:
+
+```
+# The user that the Gateway logs in as in the VMs.
+login = "alice"
+
+# Whether to connect to a VM that another VM could pose as. False when left out.
+allow_unclean_network = false
+
+[vm.phone]
+login = "fedora"
+```
+
+A file that is missing, broken or has a key that the Gateway doesn't know refuses every request with
+`CONFIG_ERROR`: a mistyped setting mustn't pass for its default. False is stricter than Horda today,
+which connects unless its preferences say otherwise, so the README has to say so.
 
 ## On the box
-
-sshd starts it for each request; in between, at most its connections to the VMs stay.
 
 ```
 Match User horda
@@ -70,68 +132,73 @@ Match User horda
   DisableForwarding yes
 ```
 
-- **It ties down the account, not a key,** so whichever key gets in, the gateway is what runs. With
+- **It ties down the account, not a key,** so whichever key gets in, the Gateway is what runs. With
   `command=` before one key of the user's own `authorized_keys`, one wrong option of ssh's would
   offer another key and get a shell, and nobody would notice.
-- **Horda always logs in as `horda`,** given in one place (`ssh._to_box`), and a box is no longer
-  added as `user@tower`.
-- **The program, sshd's file and the list of keys are root's,** so the gateway can't change them.
-- **Horda's key goes into that list only, never into the user's own `authorized_keys`,** where it
-  would open the user's account. So the setup writes the list, not the user by hand.
-- `horda` has to be in the group `libvirt`, which is as good as root. So the program is the wall;
-  the user of its own keeps smaller mistakes from the user's files and from `sudo`.
+- **The Client always logs in as `horda`,** given in one place (`ssh._to_box`), and a box is no
+  longer added as `user@tower`.
+- **The script, its config, sshd's file and the list of keys are root's,** so the Gateway can't
+  change them.
+- **The list has the public key of each computer that runs a Client,** a line each. The private ones
+  never leave those computers. A Client's key goes into that list only, never into the user's own
+  `authorized_keys`, where it would open the user's account. So the setup writes the list, not the
+  user by hand.
+- `horda` has to be in the group `libvirt`, which is as good as root. So the script is the wall; the
+  user of its own keeps smaller mistakes from the user's files and from `sudo`.
+- **Tailscale's own ssh server has to be off on the box** (`tailscale set --ssh=false`). Where it is
+  on, it takes port 22 of the Tailscale address, and neither sshd's file nor the list of keys counts
+  there (tailscale.com/docs/features/tailscale-ssh, 2026-12-23), so nothing would hold `horda` to
+  the Gateway. The setup should look, and refuse.
 
-**The setup** is a short script in the checkout, run once with `sudo`, with Horda's public key as
-its argument. It makes the user, the box's key for its VMs and sshd's file, and prints the public
-key that the VMs have to accept.
+**The setup** is a short script in the checkout, run once with `sudo`, with the Client's public key
+and the login in the VMs as its arguments. It makes the user, the box's key for its VMs, the config
+and sshd's file. It prints the public key that the VMs have to accept, and the fingerprint of the
+box's own key.
 
-**Horda never hands out the gateway or its setup.** It says "tower's gateway is version 1, this
-needs 2", and the user takes the new one from where it can be read. A Horda that was taken over
-could show another program to paste; a hash that Horda checks proves nothing for the same reason.
+**The Client never hands out the Gateway or its setup.** It says "tower's Gateway is version 1, this
+needs 2", and the user takes the new one from where it can be read. A Client that was taken over
+could show another script to paste; a hash that the Client checks proves nothing for the same
+reason.
 
-## Into a VM
+## Adding a box
 
-- **The login name** is set once per box, at the setup. A VM that needs another, such as `fedora` in
-  a cloud image, has it in `horda`'s own `~/.ssh/config` on the box. Horda sends no name.
-- **Which VM answers** (`D_vm_keys`): `boxes.parse_network` moves to the gateway, which checks the
-  network and connects to the filter's IP right after. The switch that refuses a VM whose network
-  isn't clean moves too, from Horda's preferences to a file on the box: a rule that the box keeps,
-  not one that Horda has to ask for.
-- **A VM's key isn't checked,** as today: where the network is clean, only the VM can answer at its
-  address. Nobody is asked to accept one.
+The user gives a host, and a port if it isn't 22. The Client shows the fingerprint of the key that
+it got, beside the words "the setup on the box printed this", and the user says yes or no, or pastes
+the printed one, and the Client compares. It keeps the key in its own state, so neither
+`~/.ssh/known_hosts` nor `~/.ssh/config` is read. A key that changes later is refused, and the
+window says so, with no button that accepts it at once: the user removes the box and adds it again.
 
 ## What protects what
 
 | Protected | From | By |
 |---|---|---|
-| the box | Horda's bugs, or a Horda taken over | the gateway |
+| the box | the Client's bugs, or a Client taken over | the Gateway |
 | the user's computer | the same, and what VMs send | the Flatpak |
-| VMs from each other | one posing as another | the gateway's check of the network |
-| what is in the VMs | Horda's bugs | Horda's own care alone |
+| VMs from each other | one posing as another | the Gateway's check of the network |
+| what is in the VMs | the Client's bugs | the Client's own care alone |
 
-So "whatever comes from a VM is untrusted" stays an invariant of Horda's, and so does care with what
-it deletes in one. Horda's key opens every VM of its boxes.
+So "whatever comes from a VM is untrusted" stays an invariant of the Client's, and so does care with
+what it deletes in one. The Client's key opens every VM of its boxes.
 
-**A Horda in a development VM has a key of its own, and no real box accepts it:** an agent drives
-it, and on a real box it would open every VM. It gets a test gateway, on a box that has only test
-VMs or a stand-in for `virsh`.
+**A Client in a development VM has a key of its own, and no real box accepts it:** an agent drives
+it, and on a real box it would open every VM. It gets `bin/vms`' `gateway` (`design/testing.md`).
 
 ## Where it lives
 
 - **In `gateway/`, for now,** with tests of its own, and it imports nothing of `horda/`. The
-  requests will change often until it works, and one commit then changes both sides.
+  protocol will change often until it works, and one commit then changes both sides.
 - **In a repository of its own from the first version that is installed for real.** An agent at work
-  on Horda then can't change it in passing, and the user reads each of its diffs.
-- **That repository owns the protocol,** with the version that `report` says. Horda knows which ones
-  it speaks, and its tests run against a real gateway.
-- An older gateway should go on working with something missing in the window, not fail. Between
+  on the Client then can't change it in passing, and the user reads each of its diffs.
+- **That repository owns the protocol,** with the version that `report` says. The Client knows which
+  ones it speaks, and its tests run against a real Gateway.
+- An older Gateway should go on working with something missing in the window, not fail. Between
   2026-12-14 and 2026-12-18 `REPORT_COMMAND` changed twice, both times for a CPU meter.
 
 ## The trial (2026-12-23)
 
-`gateway/horda-gateway` and `gateway/90-horda.conf`, beside this file, first on the Ubuntu 26.04 VM of
-`bin/vms` as the box (OpenSSH 10.2p1), with a stand-in for `virsh`, and the Fedora 45 VM behind it,
-with a real code-server 4.151.0. It works, and the page is as quick as today.
+`gateway/horda-gateway` and `gateway/90-horda.conf`, beside this file, first on the Ubuntu 26.04 VM
+of `bin/vms` as the box (OpenSSH 10.2p1), with a stand-in for `virsh`, and the Fedora 45 VM behind
+it, with a real code-server 4.151.0. It works, and the page is as quick as today.
 
 **The account holds.** Refused: a shell, with a terminal or without, any other command, a request
 with more after it or a second line, SFTP and scp, `-W`, `-L` to a unix socket that every user may
@@ -165,60 +232,62 @@ The page had at most 6 connections open at once.
   connects by itself. So the network is checked at each request, not only at the first.
 - **Files needs no sixth request:** `sftp -D` works over a `run` that starts whichever of Fedora's
   and Ubuntu's `sftp-server` is there.
-- **Horda listens itself for a page,** with one `port` for each connection. ssh's own forwarding to
-  a socket that the gateway makes would also reach libvirt's socket, which `horda` may use.
+- **The Client listens itself for a page,** with one `port` for each connection. ssh's own
+  forwarding to a socket that the Gateway makes would also reach libvirt's socket, which `horda` may
+  use.
 - When the VM's network went away, a request took 19 s to fail, and the next one after worked.
 
 ### On Fedora, with a real libvirt
 
 The same day, on `bin/vms`' `gateway` (`design/testing.md`): Fedora 45 with SELinux enforcing, and
-two VMs inside it. `gateway/setup` puts the program there, which now has the check of the network,
+two VMs inside it. `gateway/setup` puts the script there, which now has the check of the network,
 `boxes.parse_network` as it is.
 
 - **SELinux has nothing against it:** no denial in the audit log, and no rule or label of ours.
 - **The main refusals are the same,** and `start` and `shutdown` work on real VMs.
 - **The check holds against a real attack.** With its filter on, `android` couldn't take `flow`'s
   address. With the filter taken away it did: four of five logins from the box to that address
-  landed on `android`. The gateway refused `flow` all the while and named `android`, and worked
+  landed on `android`. The Gateway refused `flow` all the while and named `android`, and worked
   again once the filter was back.
 - **The number of `virsh` is what costs.** With one for each question a request took 0.6-0.7 s, with
-  two in all 0.25-0.5 s, each start of `virsh` being some 50 ms there. The VMs run two levels deep, so
-  these don't compare with the table above.
-- **The state comes first:** a VM that is off has no port on the bridge, so the check alone said that
-  another VM could pose as it.
-- A VM that still boots is `No route to host` or a timeout of ssh's 5 s, then the gateway's line.
+  two in all 0.25-0.5 s, each start of `virsh` being some 50 ms there. The VMs run two levels deep,
+  so these don't compare with the table above.
+- **The state comes first:** a VM that is off has no port on the bridge, so the check alone said
+  that another VM could pose as it.
+- A VM that still boots is `No route to host` or a timeout of ssh's 5 s, then the Gateway's line.
 
-Not tried: a real network between Horda and the box, days of use, a box with many VMs, where each
-filtered port adds to the check, and the switch that lets a VM through whose network isn't clean.
+Not tried: a real network between the Client and the box, days of use, a box with many VMs, where
+each filtered port adds to the check, and the switch that lets a VM through whose network isn't
+clean.
 
 ## Open questions
 
-- `Q_sessions`: the box's limit is raised in the `Match` block, but the VM's own `MaxSessions`, 10,
-  now counts every `run` of every tab, as they share one connection. Beyond it ssh connects by
-  itself and prints `Session open refused by peer`, which must not reach a terminal. A `port`
-  doesn't count.
-- `Q_errors`: how does Horda tell the gateway's own refusal, such as a VM that is off, from a
-  command that failed in the VM? In the trial both are a line on stderr and a status, 1 for a
-  refusal.
-- `Q_key`: does Horda make its key itself, in its state folder, for the checkout and the Flatpak
-  alike? Leaning to yes: then it needs neither the user's agent nor `~/.ssh`, and there is one way.
-- `Q_box_key`: ssh has to know the box's key, and Horda never accepts one by itself. The setup could
-  print it, for the user to paste into Horda as they add the box. That would spare `known_hosts`.
-- `Q_ssh_config`: without `~/.ssh/config`, how does a box behind a jump host get added?
+Each has an answer that is leaned to; the owner has seen them and said nothing against them.
+
+- `Q_sessions`: what of a VM's `MaxSessions`, 10, which counts every `run` on the connection that
+  they share? Beyond it ssh connects by itself and prints `Session open refused by peer`, which must
+  not reach a terminal. Leaning to a login of its own for each terminal, a little slower to open,
+  and one connection for the short commands. Not tried. A `port` doesn't count.
+- `Q_key`: which key does the Client use? Leaning to one that it makes itself at its first start, in
+  its state folder, for the checkout and the Flatpak alike: then it needs neither the user's agent
+  nor `~/.ssh`, and there is one way.
+- `Q_log`: does the Gateway log? Leaning to each start, shutdown and refusal, to the system's
+  journal, and never the text of a `run`, which may hold a secret.
 
 ## Next
 
 1. `gateway/`, with its setup and its tests.
-2. Horda over it: the commands leave `boxes.py`, and `localhost` takes the place of `virsh` here.
+2. The Client over it: the commands leave `boxes.py`, and `localhost` takes the place of `virsh`
+   here.
 3. The README's setup, and the Flatpak without the agent and `~/.ssh`.
 4. Its own repository.
 
 ## For v2
 
-- A unix socket for this computer's own VMs: systemd starts the same program for each connection,
+- A unix socket for this computer's own VMs: systemd starts the same script for each connection,
   with the user's home hidden from it. No sshd is needed then.
 - Which VMs a key may open, and more than one user.
-- The gateway remembers each VM's key, by UUID. Where the network is clean, a new key replaces the
+- The Gateway remembers each VM's key, by UUID. Where the network is clean, a new key replaces the
   old one; where it isn't, a changed one is refused. Nobody is asked, and `horda` has a `~/.ssh` of
   its own to keep them in, which `D_vm_keys` had against it.
 
@@ -226,9 +295,9 @@ filtered port adds to the check, and the switch that lets a VM through whose net
 
 - **A daemon over HTTPS:** it would do the same five things, but the login, the certificates, the
   terminals and many streams at once would be ours to write, on the network and with a right as good
-  as root's. sshd has them all. It would be worth it for a Horda in a plain browser or on a phone.
-- **A gateway that only connects,** with Horda's own login to each VM inside: it holds Horda to a
-  few commands just as well, but leaves a key of every computer in every VM.
+  as root's. sshd has them all. It would be worth it for a Client in a plain browser or on a phone.
+- **A Gateway that only connects,** with the Client's own login to each VM inside: it holds the
+  Client to a few commands just as well, but leaves a key of every computer in every VM.
 - **Cockpit:** a login there is a whole session, with a terminal and files, so it holds nothing
   back.
 - **Flatpak's `org.freedesktop.Flatpak`,** which starts programs on the host: any program, so no
