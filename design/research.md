@@ -671,16 +671,6 @@ What the checks of `R_libvirt_spoofing` took, on the VMs of `bin/vms`, both on `
 - With `StrictHostKeyChecking=no` and `/dev/null` as the first `UserKnownHostsFile`, ssh reads no later one: it logs in to a machine whose key another file has under the name, and at `LogLevel=ERROR` prints nothing, neither the "REMOTE HOST IDENTIFICATION HAS CHANGED" warning nor that it added the key. **[verified 2026-12-15, OpenSSH 10.2p1]**
 - `UpdateHostKeys`, on unless `UserKnownHostsFile` or `VerifyHostKeyDNS` is set, adds the other keys that the machine offers after the login to `UserKnownHostsFile`, if its key was found there and not in `GlobalKnownHostsFile`. **[docs, ssh_config(5), OpenSSH 10.2p1]**
 
-## R_ssh_forward — What does ssh do with the forwards in `~/.ssh/config`, and how else does a port get added?
-
-- With `ExitOnForwardFailure=yes`, a `LocalForward` of the config whose port is taken ends ssh, with `bind [127.0.0.1]:<port>: Address already in use`, as a `-L` of the command line would. **[verified 2026-12-14, OpenSSH 10.6p1]**
-- `ClearAllForwardings=yes` drops the `-L` of the command line too. **[docs, ssh_config(5)]**
-- A `LocalForward` without an address doesn't fail when only `127.0.0.1` has its port taken. **[verified 2026-12-14, same]**
-- `ssh -F none -S <socket> -O forward -L <forward> -- <any>` adds a port to a connection that was started with `-M -S <socket>`, also one with `ClearAllForwardings=yes`. It ends with 0 once ssh listens there, and with 255 and `Port forwarding failed` if the port is taken. **[verified 2026-12-14, same]**
-- A master that is killed leaves its control socket behind. **[verified 2026-12-14, same]**
-- `RemoteCommand` in the config breaks a command given on the command line, and `RequestTTY force` gives a terminal without one here, which ends each line with a carriage return; `-o RemoteCommand=none` and `-T` on the command line win over both. **[verified 2026-12-14, same]**
-- With `StrictHostKeyChecking=no` and another key known under the name, ssh prints its "REMOTE HOST IDENTIFICATION HAS CHANGED" warning, even with `LogLevel=ERROR`, and logs in. It drops the `-L` of the command line, and with `ExitOnForwardFailure=yes` ends, but a port added afterwards with `-O forward` works. **[verified 2026-12-15, OpenSSH 10.2p1]**
-
 ## R_ssh_escape — What does ssh make of a `~` in what it gets to send?
 
 - With a terminal, a `~` right after a newline is ssh's own: `~.` ends the connection, `~C` opens ssh's command line. **[docs, ssh(1); verified 2026-12-14, OpenSSH 10.6p1]**

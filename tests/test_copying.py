@@ -35,10 +35,14 @@ from tests.sshd import SFTP_SERVER
 ODD = [b"shop & co", b"it's $HOME `id`", b"two\nlines\n", b"\xff not utf-8", b"-rf", b" lead"]
 
 
+GREETING = """echo '{"ok": true}'"""
+"""As the Gateway lets Horda through to the VM."""
+
+
 def here_as_vm(first: str = "") -> There:
     """With `first`, what its shells do before anything else, such as to set a limit."""
-    server = ["sh", "-c", f"{first} exec {SFTP_SERVER}"]
-    vm = There(server, lambda command: ["sh", "-c", f"{first} {command}"])
+    server = ["sh", "-c", f"{GREETING}; {first} exec {SFTP_SERVER}"]
+    vm = There(server, lambda command: ["sh", "-c", f"{GREETING}; {first} {command}"])
     vm.open()
     return vm
 
@@ -537,6 +541,7 @@ def lying(*answers: bytes) -> There:
     taken by the number of the request it answers."""
     script = (
         "import sys, struct\n"
+        "print('{}', flush=True)\n"  # the Gateway's own line
         "def read():\n"
         "    size = sys.stdin.buffer.read(4)\n"
         "    return sys.stdin.buffer.read(struct.unpack('>I', size)[0]) if size else sys.exit()\n"
@@ -593,7 +598,10 @@ def test_an_answer_that_makes_no_sense_ends_the_connection(answer):
 
 
 def test_says_so_when_a_login_shell_prints_before_the_server():
-    vm = There(["sh", "-c", f"echo Welcome to web; exec {SFTP_SERVER}"], lambda command: ["false"])
+    vm = There(
+        ["sh", "-c", f"{GREETING}; echo Welcome to web; exec {SFTP_SERVER}"],
+        lambda command: ["false"],
+    )
     with pytest.raises(Lost, match="bashrc"):
         vm.open()
 

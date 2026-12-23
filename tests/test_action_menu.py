@@ -29,6 +29,7 @@ from tests.window import (
     searched,
     tab,
     tab_order,
+    takes_keys,
     terminal,
     titles,
 )
@@ -45,7 +46,7 @@ def in_preferences(window: Window) -> bool:
 def test_alt_t_shows_under_the_tab_what_can_be_done_there_with_its_keys(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_menu(window, desktop)
     assert menu(window) == [
@@ -92,7 +93,7 @@ def test_alt_t_shows_under_the_tab_what_can_be_done_there_with_its_keys(
 def test_a_right_click_shows_the_tab_and_the_menu_under_it(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api", "work/docs"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api", "work/docs"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api", "docs")
     click(window, desktop, tab(window, "api"), "right")
@@ -118,7 +119,7 @@ def test_a_right_click_shows_the_tab_and_the_menu_under_it(
     click(window, desktop, tab(window, "docs"))
     wait_until(lambda: page(window) == "/home/work/docs:")
     click(window, desktop, tab(window, "shop"))
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
 
@@ -126,7 +127,7 @@ def test_a_right_click_shows_the_tab_and_the_menu_under_it(
 def test_a_key_in_the_menu_does_its_action_with_alt_or_without(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+2")
@@ -149,7 +150,7 @@ def test_a_key_in_the_menu_does_its_action_with_alt_or_without(
 def test_t_in_the_menu_opens_a_terminal_and_alt_i_there_goes_back_to_the_page(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -169,7 +170,7 @@ def test_t_in_the_menu_opens_a_terminal_and_alt_i_there_goes_back_to_the_page(
 
 def test_p_in_the_menu_closes_every_tab_of_the_project(boxes, open_window, desktop, code_server):
     """Each as its x does: a terminal asks first if something other than its shell runs."""
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
@@ -190,7 +191,7 @@ def test_p_in_the_menu_closes_every_tab_of_the_project(boxes, open_window, deskt
 def test_t_in_the_menu_on_projects_opens_a_terminal_at_the_row_that_has_the_focus(
     boxes, open_window, desktop
 ):
-    boxes.vm("local", "web", "work/shop")
+    boxes.vm("tower", "web", "work/shop")
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
     desktop.press("Down")
@@ -215,7 +216,7 @@ def test_c_and_i_in_the_menu_on_projects_open_the_folder_whose_row_has_the_focus
     boxes, open_window, desktop, code_server
 ):
     """Without its code-server's tab first, so that no IDE starts before the user wants one."""
-    code_server(boxes.vm("local", "web", "work/shop", claude=True))
+    code_server(boxes.vm("tower", "web", "work/shop", claude=True))
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
 
@@ -250,12 +251,12 @@ def test_c_and_i_in_the_menu_on_projects_open_the_folder_whose_row_has_the_focus
 def test_c_on_a_recent_folder_starts_its_vm_and_i_from_there_waits_with_it(
     boxes, open_window, desktop, code_server, state_path
 ):
-    web = boxes.vm("local", "web", "work/shop", state="off", claude=True)
+    web = boxes.vm("tower", "web", "work/shop", state="off", claude=True)
     code_server(web)
-    uuid = (web / "uuid").read_text().strip()
-    state.update(state_path, lambda saved: replace(saved, recent=[Opened(uuid, "work/shop")]))
+    vm = f"{(web / 'uuid').read_text().strip()}@tower"
+    state.update(state_path, lambda saved: replace(saved, recent=[Opened(vm, "work/shop")]))
     window = open_window()
-    wait_until(lambda: rows(window).get("shop") == "~/work/shop · off [web]")
+    wait_until(lambda: rows(window).get("shop") == "~/work/shop · off [web on tower]")
     desktop.press("Tab")
     wait_until(lambda: focus() is row(window, "shop"), instead=focus)
     from_menu(window, desktop, "c")
@@ -269,7 +270,7 @@ def test_c_on_a_recent_folder_starts_its_vm_and_i_from_there_waits_with_it(
 def test_horda_keys_in_the_menu_close_it_and_do_what_they_do_elsewhere(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -294,7 +295,7 @@ def test_alt_t_twice_opens_a_terminal_as_alt_t_and_then_t_does(
 ):
     """Alt may stay held; where no terminal can open, as in the search, it only closes the menu.
     T held as the menu opens, its repeats pick nothing."""
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_menu(window, desktop)
     desktop.press("Alt+t")
@@ -318,7 +319,7 @@ def test_alt_t_twice_opens_a_terminal_as_alt_t_and_then_t_does(
 def test_enter_picks_a_line_and_the_menu_opens_the_preferences(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     # On Projects, the first line that can be picked is the preferences'.
     open_menu(window, desktop)

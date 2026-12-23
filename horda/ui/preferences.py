@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
 
 from horda.first_tab import FirstTab, Kind
 from horda.gpu import Gpu
-from horda.guard import Guard
 from horda.host import HOST, Notices
 from horda.state import StateError
 from horda.tab_keys import TabKeys
@@ -87,13 +86,6 @@ CRITICAL_DETAIL = (
     " leaves full screen."
 )
 
-ONLY_CLEAN = "Connect only to VMs that no other VM can pose as"
-
-ONLY_CLEAN_DETAIL = (
-    "Needs libvirt's clean-traffic filter with a fixed IP on every VM of the box's network;"
-    " virtui's health check adds it."
-)
-
 QTERMWIDGET = "Draw terminals with qtermwidget"
 
 QTERMWIDGET_DETAIL = (
@@ -122,7 +114,6 @@ class Preferences(QDialog):
     def __init__(
         self,
         style: TerminalStyle,
-        guard: Guard,
         gpu: Gpu,
         tab_keys: TabKeys,
         drawing: TerminalDrawing,
@@ -137,7 +128,7 @@ class Preferences(QDialog):
         terminal = TerminalPage(style)
         tabs = QTabWidget()
         tabs.addTab(terminal, "Terminal")
-        general = GeneralPage(guard, gpu, tab_keys, drawing, notices, first_tab)
+        general = GeneralPage(gpu, tab_keys, drawing, notices, first_tab)
         # As high as its texts need, which a QTabWidget doesn't ask, and cuts them off.
         scrolled = QScrollArea()
         scrolled.setWidget(general)
@@ -288,20 +279,17 @@ class _Sample(TerminalView):
 class GeneralPage(QWidget):
     """What a project opens with, see horda.first_tab; which keys go between the tabs, see
     horda.tab_keys; whether a bell shows a notification, and a critical one, see horda.notices;
-    whether Horda connects to a VM whose network lets another VM pose as it, see horda.guard;
     whether qtermwidget draws the terminals, see horda.terminal_drawing; and whether Qt WebEngine
     draws the pages with the GPU, see horda.gpu.
 
     What a project opens with counts from the next one on, the keys from the next key on, the
-    notifications from the next bell on, the VMs from the next connection on, the terminals from the
-    next one on, the GPU from Horda's next start. If the state file can't keep one, the page says so
-    under it; if qtermwidget isn't there, why. Whether the notification is critical can be changed
-    only while there is one.
+    notifications from the next bell on, the terminals from the next one on, the GPU from Horda's
+    next start. If the state file can't keep one, the page says so under it; if qtermwidget isn't
+    there, why. Whether the notification is critical can be changed only while there is one.
     """
 
     def __init__(
         self,
-        guard: Guard,
         gpu: Gpu,
         tab_keys: TabKeys,
         drawing: TerminalDrawing,
@@ -327,9 +315,6 @@ class GeneralPage(QWidget):
         page.addWidget(noticed)
         page.addWidget(critical)
         page.addWidget(heading("Advanced"))
-        page.addWidget(
-            _Switch(ONLY_CLEAN, ONLY_CLEAN_DETAIL, guard.only_clean, guard.set_only_clean, lost)
-        )
         drawn = drawing.use_qtermwidget
         page.addWidget(_Switch(QTERMWIDGET, QTERMWIDGET_DETAIL, drawing.qtermwidget, drawn, lost))
         missing = qtermwidget.problem()

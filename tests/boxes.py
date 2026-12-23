@@ -25,8 +25,7 @@ _TOOLS = (  # noqa: SIM905
 
 @dataclass
 class Boxes:
-    """The box `local` is this computer, once it has virsh. Each VM has a tmux server of its own,
-    never the one of whoever runs the tests."""
+    """Each VM has a tmux server of its own, never the one of whoever runs the tests."""
 
     root: Path
     bin: Path
@@ -36,13 +35,14 @@ class Boxes:
 
     def box(self, host: str) -> Path:
         folder = self.root / host
-        if host == "local" and not folder.exists():
-            for tool in ("virsh", "ip"):
-                (self.bin / tool).symlink_to(_BIN / "on_box" / tool)
         folder.mkdir(parents=True, exist_ok=True)
-        if host != "local":
-            self.gateway(host)
+        self.gateway(host)
         return folder
+
+    @property
+    def hosts(self) -> list[str]:
+        """The boxes so far."""
+        return sorted(each.name for each in self.root.glob("*/"))
 
     def gateway(self, host: str) -> Path:
         """The real Gateway of the box, run as sshd would, with the request in its environment. Its
@@ -196,7 +196,6 @@ def make(folder: Path, setenv: Callable[[str, str], None]) -> Boxes:
         (tools / tool).symlink_to(real)
     (tools / "ssh").symlink_to(_BIN / "ssh")
     setenv("PATH", str(tools))
-    setenv("PATH_ON_BOX", f"{_BIN / 'on_box'}:{tools}")
     setenv("FAKE_BOXES", str(folder / "boxes"))
     short = Path(tempfile.mkdtemp(prefix="horda-tmux-"))
     setenv("FAKE_GATEWAYS", str(short / "g"))

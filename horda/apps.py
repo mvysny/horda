@@ -9,11 +9,7 @@ from urllib.parse import urlsplit
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 
-from horda import ssh, way
-from horda.boxes import VM
 from horda.code_server import app_port, can_listen
-from horda.gateway import Keys
-from horda.guard import Guard
 from horda.way import Way
 
 
@@ -21,9 +17,9 @@ from horda.way import Way
 class _App:
     """The forward of an app's port in the VM to one on this computer."""
 
-    here: int = 0
-    """The port on this computer; 0 while the VM is being found."""
-    stop: Callable[[], None] = lambda: None
+    here: int
+    """The port on this computer."""
+    stop: Callable[[], None]
     ready: bool = False
     """Whether the port leads there yet."""
 
@@ -34,15 +30,12 @@ class Apps:
     or until the VM is lost; the next link forwards it again. See D_app_ports.
     """
 
-    def __init__(self, vm: VM, guard: Guard, keys: Keys) -> None:
-        self.vm = vm
-        self._guard = guard
-        self._keys = keys
+    def __init__(self, way: Way) -> None:
+        self.vm = way.vm
+        self._way = way
         self._holders = 0
         self._apps: dict[int, _App] = {}
         """The forwards, by the app's port in the VM."""
-        self._round = 0
-        """Counted up when the last tab lets go: what is under way for an earlier one is dropped."""
 
     def hold(self) -> Callable[[], None]:
         """Keeps the forwards until what this returns is called."""
@@ -56,7 +49,6 @@ class Apps:
             let_go = True
             self._holders -= 1
             if self._holders == 0:
-                self._round += 1
                 for app in self._apps.values():
                     app.stop()
                 self._apps.clear()
@@ -82,30 +74,6 @@ class Apps:
             if app.ready:
                 at(app.here)
             return
-        self._apps[port] = _App()
-        this_round = self._round
-
-        def found(there: Way) -> None:
-            if this_round == self._round:
-                self._dig(there, port, at, failed)
-
-        def not_found(problem: str) -> None:
-            if this_round == self._round:
-                del self._apps[port]
-                failed(problem)
-
-        # Anew for each app, through the box's connection, as a VM's network may have changed
-        # since a tab connected (D_shared_connections).
-        way.find(self.vm, self._keys, self._guard.only_clean, found, not_found)
-
-    def _dig(
-        self,
-        there: Way,
-        port: int,
-        at: Callable[[int], None],
-        failed: Callable[[str], None],
-    ) -> None:
-        """Leads a port of Horda's to the app's, and calls `at` with it once it does."""
 
         def ready(here: int) -> None:
             self._apps[port] = replace(self._apps[port], ready=True)
@@ -116,13 +84,10 @@ class Apps:
             if not self._apps.pop(port).ready:
                 failed(reason)
 
-        base = ssh.control(self.vm.id)
-        control = base.with_name(f"{base.name}-{port}")
         try:
             here = app_port(self.vm, port, can_listen)
-            stop = there.dig(here, "localhost", port, control, ready, ended)
-        except (ValueError, OSError) as e:
-            del self._apps[port]
+            stop = self._way.dig(here, "localhost", port, ready, ended)
+        except ValueError as e:
             failed(str(e))
             return
         self._apps[port] = _App(here, stop)

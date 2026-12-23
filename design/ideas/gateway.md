@@ -111,8 +111,8 @@ The request is ssh's command. What the Gateway itself says is JSON, one object t
   the Client may do anything.
 - **It names `qemu:///system` itself,** so the README's `uri_default` step goes away. A user's own
   session, such as GNOME Boxes', isn't seen.
-- **Which VM answers** (`D_vm_keys`): it checks the network, `boxes.parse_network` as it is today,
-  and connects to the filter's IP right after.
+- **Which VM answers** (`D_vm_keys`): it checks the network, and connects to the filter's IP
+  right after.
 - **A VM's key isn't checked,** as today: where the network is clean, only the VM can answer at its
   address. Nobody is asked to accept one.
 
@@ -316,13 +316,13 @@ or split.
    `gateway-client`: the Client then needs the Gateway on every box, and the owner's own gets it last,
    so on master their everyday Horda would stop. In steps, each of which works on the testbed:
    1. the Client's own key, and adding a box with its fingerprint: done;
-   2. the boxes and their VMs, start and shutdown: done, but for this computer's own, which goes on
-      with `virsh` until step 5;
+   2. the boxes and their VMs, start and shutdown: done;
    3. what runs in a VM: the search, terminals, Files, worktrees: done;
    4. ports: code-server and the apps' pages: done. A program of the Client's listens for them
       (`horda/listen.py`), and a page stays over a connection that drops for up to 30 seconds;
    5. the old ways go: `virsh` here, the agent and `~/.ssh`, the preferences' switch for a network
-      that isn't clean;
+      that isn't clean: done. A VM of this computer keeps its colour, its port and its place in Recent
+      once `localhost` is added;
    6. the README's setup, and what the Flatpak shares.
 
    Horda's own tests, which have stand-ins for boxes, move to the real Gateway script along the way.

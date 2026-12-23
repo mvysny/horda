@@ -41,14 +41,14 @@ def test_sends_plain_text_one_for_each_tab_and_takes_them_back(state_path, notif
     problems: list[str] = []
     clicks: list[str] = []
     notices = Notices(state_path, APP_ID, problems.append)
-    notices.send("shop", "Fix <b>cart</b> & more", "web · ~/R&D <x>", clicks.append)
+    notices.send("shop", "Fix <b>cart</b> & more", "web on tower · ~/R&D <x>", clicks.append)
     wait_until(lambda: notification_server.shown)
     shown = notification_server.only()
     # The body is markup to GNOME, the title never is: R_gnome_notifications.
     assert (shown.app, shown.title, shown.body) == (
         "Horda",
         "Fix <b>cart</b> & more",
-        "web · ~/R&amp;D &lt;x&gt;",
+        "web on tower · ~/R&amp;D &lt;x&gt;",
     )
     assert shown.hints == {"desktop-entry": ("s", APP_ID), "urgency": ("y", 1)}
     assert shown.actions[0] == "default"
@@ -96,7 +96,7 @@ def test_a_critical_one_is_kept_and_counts_from_the_next(state_path, notificatio
 def test_a_bell_while_another_app_has_the_focus_shows_a_notification_until_horda_has_it(
     boxes, open_window, desktop, code_server, notification_server
 ):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -113,7 +113,7 @@ def test_a_bell_while_another_app_has_the_focus_shows_a_notification_until_horda
     ring(boxes, vm)
     wait_until(lambda: notification_server.shown)
     shown = notification_server.only()
-    assert (shown.title, shown.body) == ("Fix <b>cart</b>", "web · ~/work/shop")
+    assert (shown.title, shown.body) == ("Fix <b>cart</b>", "web on tower · ~/work/shop")
     assert shown.hints == {"desktop-entry": ("s", APP_ID), "urgency": ("y", 1)}
     # However often it rang, one.
     ring(boxes, vm)
@@ -129,7 +129,7 @@ def test_a_bell_while_another_app_has_the_focus_shows_a_notification_until_horda
 def test_a_bell_rung_while_the_connection_was_lost_shows_a_notification_once_it_is_back(
     boxes, open_window, desktop, code_server, notification_server
 ):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -145,7 +145,7 @@ def test_a_bell_rung_while_the_connection_was_lost_shows_a_notification_once_it_
     assert (notification_server.sent, ringing(window)) == (0, [])
     (vm / "refuses-login").unlink()
     wait_until(lambda: notification_server.shown, 20)
-    assert notification_server.only().body == "web · ~/work/shop"
+    assert notification_server.only().body == "web on tower · ~/work/shop"
     assert ringing(window) == [">_ shop"]
     other.close()
     wait_until(lambda: has_keys(window))
@@ -156,7 +156,7 @@ def test_a_click_on_the_notification_shows_its_tab_and_asks_for_the_focus_with_i
     boxes, open_window, desktop, code_server, notification_server, monkeypatch
 ):
     monkeypatch.delenv(TOKEN, raising=False)
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -184,7 +184,7 @@ def test_a_click_on_the_notification_shows_its_tab_and_asks_for_the_focus_with_i
 def test_the_switches_count_from_the_next_bell_and_are_kept(
     boxes, open_window, desktop, code_server, notification_server, state_path
 ):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     switch = preferences_switch(window, desktop, preferences.CRITICAL)
@@ -230,7 +230,7 @@ def test_the_switches_count_from_the_next_bell_and_are_kept(
 
 def test_says_once_why_a_bell_shows_no_notification(boxes, open_window, desktop, code_server):
     """The tests' bus has no notification server, nor starts one."""
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)

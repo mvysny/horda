@@ -87,18 +87,10 @@ much to keep up.
 
 ## VMs on this computer
 
-Horda runs `virsh` here through `sh`, so the bundle needs libvirt's client, built from source, and
-the socket in `/run/libvirt`, as virt-manager's Flatpak has both. Without `virsh`, `boxes.has_virsh`
-leaves this computer out, and boxes over ssh work as ever.
-
-`Q_local_vms`: shared by default, or only once the user allows it with `flatpak override`? By
-default, the most common setup works at once, and the Flatpak isolates nobody. Leaning to the
-override: the README can then say what it costs, at the moment it is paid.
-
-Or neither, which the owner chose on 2026-12-23: this computer is the box `localhost`, over ssh,
-with nothing of libvirt in the bundle. An ordinary login there would bypass the sandbox altogether,
-so it goes through the Gateway, which does five things and no more: `gateway.md`. `Q_local_vms` then
-falls away, and so do the shared `~/.ssh` files and the agent, as the Client makes a key of its own.
+This computer is the box `localhost`, over ssh (owner, 2026-12-23), so nothing of libvirt is in the
+bundle. An ordinary login there would bypass the sandbox altogether, so it goes through the Gateway,
+which does five things and no more: `gateway.md`. Neither `~/.ssh` nor the agent is shared, as Horda
+has a key of its own.
 
 ## What the hash proves
 

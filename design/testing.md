@@ -105,6 +105,8 @@ test waited, in a copy of the checkout, before changing anything.
 - `test_connects_again_after_the_connection_ended`, of Files: natively on Ubuntu, once in two full
   runs on 2026-12-23, three parts side by side: Files was open, and the window hadn't the keyboard
   back from Alt+T's menu 10 s later. Not in three runs of it alone.
+  With every test's VMs behind a Gateway, which takes more of the processor, so did 3 of 668 the
+  same day, three parts side by side; `open_menu` in `tests/window.py` now waits for the page.
 - `test_the_recent_matches_come_first_and_not_again_after_them`: natively on Ubuntu, once in 6
   full runs on 2026-12-17, beside a gate in a container.
 - `test_a_page_asks_nobody_while_ssh_is_down`: once in those 6, something connected to the test's

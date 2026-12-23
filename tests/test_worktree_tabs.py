@@ -27,6 +27,7 @@ from tests.window import (
     prompted,
     rows,
     tab_order,
+    takes_keys,
     terminal,
     toasts,
     widgets,
@@ -39,7 +40,7 @@ FIX = "/home/work/shop/.claude/worktrees/fix:"
 @pytest.fixture
 def vm(boxes, code_server) -> Path:
     """web, with the repository `work/shop` and the folder `work/api`."""
-    vm = boxes.vm("local", "web", "work/api/.git")
+    vm = boxes.vm("tower", "web", "work/api/.git")
     boxes.repository(vm, "work/shop")
     code_server(vm)
     return vm
@@ -66,7 +67,7 @@ def cut_off(window: Window) -> list[str]:
 
 def open_shop(window: Window, desktop: Desktop) -> None:
     open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:" and loaded(window))
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
 
 
 def ask(window: Window, desktop: Desktop, key: str) -> None:

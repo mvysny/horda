@@ -16,11 +16,9 @@ from urllib.parse import parse_qs, quote, urlsplit
 import yaml
 from PySide6.QtCore import QTimer
 
-from horda import process, ssh, way
+from horda import process
 from horda.boxes import VM
 from horda.folders import Folder
-from horda.gateway import Keys
-from horda.guard import Guard
 from horda.way import Way
 
 RETRY_SECONDS = 3
@@ -176,11 +174,10 @@ class CodeServer:
     Connects again by itself. Horda doesn't start code-server; it is a service in the VM.
     """
 
-    def __init__(self, vm: VM, port: int, guard: Guard, keys: Keys) -> None:
-        self.vm = vm
+    def __init__(self, way: Way, port: int) -> None:
+        self.vm = way.vm
         self.port = port
-        self._guard = guard
-        self._keys = keys
+        self._way = way
         self.settings: Settings | None = None
         """There once `connected` was true."""
         self.connected = False
@@ -192,10 +189,8 @@ class CodeServer:
         self._retry = QTimer(singleShot=True, interval=RETRY_SECONDS * 1000)
         """Connects again once it fires."""
         self._retry.timeout.connect(self._connect)
-        self._way: Way | None = None
         self._fresh = False
         """Whether `settings` were read for this connection and nobody used them yet."""
-        self._control = ssh.control(vm.id)
 
     @property
     def origin(self) -> str:
@@ -266,7 +261,6 @@ class CodeServer:
             self._fresh = False
             on_read(self.settings)
             return
-        assert self._way is not None
         on_answer = self._unless_stopped(partial(self._read_again, on_read))
         self._way.ask(SETTINGS_COMMAND, on_answer, most=MOST_SETTINGS)
 
@@ -289,8 +283,8 @@ class CodeServer:
 
     def _connect(self) -> None:
         self._attempt += 1
-        found, lost = self._unless_stopped(self._found), self._unless_stopped(self._lost)
-        way.find(self.vm, self._keys, self._guard.only_clean, found, lost)
+        on_answer = self._unless_stopped(self._got_settings)
+        self._way.ask(SETTINGS_COMMAND, on_answer, most=MOST_SETTINGS)
 
     def _unless_stopped(self, callback: Callable[[T], None]) -> Callable[[T], None]:
         """Drops the answer if nobody waits for this attempt any more."""
@@ -302,24 +296,20 @@ class CodeServer:
 
         return call
 
-    def _found(self, there: Way) -> None:
-        on_answer = self._unless_stopped(partial(self._got_settings, there))
-        there.ask(SETTINGS_COMMAND, on_answer, most=MOST_SETTINGS)
-
-    def _got_settings(self, there: Way, answer: process.Answer) -> None:
+    def _got_settings(self, answer: process.Answer) -> None:
         if answer.error is not None:
             self._lost(answer.error)
             return
         try:
             self.settings = parse_settings(answer.output)
-            self._stop = there.dig(
-                self.port, self.settings.host, self.settings.port, self._control,
+            self._stop = self._way.dig(
+                self.port, self.settings.host, self.settings.port,
                 self._unless_stopped(self._forwarded), self._unless_stopped(self._lost),
             )  # fmt: skip
-        except (ValueError, OSError) as e:
+        except ValueError as e:
             self._lost(str(e))
             return
-        self._way, self._fresh = there, True
+        self._fresh = True
 
     def _forwarded(self, port: int) -> None:
         self.connected, self.problem = True, None

@@ -6,9 +6,8 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
 ## Decided (2026-12-20)
 
 - **v1 controls remote Linux boxes only,** each with `virsh` and its VMs, as the README asks of a
-  box today. A Mac user without such a box gets nothing from Horda; that is accepted. No local
-  box on a Mac: `boxes.has_virsh` would find Homebrew's `virsh` if someone installed it, and the
-  box's report would then fail on `/proc/stat`, so v1 should not take the Mac as a box even then.
+  box today. A Mac user without such a box gets nothing from Horda; that is accepted. The Mac
+  itself is no box, as the Gateway needs `/proc`.
 - **v2, if it proves feasible: ssh into VMs that UTM runs on the Mac itself.** UTM has no `virsh`,
   so it needs another way to list, start and shut down its VMs, and to find their addresses:
   UTM's `utmctl`, perhaps. That is research for v2, and an idea file of its own once v1 is done.

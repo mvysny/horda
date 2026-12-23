@@ -37,9 +37,7 @@ from horda.first_tab import FirstTab, Kind
 from horda.folders import Folder
 from horda.gateway import Keys
 from horda.gpu import Gpu
-from horda.guard import Guard
 from horda.host import HOST
-from horda.master import Master
 from horda.opening import File
 from horda.sandbox import Problem
 from horda.shell import MOST_SESSIONS, Program, Session
@@ -63,6 +61,7 @@ from horda.ui.toasts import Toast, Toasts
 from horda.ui.watch import follow_window
 from horda.ui.worktree_dialogs import DeleteWorktree, PickWorktree
 from horda.unique import TOKEN
+from horda.way import Way
 from horda.worktrees import Worktree
 
 ICON = Path(__file__).parent / "icon.svg"
@@ -122,7 +121,6 @@ class Window(QWidget):
         self._state_path = state_path
         self._servers: dict[str, CodeServer] = {}
         self._profiles: dict[str, QWebEngineProfile] = {}
-        self._masters: dict[str, Master] = {}
         self._apps: dict[str, Apps] = {}
         """The connection that each VM's terminals share, by the VM's id."""
         self._menu: ActionMenu | None = None
@@ -167,7 +165,6 @@ class Window(QWidget):
             self._zoom = state.read(state_path).zoom
             self._style = TerminalStyle(state_path, self._restyle)
             self._colours = Colours(state_path, self._paint)
-            self._guard = Guard(state_path)
             self._ssh_keys = Keys(state_path.parent)
             self._gpu = Gpu(state_path)
             self._tab_keys = TabKeys(state_path)
@@ -178,7 +175,6 @@ class Window(QWidget):
             self._projects = ProjectsTab(
                 state_path,
                 self._colours,
-                self._guard,
                 self._ssh_keys,
                 self._open_project,
                 self._found,
@@ -429,11 +425,11 @@ class Window(QWidget):
         problem = None
         if vm.id not in self._servers:
             port, problem = self._port(vm)
-            self._servers[vm.id] = CodeServer(vm, port, self._guard, self._ssh_keys)
+            self._servers[vm.id] = CodeServer(self._way(vm), port)
         tab = CodeTab(
             folder,
             self._servers[vm.id],
-            self._master(vm),
+            self._way(vm),
             self._apps_of(vm),
             partial(self._profile_of, vm),
             lambda opened: self._open_after(tab, opened),
@@ -544,7 +540,7 @@ class Window(QWidget):
         terminal = TerminalTab(
             vm,
             folder,
-            self._master(vm),
+            self._way(vm),
             self._apps_of(vm),
             follow=follow,
             program=program,
@@ -565,12 +561,12 @@ class Window(QWidget):
         if vm.state is State.OTHER:
             self._toasts.say(f"No terminal in {vm.label}: it is {vm.state.value}")
             return
-        master, apps = self._master(vm), self._apps_of(vm)
+        way, apps = self._way(vm), self._apps_of(vm)
         group = Group.of(vm.id, folder)
         terminal = TerminalTab(
             vm,
             folder,
-            master,
+            way,
             apps,
             program=program,
             group=group.folder,
@@ -608,7 +604,7 @@ class Window(QWidget):
             if place is None or not isinstance(shown.group, Group):
                 return
             (vm, folder, follow), group, after = place, shown.group, shown
-        tab = FilesTab(vm, folder, self._master(vm), self._state_path, follow)
+        tab = FilesTab(vm, folder, self._way(vm), self._state_path, follow)
         tab.zoom(self._zoom)
         page = Page(
             tab,
@@ -641,7 +637,7 @@ class Window(QWidget):
             self._open_project(opened)
             self._projects.remember(opened)
 
-        dialog = PickWorktree(self._master(vm), folder, self)
+        dialog = PickWorktree(self._way(vm), folder, self)
         dialog.picked.connect(picked)
         dialog.open()
 
@@ -673,7 +669,7 @@ class Window(QWidget):
             return
         pages = self._tabs.pages_of(group)
         terminals = [page.widget for page in pages if isinstance(page.widget, TerminalTab)]
-        dialog = DeleteWorktree(self._master(vm), worktree, len(pages), terminals, self)
+        dialog = DeleteWorktree(self._way(vm), worktree, len(pages), terminals, self)
         dialog.confirmed.connect(partial(self._delete_now, vm, worktree))
         dialog.open()
 
@@ -689,7 +685,7 @@ class Window(QWidget):
         if worktree is None:
             return
         vm = tab.vm
-        dialog = DeleteWorktree(self._master(vm), worktree, 0, [], self)
+        dialog = DeleteWorktree(self._way(vm), worktree, 0, [], self)
 
         def looked(there: bool) -> None:
             busy = self._menu is not None or QApplication.activeModalWidget() is not None
@@ -720,7 +716,7 @@ class Window(QWidget):
                 said = f"Deleted {name}. Its branch {branch} stays, as git finds it isn't merged"
                 self._toasts.say(said)
 
-        self._master(vm).ask(worktrees.remove_command(worktree, sessions, force), deleted)
+        self._way(vm).ask_sh(worktrees.remove_command(worktree, sessions, force), deleted)
 
     def _open_code(self) -> None:
         """From a terminal or the files, shows its group's code-server, as after its tab was closed,
@@ -820,7 +816,6 @@ class Window(QWidget):
     def _show_preferences(self) -> None:
         shown = Preferences(
             self._style,
-            self._guard,
             self._gpu,
             self._tab_keys,
             self._drawing,
@@ -841,11 +836,11 @@ class Window(QWidget):
         shown = [tab for tab in terminals if isinstance(tab, TerminalTab) and tab.vm.id == vm.id]
         for session in sessions[:MOST_SESSIONS]:
             if not any(tab.shows(session) for tab in shown):
-                master, apps = self._master(vm), self._apps_of(vm)
+                way, apps = self._way(vm), self._apps_of(vm)
                 terminal = TerminalTab(
                     vm,
                     session.folder,
-                    master,
+                    way,
                     apps,
                     listed=session,
                     qtermwidget=self._drawing.qtermwidget,
@@ -865,16 +860,13 @@ class Window(QWidget):
         if problem is not None:
             self._toasts.say(f"Horda can't show every terminal in {vm.label}: {problem}", 0)
 
-    def _master(self, vm: VM) -> Master:
-        """The connection that the VM's terminals share, see D_shared_connections."""
-        if vm.id not in self._masters:
-            self._masters[vm.id] = Master(vm, self._guard, self._ssh_keys)
-        return self._masters[vm.id]
+    def _way(self, vm: VM) -> Way:
+        return Way(vm, self._ssh_keys)
 
     def _apps_of(self, vm: VM) -> Apps:
         """The VM's apps, which its tabs open in the normal browser, see D_app_ports."""
         if vm.id not in self._apps:
-            self._apps[vm.id] = Apps(vm, self._guard, self._ssh_keys)
+            self._apps[vm.id] = Apps(self._way(vm))
         return self._apps[vm.id]
 
     def _restyle(self) -> None:

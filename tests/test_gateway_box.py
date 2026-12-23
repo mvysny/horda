@@ -10,7 +10,7 @@ from horda import gateway, process, ssh
 from horda.boxes import VM, State, at
 from horda.code_server import can_listen
 from horda.gateway import Keys
-from horda.way import ByGateway
+from horda.way import Way
 from tests.desktop import wait_until
 from tests.window import button, fetch, labels, meters, open_folder, page, rows, shown, takes_keys
 
@@ -239,7 +239,7 @@ def test_says_why_an_app_does_not_open_through_the_gateway(
 def test_only_the_vms_own_localhost_is_reached(tmp_path):
     web = VM(at("tower"), "0-web", "web", State.RUNNING)
     with pytest.raises(ValueError, match="bind-addr to 127"):
-        ByGateway(web, Keys(tmp_path)).dig(20001, "10.0.0.7", 8080, tmp_path, print, print)
+        Way(web, Keys(tmp_path)).dig(20001, "10.0.0.7", 8080, print, print)
 
 
 def test_who_refused_whom():

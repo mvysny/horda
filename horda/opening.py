@@ -18,7 +18,7 @@ from pathlib import PurePosixPath
 from urllib.parse import quote
 
 from horda import links, process
-from horda.master import Master
+from horda.way import Way
 
 NO_FILE = 3
 """`find_command`'s exit status when none of the files is there."""
@@ -104,7 +104,7 @@ def parse_found(files: Sequence[File], output: bytes) -> File:
 
 
 def find_window(
-    master: Master,
+    way: Way,
     home: str,
     folder: str,
     found: Callable[[str | None], None],
@@ -134,7 +134,7 @@ def find_window(
             *(_entry(window, shown) for window, shown in hiding.items()),
             _request(_SOCKET, "/delete-session", {"socketPath": marker}),
         ]
-        _curl(master, requests, answered, failed)
+        _curl(way, requests, answered, failed)
 
     def answered(output: str) -> None:
         try:
@@ -159,9 +159,7 @@ def find_window(
     look()
 
 
-def open_files(
-    master: Master, window: str, files: Sequence[File], failed: Callable[[str], None]
-) -> None:
+def open_files(way: Way, window: str, files: Sequence[File], failed: Callable[[str], None]) -> None:
     """Tells the window with this socket to open the files, each at its line, if it has one. It
     says nothing of whether it did: a window whose page is gone answers as any other."""
     addresses = [
@@ -174,7 +172,7 @@ def open_files(
         "forceReuseWindow": True,
         "gotoLineMode": any(file.line is not None for file in files),
     }
-    _curl(master, [_request(window, "/", to_open)], lambda _: None, failed)
+    _curl(way, [_request(window, "/", to_open)], lambda _: None, failed)
 
 
 def _entry(window: str, folder: str | None) -> str:
@@ -227,7 +225,7 @@ def _quoted(text: str) -> str:
 
 
 def _curl(
-    master: Master,
+    way: Way,
     requests: Iterable[str],
     on_output: Callable[[str], None],
     failed: Callable[[str], None],
@@ -241,4 +239,4 @@ def _curl(
             on_output(answer.output.decode(errors="replace"))
 
     config = "\nnext\n".join(requests)
-    master.ask(_CURL, answered, stdin=config.encode(errors="surrogateescape"))
+    way.ask_sh(_CURL, answered, stdin=config.encode(errors="surrogateescape"))

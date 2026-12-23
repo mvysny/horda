@@ -71,21 +71,16 @@ class RealSsh:
         self._folder.mkdir()
         self._sshds: dict[str, subprocess.Popen[bytes]] = {}
         self._ports: dict[str, int] = {}
-        self._config = self._folder / "config"
-        self._config.write_text(_SSH.format(folder=self._folder))
         self._hosts = self._folder / "hosts"
-        """Where each machine is, for Horda's way to a box, which reads no config of the user's."""
+        """Where each machine is."""
         self._hosts.write_text(_SSH.format(folder=self._folder))
         self._make_key("key")
         stand_in = boxes.bin / "ssh"
         stand_in.unlink()  # a link, and writing would go through it
-        # As horda, it reads no config of the user's, but where the machines are, and logs in the
-        # user who runs the tests: sshd can let in nobody else here.
+        # It reads where the machines are, in the place of no config, and logs in the user who runs
+        # the tests in the place of horda: sshd can let in nobody else here.
         stand_in.write_text(
             "#!/bin/bash\n"
-            'if [[ " $* " != *" -l horda "* ]]; then\n'
-            f'  exec {_real("ssh")} -F {self._config} "$@"\n'
-            "fi\n"
             f"options=(-o UserKnownHostsFile={self._folder}/known_hosts)\n"
             "while [ $# -gt 0 ]; do\n"
             '  case "$1 $2" in\n'
@@ -101,7 +96,7 @@ class RealSsh:
 
     def box(self, host: str, known: bool = True) -> None:
         """Lets Horda in to a box, whose key ssh knows unless not `known`."""
-        on_box = {"PATH": f"{os.environ['PATH_ON_BOX']}:/usr/bin", "FAKE_BOX": host}
+        on_box = {"FAKE_BOX": host}
         # It logs in to a VM with the one key that all let in, and at the port of that VM's sshd,
         # which it finds by the UUID in the name of the connection's socket.
         gateway = self._boxes.gateway(host).parent
@@ -134,9 +129,9 @@ class RealSsh:
         `greeting` is sent before the login.
         """
         host = vm.parent.name
-        if host != "local" and host not in self._sshds:
+        if host not in self._sshds:
             self.box(host)
-        key_name = vm.name if host == "local" else f"{vm.name}.{host}"
+        key_name = f"{vm.name}.{host}"
         # The VM's own tmux, also where the VM is this computer, with its owner's tmux.
         tmux = own_tmux(Path((vm / "tmux-dir").read_text()))["TMUX_TMPDIR"]
         environment = {"HOME": home or str(vm / "home"), "TMUX_TMPDIR": tmux}
@@ -150,11 +145,6 @@ class RealSsh:
         anew since."""
         key = self._make_key(f"other-{name}-key")
         self._know(name, key)
-
-    def config(self, text: str) -> None:
-        """Adds to what stands in for ~/.ssh/config, as the user may have written it."""
-        with self._config.open("a") as ssh_config:
-            ssh_config.write(text)
 
     def cut(self, key_name: str) -> None:
         """Ends every connection to a machine, as a crash of it would. It takes new ones."""
@@ -211,10 +201,9 @@ class RealSsh:
             )
             + more
         )
-        for file in (self._config, self._hosts):
-            with file.open("a") as ssh_config:
-                ssh_config.write(f"Host {host}\n  HostName 127.0.0.1\n  Port {port}\n")
-                ssh_config.write(f"  HostKeyAlias {key_name}\n")
+        with self._hosts.open("a") as ssh_config:
+            ssh_config.write(f"Host {host}\n  HostName 127.0.0.1\n  Port {port}\n")
+            ssh_config.write(f"  HostKeyAlias {key_name}\n")
 
         log = self._folder / f"{key_name}-log"
         with log.open("wb") as stderr:

@@ -19,13 +19,14 @@ from tests.window import (
     prompted,
     tab,
     tab_order,
+    takes_keys,
     terminal,
 )
 
 
 def open_shop(window: Window, desktop: Desktop) -> None:
     open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
 
 
 def open_claude(window: Window, desktop: Desktop) -> None:
@@ -48,7 +49,7 @@ def sessions(boxes: Boxes, vm: Path) -> list[str]:
 def test_c_in_the_menu_opens_claude_code_in_the_folder_another_each_time_after_the_tab(
     boxes, open_window, desktop, code_server
 ):
-    vm = boxes.vm("local", "web", "work/shop", claude=True)
+    vm = boxes.vm("tower", "web", "work/shop", claude=True)
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -58,7 +59,7 @@ def test_c_in_the_menu_opens_claude_code_in_the_folder_another_each_time_after_t
     ((folder, mark, pid),) = started(vm)
     assert folder == str(vm / "home/work/shop")
     shown = window.tabs.selected()
-    assert shown is not None and shown.tooltip == "web · ~/work/shop · Claude Code"
+    assert shown is not None and shown.tooltip == "web on tower · ~/work/shop · Claude Code"
     assert shown.icon is claude_icon()
     # Claude Code itself is the session's program, with no shell around it, and the session is
     # marked as Claude Code's.
@@ -82,12 +83,12 @@ def test_c_in_the_menu_opens_claude_code_in_the_folder_another_each_time_after_t
 
 
 def test_says_when_the_vm_has_no_claude_and_tries_again(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
     open_claude(window, desktop)
-    wait_until(lambda: "web has no claude where its login shell looks." in labels(window))
+    wait_until(lambda: "web on tower has no claude where its login shell looks." in labels(window))
     assert tab_order(window) == ["Projects", "shop", "[✳ shop]"]
     assert boxes.tmux_in(vm, "list-sessions") == ""
     boxes.add_program(vm, "claude")
@@ -99,7 +100,7 @@ def test_says_when_the_vm_has_no_claude_and_tries_again(boxes, open_window, desk
 def test_a_claude_code_tab_is_claude_codes_again_once_horda_starts_again(
     boxes, open_window, desktop, code_server
 ):
-    vm = boxes.vm("local", "web", "work/shop", claude=True)
+    vm = boxes.vm("tower", "web", "work/shop", claude=True)
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -116,7 +117,7 @@ def test_a_terminal_has_claude_codes_icon_while_claude_code_says_it_runs_there(
 ):
     """As a Claude Code started by hand does, with OSC 7501; a program's name gives only an icon
     of Horda's own. See D_claude and D_program_status."""
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)

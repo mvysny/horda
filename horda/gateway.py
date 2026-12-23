@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from horda import boxes, process, ssh
+from horda import process, ssh
 from horda.boxes import VM, Box, Report, State
 
 VERSION = 1
@@ -154,6 +154,8 @@ class Keys:
             shared = ssh.through(str(ssh.box_socket(box)))
         options = [
             f'UserKnownHostsFile="{_path(self._known)}"',
+            # Not as -i, which falls back to the user's own keys if there is no such file.
+            f'IdentityFile="{_path(self._private)}"',
             "GlobalKnownHostsFile=/dev/null",
             "StrictHostKeyChecking=yes",
             "UpdateHostKeys=no",
@@ -169,7 +171,7 @@ class Keys:
         return [
             *("ssh", "-F", "none", *shared, "-t" if terminal else "-T", "-e", "none"),
             *(word for option in options for word in ("-o", option)),
-            *("-i", _path(self._private), "-l", USER),
+            *("-l", USER),
             *([] if port is None else ["-p", port]),
             *("--", host, request),
         ]
@@ -289,23 +291,16 @@ _STATES = {"running": State.RUNNING, "off": State.OFF, "other": State.OTHER}
 
 def start(keys: Keys, vm: VM, on_done: Callable[[str | None], None]) -> None:
     """Starts the VM, unless it runs already. `on_done` gets why it didn't, or None."""
-    _power(keys, vm, "start", boxes.start_command(vm), on_done)
+    _power(keys, vm, "start", on_done)
 
 
 def shut_down(keys: Keys, vm: VM, on_done: Callable[[str | None], None]) -> None:
     """Asks the VM's system to shut down, as its power button does, and doesn't wait for it: it
     takes its time, or ignores the request (R_virsh_shutdown). `on_done` as for `start`."""
-    _power(keys, vm, "shutdown", boxes.shutdown_command(vm), on_done)
+    _power(keys, vm, "shutdown", on_done)
 
 
-def _power(
-    keys: Keys, vm: VM, action: str, here: str, on_done: Callable[[str | None], None]
-) -> None:
-    if vm.box.host is None:
-        # This computer has no Gateway yet: design/ideas/gateway.md.
-        process.ask(ssh.on_box(vm.box, here), lambda answer: on_done(answer.error))
-        return
-
+def _power(keys: Keys, vm: VM, action: str, on_done: Callable[[str | None], None]) -> None:
     def answered(answer: process.Answer) -> None:
         line = answer.output.decode(errors="replace").partition("\n")[0]
         if not line and answer.error is not None:
@@ -357,7 +352,6 @@ def refused(box: Box, error: str) -> bool:
 
 def _alias(box: Box) -> str:
     """The name of the box's key: ssh looks for it in lower case (R_ssh_known_hosts)."""
-    assert box.host is not None
     return box.host.lower()
 
 

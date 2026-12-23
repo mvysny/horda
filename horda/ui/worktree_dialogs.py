@@ -16,9 +16,9 @@ from PySide6.QtWidgets import (
 )
 
 from horda import process, worktrees
-from horda.master import Master
 from horda.ui.rows import heading, label
 from horda.ui.terminal_tab import TerminalTab
+from horda.way import Way
 from horda.worktrees import Losses, Project, Worktree
 
 WIDTH = 480
@@ -36,18 +36,18 @@ class PickWorktree(QDialog):
     unless the arrows chose another, and so does a double click. Enter before the VM has answered
     counts once it has.
 
-    `picked` gets the Worktree, once it is there. `folder` is below the home folder of `master`'s
+    `picked` gets the Worktree, once it is there. `folder` is below the home folder of `way`'s
     VM; a new worktree starts from the commit that it has checked out.
     """
 
     picked = Signal(object)
 
-    def __init__(self, master: Master, folder: str, parent: QWidget) -> None:
+    def __init__(self, way: Way, folder: str, parent: QWidget) -> None:
         super().__init__(parent)
         self.setWindowTitle("Worktree")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setMinimumWidth(WIDTH)
-        self._master = master
+        self._way = way
         self._folder = folder
         self._project: Project | None = None
         """What git said; None until then, or if it didn't."""
@@ -80,8 +80,7 @@ class PickWorktree(QDialog):
         self._fill()
         # Held while the dialog is there, so that making one needs no new connection; let go as it
         # is deleted, which is also how it ends with the window.
-        self.destroyed.connect(master.hold())
-        master.ask(worktrees.list_command(folder), self._answered, fine=(0, worktrees.NO_GIT))
+        way.ask_sh(worktrees.list_command(folder), self._answered, fine=(0, worktrees.NO_GIT))
 
     def lines(self) -> list[str]:
         """What the list says, the line that Enter takes in brackets."""
@@ -107,7 +106,7 @@ class PickWorktree(QDialog):
             return
         self._said.setVisible(False)
         if answer.status == worktrees.NO_GIT:
-            self._fail(_no_git(self._master))
+            self._fail(_no_git(self._way))
             return
         if answer.error is not None:
             self._fail(answer.error)
@@ -194,7 +193,7 @@ class PickWorktree(QDialog):
             self._busy(None)
             self._fail(answer.error)
 
-        self._master.ask(worktrees.add_command(self._folder, worktree), made)
+        self._way.ask_sh(worktrees.add_command(self._folder, worktree), made)
 
     def _busy(self, doing: str | None) -> None:
         """Says what it does, and takes no keys but Escape until it is done."""
@@ -224,7 +223,7 @@ class DeleteWorktree(QDialog):
 
     def __init__(
         self,
-        master: Master,
+        way: Way,
         worktree: Worktree,
         tabs: int,
         terminals: list[TerminalTab],
@@ -234,7 +233,7 @@ class DeleteWorktree(QDialog):
         self.setWindowTitle("Delete the worktree?")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setMinimumWidth(WIDTH)
-        self._master = master
+        self._way = way
         self._worktree = worktree
         closing = "Its tab closes" if tabs == 1 else f"Its {tabs} tabs close"
         self._tabs = closing if tabs else "Its last tab is closed"
@@ -262,7 +261,7 @@ class DeleteWorktree(QDialog):
         sessions = [terminal.session for terminal in terminals]
         fine = (0, worktrees.GONE, worktrees.NO_GIT, worktrees.NO_WORKTREE)
         command = worktrees.losses_command(worktree, sessions)
-        master.ask(command, self._answered, fine=fine)
+        way.ask_sh(command, self._answered, fine=fine)
 
     def _confirm(self) -> None:
         self.accept()
@@ -275,7 +274,7 @@ class DeleteWorktree(QDialog):
         there = False
         where = f"~/{self._worktree.folder}"
         if answer.status == worktrees.NO_GIT:
-            self._text.setText(_no_git(self._master))
+            self._text.setText(_no_git(self._way))
         elif answer.status == worktrees.NO_WORKTREE:
             self._text.setText(f"{where} is no worktree of git's, so Horda leaves it alone.")
         elif answer.error is not None:
@@ -346,5 +345,5 @@ def _commits(count: int) -> str:
     return "1 commit" if count == 1 else f"{count} commits"
 
 
-def _no_git(master: Master) -> str:
-    return f"{master.vm.label} has no git, which worktrees need."
+def _no_git(way: Way) -> str:
+    return f"{way.vm.label} has no git, which worktrees need."

@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QTimer
 
-from horda import boxes, gateway, process, ssh, wake
+from horda import gateway, process, ssh, wake
 from horda.boxes import Box, Report
 from horda.gateway import GatewayError, Keys
 from horda.host import HOST
@@ -28,7 +28,6 @@ class BoxWatch:
     brings them is the box's master, which every other connection to the box goes through, and
     those to its VMs: see D_shared_connections. Made anew after a wake if it says nothing, and
     again RECONNECT_SECONDS after it broke, or REFUSED_SECONDS if the box didn't take Horda's key.
-    Over ssh the box's Gateway reports; this computer has none yet (design/ideas/gateway.md).
 
     `on_report` gets each report; `on_garbled` why one can't be read, as the connection goes on;
     `on_lost` why the connection broke, with advice, after which reports come once it is back.
@@ -48,7 +47,6 @@ class BoxWatch:
         self._on_report = on_report
         self._on_garbled = on_garbled
         self._on_lost = on_lost
-        self._lines: list[str] = []
         self._refusal: str | None = None
         """What the Gateway said was wrong before it ended the connection."""
         self._stop: Callable[[], None] | None = None
@@ -74,21 +72,13 @@ class BoxWatch:
     def _watch(self) -> None:
         if self._stopped:
             return
-        socket = ssh.box_socket(self.box)
-        if socket is not None:
-            try:
-                ssh.fresh_socket(socket)
-            except OSError as e:
-                # The other connections then go alone, as each would without a master.
-                logging.getLogger(__name__).warning("%s shares no connection: %s", self.box.name, e)
+        try:
+            ssh.fresh_socket(ssh.box_socket(self.box))
+        except OSError as e:
+            # The other connections then go alone, as each would without a master.
+            logging.getLogger(__name__).warning("%s shares no connection: %s", self.box.name, e)
         self._refusal = None
-        if self.box.host is None:
-            here = ssh.on_box(self.box, boxes.REPORT_COMMAND)
-            self._stop = process.follow(here, self._got_line_here, self._lost)
-        else:
-            self._stop = process.follow(
-                gateway.watch(self._keys, self.box), self._got_line, self._lost
-            )
+        self._stop = process.follow(gateway.watch(self._keys, self.box), self._got_line, self._lost)
 
     def _unwatch(self) -> None:
         if self._stop is not None:
@@ -100,9 +90,7 @@ class BoxWatch:
     def _forget_socket(self) -> None:
         """A killed ssh leaves its socket behind, and the clients would say so in their output
         before connecting by themselves (R_ssh_master)."""
-        socket = ssh.box_socket(self.box)
-        if socket is not None:
-            socket.unlink(missing_ok=True)
+        ssh.box_socket(self.box).unlink(missing_ok=True)
 
     def _woken(self) -> None:
         """The connection may be dead, and ssh would take a while to notice."""
@@ -127,27 +115,12 @@ class BoxWatch:
             self._keys.refused.pop(self.box, None)
             self._on_report(report)
 
-    def _got_line_here(self, line: str) -> None:
-        if line == "report":
-            self._lines = []
-        elif line == "end":
-            try:
-                report = boxes.parse_report(self.box, self._lines)
-            except ValueError as e:
-                self._on_garbled(str(e))
-                return
-            self._on_report(report)
-        else:
-            self._lines.append(line)
-
     def _lost(self, reason: str) -> None:
         """The connection ended: says why, and connects again later."""
         self._stop = None
         self._forget_socket()
         self._quiet.heard()
-        refused = self.box.host is not None and gateway.refused(self.box, reason)
-        if self.box.host is not None:
-            self._keys.refused.pop(self.box, None)
-            reason = self._refusal or self._keys.advice(self.box, reason)
-        self._on_lost(reason)
+        refused = gateway.refused(self.box, reason)
+        self._keys.refused.pop(self.box, None)
+        self._on_lost(self._refusal or self._keys.advice(self.box, reason))
         self._again.start((REFUSED_SECONDS if refused else RECONNECT_SECONDS) * 1000)

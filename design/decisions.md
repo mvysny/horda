@@ -262,17 +262,17 @@ alone has. The Mac's began as a skeleton, to be tried in a macOS VM.
   `desktop_entry`: each stays the one thing it is, with its tests, and `Linux` only says that it is
   Linux's way.
 
-## D_virsh_over_ssh — Why run `virsh` on the box over ssh rather than use libvirt's own remote access?
+## D_virsh_over_ssh — Why does `virsh` run on the box, by its Gateway, rather than Horda use libvirt's own remote access?
 
-A box needs nothing but what it has anyway, an ssh server and `virsh`, and the same commands work on
-the computer Horda runs on, without the ssh. One connection per box stays open and prints a report
-every two seconds, because the CPU and the memory of the box have to come from its `/proc` in any
-case. Why not `virsh -c qemu+ssh://tower/system`: `virsh` would have to be installed where Horda runs
-too, only to reach a box that has it, and the CPU and memory would still need an ssh of their own.
-Why not libvirt's Python binding: Fedora packages it and it reports changes by itself, but its calls
-wait for the answer, so a box that is gone would freeze the window unless every call moved to a
-thread. The price is reading text: Horda asks only for lists of UUIDs and names, whose format is
-fixed, see `R_virsh_lists`.
+A box needs nothing but an ssh server, `virsh`, which it has anyway, and the Gateway, a script
+(`design/ideas/gateway.md`). One connection per box stays open and brings a report every two seconds,
+because the CPU and the memory of the box have to come from its `/proc` in any case. Why not `virsh
+-c qemu+ssh://tower/system`: `virsh` would have to be installed where Horda runs too, only to reach a
+box that has it, the CPU and memory would still need an ssh of their own, and whoever may use
+libvirt's socket is as good as root on the box, where the Gateway does five things. Why is the
+computer that Horda runs on no exception, but a box as any other, `localhost`: with one way to a VM
+instead of two, none is seldom used and rots, and Horda in a Flatpak needs neither `virsh` nor
+libvirt's socket. The price is an sshd and the Gateway on a computer that needed neither.
 
 ## D_cpu_meter — Why does a box's CPU meter have a pale bar that is full at one core's worth of work, rather than show the busiest core or a column for each?
 
@@ -296,83 +296,64 @@ when it is none: a figure that came and went would move the row about. What the 
 for runs on the box itself. Horda's own asking is 0.04 of a core, a sliver of the pale bar
 (`R_virsh_lists`).
 
-## D_vm_keys — Why does ssh check a box's key and never a VM's, and why may Horda refuse a VM whose network isn't clean?
+## D_vm_keys — Why does nobody check a VM's key, and why may a box refuse a VM whose network isn't clean?
 
-The box's `ssh -W` dials the VM's address, and on libvirt's default network any VM with root can take
-another VM's address and answer there (`R_libvirt_spoofing`). Checking the VM's key against one that
-the user accepted would catch that, but it costs every computer an acceptance per VM, and another
-after each reinstall, when the user accepts the new key without checking it on the VM's own screen.
-Most who run Horda want their agents boxed in VMs, away from the host, and take that risk between
-their VMs as it comes. So ssh never checks a VM's key: Horda passes `StrictHostKeyChecking=no`,
-`/dev/null` for `UserKnownHostsFile` and `GlobalKnownHostsFile`, and `KnownHostsCommand=none`, so
-that a key the user's files have for the name, as from before a reinstall, makes ssh warn neither in
-the row nor in a terminal (`R_ssh_forward`, `R_ssh_known_hosts`).
+The box dials the VM's address, and on libvirt's default network any VM with root can take another
+VM's address and answer there (`R_libvirt_spoofing`). Checking the VM's key against one that the user
+accepted would catch that, but it costs an acceptance per VM, and another after each reinstall, when
+the user accepts the new key without checking it on the VM's own screen. So a VM's key is never
+checked, and the box's Gateway looks at the network instead.
 
 What that gives up where the network isn't clean: a VM with root, which a cloud image's user and an
 agent let run freely have, takes `web`'s address by gratuitous ARP, runs an sshd of its own and gets
 `web`'s tab: what is typed there, and `web`'s code-server cookie (`D_code_server_password`). The
-attack has to be aimed at Horda. The host stays out of reach either way: Horda forwards nothing into
-a VM, no ssh agent, no port, no X11, so that tab shows what a VM sends, as any tab does.
+attack has to be aimed at Horda. The host stays out of reach either way: nothing is forwarded into a
+VM, no ssh agent, no port, no X11, so that tab shows what a VM sends, as any tab does.
 
 Where the network is clean, no VM can pose as another. Clean means that every port of the VM's
 bridge has libvirt's `clean-traffic` filter with an `IP` given, and that no other filter has the
-VM's `IP` (`boxes.parse_network`); each condition comes from what the test VMs did: the filter on
-`phone` is what keeps `phone` off `web`'s address, a filter without an `IP` takes the first address
-that the VM sends from, another VM's too, and libvirt takes the same `IP` on two ports. The ports
-change only by what the box's admin does, never by what a VM does, so a check at each connection
-holds; a connection made while the network was clean stays with the VM it reached, also the one
-that a VM's terminals share (`D_shared_connections`). `locate` checks it whatever the preferences
-say, at the cost of a `virsh` call per filtered port of the box, and where the network is clean
-Horda dials the filter's `IP`, not the lease's: `clean-traffic` doesn't look inside a DHCP request,
-so a lease under `web`'s MAC may be `phone`'s doing. A bridge to the LAN has the box's NIC among its
-ports, so a VM there is never clean. The preferences' switch, off by
-default, has Horda refuse a VM whose network isn't clean and say what lets another VM pose as it;
-virtui's health check sets the filter up. The filter helps the admin's own `ssh 192.168.122.5` on
-the box too.
+VM's `IP`; each condition comes from what the test VMs did: the filter on `phone` is what keeps
+`phone` off `web`'s address, a filter without an `IP` takes the first address that the VM sends from,
+another VM's too, and libvirt takes the same `IP` on two ports. The ports change only by what the
+box's admin does, never by what a VM does, so a check at each request holds. Where the network is
+clean the Gateway dials the filter's `IP`, not the lease's: `clean-traffic` doesn't look inside a
+DHCP request, so a lease under `web`'s MAC may be `phone`'s doing. A bridge to the LAN has the box's
+NIC among its ports, so a VM there is never clean. A VM whose network isn't clean is refused, with
+what lets another VM pose as it, unless the box's admin allows it in the Gateway's config: they know
+the network, and each Horda that may come would have to know it otherwise. virtui's health check sets
+the filter up. The filter helps the admin's own `ssh 192.168.122.5` on the box too.
 
-The box's key is always checked, with `StrictHostKeyChecking=yes` and the user's own files: when
+The box's key is always checked, against the one that the user accepted as they added the box: when
 the connection that the others share connects (`D_shared_connections`), and by each one that
-connects by itself, also in a VM connection's `ProxyCommand`. The verdict, the address and the way
-to the VM all come from the box, and are worth what that check is worth. ssh keeps the first value
-of an option (`R_ssh_known_hosts`), so the VM's options never share a list with the box's: first,
-they would make the box's key unchecked. A key that ssh refuses is therefore always a box's, and the
-window says to accept it with `ssh tower`.
+connects by itself. The verdict and the way to the VM come from the box, and are worth what that
+check is worth. A changed key is refused, and no button accepts it at once: the user forgets the box
+and adds it again.
 
-Why not trust the first key of a VM and refuse a changed one, as Horda did: it catches a VM that
-turns rogue after the acceptance, but only until the next reinstall, and it costs the acceptances.
-With the accepted keys in a file of Horda's, a network that stops being clean would bring the check
-back against a key accepted before a reinstall. Why not write each key seen while the network was
-clean into such a file: Horda would write into `~/.ssh`, and the file would no longer hold only the
-user's acceptances. Why not an `IP` that the filter learns, `CTRL_IP_LEARNING=dhcp`: it spares the
-DHCP reservation, but a learned address doesn't show in the binding, and Horda would dial the lease
-again. Why not detect the takeover from the box's ARP table and bridge: that is a sample, not a
-lock; a VM that knows the check takes the address after it, and the page's first request carries the
-cookie before an alarm could. Why not have the box hand over the VM's key from its guest agent: it
-works on any network with no admin, but Fedora's SELinux refuses the read (`R_qemu_ga_files`), each
-boot taints the VM, it takes nine more `virsh` calls at each connection, and it protects only Horda,
-not the admin's own ssh. Why not reach the VM over vsock, by its CID, which only that VM answers:
-each VM would need a vsock device and an sshd on it, and the box socat; not tried. Why one switch and
-not one per box: with it on, a VM bridged to the LAN can't be reached at all, so whoever has one turns
-it off for every box; that waits for somebody to need it. A rule against VMs answering DHCP, which
-`clean-traffic` lets through, is virtui's call: it only keeps a VM off the network, never puts one in
-another's place.
+Why not trust the first key of a VM and refuse a changed one: it catches a VM that turns rogue after
+the acceptance, but only until the next reinstall, and it costs the acceptances. Why not an `IP` that
+the filter learns, `CTRL_IP_LEARNING=dhcp`: it spares the DHCP reservation, but a learned address
+doesn't show in the binding, and the Gateway would dial the lease again. Why not detect the takeover
+from the box's ARP table and bridge: that is a sample, not a lock; a VM that knows the check takes
+the address after it, and the page's first request carries the cookie before an alarm could. Why not
+have the box ask the VM's guest agent for its key: it works on any network with no admin, but
+Fedora's SELinux refuses the read (`R_qemu_ga_files`), each boot taints the VM, it takes nine more
+`virsh` calls at each connection, and it protects only Horda, not the admin's own ssh. Why not reach
+the VM over vsock, by its CID, which only that VM answers: each VM would need a vsock device and an
+sshd on it, and the box socat; not tried. A rule against VMs answering DHCP, which `clean-traffic`
+lets through, is virtui's call: it only keeps a VM off the network, never puts one in another's
+place.
 
 ## D_code_server_password — Why does Horda log in with the password from code-server's own settings?
 
 The forwarded port is open to every user of the host, so code-server has to ask for something. Horda
 can log in to the VM anyway and read `config.yaml`, so the user needn't type or store the password a
 second time, and after a change there is nothing to update. Horda keeps it in memory only and sends it
-only while its own ssh has the port; if another program has it, ssh fails first. The page's cookie
-opens code-server as the password does, so the page, too, runs only while ssh has the port: when the
-connection drops, the tab ends the page, and once ssh is back it loads it anew and logs in again. That
-costs the page its place, though VS Code opens its files again, and it leaves a moment: ssh's end
-frees the port a little before Horda hears of it, and a request of the page in that moment reaches
-whatever took the port. Why not keep the port instead: a listener of Horda's own that passes
-connections on to a socket that only its ssh serves would leave no such moment, and the page would go
-on where it was, but it is more code on the host in the way of what the VM's page sends
-(`D_own_launcher`). Why not
+only while its own listener has the port; if another program has it, the listener says so and the tab
+too. The page's cookie opens code-server as the password does, so the page, too, runs only while
+Horda has the port: once it is lost, the tab ends the page, and loads it anew and logs in again when
+the VM is back. Why not
 `auth: none`: any user of the host could then edit code in the VM. Why not a Unix socket in place of
-the port, which only the user could reach, and no browser: ssh would listen on one, but a WebKitGTK
+the port, which only the user could reach, and no browser: the listener could have one, but a WebKitGTK
 page reaches its server over TCP only, and answering its requests through a scheme of Horda's own
 would leave out the WebSocket that code-server's page needs, and put a server into Horda
 (`R_webkit_network`). Why not let code-server's page ask:
@@ -382,13 +363,13 @@ and the VM's owner decides its version and settings.
 
 ## D_exposed_code_server — Why does Horda say when other machines may reach a VM's code-server, rather than refuse it or look at what really listens?
 
-Horda's ssh ends inside the VM, so code-server needs no address but `127.0.0.1`. On any other, such
+The box's ssh ends inside the VM, so code-server needs no address but `127.0.0.1`. On any other, such
 as `0.0.0.0`, the other VMs on its network get to its login page, and one that was taken over may
 know the password, if the VMs share it. In Horda both look the same, so a toast says it as a code
 tab logs in: once a run for each VM, as each has its own `config.yaml` to put right, and until it is
-closed. The owner's call, 2026-12-20. Why not refuse such a VM, as Horda may where another VM can
-pose as it (`D_vm_keys`): there the user asks for it with a switch, and here who reaches the VM is up
-to its network and its firewall, which Horda doesn't know. Why not look at what really listens, in
+closed. The owner's call, 2026-12-20. Why not refuse such a VM, as its box does where another VM can
+pose as it (`D_vm_keys`): there the box's admin decides, and here who reaches the VM is up to its
+network and its firewall, which Horda doesn't know. Why not look at what really listens, in
 the VM's `/proc/net/tcp`: that would also find a code-server that wasn't restarted since the file
 changed, or that got its address on its command line, but it is one more thing of the VM's to read
 and to make sense of, where Horda reads `config.yaml` anyway.
@@ -412,22 +393,7 @@ clash with some app, but 8080 is the one that code-server has unless the user ch
 costs nothing in Horda: the page keeps its layout, as its address has Horda's port for the VM, which
 stays.
 
-## D_own_forward — Why does Horda add its port through a control socket of its own rather than with ssh's `-L`?
-
-With `-L`, the forwards that `~/.ssh/config` gives the VM come along: `ClearAllForwardings` would drop
-the `-L` as well (`R_ssh_forward`). And `ExitOnForwardFailure`, which keeps the password from a program
-that took Horda's port (`D_code_server_password`), then ends the connection for a port of the user's
-own, typically held by their `ssh web` in a terminal; the tab can't connect, and the message names a
-port that isn't Horda's. So the connection clears all forwards and is a master with a control socket,
-and `ssh -O forward` adds Horda's port through that, which ssh refuses as it would `-L` if the port is
-taken. The socket is in the user's runtime folder and gone once the port is added, so nothing else uses
-the connection. Why not drop `ExitOnForwardFailure` and check in `/proc` that Horda's ssh is what
-listens: its ssh would then hold the user's own ports while a tab is open, and they would be gone with
-it. Why not a config made from what `ssh -G` prints, without the forwards: that output isn't meant to
-be read back as a config, and every option ssh adds would have to pass through it. Why not only say
-which line of the config is in the way: the tab still couldn't connect.
-
-## D_page_stays — Why does a page of a VM behind a Gateway stay when the connection drops, through a program of Horda's that listens, rather than end with an ssh that forwards?
+## D_page_stays — Why does a page stay when the connection drops, through a program of Horda's that listens, rather than end with an ssh that forwards?
 
 The Gateway lets nobody forward (`design/ideas/gateway.md`), so each connection to a port is a
 request of its own, and something here has to listen and make them. That something needn't end with
@@ -440,67 +406,37 @@ listen at that port then. Why a program of its own (`horda/listen.py`) and not t
 of a page would go through the main loop, in Python. Why something watches the VM meanwhile: the
 listener notices nothing before the page asks for something.
 
-## D_shared_connections — Why do a box's connections go through the one that brings its report, and a VM's terminals through one connection of their own, rather than each connecting alone?
+## D_shared_connections — Why do a box's connections go through the one that brings its report, rather than each connecting alone?
 
-A new terminal took over a second with a box over ssh, more than half of it in handshakes: five
-connections one after the other, `locate`'s and two each to make the tmux session and to attach to
-it, each a key exchange and a login of 80–130 ms even without a network in between, and more with
-one; and each command on the box waits some 100 ms more for the login shell there to start
-(measured 2026-12-15, the box as `localhost` over its sshd, the VMs of `bin/vms`). So connections
-are shared, one for each box and one for each VM's terminals: a new terminal then takes 0.1–0.2 s
-once its VM's connection is up, a reconnect under 0.1 s.
-
-The connection that brings the box's report, open for as long as the box is watched, is a master
-with a control socket of Horda's, and every other connection to the box goes through it: `locate`,
-starting and shutting down a VM, and the `-W` of each connection to a VM, each one handshake less.
-The box's key is checked when the master connects, as it was for the report's own connection; a key
-that changes meanwhile counts from its next one.
-
-A VM's terminals open their sessions on a connection to the VM that the first of them makes, after
-`locate`, and the last one ends (`horda.master`); a terminal that finds it up needs no `locate`.
-`D_vm_keys`' check then runs only when it connects, and whatever goes through it after rides a
-connection already at the right VM, even if an unfiltered VM joins the bridge later. A VM still
-booting turns away one login rather than one per tab, each of which shuts the box's address out for
-a while (`R_sshd_boot`); after a wake it is one handshake per VM, where a VM's sshd drops some beyond
-ten at once (`MaxStartups`, `R_ssh_master`). The price: a VM's terminals share one TCP connection,
-and drop together when it does; tmux keeps the sessions, and each tab connects again as before.
-Turning on the switch that refuses an unclean VM makes a connection made without its check take no
-new session, so the next one is refused, while those on it go on, as an open connection did.
+A new connection costs a key exchange and a login of 80–130 ms even without a network in between, and
+more with one (measured 2026-12-15 on `localhost`), and a new terminal needs two requests. The
+connection that brings the box's report, open for as long as the box is watched, is a master with a
+control socket of Horda's, and every other request to the box goes through it. The box's key is
+checked when the master connects. From the box on, the Gateway shares its connections to a VM among
+the requests (`design/ideas/gateway.md`), so Horda holds nothing for a VM.
 
 A client passes `ControlMaster=no`: with no master, or none that listens, ssh connects by itself,
-with the client's own options, the box's key check among them, so a box or a VM whose master is down
-works as before (`R_ssh_master`). So does a session beyond the VM's `MaxSessions`, 10 in the cloud
-images, to the address that the VM's connection was given, though ssh says why into the terminal.
-The client's `EscapeChar=none` holds whatever the master's. A master passes `ControlPersist=no`, as
-code-server's does (`D_own_forward`): a `ControlPersist` of `~/.ssh/config` would keep it in the
-background after Horda ended it. A killed ssh leaves its socket behind, and a client says so before
-it connects by itself, also into a terminal, so Horda takes the socket away whenever a master ends.
-A socket is named by the box or the VM, never by the address, apart for each Horda, and a VM's anew
-for each connection: one that ends by itself takes its socket away, and must not take a later one's.
+with the client's own options, the box's key check among them, so a request works also while the
+master is down (`R_ssh_master`). But not once the box refused Horda's key: a few logins refused in a
+row have its sshd shut this computer out for a while, the user's own ssh too (`R_sshd_boot`), so only
+the report comes with the key again, once a minute, and every other request is told why at once
+(`gateway.Keys.refused`). A killed ssh leaves its socket behind, and a client says so before it
+connects by itself, also into a terminal, so Horda takes the socket away whenever a master ends. A
+socket is named by the box, apart for each Horda.
 
 After a suspend a master may be dead, and its clients would wait for it until ssh noticed, 15
-seconds and more. So after a wake each master has five seconds to say something, the box's report
-and the VM's line both due every two, or it is made anew, and the clients that waited for it connect
-by themselves; a terminal that asks for the VM's meanwhile waits until it said something. A
-connection that lasted the suspend is kept, with the code-server pages that go through the box's.
-When a box's master ends, so does every connection to its VMs that goes through it, as when the user
-removes the box; a terminal connects again by itself, a page loads anew.
+seconds and more. So after a wake it has five seconds to say something, the report being due every
+two, or it is made anew, and the clients that waited for it connect by themselves. When it ends, so
+does everything that goes through it: a terminal connects again by itself, and a page stays
+(`D_page_stays`).
 
-A socket lets any program of the user's run commands on the box or in the VM without logging in.
-That is no more than the user's key allows, unless the key wants a touch or a confirmation for each
-use, as a FIDO key or `ssh-add -c` do: the socket skips that. With such a key, each handshake of
-Horda's would want one, five for a terminal.
+A socket lets any program of the user's ask the Gateway without logging in. That is no more than
+Horda's key allows, which has no passphrase and which they could read as well.
 
-Why not keep the route that `locate` found for a while: it saves only the box's handshake and its
-`virsh` calls, and the report sees neither a NIC hot-plugged into a running VM nor a changed filter,
-either of which can make a network unclean (`D_vm_keys`). Why not make the tmux session and attach
-to it in one connection: ssh's 255 means both "never connected" and "lost later", so after a failed
-first try Horda wouldn't know whether the session was made, and would make a new one after a restart
-of the VM, or call one that was never made gone (`D_terminal_tmux`); and under `-t` nothing reaches
-Horda but through the terminal, whose text is the VM's. Why not the VM's connection for its
-code-server, its apps and its folders too, held while the VM runs: there would be a socket to every
-running VM all the time, and code-server's connection deletes its socket so that nothing else uses
-it (`D_own_forward`); they go through the box's.
+Why not make the tmux session and attach to it in one request: ssh's 255 means both "never connected"
+and "lost later", so after a failed first try Horda wouldn't know whether the session was made, and
+would make a new one after a restart of the VM, or call one that was never made gone
+(`D_terminal_tmux`); and with a terminal nothing reaches Horda but through it, whose text is the VM's.
 
 ## D_links — Why may a page open a window only within seconds of a key or a click in its tab, and why does a folder of its own code-server open in a tab?
 
@@ -540,14 +476,12 @@ Horda's, from a range of its own below the VMs' (`FIRST_APP_PORT`), and not the 
 comes from the VM, which could then choose where on this computer Horda listens, such as on a port
 that a program here connects to later, and get what it sends; and the app's own port may be in use
 here. The same app's port keeps the same port here, so the browser keeps what the app stored under
-its address, unless another program has it. Why an ssh of its own for each, which finds the VM
-anew through the box's connection: the control socket of the code-server's is gone once its port
-is added (`D_own_forward`), and the terminals' connection is theirs (`D_shared_connections`). It
-lasts until the VM's last tab closes, a page's or a terminal's, or its ssh ends, as on a suspend;
-the next link forwards it again. Every user of this computer can reach the port, as with the
+its address, unless another program has it. It lasts until the VM's last tab closes, a page's or a
+terminal's, or until the VM is lost, as a page's port does (`D_page_stays`); the next link forwards it
+again. Every user of this computer can reach the port, as with the
 user's own `ssh -L`; the app decides whom it lets in. Why not let the normal browser log in, with
 the password typed or sent by Horda: the browser would keep the cookie, which opens code-server as
-the password does, long after Horda's ssh has let go of the port. Why not show the app in a tab of
+the password does, long after Horda has let go of the port. Why not show the app in a tab of
 Horda's, which is logged in: under `/proxy/<port>/`, an app that names its paths from the root
 breaks, and Horda's tabs have no developer tools.
 

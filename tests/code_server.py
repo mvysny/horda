@@ -173,7 +173,7 @@ class _Sockets:
 class CodeServer:
     """Listens in the VM whose folder it gets, and writes that VM's config.yaml, which says that it
     listens on `address`, and at `port` if it is given: one of the VM's own, such as 8080, which
-    tests/bin/forward.py takes to where this really listens. `sockets` are how it is told to open a
+    tests/bin/pass_on.py takes to where this really listens. `sockets` are how it is told to open a
     file."""
 
     def __init__(

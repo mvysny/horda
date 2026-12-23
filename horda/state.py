@@ -46,8 +46,6 @@ class Saved:
     then."""
     first_tab: str = "ide"
     """What a project opens with, by its name, see horda.first_tab."""
-    only_clean_networks: bool = False
-    """Whether Horda connects only to VMs whose network is clean, see horda.guard."""
     pages_use_gpu: bool = True
     """Whether the pages are drawn with the GPU, see horda.gpu."""
     ctrl_tab_changes_tabs: bool = False
@@ -80,10 +78,12 @@ def read(path: Path) -> Saved:
         hosts = dict.fromkeys(host.rpartition("@")[2] for host in saved["boxes"])
         added = [boxes.at(host) for host in hosts]
         # The first versions had none of these.
-        given, painted = saved.get("ports", {}), saved.get("colours", {})
+        given, painted = _boxed(saved.get("ports", {})), _boxed(saved.get("colours", {}))
         level, theme, font = saved.get("zoom", 1), saved.get("theme"), saved.get("font")
         # A folder's "digit", from the Horda whose Alt and a digit went to a folder, is left out.
-        opened = [Opened(folder["vm"], folder["path"]) for folder in saved.get("recent", [])]
+        opened = [
+            Opened(_on_a_box(folder["vm"]), folder["path"]) for folder in saved.get("recent", [])
+        ]
         files_here = saved.get("files_here")
         first_tab = saved.get("first_tab", _DEFAULTS.first_tab)
         # Any, as each is checked to be a bool right below.
@@ -124,6 +124,15 @@ def read(path: Path) -> Saved:
         first_tab,
         **flags,
     )
+
+
+def _on_a_box(vm: str) -> str:
+    """The id of a VM. An older Horda's own computer was no box, and its VMs' ids had none."""
+    return vm if "@" in vm else f"{vm}@localhost"
+
+
+def _boxed(by_vm: dict[str, Any]) -> dict[str, Any]:
+    return {_on_a_box(vm): value for vm, value in by_vm.items()}
 
 
 def update(path: Path, change: Callable[[Saved], Saved]) -> None:

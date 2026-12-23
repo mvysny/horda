@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from horda.boxes import LOCAL, VM, State, at
+from horda.boxes import VM, State, at
 from horda.code_server import (
     APP_PORTS,
     FIRST_APP_PORT,
@@ -19,11 +19,9 @@ from horda.code_server import (
 )
 from horda.folders import Folder
 from horda.gateway import Keys
-from horda.guard import Guard
+from horda.way import Way
 
-WEB = VM(LOCAL, "00000001-0000-0000-0000-000000000000", "web", State.RUNNING)
-GUARD = Guard(Path("/nonexistent/state.json"))
-"""Off, as nothing was saved."""
+WEB = VM(at("tower"), "00000001-0000-0000-0000-000000000000", "web", State.RUNNING)
 KEYS = Keys(Path("/nonexistent"))
 
 
@@ -88,9 +86,10 @@ def test_finds_whether_other_machines_may_reach_it(lines, exposed):
 )
 def test_says_what_to_change_and_the_command_that_restarts_it(lines, listens, change):
     assert advice_for(WEB, settings(lines)) == (
-        f"code-server in web listens {listens}. Set {change} in ~/.config/code-server/config.yaml"
-        " there: Horda reaches it all the same. Then restart it in a terminal there, which ends"
-        " what runs in code-server's own terminals:\n"
+        f"code-server in web on tower listens {listens}. Set {change} in"
+        " ~/.config/code-server/config.yaml there: Horda reaches it all the same."
+        " Then restart it in a terminal there, which ends what runs in code-server's own"
+        " terminals:\n"
         "sudo systemctl restart code-server@$USER"
     )
 
@@ -149,14 +148,19 @@ def test_a_small_file_can_not_keep_it_busy():
 
 
 def test_a_vm_keeps_its_port():
-    vms = [VM(LOCAL, f"{i:08}-0000-0000-0000-000000000000", "web", State.RUNNING) for i in (1, 2)]
+    vms = [
+        VM(at("tower"), f"{i:08}-0000-0000-0000-000000000000", "web", State.RUNNING) for i in (1, 2)
+    ]
     ports = [local_port(vm) for vm in vms]
     assert ports == [local_port(vm) for vm in vms]
     assert all(20000 <= port < 32000 for port in ports)
 
 
 def test_a_vm_whose_port_another_has_gets_the_next_free_one():
-    vms = (VM(LOCAL, f"{i:08}-0000-0000-0000-000000000000", "web", State.OFF) for i in range(10**6))
+    vms = (
+        VM(at("tower"), f"{i:08}-0000-0000-0000-000000000000", "web", State.OFF)
+        for i in range(10**6)
+    )
     vm = next(vms)
     port = local_port(vm)
     assert local_port(vm, {port, port + 1}) == port + 2
@@ -167,7 +171,9 @@ def test_a_vm_whose_port_another_has_gets_the_next_free_one():
 
 def test_a_copy_of_a_vm_on_another_box_has_another_port():
     uuid = "00000001-0000-0000-0000-000000000000"
-    copies = [VM(box, uuid, "web", State.RUNNING) for box in (LOCAL, at("tower"), at("attic"))]
+    copies = [
+        VM(box, uuid, "web", State.RUNNING) for box in (at("localhost"), at("tower"), at("attic"))
+    ]
     assert len({local_port(vm) for vm in copies}) == 3
 
 
@@ -191,20 +197,20 @@ def test_a_copy_of_a_vm_on_another_box_has_another_port():
     ],
 )
 def test_finds_the_folder_of_its_own_page_only(address, folder):
-    server = CodeServer(WEB, 20001, GUARD, KEYS)
+    server = CodeServer(Way(WEB, KEYS), 20001)
     server.settings = settings("bind-addr: 127.0.0.1:8080")
     assert server.folder_at(address) == folder
 
 
 def test_opens_a_folder_whose_name_is_not_utf_8():
-    server = CodeServer(WEB, 20001, GUARD, KEYS)
+    server = CodeServer(Way(WEB, KEYS), 20001)
     server.settings = settings("bind-addr: 127.0.0.1:8080")
     query = server.query(Folder(WEB, os.fsdecode(b"\xff shop")))
     assert query == f"?folder={server.settings.home}/%FF%20shop"
 
 
 def test_finds_no_folder_before_it_connected():
-    server = CodeServer(WEB, 20001, GUARD, KEYS)
+    server = CodeServer(Way(WEB, KEYS), 20001)
     assert server.folder_at("http://127.0.0.1:20001/?folder=/home/dev/work/shop") is None
 
 
@@ -230,7 +236,7 @@ def test_finds_no_folder_before_it_connected():
     ],
 )
 def test_finds_the_app_of_its_own_page_only(address, app):
-    assert CodeServer(WEB, 20001, GUARD, KEYS).app_at(address) == app
+    assert CodeServer(Way(WEB, KEYS), 20001).app_at(address) == app
 
 
 def test_an_app_keeps_its_port_of_horda_s_own():

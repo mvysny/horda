@@ -1,17 +1,15 @@
 """One VM in its box's list."""
 
 from collections.abc import Callable
-from functools import partial
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QColorDialog, QLabel, QMenu
 
-from horda import folders, gateway, process, shell, ssh, way
+from horda import folders, process, shell, ssh
 from horda.boxes import VM, State
 from horda.colours import Colours
 from horda.gateway import Keys
-from horda.guard import Guard
 from horda.state import StateError
 from horda.ui.dot import dot, ring
 from horda.ui.rows import Button, MenuButton, Row, Spinner, dim, label, tooltip
@@ -32,8 +30,8 @@ ICONS = {
 
 class VMRow(Row):
     """What the VM is doing, buttons to start it, to open a terminal in it and to shut it down,
-    and its colour, which the user may change. While it runs, the row knows its folders, if
-    `guard` lets Horda connect.
+    and its colour, which the user may change. While it runs, the row knows its folders, if the
+    Gateway lets Horda in.
 
     The state is a sign in front of the colour, as the box reported it last: a green ▶ for a VM
     that runs, a grey ■ or ⏸ for one that doesn't, whose name is dimmed too. The buttons say in
@@ -56,7 +54,6 @@ class VMRow(Row):
         self,
         vm: VM,
         colours: Colours,
-        guard: Guard,
         keys: Keys,
         on_folders: Callable[[], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
@@ -64,8 +61,7 @@ class VMRow(Row):
     ) -> None:
         super().__init__(selectable=True)
         self.vm = vm
-        self._guard = guard
-        self._keys = keys
+        self._way = Way(vm, keys)
         self.listing: folders.Listing | None = None
         """The VM's folders, or None as long as it hasn't answered."""
         self.problem: str | None = None
@@ -158,15 +154,9 @@ class VMRow(Row):
         if self.vm.state is not State.RUNNING or self._asking or self._stopped:
             return
         self._asking = True
-        way.find(self.vm, self._keys, self._guard.only_clean, self._found_way, self._failed)
+        self._way.ask(folders.LIST_COMMAND, self._got_folders, most=folders.MOST_LISTED)
 
-    def _found_way(self, there: Way) -> None:
-        if self._stopped:
-            return
-        got = partial(self._got_folders, there)
-        there.ask(folders.LIST_COMMAND, got, most=folders.MOST_LISTED)
-
-    def _got_folders(self, there: Way, answer: process.Answer) -> None:
+    def _got_folders(self, answer: process.Answer) -> None:
         if self._stopped:
             return
         # What find listed is kept only if find itself failed in part. Any other failure, such as
@@ -178,7 +168,7 @@ class VMRow(Row):
         self._asking = False
         if self.vm.state is State.RUNNING and not self._sessions_asked:
             self._sessions_asked = True
-            there.ask(ssh.in_sh(shell.LIST_COMMAND), self._got_sessions)
+            self._way.ask_sh(shell.LIST_COMMAND, self._got_sessions)
         if self.vm.state is State.RUNNING:
             self._retry_seconds = RETRY_SECONDS
             listing = folders.parse_listing(answer.output)
@@ -222,7 +212,7 @@ class VMRow(Row):
         self._starting = True
         self._start_problem = None
         self._describe()
-        gateway.start(self._keys, self.vm, self._started)
+        self._way.start(self._started)
 
     def _started(self, problem: str | None) -> None:
         if self._stopped:
@@ -242,7 +232,7 @@ class VMRow(Row):
         self._shutting_down = True
         self._shutdown_problem = None
         self._describe()
-        gateway.shut_down(self._keys, self.vm, self._asked_down)
+        self._way.shut_down(self._asked_down)
 
     def _asked_down(self, problem: str | None) -> None:
         if self._stopped:

@@ -362,6 +362,21 @@ def test_a_network_that_is_not_clean(box: Box, change: "object", why: str) -> No
     assert box.ask(f"run {WEB} echo allowed") == (0, {"ok": True}, b"allowed\n")
 
 
+def test_one_clean_network_of_a_vm_is_enough(box: Box) -> None:
+    """The other one is on a bridge to the LAN, with the box's own port."""
+    clean, lan = domain("virbr0", "vnet0"), domain("br0", "vnet9")
+    interface = lan[lan.index("<interface>") : lan.index("</devices>")]
+    box.vms[WEB]["xml"] = clean.replace("<devices>", f"<devices>{interface}")
+    box.links += [{"ifname": "vnet9", "master": "br0"}, {"ifname": "enp1s0", "master": "br0"}]
+    box.save()
+    assert box.ask(f"run {WEB} echo here")[2] == b"here\n"
+    del box.bindings["vnet1"]
+    box.save()
+    code, message = box.refusal(f"run {WEB} id")
+    assert code == "NETWORK_NOT_CLEAN"
+    assert "the port enp1s0 has no" in message and "phone has no" in message
+
+
 def test_a_vm_that_can_not_be_reached(box: Box) -> None:
     box.vms[WEB]["state"] = "paused"
     box.save()

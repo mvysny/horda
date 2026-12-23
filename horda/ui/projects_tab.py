@@ -22,7 +22,6 @@ from horda.boxes import VM, Box
 from horda.colours import Colours
 from horda.folders import Folder, Listing
 from horda.gateway import Keys
-from horda.guard import Guard
 from horda.ui.add_box import AddBox
 from horda.ui.box_group import BoxGroup
 from horda.ui.folder_list import FolderList, FolderRow
@@ -38,7 +37,7 @@ SIDE_BY_SIDE = 1100
 """From this width of the tab on, the boxes go beside the projects: each column then has some 500
 pixels, as much as a box's meters and a VM's buttons need."""
 
-NEW_BOX = "Add a box: the hostname of a machine with VMs"
+NEW_BOX = "Add a box: the hostname of a machine with VMs, or localhost"
 
 
 class ProjectsTab(QWidget):
@@ -70,7 +69,6 @@ class ProjectsTab(QWidget):
         self,
         state_path: Path,
         colours: Colours,
-        guard: Guard,
         keys: Keys,
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
@@ -80,7 +78,6 @@ class ProjectsTab(QWidget):
         super().__init__()
         self._state_path = state_path
         self._colours = colours
-        self._guard = guard
         self._keys = keys
         self._added = state.read(state_path).boxes
         self._groups: list[BoxGroup] = []
@@ -174,7 +171,7 @@ class ProjectsTab(QWidget):
         self._wide = False
         self._arrange()  # until the tab has its width
 
-        for box in [boxes.LOCAL] * boxes.has_virsh() + self._added:
+        for box in self._added:
             self._show_box(box)
 
     @property
@@ -305,7 +302,6 @@ class ProjectsTab(QWidget):
         group = BoxGroup(
             box,
             self._colours,
-            self._guard,
             self._keys,
             self._folders_changed,
             self._on_sessions,

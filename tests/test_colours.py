@@ -1,9 +1,9 @@
 from uuid import UUID
 
-from horda.boxes import LOCAL, VM, State, at
+from horda.boxes import VM, State, at
 from horda.colours import PALETTE, Colours, fresh
 
-WEB = VM(LOCAL, str(UUID(int=1)), "web", State.RUNNING)
+WEB = VM(at("tower"), str(UUID(int=1)), "web", State.RUNNING)
 PHONE = VM(at("tower"), str(UUID(int=2)), "phone", State.OFF)
 
 

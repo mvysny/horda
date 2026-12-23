@@ -61,15 +61,12 @@ starts, by which `There.interrupt` finds them."""
 
 class There:
     """A VM's files, through an ssh that runs the VM's SFTP server, `argv`; `in_vm` makes the
-    command line that runs a `sh` command in the VM. All but `interrupt` and `stop` wait for the VM,
-    see `horda.files`."""
+    command line that runs a command in the VM. A line of the Gateway's comes first in both. All but
+    `interrupt` and `stop` wait for the VM, see `horda.files`."""
 
-    def __init__(
-        self, argv: list[str], in_vm: Callable[[str], list[str]], *, greets: bool = False
-    ) -> None:
+    def __init__(self, argv: list[str], in_vm: Callable[[str], list[str]]) -> None:
         self._argv = argv
         self._in_vm = in_vm
-        self._greets = greets
         self._ssh: subprocess.Popen[bytes] | None = None
         self._asked = 0
         """The number of the last request."""
@@ -88,8 +85,7 @@ class There:
     def open(self) -> None:
         """Connects. Raises Lost, with ssh's words, if that fails."""
         self._ssh = self._start(self._argv, subprocess.PIPE, subprocess.PIPE)
-        if self._greets:
-            self._greeting(self._ssh)
+        self._greeting(self._ssh)
         self._write(struct.pack(">BI", _INIT, VERSION))
         kind, answer = self._packet()
         if kind != _VERSION or answer.number() < VERSION:
@@ -131,8 +127,7 @@ class There:
             self._mark = "" if to_the_end else mark
             try:
                 running = self._start(self._in_vm(marked), file.fileno(), subprocess.STDOUT)
-                if self._greets:
-                    self._greeting(running)
+                self._greeting(running)
                 assert running.stdout is not None
                 said = running.stdout.read(MOST_SAID)
                 while running.stdout.read(MOST_SAID):
