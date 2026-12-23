@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """The trial's gateway: runs for the user horda, whatever ssh is asked for."""
-import fcntl, json, os, re, subprocess, sys, time
+import fcntl, json, os, re, select, subprocess, sys, time
 
 from dataclasses import dataclass
 from xml.etree import ElementTree
@@ -199,11 +199,22 @@ def locate(uuid):
         refuse("another VM could pose as it: " + "; ".join(network.unclean))
     return network.address
 
-def to_vm(uuid, *options):
+def to_vm(uuid, *options, counted=True):
     """ssh to the VM through the one connection kept to it, which the first request makes; the others
     wait for it. ssh gets the address too, as beyond the VM's MaxSessions it connects by itself."""
     address = locate(uuid)
-    socket = f"{HOME}/masters/{uuid}"
+    slot = 0
+    if counted:                       # a session of the VM's sshd: at most 8 on each connection
+        for slot in range(400):
+            held = open(f"{HOME}/masters/{uuid}.slot{slot}", "w")
+            try:
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                held.close()
+        else:
+            refuse("too many at once")
+    socket = f"{HOME}/masters/{uuid}.{slot // 8}"
     ssh = ["ssh", "-S", socket, "-o", f"HostName={address}", "-o", "BatchMode=yes",
            "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
            "-o", "LogLevel=ERROR", "-o", "ServerAliveInterval=5", "-o", "ConnectTimeout=5"]
@@ -211,11 +222,19 @@ def to_vm(uuid, *options):
         fcntl.flock(lock, fcntl.LOCK_EX)
         if subprocess.run([*ssh, "-O", "check", "vm"], stdin=subprocess.DEVNULL,
                           capture_output=True).returncode:
-            made = subprocess.run([*ssh, "-M", "-f", "-N", "-o", "ControlPersist=20", "vm"],
+            made = subprocess.run([*ssh, "-M", "-f", "-N", "-o", "ControlPersist=60", "vm"],
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
             if made.returncode:
                 refuse("the VM doesn't let the box in")
-    os.execvp("ssh", [*ssh, "-o", "ControlMaster=no", *options])
+    # Not exec: ssh closes what it inherits, and the slot is held for as long as it runs.
+    child = subprocess.Popen([*ssh, "-o", "ControlMaster=no", *options])
+    ends = select.poll()
+    ends.register(os.pidfd_open(child.pid), select.POLLIN)
+    ends.register(1, 0)               # no more than whether nobody reads our stdout any more
+    if child.pid and all(fd == 1 for fd, _ in ends.poll()):
+        child.terminate()             # the Client hung up, and a silent command wouldn't notice
+    status = child.wait()
+    sys.exit(status if status >= 0 else 128 - status)
 
 asked = REQUEST.fullmatch(os.environ.get("SSH_ORIGINAL_COMMAND", ""))
 if asked is None:
@@ -233,4 +252,4 @@ else:
     port = int(asked["port"])
     if port > 65535:
         refuse("no such port")
-    to_vm(asked["of_vm"], "-W", f"127.0.0.1:{port}", "--", "vm")
+    to_vm(asked["of_vm"], "-W", f"127.0.0.1:{port}", "--", "vm", counted=False)

@@ -225,8 +225,8 @@ To look at, as the VMs couldn't tell:
 ## Open questions
 
 - `Q_local_vms`, `Q_rebuilds`: above.
-- `Q_files`: which folders does Files get? `~/Downloads` alone is the narrowest that is of use; the
-  user can add others with `flatpak override`. The pane has to say why the home looks empty.
+- `Q_files`: Files gets `~/Downloads` (owner, 2026-12-23); the user can add others with
+  `flatpak override`. The pane has to say why the home looks empty.
 - `Q_x11`: Wayland alone, or X11 as a fallback, which lets a program watch the other X11 windows?
 
 ## Sources (2026-12-22)

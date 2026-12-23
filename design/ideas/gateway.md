@@ -50,6 +50,8 @@ a few commands, and became the Gateway in talking it over (owner, 2026-12-23).
   alone, mode 600, and a line taken out of each box's list ends it.
 - **The Gateway logs a little for now:** each start, shutdown and refusal, to the system's journal,
   and never the text of a `run`, which may hold a secret. It grows as the need shows.
+- **The Gateway shares its connections to a VM,** 8 sessions on each: see "Many at once".
+- **The Flatpak keeps `~/Downloads`,** for Files.
 - **A box is a host and a port, no jump host.** Tailscale is the way to one that is far away.
 - **A repository of its own, later.** It starts in this one, in `gateway/`: see "Where it lives".
 - **The Client runs in two ways, both supported:** from its checkout in a development VM, where an
@@ -262,18 +264,29 @@ two VMs inside it. `gateway/setup` puts the script there, which now has the chec
   that another VM could pose as it.
 - A VM that still boots is `No route to host` or a timeout of ssh's 5 s, then the Gateway's line.
 
+### Many at once
+
+Also there, with 25 terminals opened at once, as a Client that brings its tabs back. A VM's sshd
+takes 10 sessions on a connection (`MaxSessions`) and drops some logins beyond 10 at once
+(`MaxStartups`):
+
+| | Up | One alone |
+|---|---|---|
+| a login for each terminal | 20 of 25 | 0.7-0.8 s |
+| shared connections, another one before one is full | 25 of 25 | 0.4 s |
+
+- **So the Gateway shares connections, 8 sessions on each,** and makes the next one when all are
+  full. A place is a lock on a file that the request holds, so it is free again however the request
+  ends. ssh closes what it inherits, so the Gateway stays beside it rather than becoming it.
+- **The Gateway has to notice when the Client hangs up.** A command without a terminal that prints
+  nothing went on for as long as it liked, and held its place. The Gateway now waits for either end,
+  the command's or its own stdout's.
+- What runs in the VM may go on then, as with any ssh, and seems to count against that connection
+  until it ends (likely, not looked into): ssh then logs in by itself.
+
 Not tried: a real network between the Client and the box, days of use, a box with many VMs, where
 each filtered port adds to the check, and the switch that lets a VM through whose network isn't
 clean.
-
-## Open questions
-
-One is left, with an answer that is leaned to.
-
-- `Q_sessions`: what of a VM's `MaxSessions`, 10, which counts every `run` on the connection that
-  they share? Beyond it ssh connects by itself and prints `Session open refused by peer`, which must
-  not reach a terminal. Leaning to a login of its own for each terminal, a little slower to open,
-  and one connection for the short commands. Not tried. A `port` doesn't count.
 
 ## Next
 
