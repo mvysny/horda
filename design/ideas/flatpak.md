@@ -126,9 +126,10 @@ is exploited in the wild. So Fedora's packages are ahead today, and Flathub's fa
 The README's advice to choose Fedora stays.
 
 The owner looks every two weeks whether Horda or anything in the bundle has something newer, and
-makes a release if so (owner, 2026-12-23), so no job watches the BaseApps. `flatpak/release.sh`
-updates them and builds Horda anew, also when nothing of Horda's changed; the other versions are
-pinned in the manifest and in `fzf-modules.json`, and are raised there by hand. That adds up to two
+makes a release if so (owner, 2026-12-23), so no job watches the BaseApps. `flatpak/newer.py` says
+what is newer. `flatpak/build.sh --newest` updates the BaseApps and builds Horda anew, also when nothing of
+Horda's changed; the other versions are pinned in the manifest and in `fzf-modules.json`, and are
+raised there by hand. That adds up to two
 weeks to the table above.
 
 ## Where to hand it out

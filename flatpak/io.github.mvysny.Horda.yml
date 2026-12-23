@@ -1,5 +1,5 @@
 # Horda as a Flatpak: design/ideas/flatpak.md says why each permission is there. Every source is
-# named by its hash. `build.sh` builds it, `release.sh` names a newer Horda in it.
+# named by its hash. `build.sh` builds it, and with `--newest` names a newer Horda in it first.
 id: io.github.mvysny.Horda
 branch: stable
 runtime: org.kde.Platform
