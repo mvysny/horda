@@ -118,7 +118,7 @@ or split.
    5. the old ways go: `virsh` here, the agent and `~/.ssh`, the preferences' switch for a network
       that isn't clean: done. A VM of this computer keeps its colour, its port and its place in Recent
       once `localhost` is added;
-   6. the README's setup, and what the Flatpak shares.
+   6. the README's setup: done; and what the Flatpak shares.
 
    Horda's own tests, which have stand-ins for boxes, move to the real Gateway script along the way.
    The Gateway is then **feature complete.**

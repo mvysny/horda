@@ -59,37 +59,39 @@ Linux on the boxes and in the VMs, and on your computer too, but for a trial of 
 **Your computer,** the host, where Horda runs: GNOME, Python 3.11 or newer, `ssh` and `fzf`; or a
 Mac. No development tools and no agents; those live in the VMs.
 
-**ssh has to know every box already.** Horda never accepts a box's key by itself. When ssh refuses
-one, Horda shows the command that connects there in a terminal, where you can compare the key and
-accept it, once. A VM's key isn't checked: Horda takes whatever key a VM shows, and nothing is
-accepted or kept, so a VM installed anew just connects.
+**Each box,** which is a machine that has VMs. Your computer is one too if it has some: the box
+`localhost`. A box needs:
 
-On libvirt's default network, though, a VM with root can take another VM's address, and with it
-that VM's tabs. If that matters to you, put libvirt's `clean-traffic` filter with a fixed IP on every
-VM of the box's network, as [virtui](https://github.com/mvysny/virtui)'s health check does, and turn
-on "Connect only to VMs that no other VM can pose as" in Horda's preferences. Horda then refuses a
-VM where any VM on its network lacks the filter, and says which. The filter lets only IPv4 and
-ARP through: no IPv6, and containers or nested VMs bridged inside the VM with MACs of their own lose
-their network. A VM keeps the address the filter gives it; another one set inside it is dropped. A
-VM bridged to your LAN is never safe from the LAN's other machines this way.
+- [Horda's Gateway](https://github.com/mvysny/horda-gateway), a script that is all that Horda
+  reaches there. Its README says what it needs, how to set it up and who then has access;
+- a network where no VM can pose as another. On libvirt's default one, a VM with root can take
+  another VM's address, and with it that VM's tabs, so the Gateway refuses the VMs there and says
+  why. Put libvirt's `clean-traffic` filter with a fixed IP on every VM of the network, as
+  [virtui](https://github.com/mvysny/virtui)'s health check does, or allow such VMs in the Gateway's
+  settings on the box. The filter lets only IPv4 and ARP through: no IPv6, and containers or nested
+  VMs bridged inside the VM with MACs of their own lose their network. A VM keeps the address the
+  filter gives it; another one set inside it is dropped. A VM bridged to your LAN is never safe from
+  the LAN's other machines this way, and has to be allowed;
+- virtui, running. It gives each VM the memory it needs and takes back what it doesn't; Horda starts
+  and shuts down VMs, and leaves their memory to virtui.
 
-**Each box,** which is a machine that has VMs. Your computer is one if it has `virsh`; any other is
-added in Horda by its hostname, and a port after a colon, such as `localhost:8500` for the end of a
-tunnel, if ssh is to go to another than 22 or `~/.ssh/config`'s. A box needs:
+**To add a box,** type its hostname at the bottom of Boxes, with a port after a colon if its sshd
+isn't at 22, such as `localhost:8500` for the end of a tunnel. Horda shows the command that sets the
+Gateway up there, with Horda's key in it, and the fingerprint of the key that the box answers with:
+compare that with the one that the setup printed, or paste the printed one and Horda compares. From
+then on Horda refuses a machine there that has another key. If you installed the box anew, forget it
+and add it again.
 
-- an ssh server that lets you in without asking for a password, unless the box is your computer,
-- `virsh`, allowed to manage the VMs without a password: usually that means being in the group
-  `libvirt`. Horda shows what `virsh list --all` shows. If your VMs are missing there, put
-  `uri_default = "qemu:///system"` into `~/.config/libvirt/libvirt.conf` on the box,
-- [virtui](https://github.com/mvysny/virtui), running. It gives each VM the memory it needs and takes
-  back what it doesn't; Horda starts and shuts down VMs, and leaves their memory to virtui.
+Horda logs in with a key of its own. It reads neither `~/.ssh` nor ssh's agent, so what
+`~/.ssh/config` says of a box, such as a jump host, doesn't count.
 
 **Each VM:**
 
-- an ssh server that lets you in from your computer with a key, without asking for a password. Horda
-  connects through the VM's box, so only the box has to reach the VM,
-- [code-server](https://github.com/coder/code-server), running as a service of the user that ssh logs
-  in as, with the settings below,
+- an ssh server that lets its box in: put the key that the Gateway's setup printed into your user's
+  `~/.ssh/authorized_keys` there. Only the box has to reach the VM. The VM's own key isn't checked,
+  so a VM installed anew connects once it has the box's key again,
+- [code-server](https://github.com/coder/code-server), running as a service of the user that the
+  box logs in as, with the settings below,
 - `tmux`, which every terminal runs in; from 3.9 on, the tabs show what an agent does,
 - `curl`, which tells code-server to open a file whose path you click in a terminal; most systems
   have it,
@@ -111,8 +113,8 @@ sudo systemctl restart code-server@$USER
 
 Leave the rest as code-server wrote it:
 
-- `127.0.0.1`: no other VM and nothing on your network reaches code-server. Horda does, as its ssh
-  ends inside the VM.
+- `127.0.0.1`: no other VM and nothing on your network reaches code-server. Horda does, as the
+  box's ssh ends inside the VM.
 - `auth: password`: other users of your computer can reach the forwarded port too.
 - `password`: a random one, so another in each VM but a clone. A VM that was taken over knows its
   own, and the same one could let it into the others: the forwarded ports of all VMs meet on your
@@ -191,23 +193,18 @@ as the page wrote them, so what they say is the VM's word.
 
 There is no config file. Horda remembers the boxes you add, the port on your computer and the
 colour it gave each VM, how far the pages are zoomed, the terminals' theme and font, the folder of
-this computer that Files showed last, and the folders you opened last, in `~/.local/state/horda/state.json`. What ssh should know about a box or a VM goes
-into `~/.ssh/config`, where a VM goes by its name in `virsh`; Horda leaves out its port
-forwards, `RemoteCommand` and `RequestTTY`. If your user is called differently in the VM `web`, for
-example:
-
-```
-Host web
-    User dev
-```
+this computer that Files showed last, and the folders you opened last, in
+`~/.local/state/horda/state.json`. Beside it are Horda's own key, `id_ed25519`, and the keys of the
+boxes that you accepted, `known_boxes`. Horda's key has no passphrase, so whoever reads that folder
+gets into all of your VMs. To end that, take the key out of each box's list, as the Gateway's README
+says. Which user a VM is logged in to is up to the Gateway's settings on its box.
 
 ### On a Mac
 
 A trial, for now. Horda runs on macOS and reaches your Linux boxes and their VMs over ssh, as it
-does from Linux; the boxes and the VMs need what they need above. Your Mac is no box: Horda looks
-for no VMs on it, unless it finds `virsh` there, and then shows an error for it, so leave Homebrew's
-libvirt off. At every push, CI checks on a Mac that Horda starts, that a terminal's program runs,
-that the window opens and that a page is drawn (`tests_mac/`). Horda works on a Mac: its owner
+does from Linux; the boxes and the VMs need what they need above. Your Mac can't be a box
+itself. At every push, CI checks on a Mac that Horda starts, that a terminal's program runs, that
+the window opens and that a page is drawn (`tests_mac/`). Horda works on a Mac: its owner
 has opened projects of a box in code-server and in terminals there, on macOS 27.3 in a VM. Some
 of it isn't there yet:
 
@@ -274,9 +271,8 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
   worktree opens with the same. A project that has tabs already shows its first one.
 - **Preferences**, the button at the bottom of Projects, or Alt+T and then `,`: what a project opens
   with; whether Ctrl+Tab changes the tabs in place of Alt with the arrows; whether a bell shows a
-  desktop notification, and a critical one; whether Horda connects only to VMs that no other VM can
-  pose as; and whether Chromium draws code-server's pages with the GPU, from Horda's next start, should a page
-  glitch or the GPU's memory fill up. Escape closes them.
+  desktop notification, and a critical one; and whether Chromium draws code-server's pages with the
+  GPU, from Horda's next start, should a page glitch or the GPU's memory fill up. Escape closes them.
 - **A link** in code-server opens in your normal browser, also one in an extension's panel, such as
   Claude Code's chat. A link to an app that runs in the VM, such as the `localhost:8080` that a web
   app opens as it starts, opens there too, at a port of Horda's that leads to the app: between
@@ -319,7 +315,8 @@ Should `brew upgrade` move PySide to a newer Python, make the venv anew on that 
   it away.
 - **The title bar fades** while another window has the focus, as other apps' do on GNOME.
 - **Add a box** at the bottom of Boxes. Forget, in the `⋮` menu next to a box, only makes
-  Horda forget it.
+  Horda forget it and its key: the box still lets Horda in, until you take Horda's key out of its
+  list.
 - **The tabs** are in the title bar, after Horda's name, in groups: a folder's, its label first,
   such as `shop`; then its code-server, `IDE`, and its terminals, each with the title its program
   set, such as `✳ Claude Code`; lazygit's shows a branch, and Claude Code's an asterisk. A new tab
@@ -445,9 +442,10 @@ sudo dnf install python3-pytest python3-mypy ruff python3-gobject mutter dbus-da
 sudo apt install python3-pytest mypy python3-gi mutter dbus-daemon openssh-server tmux fish curl
 ```
 
-Then:
+Then, the first line once in each checkout, as the tests run the real Gateway:
 
 ```
+git submodule update --init
 bin/check
 ```
 
