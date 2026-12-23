@@ -125,9 +125,11 @@ syncs to Qt's Chromium 140 branch, and one brings back a fix for CVE-2026-125350
 is exploited in the wild. So Fedora's packages are ahead today, and Flathub's far ahead of Ubuntu's.
 The README's advice to choose Fedora stays.
 
-The owner makes a release every so often (owner, 2026-12-23), so no job watches the BaseApps:
-`flatpak/release.sh` updates them and builds Horda anew, also when nothing of Horda's changed. How
-old Chromium's fixes are is then how long ago the last release was, on top of the table above.
+The owner looks every two weeks whether Horda or anything in the bundle has something newer, and
+makes a release if so (owner, 2026-12-23), so no job watches the BaseApps. `flatpak/release.sh`
+updates them and builds Horda anew, also when nothing of Horda's changed; the other versions are
+pinned in the manifest and in `fzf-modules.json`, and are raised there by hand. That adds up to two
+weeks to the table above.
 
 ## Where to hand it out
 
@@ -139,6 +141,13 @@ old Chromium's fixes are is then how long ago the last release was, on top of th
 - **A repository of our own,** such as on GitHub Pages: no such rules, and signed with a key of
   ours, but the user adds it by hand, and software centres don't list it. The runtime still comes
   from Flathub.
+- **What GitHub allows** (its docs, 2026-12-23): a release's files may be up to 2 GiB each, with no
+  limit on a release's size or on the bandwidth, and its docs name releases as the way to hand out
+  large binaries. A Pages site may be 1 GB, with a soft limit of 100 GB of traffic a month, some 500
+  downloads of the 193 MB. As a Flatpak repository, the trial's build is 301 MB, its largest file
+  88 MB. Either way, use far beyond others' may be throttled.
+- **The one file on a release** is the simplest: nothing to run and no repository to add. It doesn't
+  update by itself, so the user reads the diff first, but has to look for a newer one.
 - **Built from the checkout** by the user: nothing to host, but no easier than the packages.
 
 Decided: a repository of our own at first. Should Horda go to Flathub later, the owner writes that
@@ -221,4 +230,6 @@ To look at, as the VMs couldn't tell:
 - virt-manager's manifest: github.com/flathub/org.virt_manager.virt-manager.
 - OpenSSH in the runtime: gitlab.com/freedesktop-sdk/freedesktop-sdk, `elements/platform.bst`,
   master.
+- GitHub's limits: docs.github.com, "About releases", "About large files on GitHub", "GitHub Pages
+  limits" and "Acceptable Use Policies", 9.
 - Flathub's rules: docs.flathub.org/docs/for-app-authors/requirements, "Generative AI policy".
