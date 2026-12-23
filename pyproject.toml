@@ -2,7 +2,7 @@
 # see README.md. This file only configures the tools.
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "gateway/tests"]
+testpaths = ["tests"]
 pythonpath = ["."]
 # PyGObject's own, about asyncio, which the one test that reads with GIO does not use.
 filterwarnings = ["ignore::DeprecationWarning:gi.*"]
@@ -28,6 +28,8 @@ disallow_subclassing_any = false
 
 [tool.ruff]
 line-length = 100
+# A repository of its own, with a gate of its own.
+extend-exclude = ["gateway"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]

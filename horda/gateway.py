@@ -1,6 +1,6 @@
 """The Client's side of the Gateway, which is all that Horda reaches on a box: Horda's own key, the
-boxes' keys that the user accepted, and what the Gateway answers. What it does is told in
-`gateway/horda-gateway`; why there is one, in design/ideas/gateway.md."""
+boxes' keys that the user accepted, and what the Gateway answers. What it may be asked is told in
+gateway/design/protocol.md; why there is one, in gateway/design/decisions.md."""
 
 import base64
 import binascii

@@ -265,7 +265,7 @@ alone has. The Mac's began as a skeleton, to be tried in a macOS VM.
 ## D_virsh_over_ssh — Why does `virsh` run on the box, by its Gateway, rather than Horda use libvirt's own remote access?
 
 A box needs nothing but an ssh server, `virsh`, which it has anyway, and the Gateway, a script
-(`design/ideas/gateway.md`). One connection per box stays open and brings a report every two seconds,
+(`gateway/README.md`). One connection per box stays open and brings a report every two seconds,
 because the CPU and the memory of the box have to come from its `/proc` in any case. Why not `virsh
 -c qemu+ssh://tower/system`: `virsh` would have to be installed where Horda runs too, only to reach a
 box that has it, the CPU and memory would still need an ssh of their own, and whoever may use
@@ -395,7 +395,7 @@ stays.
 
 ## D_page_stays — Why does a page stay when the connection drops, through a program of Horda's that listens, rather than end with an ssh that forwards?
 
-The Gateway lets nobody forward (`design/ideas/gateway.md`), so each connection to a port is a
+The Gateway lets nobody forward (`gateway/design/decisions.md`), so each connection to a port is a
 request of its own, and something here has to listen and make them. That something needn't end with
 any ssh, so a page outlives a lost connection: code-server's waits for its server and goes on where it
 was, with what was typed in it, where a new page has to load and log in. The port stays Horda's all
@@ -413,7 +413,7 @@ more with one (measured 2026-12-15 on `localhost`), and a new terminal needs two
 connection that brings the box's report, open for as long as the box is watched, is a master with a
 control socket of Horda's, and every other request to the box goes through it. The box's key is
 checked when the master connects. From the box on, the Gateway shares its connections to a VM among
-the requests (`design/ideas/gateway.md`), so Horda holds nothing for a VM.
+the requests (`gateway/design/decisions.md`), so Horda holds nothing for a VM.
 
 A client passes `ControlMaster=no`: with no master, or none that listens, ssh connects by itself,
 with the client's own options, the box's key check among them, so a request works also while the

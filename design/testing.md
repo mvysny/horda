@@ -107,6 +107,9 @@ test waited, in a copy of the checkout, before changing anything.
   back from Alt+T's menu 10 s later. Not in three runs of it alone.
   With every test's VMs behind a Gateway, which takes more of the processor, so did 3 of 668 the
   same day, three parts side by side; `open_menu` in `tests/window.py` now waits for the page.
+- `test_with_terminal_picked_a_worktree_opens_with_one_but_code_servers_own_window_is_its`: natively
+  on Ubuntu, once on 2026-12-23, three parts side by side: Escape on the question about deleting the
+  worktree, and the window hadn't the keyboard back 5 s later. Not in six runs of it alone.
 - `test_the_recent_matches_come_first_and_not_again_after_them`: natively on Ubuntu, once in 6
   full runs on 2026-12-17, beside a gate in a container.
 - `test_a_page_asks_nobody_while_ssh_is_down`: once in those 6, something connected to the test's
@@ -198,7 +201,7 @@ this computer                 Horda, from its checkout
 ```
 
 - **What it is for:** whatever needs a real `virsh`, a real sshd and SELinux at once, such as the
-  gateway (`design/ideas/gateway.md`), and one VM posing as another, which takes two on one bridge.
+  Gateway (`gateway/design/testing.md` has what to try there), and one VM posing as another, which takes two on one bridge.
   `fedora` and `ubuntu` are quicker where one VM is enough.
 - **Why inside a VM and not on this computer's libvirt:** a box gets a user, an sshd file and a
   program that runs as good as root. In a VM, a mistake there costs a reset, and the developer's own

@@ -35,7 +35,7 @@
 #   not running. They are off when the box boots; `virsh start <you>-vm-flow` in the box starts one,
 #   and `bin/vms ssh flow` logs in to it. A reset of the box resets them too. It needs nested virtualization, takes several minutes
 #   to create, and has 4 vCPUs, 4096 MB and a 30 GB disk by default. The gateway itself isn't in it
-#   (design/ideas/gateway.md).
+#   (gateway/README.md).
 #
 # LEASES
 #   create, reset, ssh and destroy run only for the session that holds the lease; the others run

@@ -33,6 +33,8 @@ jobs:
       run: usermod -p '*' root
 
     - uses: actions/checkout@v7
+      with:
+        submodules: true  # the Gateway, which the tests run
 
     - name: Trust the checkout, which belongs to another user than the container's
       run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -68,6 +70,8 @@ jobs:
       run: usermod -p '*' root && mkdir -p /run/sshd
 
     - uses: actions/checkout@v7
+      with:
+        submodules: true  # the Gateway, which the tests run
 
     - name: Trust the checkout, which belongs to another user than the container's
       run: git config --global --add safe.directory "$GITHUB_WORKSPACE"

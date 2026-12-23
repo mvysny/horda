@@ -75,7 +75,7 @@ def test_a_box_is_added_once_its_key_is_the_same_and_its_gateway_answers(
     dialog = ask_for(window, desktop, tower.host)
     # As the setup prints it, but for the words around it.
     assert tower.fingerprint.split()[1] in said(dialog)
-    assert command(dialog).startswith("sudo gateway/setup ")
+    assert command(dialog).startswith("sudo ./setup ")
     tower.set_up(public_key(dialog))
     assert tower.logins() == 0  # nobody said yet whose key that is
     desktop.press("Enter")

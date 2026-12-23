@@ -82,7 +82,7 @@ class AddBox(QDialog):
         lines.addWidget(
             _text(
                 f"1. Set the Gateway up on {box.name}, unless it is, in a terminal there, from the"
-                " folder that has it. The first word after setup is your login in the VMs."
+                " checkout of it. The first word after setup is your login in the VMs."
             )
         )
         lines.addLayout(command)
@@ -98,7 +98,7 @@ class AddBox(QDialog):
 
     def _show_command(self, public: str) -> None:
         if shiboken6.isValid(self):
-            self._command.setText(f"sudo gateway/setup {getuser()} '{public}'")
+            self._command.setText(f"sudo ./setup {getuser()} '{public}'")
             self._command.setCursorPosition(0)
 
     def _look_up(self) -> None:
