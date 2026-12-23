@@ -217,6 +217,10 @@ this computer                 Horda, from its checkout
 - **Its times compare only with each other:** the VMs run two levels deep or more, and there is no
   real network in between. A reset takes half a minute, each VM inside some 80 s more to answer ssh
   once started, and `create` four minutes (2026-12-23, on a dev box that is a VM itself).
+- **What it can't show:** a real network between Horda and the box, a box with many VMs, where each
+  filtered port adds to the Gateway's check, and days of use.
+- **The Horda that an agent drives has a key of its own, and no real box may let it in:** it would
+  open every VM there. This box is what it is for.
 - It isn't part of the gate, and CI doesn't have it.
 
 ## Measuring

@@ -274,6 +274,47 @@ computer that Horda runs on no exception, but a box as any other, `localhost`: w
 instead of two, none is seldom used and rots, and Horda in a Flatpak needs neither `virsh` nor
 libvirt's socket. The price is an sshd and the Gateway on a computer that needed neither.
 
+## D_gateway — Why is what Horda reaches on a box a program apart, in a repository of its own, and what does that cost?
+
+Horda grows, changes daily and sends `rm -rf` to VMs, so on a box it may only ask, and the Gateway,
+which is small and changes rarely, decides. The box is so kept from Horda's bugs, and from a Horda
+that was taken over. What is in the VMs isn't: Horda's key opens every VM of its boxes, so only Horda's
+own care keeps their files. Every box needs the Gateway, as a second way to reach a box would seldom
+be used, and rot. Why a script that sshd runs, and not a daemon or Cockpit, is in
+`gateway/design/decisions.md`.
+
+It has a repository of its own so that an agent at work on Horda can't change it in passing, and the
+user reads each of its diffs. Here it is a git submodule: a commit's hash, which git checks, and an
+update is a line in a diff that leads to the Gateway's own. Horda itself needs nothing of it, only
+the tests, which run against the real one. The price is `git submodule update --init` in each new
+checkout and worktree, and `--force` to remove such a worktree. Why not a copy of its files: it is a
+second home, which may be edited. Why not a script that fetches a commit into a cache: it does what a
+submodule does, in code of ours.
+
+Horda never hands out the Gateway or its setup, nor says where to get a newer one: a Horda that was
+taken over could show another script to paste, and a hash that it checks proves nothing for the same
+reason. It refuses only another version of the protocol. What an older Gateway doesn't report yet
+should be missing in the window, and not fail: the report changed twice within four days of December
+2026, both times for a CPU meter.
+
+It costs little that anybody notices, and where safety and speed pull apart, safety comes first (the
+owner's call, 2026-12-23). Against Horda's own logins to the VMs, without a real network in between,
+code-server's page came as quickly, in some 4 s, and so did a key's echo in a terminal, in 21 ms. One
+more connection to a port took 50 to 60 ms instead of 4, a command 95 ms instead of 50, and 100 MB
+came out of a VM at 126 MB/s instead of 163 (measured 2026-12-23).
+
+## D_own_key — Why does Horda log in to a box with a key of its own, rather than with the user's, through `~/.ssh/config` and ssh's agent?
+
+A box lets Horda's key in for the Gateway alone, where the user's own key opens their whole account.
+With one key of its own, a new computer is one line on each box and nothing in the VMs, and a Flatpak
+has to share neither `~/.ssh` nor the agent with Horda. The keys of the boxes that the user accepted
+are Horda's too, so nothing that another program writes into `~/.ssh/known_hosts` lets a box in. The
+price is that `~/.ssh/config` doesn't count: a box is a host and a port, with no jump host, and
+Tailscale is the way to one that is far away. The owner's call, 2026-12-23.
+
+The key has no passphrase, as Horda connects by itself, so whoever reads the file has the VMs. Only
+the user can read it, and its line taken out of each box's list ends it.
+
 ## D_cpu_meter — Why does a box's CPU meter have a pale bar that is full at one core's worth of work, rather than show the busiest core or a column for each?
 
 A box that is there for its VMs is quiet unless there is work to do: well below 1% of its
