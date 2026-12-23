@@ -13,10 +13,9 @@ from PySide6.QtCore import QTimer, Signal, SignalInstance
 from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from horda import links, opening, process, shell, ssh
+from horda import links, opening, process, shell, ssh, wake
 from horda.apps import Apps, browse
 from horda.boxes import VM, State
-from horda.host import HOST
 from horda.terminal import Status
 from horda.themes import Theme
 from horda.ui.ask_to_end import ask_to_end
@@ -231,7 +230,7 @@ class TerminalTab(QWidget):
         self.setFocusProxy(view)
 
         self._let_apps_go = apps.hold()
-        self._unwatch = HOST.watch_wake(self._woken)
+        self._unwatch = wake.watch(self._woken)
         if vm.state is not State.OFF:
             self._wait_for_keys()
         self._connect()

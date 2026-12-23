@@ -1,7 +1,8 @@
 # Horda as an Electron app
 
 Horda rewritten on Electron, in TypeScript, the same program on Linux and macOS. The owner chose
-to stay on Python with Qt for now (`macos-host.md`'s `Q_language`, 2026-12-20). This file holds
+to stay on Python with Qt for now (`waiting/macos-host.md`'s `Q_language`, 2026-12-20), and dropped
+the Mac on 2026-12-23 (`D_linux_alone`), which was much of what spoke for Electron. This file holds
 the shape that the owner agreed on "if we ever go Electron" (2026-12-20), and what is known
 about it.
 
@@ -48,7 +49,7 @@ What npm counts for each, with `npm install --dry-run` on 2026-12-20:
 
 ## What it would give
 
-- **One program for both systems.** Electron has most of `macos-host.md`'s list for a Mac built
+- **One program for both systems.** Electron has most of `waiting/macos-host.md`'s list for a Mac built
   in: `Notification`, `powerMonitor`'s resume, `app.requestSingleInstanceLock`,
   `shell.openExternal`, and a hidden title bar that keeps the traffic lights.
   Its keys come as the DOM's: ⌘ is `metaKey` and Control `ctrlKey`, with no swap to undo.
@@ -114,7 +115,7 @@ What npm counts for each, with `npm install --dry-run` on 2026-12-20:
   `electron` cask on 2026-09-01, for `fails_gatekeeper_check`. From a checkout, with Electron
   fetched by npm, nothing is quarantined and Gatekeeper never looks, as with Homebrew's Python;
   the Dock then says "Electron", unless Horda makes a bundle of its own there and signs it ad hoc
-  (as `macos-host.md`'s `Q_app_bundle`). To verify in the macOS VM.
+  (as `waiting/macos-host.md`'s `Q_app_bundle`). To verify in the macOS VM.
 - **On a Mac, both put a page in Seatbelt.** A signed Electron app gets the Hardened Runtime,
   which keeps other programs on the Mac out of Horda's process, not a VM. Apple's App Sandbox
   would likely keep Horda from starting ssh and reading `~/.ssh`, so it is out for either.
@@ -136,12 +137,12 @@ Electron's security checklist, as it applies to Horda:
 
 ## Work for a Mac that stays
 
-- Which keys (`macos-host.md`'s `Q_keys`): Option types characters, and macOS keeps ⌃← and ⌃→.
+- Which keys (`waiting/macos-host.md`'s `Q_keys`): Option types characters, and macOS keeps ⌃← and ⌃→.
 - The Dock's name and icon from a checkout, above.
 - Files' hazards: APFS ignoring case, quarantine, macOS's privacy permissions.
 - Telling that a page's process is sandboxed: `app.getAppMetrics()` gives each process a
   `sandboxed` flag on macOS and Windows: to verify, and Linux would keep `sandbox.py`'s way.
-- Tests on a Mac (`macos-host.md`'s `Q_mac_tests`).
+- Tests on a Mac (`waiting/macos-host.md`'s `Q_mac_tests`).
 
 ## Open questions
 

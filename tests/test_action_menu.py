@@ -212,6 +212,23 @@ def test_t_in_the_menu_on_projects_opens_a_terminal_at_the_row_that_has_the_focu
     wait_until(lambda: list(rows(window)) == ["web"])
 
 
+def test_a_picked_action_takes_the_row_that_had_the_focus_as_the_menu_opened(
+    boxes, open_window, desktop
+):
+    """On a busy computer Qt may not have given the row its focus back yet as the action runs."""
+    boxes.vm("tower", "web", "work/shop", claude=True)
+    window = open_window()
+    wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
+    desktop.type("shop")
+    wait_until(lambda: "shop" in rows(window))
+    desktop.press("Tab")
+    wait_until(lambda: focus() is row(window, "shop"), instead=focus)
+    open_menu(window, desktop)
+    row(window, "shop").clearFocus()
+    desktop.press("c")
+    wait_until(lambda: tab_order(window) == ["Projects", "[✳ shop]"])
+
+
 def test_c_and_i_in_the_menu_on_projects_open_the_folder_whose_row_has_the_focus(
     boxes, open_window, desktop, code_server
 ):

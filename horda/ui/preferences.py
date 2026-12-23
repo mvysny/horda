@@ -22,14 +22,13 @@ from PySide6.QtWidgets import (
 
 from horda.first_tab import FirstTab, Kind
 from horda.gpu import Gpu
-from horda.host import HOST, Notices
+from horda.notices import Notices
 from horda.state import StateError
-from horda.tab_keys import TabKeys
+from horda.tab_keys import STEPS, TabKeys
 from horda.terminal_drawing import TerminalDrawing
 from horda.terminal_style import TerminalStyle
 from horda.themes import Theme
 from horda.ui import qtermwidget
-from horda.ui.action_menu import written
 from horda.ui.rows import dim, heading, label
 from horda.ui.terminal_font import describe_font, qt_font
 from horda.ui.terminal_view import TerminalView
@@ -52,14 +51,12 @@ the palette."""
 SAMPLE_SIZE = (60, SAMPLE.count("\n") + 1)
 """The preview's columns and lines."""
 
-_AFTER, _BEFORE = written(HOST.keys.ctrl_tab), written(HOST.keys.ctrl_shift_tab)
-
-CTRL_TAB = f"Change tabs with {_AFTER}"
+CTRL_TAB = "Change tabs with Ctrl+Tab"
 
 CTRL_TAB_DETAIL = (
-    f"{_AFTER} and {_BEFORE} show the tab after or before, and"
-    f" {' and '.join(written(keys) for keys in HOST.keys.steps)} are left to the tab."
-    f" code-server's {_AFTER}, which goes back to the editor used before, is then Horda's."
+    f"Ctrl+Tab and Ctrl+Shift+Tab show the tab after or before, and {' and '.join(STEPS)} are left"
+    " to the tab. code-server's Ctrl+Tab, which goes back to the editor used before, is then"
+    " Horda's."
 )
 
 FIRST_TAB = "Open projects in"

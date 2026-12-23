@@ -1,5 +1,16 @@
 # Horda on a Mac, as the host
 
+**Waits for a way to run Horda in a sandbox on a Mac,** as the Flatpak is on Linux, and for a need.
+The owner dropped the Mac on 2026-12-23 (`D_linux_alone`). What it had is in commit f1d7dea, the last
+one with it, such as `git show f1d7dea:horda/mac.py`: `horda/host.py`, `horda/linux.py` and
+`horda/mac.py`, one class for each system behind `HOST`, and why so, `D_host`; `horda/tab_keys.py`,
+with both systems' keys, and its tests; `tests_mac/` with its job in `.github/workflows/ci.yml`; and
+the README's "On a Mac", with how to install it. Below, these are named as they were then.
+
+For CI, a Mac came to be a trouble of its own: GitHub had none to spare for 7 of 23 runs in December
+2026, cancelled the job after 15 minutes, and the whole run counted as failed. It belongs in a
+workflow apart from the gate.
+
 Only the host would change. Boxes and VMs stay Linux with `virsh`, as the README asks, and a Mac
 reaches them over ssh just as a Linux host does. The Mac itself is no box.
 
@@ -62,6 +73,34 @@ Homebrew, and pyte and PyYAML from PyPI into a venv. AGENTS.md's "Linux everywhe
 `horda.host` already, and the README's "On a Mac" calls macOS a trial, with what isn't there yet
 and how to install it (owner, 2026-12-20). To graduate, it needs a `D_` that says why, and the
 promise reworded to cover a Mac's packages too.
+
+## The keys, and why these
+
+Chosen on 2026-12-21 (owner), after the first trial, and working there but for ⌃Tab. What a Mac's
+keyboard and Qt report is `R_mac_keys`; code-server's keys on a Mac are in `R_code_server_keys`.
+
+| | Linux | Mac |
+|---|---|---|
+| The tab of a digit, Projects | Alt+1 to Alt+9, Alt+0 or Alt+Home | ⌘1 to ⌘9, ⌘0 |
+| The tab before or after | Alt+Left, Alt+Right | ⌘⇧[, ⌘⇧] |
+| The same, if the preferences say so | Ctrl+Shift+Tab, Ctrl+Tab | ⌃⇧Tab, ⌃Tab: not yet |
+| The action menu | Alt+T | ⌥⌘T |
+| Close the tab | Ctrl+Alt+W | ⌥⌘W |
+| Zoom back to 100 % | Ctrl+0 | ⌘- or ⌘= up to it, as ⌘0 is Projects |
+
+On a Mac, ⌘ takes Alt's place, as the thumb finds it beside the space bar, where a PC's keyboard has
+Alt; Option is where its Windows key is (`R_mac_keys`). ⌘1 to ⌘9 and ⌘0 show the tabs, as in
+Safari, Chrome, Terminal and Mail. They take code-server's focus on an editor group, and its split
+with ⌘2, which ⌘\ also makes; and ⌘0 its side bar, and the zoom back to 100 %, which ⌘- and ⌘=
+reach too. ⌘⇧[ and ⌘⇧] show the tab before or after, as in Safari and Terminal: code-server's own
+keys for the editor before or after are ⌘⌥← and ⌘⌥→, and these only its second ones, but its
+terminal panel's only ones. ⌃Tab, the Mac's Control key with Tab, stays code-server's as Ctrl+Tab
+does on Linux, unless the same switch gives it the tabs. Option takes nothing: it types characters
+there, ™ for Option+2, and moves by a word with the arrows everywhere. The menu is ⌘⌥T, as ⌘T is
+code-server's Go to Symbol in Workspace: it takes only code-server's Close Other Editors in Group.
+A tab closes with ⌘⌥W, as ⌘W is code-server's for an editor. The digits and the brackets go by
+their place, as on Linux, by a Mac's own code of the key, as Qt reports no scan code there; ⌘⌥T and
+⌘⌥W by the letter. The owner's calls, 2026-12-21, after the first trial on a Mac.
 
 ## The blockers, worst first
 

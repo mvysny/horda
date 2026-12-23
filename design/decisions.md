@@ -184,11 +184,11 @@ code between the VMs and the host (`D_own_launcher`).
 
 Horda had PySide6 for the window and PyGObject's GLib and Gio for the rest: running programs, the
 ptys, timers, D-Bus and the user's folders. That worked only because Qt's event loop on Linux is
-GLib's (`R_qt_webengine`); on a Mac it is Cocoa's, and none of it would run. The owner's call,
-2026-12-20, whatever language Horda has on a Mac: Qt does it all. One binding and one loop, and
-types, which PyGObject has none of. GLib's library stays in the process, as Qt links it; what went
-is PyGObject and the `gio` command. The gate passes with `QT_NO_GLIB=1`, under which Qt runs a loop
-of its own on Linux, the nearest Linux gets to a Mac (`R_qt_webengine`).
+GLib's (`R_qt_webengine`); on a Mac, which Horda was to run on then (`D_linux_alone`), it is
+Cocoa's. The owner's call, 2026-12-20: Qt does it all. One binding and one loop, and types, which
+PyGObject has none of. GLib's library stays in the process, as Qt links it; what went is PyGObject
+and the `gio` command. The gate passes with `QT_NO_GLIB=1`, under which Qt runs a loop
+of its own (`R_qt_webengine`).
 
 What took each one's place, and why that rather than another:
 
@@ -198,8 +198,8 @@ What took each one's place, and why that rather than another:
   file goes right after (`R_qt_process`). Why not `subprocess` with notifiers of Horda's own: it
   would have to reap its children itself, beside Qt's own reaping.
 - **The ptys:** `QSocketNotifier`s, whose read fires on the hang-up too, and a program's end
-  through a pidfd (`R_pty`). Why not a SIGCHLD handler: where there is no pidfd, as on a Mac, Qt
-  reaps its own children with one, which Python's would take over. Why not `QProcess` for a pty's
+  through a pidfd (`R_pty`). Why not a SIGCHLD handler: where there is no pidfd, Qt reaps its
+  own children with one, which Python's would take over. Why not `QProcess` for a pty's
   program: it can't make the pty the program's controlling terminal, so `posix_spawnp` stays.
 - **One Horda for each user:** a `QLocalServer` in the runtime folder, which only the user may
   enter; a bare name would put the socket in `/tmp`, for every user. A bus name was taken at once
@@ -220,7 +220,7 @@ What took each one's place, and why that rather than another:
   also have needed a package of its own for it. Why not `busctl` through `process`: the server
   tells of a click to the connection that sent the notification, which `busctl` ends at once. A
   wake is still logind's `PrepareForSleep`, the owner's call: exact and at once, where a clock that
-  jumped would be a guess, and Linux's alone, as D-Bus is; a Mac needs another way either way.
+  jumped would be a guess.
 - **The terminals' font:** GNOME's monospace font isn't Qt's to give (`R_qt_fonts`), and the owner
   decided that Horda doesn't look for it: until the user picks one in the preferences, it is
   `FALLBACK_FONT`. Why not the portal or `gsettings`: a desktop's setting is one more thing to
@@ -230,37 +230,20 @@ The tests' D-Bus partners, the notification server, logind and mutter's RemoteDe
 jeepney too, so the tests need no GLib loop. PyGObject stays for one test alone, as a development
 package: it reads Horda's desktop entry as GIO does, the strongest check there is.
 
-## D_host — Why does what Linux and a Mac each do their own way go through one class for each?
+## D_linux_alone — Why does Horda run on Linux alone, and no longer on a Mac?
 
-Horda is to run on a Mac as the host too (`design/ideas/macos-host.md`), and some of what it needs
-of this computer each system does its own way: telling of a wake from a suspend, of the end of a
-terminal's program, showing a bell's notification, finding whether a page has Chromium's sandbox,
-giving the desktop Horda's name and icon, and the terminals' font until the user picks one. The
-owner's call, 2026-12-20: one class for each system, `horda.linux.Linux` and `horda.mac.Mac`, both
-`horda.host.Host`; `HOST` is this computer's, and nothing else in Horda calls what one system
-alone has. The Mac's began as a skeleton, to be tried in a macOS VM.
+Until 2026-12-23 a Mac could be the host too, as a trial: it had a class of its own beside Linux's,
+keys of its own, tests and a CI job. Horda is now to run held in a sandbox, as the Flatpak of
+`design/ideas/flatpak.md`, so that a Horda with a bug, or one that was taken over, doesn't reach the
+user's files; and a Mac has no Flatpak. The Mac's part would only have slowed that work down. The
+owner's call, 2026-12-23, and it may come back.
 
-- **Why one seam, rather than a look at `sys.platform` wherever the two differ:** what differs is
-  one list, which the Mac's class has to fill whole, as mypy checks; the rest of Horda never asks
-  which system it is on.
-- **Why mypy runs twice:** its stubs give `os.pidfd_open` to Linux alone and `select.kqueue` to a
-  Mac alone, so the run as on a Mac (`--platform darwin`) fails on a call that only Linux has,
-  wherever it is outside `horda.linux`. Each class's module first asserts its system, which mypy
-  takes as the end of the module on the other one, so each run checks only its own. A module that
-  only Linux has, such as jeepney, is no call that the stubs know: `tests/test_host.py` finds one
-  by loading Horda as on a Mac.
-- **Why CI has a macOS job beside the gate:** what the Mac's class guesses, such as a kqueue
-  watched on Cocoa's loop, only a Mac can tell, and the gate's tests can't run there, as they
-  stand on mutter and D-Bus. `tests_mac/` checks those guesses on Homebrew's packages at each
-  push, with pyte, PyYAML and pytest from PyPI in the job's venv alone, as Homebrew has none of
-  them.
-- **What stays out of it:** what Qt or Python do alike on both, such as programs (`QProcess`),
-  one Horda for each user (`QLocalServer`), links and the user's folders. A list of names for
-  Files' commands in a VM goes on stdin from `tempfile`'s file with no name, where it came from
-  `memfd_create`, which only Linux has.
-- **Why `Linux` hands most of it to the modules that did it before,** `notices`, `sandbox` and
-  `desktop_entry`: each stays the one thing it is, with its tests, and `Linux` only says that it is
-  Linux's way.
+What was found out stays: `R_mac_keys`, the Mac's keys in `R_code_server_keys`, and
+`design/ideas/waiting/macos-host.md`, which has the keys chosen for a Mac and why, what is missing
+there, and the commit that has the code.
+
+Why not leave the class for each system in place, for the day the Mac comes back: with one system it
+chooses nothing, and every call through it is one more step to read. Git has it.
 
 ## D_virsh_over_ssh — Why does `virsh` run on the box, by its Gateway, rather than Horda use libvirt's own remote access?
 
@@ -1341,7 +1324,7 @@ closed doesn't come back by opening its project, as it did, but with I.
 A VM that is off starts all the same, and the terminal waits for it (`D_vm_upkeep`). Why not the IDE
 there, which waited already: it would bring back what the choice is to avoid.
 
-## D_keys — Why does Horda take Alt with the digits and the arrows, and ⌘ on a Mac, rather than Ctrl+Tab, or Alt+P for Projects?
+## D_keys — Why does Horda take Alt with the digits and the arrows, rather than Ctrl+Tab, or Alt+P for Projects?
 
 Horda takes its keys before any tab sees them, so each one is taken from code-server, from the
 shell, from an agent in a terminal and from whatever else runs there (`R_code_server_keys`,
@@ -1377,20 +1360,6 @@ them, so that Horda takes one pair and the other goes to the page (`horda.tab_ke
 Alt+Page Up and Alt+Page Down, Horda's until 2026-12-21, with Shift for the group before or after:
 nobody pressed them, a laptop wants Fn for them, and the groups were forgotten. The owner's calls,
 2026-12-21.
-
-On a Mac, ⌘ takes Alt's place, as the thumb finds it beside the space bar, where a PC's keyboard has
-Alt; Option is where its Windows key is (`R_mac_keys`). ⌘1 to ⌘9 and ⌘0 show the tabs, as in
-Safari, Chrome, Terminal and Mail. They take code-server's focus on an editor group, and its split
-with ⌘2, which ⌘\ also makes; and ⌘0 its side bar, and the zoom back to 100 %, which ⌘- and ⌘=
-reach too. ⌘⇧[ and ⌘⇧] show the tab before or after, as in Safari and Terminal: code-server's own
-keys for the editor before or after are ⌘⌥← and ⌘⌥→, and these only its second ones, but its
-terminal panel's only ones. ⌃Tab, the Mac's Control key with Tab, stays code-server's as Ctrl+Tab
-does on Linux, unless the same switch gives it the tabs. Option takes nothing: it types characters
-there, ™ for Option+2, and moves by a word with the arrows everywhere. The menu is ⌘⌥T, as ⌘T is
-code-server's Go to Symbol in Workspace: it takes only code-server's Close Other Editors in Group.
-A tab closes with ⌘⌥W, as ⌘W is code-server's for an editor. The digits and the brackets go by
-their place, as on Linux, by a Mac's own code of the key, as Qt reports no scan code there; ⌘⌥T and
-⌘⌥W by the letter. The owner's calls, 2026-12-21, after the first trial on a Mac.
 
 Ctrl+Alt+W closes the tab as its `×` does: a terminal asks first if something other than its shell
 still runs. Why not Alt+W: code-server finds whole words with it, nano the next match. "Close

@@ -53,11 +53,10 @@ from `R_vscode_remote_ssh` on, as the docs stood on 2026-12-14.
 
 ## The setup it expects
 
-Linux on the boxes and in the VMs, and on your computer too, but for a trial of macOS there
-([On a Mac](#on-a-mac)). There is no support for Windows.
+Linux on the boxes, in the VMs and on your computer. There is no support for macOS or Windows.
 
-**Your computer,** the host, where Horda runs: GNOME, Python 3.11 or newer, `ssh` and `fzf`; or a
-Mac. No development tools and no agents; those live in the VMs.
+**Your computer,** the host, where Horda runs: GNOME, Python 3.11 or newer, `ssh` and
+`fzf`. No development tools and no agents; those live in the VMs.
 
 **Each box,** which is a machine that has VMs. Your computer is one too if it has some: the box
 `localhost`. A box needs:
@@ -198,58 +197,6 @@ this computer that Files showed last, and the folders you opened last, in
 boxes that you accepted, `known_boxes`. Horda's key has no passphrase, so whoever reads that folder
 gets into all of your VMs. To end that, take the key out of each box's list, as the Gateway's README
 says. Which user a VM is logged in to is up to the Gateway's settings on its box.
-
-### On a Mac
-
-A trial, for now. Horda runs on macOS and reaches your Linux boxes and their VMs over ssh, as it
-does from Linux; the boxes and the VMs need what they need above. Your Mac can't be a box
-itself. At every push, CI checks on a Mac that Horda starts, that a terminal's program runs, that
-the window opens and that a page is drawn (`tests_mac/`). Horda works on a Mac: its owner
-has opened projects of a box in code-server and in terminals there, on macOS 27.3 in a VM. Some
-of it isn't there yet:
-
-- **Keys are a Mac's, and new:** ⌘ takes Alt's place, see [Keys](#keys), but ⌃Tab doesn't change
-  the tabs, even when the preferences say it should. Option keeps typing
-  characters and moving by a word. A terminal takes ⌘C for Ctrl+C, as Qt hands Horda ⌘ as
-  Control, and the Control key with a letter not as a shell knows it.
-- **The window draws its own frame:** dragging its edge doesn't resize it, and it has no traffic
-  lights and no full screen.
-- **A bell shows no notification,** a connection that died while the Mac slept is noticed only
-  after ssh's 15 seconds, and the Dock calls Horda Python, with Python's icon.
-- **Horda doesn't check that a page has Chromium's whole sandbox,** as it does on Linux; Qt's docs
-  say that macOS's own sandbox holds a page's process there too.
-- **The terminals are always Horda's own:** Homebrew has no qtermwidget.
-
-What comes next is in [design/ideas/macos-host.md](design/ideas/macos-host.md).
-
-Install [Homebrew](https://brew.sh), then PySide from it, which brings Qt, Qt WebEngine and the
-Python that PySide is built for, and fzf. macOS has ssh already.
-
-```
-brew install pyside fzf
-```
-
-Keep them up to date with `brew upgrade`, for Chromium's security fixes, as on Linux: Homebrew had
-Qt WebEngine 6.140.1 within five days of its release.
-
-Homebrew has neither pyte nor PyYAML, so those two come from PyPI, which Horda doesn't use
-elsewhere: no packager stands between their authors and you, as Fedora's do. Get a checkout of this
-repository, and in it make a venv on PySide's Python, which `brew info pyside` names among its
-dependencies, `python@3.15` in December 2026. The venv sees Homebrew's PySide:
-
-```
-"$(brew --prefix python@3.15)/bin/python3.15" -m venv --system-site-packages .venv
-.venv/bin/pip install pyte==0.8.2 pyyaml==6.0.5
-```
-
-Start Horda from Terminal, which gives it Homebrew's `PATH` and with it fzf, and through the venv's
-Python: `bin/horda` alone would run macOS's own, which has no PySide.
-
-```
-.venv/bin/python bin/horda
-```
-
-Should `brew upgrade` move PySide to a newer Python, make the venv anew on that one.
 
 ## Use
 
@@ -413,21 +360,6 @@ Neither gets the ones above. The preferences can give Ctrl+Tab to changing the t
 Alt with the arrows, which then go to the page. Alt+0 to Alt+9 and Ctrl+0 go by the
 key's place on the keyboard, not by what it types: on a French or Czech keyboard they need no
 Shift. Ctrl+= and Ctrl+- go by what the key types, with Shift or without.
-
-On a Mac, Horda's own keys are a Mac's, as Safari's and Terminal's are; the others are as above,
-with ⌘ for Ctrl:
-
-| | Linux | Mac |
-|---|---|---|
-| The tab of a digit, Projects | Alt+1 to Alt+9, Alt+0 or Alt+Home | ⌘1 to ⌘9, ⌘0 |
-| The tab before or after | Alt+Left, Alt+Right | ⌘⇧[, ⌘⇧] |
-| The same, if the preferences say so | Ctrl+Shift+Tab, Ctrl+Tab | ⌃⇧Tab, ⌃Tab: not yet |
-| The action menu | Alt+T | ⌥⌘T |
-| Close the tab | Ctrl+Alt+W | ⌥⌘W |
-| Zoom back to 100 % | Ctrl+0 | ⌘- or ⌘= up to it, as ⌘0 is Projects |
-
-The digits and the brackets go by the key's place there too, so on a German keyboard, where Option
-types `[`, ⌘⇧ and the key beside P still show the tab before.
 
 **Read an update before you run it,** or have an agent read it. Horda runs on the host and can
 reach every VM, so it is the one program an attacker in a VM would like to change: `git fetch`,

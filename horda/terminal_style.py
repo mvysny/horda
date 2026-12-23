@@ -5,11 +5,11 @@ from dataclasses import replace
 from pathlib import Path
 
 from horda import state, themes
-from horda.host import HOST
 from horda.themes import Theme
 
-FALLBACK_FONT = HOST.fallback_font
-"""The terminals' font until the user picks one."""
+FALLBACK_FONT = "Monospace 10"
+"""The terminals' font until the user picks one, as Pango describes it: VTE's own, see R_vte. Not
+GNOME's, which Qt doesn't give (R_qt_fonts), and which the preferences pick from all the same."""
 
 
 class TerminalStyle:

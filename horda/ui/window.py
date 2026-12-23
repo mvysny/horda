@@ -28,7 +28,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QGridLayout, QRhiWidget, QVBoxLayout, QWidget
 
-from horda import process, state, worktrees
+from horda import desktop_entry, flatpak, process, state, tab_keys, worktrees
 from horda.apps import Apps
 from horda.boxes import VM, State
 from horda.code_server import CodeServer, local_port
@@ -37,7 +37,7 @@ from horda.first_tab import FirstTab, Kind
 from horda.folders import Folder
 from horda.gateway import Keys
 from horda.gpu import Gpu
-from horda.host import HOST
+from horda.notices import Notices
 from horda.opening import File
 from horda.sandbox import Problem
 from horda.shell import MOST_SESSIONS, Program, Session
@@ -124,6 +124,9 @@ class Window(QWidget):
         self._apps: dict[str, Apps] = {}
         """The connection that each VM's terminals share, by the VM's id."""
         self._menu: ActionMenu | None = None
+        self._chosen: tuple[VM, str] | None = None
+        """Projects' row that had the focus as the menu opened, which its actions are about: Qt may
+        not have given the focus back to the row yet as one runs."""
         """Alt+T's, while it is open."""
         self._watched: QWindow | None = None
         self._watching = False
@@ -171,7 +174,7 @@ class Window(QWidget):
             self._drawing = TerminalDrawing(state_path)
             self._first_tab = FirstTab(state_path)
             app_id = QGuiApplication.desktopFileName()
-            self._notices = HOST.notices(state_path, app_id, self._say_unnoticed)
+            self._notices = Notices(state_path, app_id, self._say_unnoticed)
             self._projects = ProjectsTab(
                 state_path,
                 self._colours,
@@ -196,7 +199,8 @@ class Window(QWidget):
         self._tabs.select(self._tabs.pages()[0])
         # Before the window is shown, which is when GNOME looks for its entry.
         try:
-            HOST.write_launcher(QGuiApplication.desktopFileName())
+            if flatpak.ID is None:  # else the package brings it, and nobody would see this one
+                desktop_entry.write(QGuiApplication.desktopFileName())
         except OSError as e:
             said = f"GNOME shows no icon for Horda, as its desktop entry can't be written: {e}"
             self._toasts.say(said, 0)
@@ -529,7 +533,7 @@ class Window(QWidget):
         shown = self._tabs.selected()
         tab = None if shown is None else shown.widget
         if tab is self._projects:
-            chosen = self._projects.chosen()
+            chosen = self._chosen
             if chosen is not None and (program is None or chosen[1]):
                 self._open_terminal_in(*chosen, program)
                 self._remember(*chosen)
@@ -594,7 +598,7 @@ class Window(QWidget):
             return
         follow, after = None, None
         if shown.widget is self._projects:
-            chosen = self._projects.chosen()
+            chosen = self._chosen
             if chosen is None:
                 return
             vm, folder = chosen
@@ -651,7 +655,7 @@ class Window(QWidget):
         if shown is None:
             return None
         if shown.widget is self._projects:
-            chosen = self._projects.chosen()
+            chosen = self._chosen
             return chosen if chosen is not None and chosen[1] else None
         tab = _vm_tab(shown.widget)
         if tab is None or not isinstance(shown.group, Group) or shown.group.own:
@@ -729,7 +733,7 @@ class Window(QWidget):
         if shown is None:
             return
         if shown.widget is self._projects:
-            chosen = self._projects.chosen()
+            chosen = self._chosen
             if chosen is not None and chosen[1]:
                 self._open(Folder(*chosen))
                 self._remember(*chosen)
@@ -792,7 +796,7 @@ class Window(QWidget):
             return
         in_vm = _vm_tab(shown.widget) is not None
         no_ide = isinstance(shown.widget, TerminalTab | FilesTab)
-        chosen = self._projects.chosen() if shown.widget is self._projects else None
+        chosen = self._chosen = self._projects.chosen() if shown.widget is self._projects else None
         at_row, at_folder = chosen is not None, chosen is not None and bool(chosen[1])
         in_project = self._worktrees_of() is not None
         in_worktree = in_vm and isinstance(shown.group, Group) and worktrees.at(shown.group.folder)
@@ -803,10 +807,10 @@ class Window(QWidget):
             Action("Open in Claude Code", self._open_claude if in_vm or at_folder else None, "C"),
             Action("Open in Files", self._open_files if in_vm or at_row else None, "F"),
             Action("Open Worktree…", self._open_worktree if in_project else None, "W"),
-            Action("Close Tab", self._close_shown if in_vm else None, HOST.keys.close),
+            Action("Close Tab", self._close_shown if in_vm else None, tab_keys.CLOSE),
             Action("Close Project", self._close_group if in_vm else None, "P"),
             Action("Delete Worktree…", self._delete_worktree if in_worktree else None, "D"),
-            Action("Go to Projects", self._show_projects if in_vm else None, HOST.keys.projects),
+            Action("Go to Projects", self._show_projects if in_vm else None, tab_keys.PROJECTS),
             Action("Preferences", self._show_preferences, ","),
         ]
         self._menu = ActionMenu(actions, self._from_menu, self)
@@ -999,15 +1003,13 @@ class Window(QWidget):
     def _keys(self, event: QKeyEvent) -> Run | None:
         """What a key of Horda's does; None for any other key. Which keys and why: D_keys.
 
-        On Linux, Alt+1 to Alt+9 show the tab of that digit, the first to the ninth after Projects,
+        Alt+1 to Alt+9 show the tab of that digit, the first to the ninth after Projects,
         Alt+0 and Alt+Home show Projects, Alt+Left and Alt+Right the tab before or after, or
         Ctrl+Shift+Tab and Ctrl+Tab if the preferences say so; Alt+T opens the menu, where T opens
-        a terminal and I the group's code-server, and Ctrl+Alt+W closes the tab. A Mac has its own,
-        see horda.tab_keys.MAC.
+        a terminal and I the group's code-server, and Ctrl+Alt+W closes the tab.
         """
-        native = event.nativeScanCode(), event.nativeVirtualKey()
-        press = Press(event.key(), event.modifiers(), *native)
-        taken = HOST.keys.taken(press, self._tab_keys.ctrl_tab)
+        press = Press(event.key(), event.modifiers(), event.nativeScanCode())
+        taken = tab_keys.taken(press, self._tab_keys.ctrl_tab)
         if isinstance(taken, int):
             return self._show_projects if taken == 0 else lambda: self._show_tab(taken)
         if taken is not None:
@@ -1019,7 +1021,7 @@ class Window(QWidget):
             }[taken]
         if event.modifiers() & HELD & ~SHIFT == CTRL:
             keypad = bool(event.modifiers() & Qt.KeyboardModifier.KeypadModifier)
-            return self._zoom_keys(Qt.Key(event.key()), HOST.keys.place(press), keypad)
+            return self._zoom_keys(Qt.Key(event.key()), press.scan_code, keypad)
         return None
 
     def _show_tab(self, place: int) -> None:
@@ -1076,8 +1078,7 @@ class Window(QWidget):
         return Label(group.name) if holder is None else Label(holder.name, under=group.name)
 
     def _zoom_keys(self, key: Qt.Key, place: int, keypad: bool) -> Run | None:
-        """Ctrl+= or Ctrl++ zooms every page and terminal in, Ctrl+- out, and Ctrl+0 back to 100 %;
-        on a Mac ⌘ in the place of Ctrl, but ⌘0 shows Projects, and the keypad's 0 is left.
+        """Ctrl+= or Ctrl++ zooms every page and terminal in, Ctrl+- out, and Ctrl+0 back to 100 %.
 
         Shift or not, by what the key types, as browsers do: `+` needs Shift on a US keyboard and
         `=` on a German one. But 0 by the key's place, as on a French keyboard it types `à`.
@@ -1086,7 +1087,7 @@ class Window(QWidget):
             level = next((step for step in ZOOMS if step > self._zoom), self._zoom)
         elif key in ZOOM_OUT:
             level = next((step for step in reversed(ZOOMS) if step < self._zoom), self._zoom)
-        elif place == HOST.keys.digits[-1] or (keypad and key == Qt.Key.Key_0):
+        elif place == tab_keys.DIGITS[-1] or (keypad and key == Qt.Key.Key_0):
             level = 1.0
         else:
             return None

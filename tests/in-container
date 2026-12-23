@@ -1,0 +1,71 @@
+#!/bin/bash
+# Runs the gate, or some tests, in a container with exactly the packages of CI's job, on a copy of
+# this checkout, uncommitted changes and all; see "In a container of CI's Fedora" in
+# design/testing.md. The first run for a system builds its image, from ci.yml's own list, and so
+# does a run after that list changed.
+#
+# Usage: tests/in-container [--cpus N] [--times N] fedora|ubuntu [PYTEST-ARGS...]
+#   With no arguments for pytest, the whole gate: the tests in three parts side by side, 2 CPUs
+#   each, and then the rest of tests/check. One system at a time, as more parts than the computer has
+#   cores for make tests fail that wait for the keyboard.
+#   --cpus   holds the CPU back, such as 0.7, which brings back the flakes of a busy computer
+#   --times  runs these tests so often, as for a flake
+set -euo pipefail
+usage() { sed -n '2,/^set/{/^#/s/^# \?//p}' "$0" >&2; exit 2; }
+cpus=2 times=1
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --cpus) cpus=$2; shift 2 ;;
+        --times) times=$2; shift 2 ;;
+        *) break ;;
+    esac
+done
+case "${1-}" in
+    fedora) job=check base=registry.fedoraproject.org/fedora:45 ;;
+    ubuntu) job=check-ubuntu base=docker.io/library/ubuntu:26.04 ;;
+    *) usage ;;
+esac
+system=$1; shift
+cd "$(dirname "$0")/.."
+[ -e gateway/horda-gateway ] || { echo "gateway/ is empty: git submodule update --init" >&2; exit 1; }
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+
+# The job's first step that installs packages, as the image's one layer.
+install=$(python3 -c '
+import sys, yaml
+steps = yaml.safe_load(open(".github/workflows/ci.yml"))["jobs"][sys.argv[1]]["steps"]
+print(next(step["run"] for step in steps if "install" in step.get("run", "")).strip())' "$job")
+image=localhost/horda-$system:$(printf '%s' "$base $install" | sha256sum | cut -c1-12)
+if ! podman image exists "$image"; then
+    printf 'FROM %s\nENV LANG=C.UTF-8 DEBIAN_FRONTEND=noninteractive\nRUN %s\n' "$base" "$install" >"$work/Containerfile"
+    printf "RUN usermod -p '*' root && mkdir -p /run/sshd && git config --global --add safe.directory '*'\n" >>"$work/Containerfile"
+    echo "building $image, once for these packages" >&2
+    podman build -t "$image" "$work" >"$work/log" 2>&1 || { tail -40 "$work/log" >&2; exit 1; }
+fi
+
+# One script for every container: the copy is made inside, as nothing may be written to the checkout.
+run() {
+    podman run --rm --network=none --security-opt label=disable --cpus="$cpus" -v "$PWD:/src:ro" "$image" bash -c '
+        mkdir /tmp/w && cd /src && tar --exclude=./.claude --exclude=__pycache__ -cf - . | tar -xf - -C /tmp/w
+        cd /tmp/w && '"$1" _ "${@:2}" 2>&1 | grep -v "^MESA"
+}
+
+if [ $# -gt 0 ]; then
+    run "n=\$1; shift; failed=0; for _ in \$(seq \$n); do python3 -m pytest -q \"\$@\" || failed=1; done; exit \$failed" "$times" "$@"
+    exit
+fi
+parts=()
+for part in 0 1 2; do
+    run 'python3 -m pytest --collect-only -q | grep :: | awk "NR % 3 == $1" >/tmp/part
+        python3 -m pytest -q @/tmp/part' "$part" >"$work/$part" &
+    parts+=($!)
+done
+failed=0
+for part in 0 1 2; do
+    wait "${parts[$part]}" || failed=1
+    cat "$work/$part"
+done
+# tests/check without its tests, which ran above.
+run 'sed -i "/-m pytest/d" tests/check && tests/check' || failed=1
+[ $failed = 0 ] && echo "green on $system" || echo "NOT green on $system"
+exit $failed

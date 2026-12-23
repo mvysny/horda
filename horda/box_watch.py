@@ -8,7 +8,6 @@ from PySide6.QtCore import QTimer
 from horda import gateway, process, ssh, wake
 from horda.boxes import Box, Report
 from horda.gateway import GatewayError, Keys
-from horda.host import HOST
 
 RECONNECT_SECONDS = 5
 
@@ -68,7 +67,7 @@ class BoxWatch:
             lambda: self._reports_ended(f"{box.name}'s Gateway doesn't report any more")
         )
         self._quiet = wake.Quiet(QUIET_SECONDS, self._too_quiet)
-        self._unwake = HOST.watch_wake(self._woken)
+        self._unwake = wake.watch(self._woken)
         self._watch()
 
     def stop(self) -> None:

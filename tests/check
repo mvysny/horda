@@ -8,7 +8,6 @@ if [ ! -e gateway/horda-gateway ]; then
 fi
 python3 -m pytest -q
 python3 -m mypy
-python3 -m mypy --platform darwin  # horda.mac, and no call that only Linux has: D_host
 if command -v ruff >/dev/null; then
     ruff check . bin/horda tests/testbed
     ruff format --check . bin/horda tests/testbed

@@ -50,8 +50,7 @@ class Saved:
     pages_use_gpu: bool = True
     """Whether the pages are drawn with the GPU, see horda.gpu."""
     ctrl_tab_changes_tabs: bool = False
-    """Whether Ctrl+Tab changes the tabs in place of the system's own keys for that, see
-    horda.tab_keys."""
+    """Whether Ctrl+Tab changes the tabs in place of Alt with the arrows, see horda.tab_keys."""
     terminals_use_qtermwidget: bool = True
     """Whether qtermwidget draws the terminals, see horda.terminal_drawing."""
     notify_of_bells: bool = True

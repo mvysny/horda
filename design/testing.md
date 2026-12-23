@@ -64,28 +64,24 @@ sessions of their other work: no test may touch it.
 
 ## In a container of CI's Fedora
 
-For CI's exact packages, or to reproduce a failure of its Fedora job, the gate runs in podman:
+`tests/in-container fedora` runs the gate in podman with CI's exact packages, and `ubuntu` its other
+job's; with arguments for pytest, only those tests, with less CPU or many times if asked, as for a
+flake. What it does so, and why:
 
-- **An image as CI's container is:** `FROM registry.fedoraproject.org/fedora:45`, `dnf install`
-  ci.yml's list, then `usermod -p '*' root`, as sshd refuses a locked account, and
-  `git config --global --add safe.directory '*'`, as the checkout belongs to another user. Look
-  for one already built, `podman images`, before building one; a package that ci.yml gains is
-  layered on it, `FROM` it and `dnf install`. Programs for trying the terminals against, such as
-  lazygit or vim, go into an image of their own on top, not into the gate's.
-- **On a copy, inside the container:** mount the checkout read-only and copy it from a script
-  mounted beside it, with `tar --exclude=./.claude -cf - . | tar -xf - -C /tmp/w`. Without
-  `.claude/`: a worktree of another session there would be read by ruff and collected by pytest.
-  The script and any throwaway test are mounted outside the checkout's mount and copied in:
-  bind-mounting a file into it leaves an empty file of that name in the checkout.
-- **From a worktree, the repository at its own path:** `-v <repository>:<repository>:ro -w
-  <worktree>`. A worktree's `.git` is a file that names the repository by that path; under any
-  other, the doc tripwires die with "gitfile does not point to a valid repository".
-- `--network=none`: nothing in the gate needs one.
-- `--security-opt label=disable` on a Fedora host: SELinux keeps the container from the mounts
-  otherwise, and `:z` would relabel the checkout.
-- **An image grown by layering keeps what ci.yml dropped.** When CI fails and the container
-  passes, diff ci.yml's list against `rpm -qa` in the image first: on 2026-12-16 a container that
-  still had the monospace fonts passed three terminal tests that CI, without them, failed.
+- **The image is made from ci.yml's own list,** and anew once that changes: an image grown by
+  layering keeps what ci.yml dropped. On 2026-12-16 a container that still had the monospace fonts
+  passed three terminal tests that CI, without them, failed. Programs for trying the terminals
+  against, such as lazygit or vim, go into an image of their own on top, not into the gate's.
+- **The checkout is mounted read-only and copied inside,** without `.claude/`: a worktree of another
+  session there would be read by ruff and collected by pytest. A throwaway test goes into a copy of
+  the checkout: bind-mounting a file into it leaves an empty file of that name in the checkout.
+- **From a clone, not from a worktree:** a worktree's `.git` is a file that names the repository by
+  its path, which isn't there in the container, and the doc tripwires die with "gitfile does not
+  point to a valid repository".
+- **Under the sandbox of an agent's session,** podman needs the user's own data folder, or it sees no
+  images: `XDG_DATA_HOME=~/.local/share`.
+- **SELinux keeps a container from the mounts** on a Fedora host, so it runs with
+  `--security-opt label=disable`: `:z` would relabel the checkout.
 - MESA's warnings about EGL and Zink are noise: the container has no GPU, and Chromium draws
   without one.
 
@@ -104,15 +100,19 @@ page (`tests/code_server.py`) has a text, and gets its title only with that pain
 for the title may type. Two frames of `requestAnimationFrame` weren't enough, and an empty page never
 has such a paint.
 
-To bring such a flake back, hold the CPU back, `podman run --cpus=0.7`: it failed two tests of three
+To bring such a flake back, hold the CPU back, `tests/in-container --cpus 0.7`: it failed two tests of three
 that way, as CI did once in some runs, and none since, even on half a CPU. What then still failed had
 only waited too briefly, so `wait_until` waits 20 seconds by default.
 
 Not solved: after Alt+T's menu closes, the window sometimes never gets the keyboard back, not in 20
-seconds either, which is what most of the list below saw. With six parts of the gate at once on 8
-cores, 14 of 1570 tests failed so on 2026-12-23. `--cpus=0.9` brings it back:
-`test_c_and_i_in_the_menu_on_projects_open_the_folder_whose_row_has_the_focus` failed in four of six
-runs. So don't run more of the gate at once than the computer has cores for.
+seconds either, which is what most of the list below saw. It is Qt's: in `WAYLAND_DEBUG=client`'s log
+mutter gives the keyboard back to the window, `wl_keyboard.enter`, 12 ms after the menu's popup is
+gone, and yet Qt's `focusWindow()` stays None (2026-12-23, Qt 6.10.2). With six parts of the gate at
+once on 8 cores, 14 of 1570 tests failed so; `--cpus 0.9` for a few tests that open the menu brings it
+back once in some 30. So don't run more of the gate at once than the computer has cores for.
+
+A few of those were Horda's own, fixed since: an action picked in the menu on Projects looked for the
+row with the focus only as it ran, found none and did nothing.
 
 Each seen once, and not again when tried. If one comes back, catch what the window showed as the
 test waited, in a copy of the checkout, before changing anything.

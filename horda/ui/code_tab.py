@@ -23,15 +23,14 @@ from PySide6.QtWebEngineCore import (
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
 
-from horda import opening
+from horda import opening, sandbox
 from horda.apps import Apps, browse
 from horda.boxes import VM, State
 from horda.code_server import CodeServer, Settings, advice_for
 from horda.folders import Folder
-from horda.host import HOST
 from horda.opening import File
 from horda.sandbox import Problem
-from horda.ui.action_menu import written
+from horda.tab_keys import MENU
 from horda.ui.banner import Banner
 from horda.ui.rows import Button, label
 from horda.ui.watch import follow_window
@@ -424,7 +423,7 @@ class CodeTab(QWidget):
         started = loading.status() == QWebEngineLoadingInfo.LoadStatus.LoadStartedStatus
         if not self._looked_into and not started and pid > 0:
             self._looked_into = True
-            missing = HOST.sandbox_problem(pid)
+            missing = sandbox.problem(pid)
             if missing is not None:
                 self._on_unsandboxed(missing)
         if loading.status() == QWebEngineLoadingInfo.LoadStatus.LoadSucceededStatus:
@@ -557,5 +556,4 @@ def _refuse(download: QWebEngineDownloadRequest) -> None:
     download.cancel()
     page = download.page()
     if isinstance(page, _Page):
-        menu = written(HOST.keys.menu)
-        page.warn(f"Horda doesn't download files from a VM. Copy it with Files: {menu}, then F.")
+        page.warn(f"Horda doesn't download files from a VM. Copy it with Files: {MENU}, then F.")
