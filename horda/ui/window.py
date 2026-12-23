@@ -35,6 +35,7 @@ from horda.code_server import CodeServer, local_port
 from horda.colours import Colours
 from horda.first_tab import FirstTab, Kind
 from horda.folders import Folder
+from horda.gateway import Keys
 from horda.gpu import Gpu
 from horda.guard import Guard
 from horda.host import HOST
@@ -167,6 +168,7 @@ class Window(QWidget):
             self._style = TerminalStyle(state_path, self._restyle)
             self._colours = Colours(state_path, self._paint)
             self._guard = Guard(state_path)
+            self._ssh_keys = Keys(state_path.parent)
             self._gpu = Gpu(state_path)
             self._tab_keys = TabKeys(state_path)
             self._drawing = TerminalDrawing(state_path)
@@ -177,6 +179,7 @@ class Window(QWidget):
                 state_path,
                 self._colours,
                 self._guard,
+                self._ssh_keys,
                 self._open_project,
                 self._found,
                 self._open_terminal_in,
@@ -865,7 +868,7 @@ class Window(QWidget):
     def _master(self, vm: VM) -> Master:
         """The connection that the VM's terminals share, see D_shared_connections."""
         if vm.id not in self._masters:
-            self._masters[vm.id] = Master(vm, self._guard)
+            self._masters[vm.id] = Master(vm, self._guard, self._ssh_keys)
         return self._masters[vm.id]
 
     def _apps_of(self, vm: VM) -> Apps:

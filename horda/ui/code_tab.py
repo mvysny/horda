@@ -23,7 +23,7 @@ from PySide6.QtWebEngineCore import (
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
 
-from horda import boxes, opening, process, ssh
+from horda import opening
 from horda.apps import Apps, browse
 from horda.boxes import VM, State
 from horda.code_server import CodeServer, Settings, advice_for
@@ -292,13 +292,13 @@ class CodeTab(QWidget):
     def _start_vm(self) -> None:
         vm = self.folder.vm
         self._say(f"Starting {vm.label}…")
-        process.ask(ssh.on_box(vm.box, boxes.start_command(vm)), self._started)
+        self._master.start_vm(self._started)
 
-    def _started(self, answer: process.Answer) -> None:
+    def _started(self, problem: str | None) -> None:
         if self._ended:
             return  # the tab was closed meanwhile
-        if answer.error is not None:
-            self._failed(f"{self.folder.vm.label} didn't start: {answer.error}")
+        if problem is not None:
+            self._failed(f"{self.folder.vm.label} didn't start: {problem}")
             return
         self._starting = False
         self._booting = True

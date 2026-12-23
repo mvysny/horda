@@ -55,20 +55,20 @@ _NO_TERMINAL = "-T"
 
 # Nor a connection shared by the user's ControlPath, which names it by the address: VMs on two boxes
 # can have the same address, and would share it. Horda's own are named by the box or the VM.
-_ALONE = ["-S", "none"]
+ALONE = ["-S", "none"]
 
 # Port forwards from ~/.ssh/config would stay taken for as long as a box is watched, and one whose
 # port is taken would end the connection. Horda's own goes through `forward`, see D_own_forward.
 _NO_FORWARDS = ["-o", "ClearAllForwardings=yes"]
 
 
-def _master(control: str) -> list[str]:
+def as_master(control: str) -> list[str]:
     """The connection that listens on `control`; ended when Horda ends it, even where ~/.ssh/config
     says ControlPersist, which would keep it in the background."""
     return ["-M", "-S", control, "-o", "ControlPersist=no"]
 
 
-def _client(control: str) -> list[str]:
+def through(control: str) -> list[str]:
     """Goes through the master on `control` if there is one, and connects by itself if not, with
     its own options (R_ssh_master). Never a master itself, whatever ~/.ssh/config says."""
     return ["-o", "ControlMaster=no", "-S", control]
@@ -113,7 +113,7 @@ def on_box(box: Box, command: str, master: bool = False) -> list[str]:
     socket = box_socket(box)
     if box.host is None or socket is None:
         return ["sh", "-c", command]
-    shared = _master(str(socket)) if master else _client(str(socket))
+    shared = as_master(str(socket)) if master else through(str(socket))
     return [*_SSH, *_BOX_KEY, _NO_TERMINAL, *shared, *_NO_FORWARDS, *_to_box(box), in_sh(command)]
 
 
@@ -165,19 +165,19 @@ def login(vm: VM, route: Route, command: str, via: str | None = None) -> list[st
 
 def _to_vm(vm: VM, route: Route, control: str | None, via: str | None) -> list[str]:
     if control is not None:
-        shared = _master(control)
+        shared = as_master(control)
     elif via is not None:
         # The address, also where ssh goes alone, is the one the master was given: see D_vm_keys.
-        shared = _client(via)
+        shared = through(via)
     else:
-        shared = _ALONE
+        shared = ALONE
     argv = [*_SSH, *_ANY_KEY, *shared, "-o", f"HostName={route.address}"]
     socket = box_socket(vm.box)
     if vm.box.host is not None and socket is not None:
         # Not ProxyJump: it doesn't pass BatchMode on, see R_ssh_jump. Through the box's master, so
         # the box's handshake is done already; a shell runs the line, so the path is quoted.
-        through = _client(shlex.quote(str(socket)))
-        proxy = [*_SSH, *_BOX_KEY, _NO_TERMINAL, *through, "-W", "'[%h]:%p'", *_to_box(vm.box)]
+        by_box = through(shlex.quote(str(socket)))
+        proxy = [*_SSH, *_BOX_KEY, _NO_TERMINAL, *by_box, "-W", "'[%h]:%p'", *_to_box(vm.box)]
         argv += ["-o", "ProxyCommand=" + " ".join(proxy)]
     return [*argv, *_NO_FORWARDS]
 
@@ -230,12 +230,6 @@ def refusal(network: boxes.Network) -> str:
         f" virtui's health check gives every VM a {boxes.CLEAN_FILTER} filter with an IP;"
         " or the preferences let Horda connect all the same"
     )
-
-
-def advice_for_box(box: Box, error: str) -> str:
-    if box.host is None:
-        return error
-    return _advice(error, _by_hand(box), _by_hand(box))
 
 
 def advice_for_vm(vm: VM, route: Route, error: str) -> str:

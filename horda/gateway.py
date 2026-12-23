@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from horda import process
-from horda.boxes import Box
+from horda import boxes, process, ssh
+from horda.boxes import VM, Box, Report, State
 
 VERSION = 1
 """What this Horda speaks, as the Gateway's reports say it."""
@@ -132,9 +132,12 @@ class Keys:
         if others != self._lines():
             self._write(others)
 
-    def ask(self, box: Box, request: str) -> list[str]:
-        """The command line that asks the box's Gateway, over a connection of its own."""
+    def ask(self, box: Box, request: str, shared: list[str] | None = None) -> list[str]:
+        """The command line that asks the box's Gateway: over the connection that all requests to
+        the box share, if it is up, or as `shared` says; see D_shared_connections."""
         host, port = box.address
+        if shared is None:
+            shared = ssh.through(str(ssh.box_socket(box)))
         options = [
             f'UserKnownHostsFile="{_path(self._known)}"',
             "GlobalKnownHostsFile=/dev/null",
@@ -150,7 +153,7 @@ class Keys:
             "LogLevel=ERROR",
         ]
         return [
-            *("ssh", "-F", "none", "-S", "none", "-T", "-e", "none"),
+            *("ssh", "-F", "none", *shared, "-T", "-e", "none"),
             *(word for option in options for word in ("-o", option)),
             *("-i", _path(self._private), "-l", USER),
             *([] if port is None else ["-p", port]),
@@ -233,8 +236,77 @@ def check(
     def ended(reason: str) -> None:
         on_problem(advice(box, reason or "the connection ended"))
 
-    stop = process.follow(keys.ask(box, "report"), got_line, ended)
+    stop = process.follow(keys.ask(box, "report", ssh.ALONE), got_line, ended)
     return stop
+
+
+def watch(keys: Keys, box: Box) -> list[str]:
+    """The command line that brings the box's reports, on the connection that all requests to the
+    box then share."""
+    return keys.ask(box, "report", ssh.as_master(str(ssh.box_socket(box))))
+
+
+def parse_report(box: Box, line: str) -> Report:
+    """Reads a report of the Gateway's. Raises GatewayError if it is an error, and ValueError, with
+    a message, if Horda can't read it."""
+    said = parse(line)
+    if said.get("version") != VERSION:
+        raise ValueError(other_version(box, said.get("version")))
+    try:
+        vms = [VM(box, vm["uuid"], vm["name"], _STATES[vm["state"]]) for vm in said["vms"]]
+        report = Report(
+            vms=tuple(sorted(vms, key=lambda vm: (vm.name.casefold(), vm.uuid))),
+            problem=said["problem"],
+            cpu_busy=said["cpu_busy"],
+            cpu_total=said["cpu_total"],
+            cores=said["cores"],
+            memory_used=said["memory_used"],
+            memory_total=said["memory_total"],
+            uptime=said["uptime"],
+            vm_cpu={vm["uuid"]: vm["cpu_time"] for vm in said["vms"] if "cpu_time" in vm},
+        )
+    except (KeyError, TypeError, AttributeError) as e:
+        raise ValueError(f"{box.name}'s Gateway reports what Horda can't read: {e!r}") from None
+    return report
+
+
+_STATES = {"running": State.RUNNING, "off": State.OFF, "other": State.OTHER}
+
+
+def start(keys: Keys, vm: VM, on_done: Callable[[str | None], None]) -> None:
+    """Starts the VM, unless it runs already. `on_done` gets why it didn't, or None."""
+    _power(keys, vm, "start", boxes.start_command(vm), on_done)
+
+
+def shut_down(keys: Keys, vm: VM, on_done: Callable[[str | None], None]) -> None:
+    """Asks the VM's system to shut down, as its power button does, and doesn't wait for it: it
+    takes its time, or ignores the request (R_virsh_shutdown). `on_done` as for `start`."""
+    _power(keys, vm, "shutdown", boxes.shutdown_command(vm), on_done)
+
+
+def _power(
+    keys: Keys, vm: VM, action: str, here: str, on_done: Callable[[str | None], None]
+) -> None:
+    if vm.box.host is None:
+        # This computer has no Gateway yet: design/ideas/gateway.md.
+        process.ask(ssh.on_box(vm.box, here), lambda answer: on_done(answer.error))
+        return
+
+    def answered(answer: process.Answer) -> None:
+        line = answer.output.decode(errors="replace").partition("\n")[0]
+        if not line and answer.error is not None:
+            on_done(advice(vm.box, answer.error))
+            return
+        try:
+            parse(line)
+        except GatewayError as e:
+            on_done(e.message)
+        except ValueError as e:
+            on_done(f"{vm.box.name}: {e}")
+        else:
+            on_done(None)
+
+    process.ask(keys.ask(vm.box, f"{action} {vm.uuid}"), answered)
 
 
 def other_version(box: Box, speaks: object) -> str:
@@ -250,7 +322,11 @@ def other_version(box: Box, speaks: object) -> str:
 def advice(box: Box, error: str) -> str:
     """Adds how to repair it, where it is the setup that is wrong and not the network."""
     if "Permission denied" in error:
-        return f"{box.name} doesn't let Horda in: the Gateway's setup has to run there with its key."
+        return (
+            f"{box.name} doesn't let Horda in: the Gateway's setup has to run there with its key."
+        )
+    if "host key is known for" in error:
+        return f"Horda doesn't know {box.name}'s key yet: forget the box, and add it again."
     if "Host key verification failed" in error:
         return (
             f"{box.name} has another key than the one you accepted. If you installed it anew,"

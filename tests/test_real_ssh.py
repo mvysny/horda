@@ -5,7 +5,6 @@ Only what the stand-in for ssh can't show, or what Horda reads out of ssh's own 
 
 import re
 import socket
-import subprocess
 from dataclasses import replace
 
 import pytest
@@ -261,15 +260,20 @@ def test_a_vm_is_let_in_whatever_key_ssh_knows_for_it(boxes, real_ssh, open_wind
     )
 
 
-def test_the_advice_for_an_unknown_key_of_a_box_repairs_it(boxes, real_ssh, open_window):
+def test_a_box_whose_key_horda_does_not_know_is_to_be_added_again(boxes, real_ssh, open_window):
+    """As one that an older Horda had in its list, which left the key to ssh."""
     real_ssh.box("tower", known=False)
-    real_ssh.vm(boxes.vm("tower", "web", "work"))
     window = open_window("tower")
-    wait_until(lambda: "in a terminal: ssh tower" in labels(window), 10)
-    assert "Host key verification failed" in labels(window)
-    # As if the user had answered "yes", once the key was compared.
-    subprocess.run(["ssh", "-o", "StrictHostKeyChecking=accept-new", "tower", "true"], check=True)
-    wait_until(lambda: rows(window) == {"web": "Running · 1 folder"}, 15)
+    advice = "Horda doesn't know tower's key yet: forget the box, and add it again."
+    wait_until(lambda: advice in labels(window), 10)
+
+
+def test_a_box_with_another_key_than_the_accepted_one_is_refused(boxes, real_ssh, open_window):
+    real_ssh.box("tower", known=False)
+    real_ssh.know("tower")
+    window = open_window("tower")
+    wait_until(lambda: "tower has another key than the one you accepted" in labels(window), 10)
+    assert "another machine may pose as it" in labels(window)
 
 
 def test_a_refused_login_is_explained_by_horda_alone(boxes, real_ssh, open_window):

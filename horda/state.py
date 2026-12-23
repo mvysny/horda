@@ -76,7 +76,9 @@ def read(path: Path) -> Saved:
     unusable."""
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
-        added = [boxes.at(host) for host in saved["boxes"]]
+        # An older Horda took a box as user@host; the user is always the Gateway's now.
+        hosts = dict.fromkeys(host.rpartition("@")[2] for host in saved["boxes"])
+        added = [boxes.at(host) for host in hosts]
         # The first versions had none of these.
         given, painted = saved.get("ports", {}), saved.get("colours", {})
         level, theme, font = saved.get("zoom", 1), saved.get("theme"), saved.get("font")

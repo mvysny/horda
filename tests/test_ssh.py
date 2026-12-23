@@ -10,7 +10,6 @@ import pytest
 from horda.boxes import LOCAL, VM, Network, State, at
 from horda.ssh import (
     Route,
-    advice_for_box,
     advice_for_vm,
     box_socket,
     forward,
@@ -177,7 +176,6 @@ def test_says_how_to_repair_the_ssh_setup():
     assert advice_for_vm(remote, WEB, unknown).endswith(
         "Compare its key and accept it, once, in a terminal: ssh dev@tower"
     )
-    assert advice_for_box(at("tower"), unknown).endswith("in a terminal: ssh tower")
     denied = "web: Permission denied (publickey)."
     assert advice_for_vm(remote, WEB, denied).endswith(
         "without a password: ssh -J dev@tower -o HostName=10.0.0.7 -o StrictHostKeyChecking=no"
@@ -192,7 +190,6 @@ def test_says_how_to_repair_the_ssh_setup():
     # A box's port goes on ssh's line as -p; -J takes it after the colon.
     tunnel = VM(at("dev@localhost:8500"), UUID, "web", State.RUNNING)
     assert advice_for_vm(tunnel, WEB, unknown).endswith("in a terminal: ssh -p 8500 dev@localhost")
-    assert advice_for_box(at("localhost:8500"), unknown).endswith("terminal: ssh -p 8500 localhost")
     assert advice_for_vm(tunnel, WEB, denied).endswith(
         "without a password: ssh -J dev@localhost:8500 -o HostName=10.0.0.7"
         " -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null web"

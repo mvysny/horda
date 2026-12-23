@@ -71,6 +71,7 @@ class ProjectsTab(QWidget):
         state_path: Path,
         colours: Colours,
         guard: Guard,
+        keys: Keys,
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM, str], None],
@@ -80,7 +81,7 @@ class ProjectsTab(QWidget):
         self._state_path = state_path
         self._colours = colours
         self._guard = guard
-        self._keys = Keys(state_path.parent)
+        self._keys = keys
         self._added = state.read(state_path).boxes
         self._groups: list[BoxGroup] = []
         self._on_open = on_open
@@ -305,6 +306,7 @@ class ProjectsTab(QWidget):
             box,
             self._colours,
             self._guard,
+            self._keys,
             self._folders_changed,
             self._on_sessions,
             lambda vm: self._on_terminal(vm, ""),

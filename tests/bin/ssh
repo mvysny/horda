@@ -12,7 +12,8 @@
 # file `refuses-login` refuses the login, as when ssh's key isn't among the VM's authorized keys.
 # With -s it runs OpenSSH's own SFTP server, and writes its process number into the file `sftp`;
 # with a file `sftp-fails` in the VM's folder, one that greets and then ends, and adds a line to it.
-address="" box="" control="" master="" operation="" forward="" terminal="" strict="" subsystem=""
+# As the user horda it is the box's Gateway, the real one, that gets the command.
+address="" box="" login="" control="" master="" operation="" forward="" terminal="" strict="" subsystem=""
 while [ "$1" != "--" ]; do
   case "$1" in
     HostName=*) address="${1#HostName=}" ;;
@@ -24,6 +25,7 @@ while [ "$1" != "--" ]; do
     -L) forward="$2" ;;
     -t) terminal=yes ;;
     -s) subsystem=yes ;;
+    -l) login="$2" ;;
   esac
   shift
 done
@@ -40,6 +42,10 @@ refuse() {
 [ ! -e "$FAKE_BOXES/${box:-$host}/unknown-key" ] || refuse "${box:-$host}"
 if [ -z "$address" ]; then
   [ -d "$FAKE_BOXES/$host" ] || { echo "ssh: Could not resolve hostname $host" >&2; exit 255; }
+  if [ "$login" = horda ]; then
+    [ ! -e "$FAKE_BOXES/$host/refuses-horda" ] || { echo "horda@$host: Permission denied (publickey)." >&2; exit 255; }
+    SSH_ORIGINAL_COMMAND="$3" exec "$FAKE_BOXES/../gateways/$host/horda-gateway"
+  fi
   FAKE_BOX="$host" PATH="$PATH_ON_BOX" exec bash -c "$3"
 fi
 # Found by its address, as by the real ssh; the host is only what ~/.ssh/config may call it.

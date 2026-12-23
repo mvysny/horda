@@ -314,7 +314,8 @@ or split.
    `gateway-client`: the Client then needs the Gateway on every box, and the owner's own gets it last,
    so on master their everyday Horda would stop. In steps, each of which works on the testbed:
    1. the Client's own key, and adding a box with its fingerprint: done;
-   2. the boxes and their VMs, start and shutdown;
+   2. the boxes and their VMs, start and shutdown: done, but for this computer's own, which goes on
+      with `virsh` until step 5;
    3. what runs in a VM: the search, terminals, Files, worktrees;
    4. ports: code-server and the apps' pages;
    5. the old ways go: `virsh` here, the agent and `~/.ssh`, the preferences' switch for a network

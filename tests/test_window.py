@@ -1686,8 +1686,7 @@ def test_an_unknown_key_of_a_box_is_refused_with_advice(boxes, open_window):
     boxes.vm("tower", "web")
     (boxes.box("tower") / "unknown-key").touch()
     window = open_window("tower")
-    wait_until(lambda: "Host key verification failed" in labels(window))
-    assert "accept it, once, in a terminal: ssh tower" in labels(window)
+    wait_until(lambda: "Horda doesn't know tower's key yet: forget the box" in labels(window))
 
 
 @pytest.mark.parametrize("only_clean", [False, True])

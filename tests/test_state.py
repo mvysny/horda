@@ -15,8 +15,8 @@ def change(path, **changes):
 def test_remembers_the_boxes_in_order(tmp_path):
     path = tmp_path / "horda" / "state.json"
     assert read(path).boxes == []
-    change(path, boxes=[at("tower"), at("dev@attic")])
-    assert read(path).boxes == [at("tower"), at("dev@attic")]
+    change(path, boxes=[at("tower"), at("attic:8500")])
+    assert read(path).boxes == [at("tower"), at("attic:8500")]
     assert [file.name for file in path.parent.iterdir()] == ["state.json"]
 
 
@@ -45,6 +45,13 @@ def test_remembers_the_ports_the_colours_the_zoom_the_theme_the_font_the_recent_
         font="DejaVu Sans Mono 13",
         recent=[Opened("0-phone@tower", "work/app"), Opened("0-web", "work/shop")],
     )
+
+
+def test_a_boxs_user_from_an_older_horda_is_left_out(tmp_path):
+    """Horda logs in as the Gateway's user, whoever it was before."""
+    path = tmp_path / "state.json"
+    path.write_text('{"boxes": ["dev@tower", "attic", "tower", "dev@cellar:8500"]}')
+    assert read(path).boxes == [at("tower"), at("attic"), at("cellar:8500")]
 
 
 def test_each_read_without_a_file_gives_lists_of_its_own(tmp_path):

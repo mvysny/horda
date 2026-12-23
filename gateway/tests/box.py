@@ -6,6 +6,7 @@ root, and is tried on `bin/vms`' `gateway`."""
 import getpass
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -85,17 +86,12 @@ class Box:
         ]
         self.broken = self.stuck = ""
         self.config.write_text(f'login = "{getpass.getuser()}"\n')
-        text = (HERE.parent / "horda-gateway").read_text()
-        for name, value in (
-            ("CONFIG", self.config),
-            ("STATE", self.state),
-            ("PATH", f"{self.bin}:/usr/bin:/usr/sbin"),
-        ):
-            start = text.index(f"\n{name} = ") + 1
-            text = f'{text[:start]}{name} = "{value}"{text[text.index(chr(10), start) :]}'
-        self.program = folder / "horda-gateway"
-        self.program.write_text(text)
-        self.program.chmod(0o755)
+        self.program = install(
+            folder / "horda-gateway",
+            config=self.config,
+            state=self.state,
+            path=f"{self.bin}:/usr/bin:/usr/sbin",
+        )
         self._start_sshd()
         self.save()
 
@@ -183,3 +179,14 @@ class Box:
 def make_key(path: Path) -> None:
     command = ["/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", ""]
     subprocess.run([*command, "-C", path.name, "-f", str(path)], check=True)
+
+
+def install(program: Path, *, config: Path, state: Path, path: str) -> Path:
+    """Puts the Gateway into the file, with a test box's places in the place of the real ones."""
+    text = (HERE.parent / "horda-gateway").read_text()
+    for name, value in (("CONFIG", config), ("STATE", state), ("PATH", path)):
+        text, found = re.subn(rf'^{name} = ".*"$', f'{name} = "{value}"', text, flags=re.MULTILINE)
+        assert found == 1, f"the Gateway has no {name}"
+    program.write_text(text)
+    program.chmod(0o755)
+    return program

@@ -7,9 +7,10 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QColorDialog, QLabel, QMenu
 
-from horda import boxes, folders, process, shell, ssh
+from horda import folders, gateway, process, shell, ssh
 from horda.boxes import VM, State
 from horda.colours import Colours
+from horda.gateway import Keys
 from horda.guard import Guard
 from horda.state import StateError
 from horda.ui.dot import dot, ring
@@ -55,6 +56,7 @@ class VMRow(Row):
         vm: VM,
         colours: Colours,
         guard: Guard,
+        keys: Keys,
         on_folders: Callable[[], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM], None],
@@ -62,6 +64,7 @@ class VMRow(Row):
         super().__init__(selectable=True)
         self.vm = vm
         self._guard = guard
+        self._keys = keys
         self.listing: folders.Listing | None = None
         """The VM's folders, or None as long as it hasn't answered."""
         self.problem: str | None = None
@@ -219,14 +222,14 @@ class VMRow(Row):
         self._starting = True
         self._start_problem = None
         self._describe()
-        process.ask(ssh.on_box(self.vm.box, boxes.start_command(self.vm)), self._started)
+        gateway.start(self._keys, self.vm, self._started)
 
-    def _started(self, answer: process.Answer) -> None:
+    def _started(self, problem: str | None) -> None:
         if self._stopped:
             return
-        if answer.error is not None:
+        if problem is not None:
             self._starting = False
-            self._start_problem = answer.error
+            self._start_problem = problem
             self._describe()
         # It worked, so the box's next report puts the row right, even one that says off as
         # before. Unless a report from while virsh started the VM said running, and did already.
@@ -239,16 +242,16 @@ class VMRow(Row):
         self._shutting_down = True
         self._shutdown_problem = None
         self._describe()
-        process.ask(ssh.on_box(self.vm.box, boxes.shutdown_command(self.vm)), self._asked_down)
+        gateway.shut_down(self._keys, self.vm, self._asked_down)
 
-    def _asked_down(self, answer: process.Answer) -> None:
+    def _asked_down(self, problem: str | None) -> None:
         if self._stopped:
             return
         # Again, for a VM that doesn't listen: the user may ask once more.
         self._asking_down = False
-        if answer.error is not None:
+        if problem is not None:
             self._shutting_down = False
-            self._shutdown_problem = answer.error
+            self._shutdown_problem = problem
         self._describe()
 
     def _choose_colour(self) -> None:

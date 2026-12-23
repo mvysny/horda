@@ -13,7 +13,7 @@ from PySide6.QtCore import QTimer, Signal, SignalInstance
 from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from horda import boxes, links, opening, process, shell, ssh
+from horda import links, opening, process, shell, ssh
 from horda.apps import Apps, browse
 from horda.boxes import VM, State
 from horda.host import HOST
@@ -469,11 +469,11 @@ class TerminalTab(QWidget):
         attempt = self._attempt
         label = self.vm.label
 
-        def started(answer: process.Answer) -> None:
+        def started(problem: str | None) -> None:
             if attempt != self._attempt:
                 return  # the tab was closed meanwhile
-            if answer.error is not None:
-                self._say(f"{label} didn't start: {answer.error}", button="Try again")
+            if problem is not None:
+                self._say(f"{label} didn't start: {problem}", button="Try again")
                 return
             self.vm = replace(self.vm, state=State.RUNNING)
             self._booting = True
@@ -481,7 +481,7 @@ class TerminalTab(QWidget):
             self._connect()
 
         self._say(f"Starting {label}…", None)
-        process.ask(ssh.on_box(self.vm.box, boxes.start_command(self.vm)), started)
+        self._master.start_vm(started)
 
     def _connect(self) -> None:
         if self.vm.state is State.OFF:

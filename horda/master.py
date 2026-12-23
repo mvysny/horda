@@ -7,8 +7,9 @@ from pathlib import Path
 
 from PySide6.QtCore import QTimer
 
-from horda import process, ssh, wake
+from horda import gateway, process, ssh, wake
 from horda.boxes import VM
+from horda.gateway import Keys
 from horda.guard import Guard
 from horda.host import HOST
 
@@ -38,9 +39,10 @@ class Master:
     go on, as an open connection does (D_vm_keys).
     """
 
-    def __init__(self, vm: VM, guard: Guard) -> None:
+    def __init__(self, vm: VM, guard: Guard, keys: Keys) -> None:
         self.vm = vm
         self._guard = guard
+        self._keys = keys
         self._holders = 0
         self._attempt = 0
         """Counted up when a connection starts or ends; what is under way for another is dropped."""
@@ -59,6 +61,10 @@ class Master:
         self._quiet = wake.Quiet(QUIET_SECONDS, self._too_quiet)
         """After a wake, makes the connection anew unless it says something first."""
         self._unwake: Callable[[], None] = lambda: None
+
+    def start_vm(self, on_done: Callable[[str | None], None]) -> None:
+        """Starts the VM, unless it runs already; `on_done` gets why it didn't, or None."""
+        gateway.start(self._keys, self.vm, on_done)
 
     def hold(self) -> Callable[[], None]:
         """Keeps the connection, once made, until what this returns is called."""

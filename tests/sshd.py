@@ -5,6 +5,7 @@ computer only, run as whoever runs the tests, and let in one key that is made fo
 ~/.ssh is read or changed. ssh knows each box's key, as it has to, and no VM's.
 """
 
+import getpass
 import os
 import shutil
 import signal
@@ -17,6 +18,8 @@ from tests.boxes import Boxes, own_tmux
 
 # Not the PATH, where `ssh` is the stand-in.
 _REAL = "/usr/bin:/usr/sbin"
+
+_USER = getpass.getuser()
 
 SFTP_SERVER = next(
     (
@@ -63,22 +66,53 @@ class RealSsh:
     """Takes the place of the stand-in for ssh. The virsh on the boxes is still one."""
 
     def __init__(self, boxes: Boxes) -> None:
+        self._boxes = boxes
         self._folder = boxes.root.parent / "ssh"
         self._folder.mkdir()
         self._sshds: dict[str, subprocess.Popen[bytes]] = {}
         self._config = self._folder / "config"
         self._config.write_text(_SSH.format(folder=self._folder))
+        self._hosts = self._folder / "hosts"
+        """Where each machine is, for Horda's way to a box, which reads no config of the user's."""
+        self._hosts.write_text(_SSH.format(folder=self._folder))
         self._make_key("key")
         stand_in = boxes.bin / "ssh"
         stand_in.unlink()  # a link, and writing would go through it
-        stand_in.write_text(f'#!/bin/sh\nexec {_real("ssh")} -F {self._config} "$@"\n')
+        # As horda, it reads no config of the user's, but where the machines are, and logs in the
+        # user who runs the tests: sshd can let in nobody else here.
+        stand_in.write_text(
+            "#!/bin/bash\n"
+            'if [[ " $* " != *" -l horda "* ]]; then\n'
+            f'  exec {_real("ssh")} -F {self._config} "$@"\n'
+            "fi\n"
+            f"options=(-o UserKnownHostsFile={self._folder}/known_hosts)\n"
+            "while [ $# -gt 0 ]; do\n"
+            '  case "$1 $2" in\n'
+            f'    "-F none") options+=(-F {self._hosts}); shift 2 ;;\n'
+            f'    "-l horda") options+=(-l {_USER}); shift 2 ;;\n'
+            '    *) options+=("$1"); shift ;;\n'
+            "  esac\n"
+            "done\n"
+            f'exec {_real("ssh")} "${{options[@]}}"\n'
+        )
         stand_in.chmod(0o755)
         (boxes.bin / "ssh-keygen").symlink_to(_real("ssh-keygen"))
 
     def box(self, host: str, known: bool = True) -> None:
         """Lets Horda in to a box, whose key ssh knows unless not `known`."""
         on_box = {"PATH": f"{os.environ['PATH_ON_BOX']}:/usr/bin", "FAKE_BOX": host}
-        key = self._listen(host, host, on_box | {"FAKE_BOXES": os.environ["FAKE_BOXES"]})
+        # The Gateway for what horda asks, and a shell for the ways that don't go through it yet.
+        door = self._folder / f"{host}-door"
+        door.write_text(
+            "#!/bin/bash\n"
+            'case "$SSH_ORIGINAL_COMMAND" in\n'
+            f"  report|start\\ *|shutdown\\ *) exec {self._boxes.gateway(host)} ;;\n"
+            "esac\n"
+            'exec sh -c "$SSH_ORIGINAL_COMMAND"\n'
+        )
+        door.chmod(0o755)
+        environment = on_box | {"FAKE_BOXES": os.environ["FAKE_BOXES"]}
+        key = self._listen(host, host, environment, more=f"ForceCommand {door}\n")
         if known:
             self._know(host, key)
 
@@ -148,6 +182,7 @@ class RealSsh:
         environment: dict[str, str],
         lets_in: bool = True,
         greeting: str = "",
+        more: str = "",
     ) -> Path:
         """Starts an sshd for a machine, which ssh reaches as `host` and keeps the key of as
         `key_name`; returns that key."""
@@ -166,10 +201,12 @@ class RealSsh:
                 sftp_server=SFTP_SERVER,
                 environment=" ".join(f'"{name}={value}"' for name, value in environment.items()),
             )
+            + more
         )
-        with self._config.open("a") as ssh_config:
-            ssh_config.write(f"Host {host}\n  HostName 127.0.0.1\n  Port {port}\n")
-            ssh_config.write(f"  HostKeyAlias {key_name}\n")
+        for file in (self._config, self._hosts):
+            with file.open("a") as ssh_config:
+                ssh_config.write(f"Host {host}\n  HostName 127.0.0.1\n  Port {port}\n")
+                ssh_config.write(f"  HostKeyAlias {key_name}\n")
 
         log = self._folder / f"{key_name}-log"
         with log.open("wb") as stderr:

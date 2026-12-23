@@ -1,7 +1,9 @@
 """Boxes and VMs made of folders, and the programs through which Horda takes them for real ones."""
 
+import getpass
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -9,6 +11,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
+
+from gateway.tests.box import install
 
 _BIN = Path(__file__).parent / "bin"
 
@@ -36,7 +40,32 @@ class Boxes:
             for tool in ("virsh", "ip"):
                 (self.bin / tool).symlink_to(_BIN / "on_box" / tool)
         folder.mkdir(parents=True, exist_ok=True)
+        if host != "local":
+            self.gateway(host)
         return folder
+
+    def gateway(self, host: str) -> Path:
+        """The real Gateway of the box, run as sshd would, with the request in its environment. Its
+        virsh and ip are the box's stand-ins, whatever that environment says."""
+        folder = self.root.parent / "gateways" / host
+        if folder.exists():
+            return folder / "horda-gateway"
+        (folder / "state/masters").mkdir(parents=True)
+        (folder / "bin").mkdir()
+        for tool in ("virsh", "ip"):
+            wrapper = folder / "bin" / tool
+            wrapper.write_text(
+                f"#!/bin/bash\nexport FAKE_BOXES={shlex.quote(str(self.root))} FAKE_BOX={host}\n"
+                f'exec {_BIN / "on_box" / tool} "$@"\n'
+            )
+            wrapper.chmod(0o755)
+        (folder / "config.toml").write_text(f'login = "{getpass.getuser()}"\n')
+        return install(
+            folder / "horda-gateway",
+            config=folder / "config.toml",
+            state=folder / "state",
+            path=f"{folder / 'bin'}:{self.bin}:/usr/bin:/usr/sbin",
+        )
 
     def vm(
         self,
