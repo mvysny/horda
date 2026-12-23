@@ -210,7 +210,7 @@ this computer                 Horda, from its checkout
   `virsh -c qemu:///system start <you>-vm-flow` there, `bin/vms ssh flow` from here, and
   `bin/vms release --shutdown`. The reset takes back the two VMs too, as their disks and definitions
   are files of the box's.
-- **It starts clean,** in the sense of `D_vm_keys`: both VMs have the `clean-traffic` filter. A test of
+- **It starts clean,** as `gateway/design/decisions.md` means it: both VMs have the `clean-traffic` filter. A test of
   a network that isn't takes a filter away first.
 - **What is to be tested isn't in it.** It is installed after each reset, so that its setup is tested
   too.

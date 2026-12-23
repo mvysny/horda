@@ -310,18 +310,10 @@ agent let run freely have, takes `web`'s address by gratuitous ARP, runs an sshd
 attack has to be aimed at Horda. The host stays out of reach either way: nothing is forwarded into a
 VM, no ssh agent, no port, no X11, so that tab shows what a VM sends, as any tab does.
 
-Where the network is clean, no VM can pose as another. Clean means that every port of the VM's
-bridge has libvirt's `clean-traffic` filter with an `IP` given, and that no other filter has the
-VM's `IP`; each condition comes from what the test VMs did: the filter on `phone` is what keeps
-`phone` off `web`'s address, a filter without an `IP` takes the first address that the VM sends from,
-another VM's too, and libvirt takes the same `IP` on two ports. The ports change only by what the
-box's admin does, never by what a VM does, so a check at each request holds. Where the network is
-clean the Gateway dials the filter's `IP`, not the lease's: `clean-traffic` doesn't look inside a
-DHCP request, so a lease under `web`'s MAC may be `phone`'s doing. A bridge to the LAN has the box's
-NIC among its ports, so a VM there is never clean. A VM whose network isn't clean is refused, with
-what lets another VM pose as it, unless the box's admin allows it in the Gateway's config: they know
-the network, and each Horda that may come would have to know it otherwise. virtui's health check sets
-the filter up. The filter helps the admin's own `ssh 192.168.122.5` on the box too.
+Where the network is clean, no VM can pose as another. What clean means, why the Gateway looks at
+each request, and why the box's admin and not Horda may allow a VM elsewhere, is in
+`gateway/design/decisions.md`. virtui's health check sets the filter up, which helps the admin's own
+`ssh 192.168.122.5` on the box too.
 
 The box's key is always checked, against the one that the user accepted as they added the box: when
 the connection that the others share connects (`D_shared_connections`), and by each one that
@@ -395,7 +387,7 @@ stays.
 
 ## D_page_stays — Why does a page stay when the connection drops, through a program of Horda's that listens, rather than end with an ssh that forwards?
 
-The Gateway lets nobody forward (`gateway/design/decisions.md`), so each connection to a port is a
+The Gateway lets nobody forward (`gateway/setup`), so each connection to a port is a
 request of its own, and something here has to listen and make them. That something needn't end with
 any ssh, so a page outlives a lost connection: code-server's waits for its server and goes on where it
 was, with what was typed in it, where a new page has to load and log in. The port stays Horda's all
@@ -413,7 +405,7 @@ more with one (measured 2026-12-15 on `localhost`), and a new terminal needs two
 connection that brings the box's report, open for as long as the box is watched, is a master with a
 control socket of Horda's, and every other request to the box goes through it. The box's key is
 checked when the master connects. From the box on, the Gateway shares its connections to a VM among
-the requests (`gateway/design/decisions.md`), so Horda holds nothing for a VM.
+the requests (`gateway/design/architecture.md`), so Horda holds nothing for a VM.
 
 A client passes `ControlMaster=no`: with no master, or none that listens, ssh connects by itself,
 with the client's own options, the box's key check among them, so a request works also while the

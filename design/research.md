@@ -678,7 +678,9 @@ What the checks of `R_libvirt_spoofing` took, on the VMs of `bin/vms`, both on `
 - The newline that ends a line of the command line is read there, so the next `~` doesn't start a line for ssh. **[verified 2026-12-14, same]**
 - `-o EscapeChar=none` passes every `~` on as it is. **[verified 2026-12-14, same]**
 
-## R_ssh_master — What do an ssh master and its clients do, and how many sessions and logins at once does a VM's sshd take?
+## R_ssh_master — What do an ssh master and its clients do?
+
+How many sessions and logins at once an sshd takes is in `gateway/design/research.md`.
 
 - A `ProxyCommand` of `ssh -o ControlMaster=no -S <socket> -W '[%h]:%p' -- tower` reaches the VM through the master of `tower` at that socket, without a connection of its own. **[verified 2026-12-15, OpenSSH 10.2p1]**
 - A client ends with the remote command's exit status, as over a connection of its own. **[verified 2026-12-15, same]**
@@ -687,11 +689,7 @@ What the checks of `R_libvirt_spoofing` took, on the VMs of `bin/vms`, both on `
 - A master started with `-M -S` on a socket left behind runs as a connection of its own, without a socket, and prints `ControlSocket <socket> already exists, disabling multiplexing`. **[verified 2026-12-15, same]**
 - Through a master whose other side stopped answering, as its sshd's processes stopped with `SIGSTOP`, a new client waits until the master gives up after `ServerAliveInterval` × `ServerAliveCountMax`, 5 s × 3 here and 19.7 s in all; then it prints `mux_client_request_session: read from master failed: Broken pipe`, connects by itself and runs the command. **[verified 2026-12-15, OpenSSH 10.2p1, Ubuntu 26.04's cloud image]**
 - A client's own `EscapeChar` decides, whatever the master's: with `none`, a `~.` that starts a line reaches the remote; with `~`, it ends that client with 255. **[verified 2026-12-15, same]**
-- `sshd -T` gives `MaxSessions 10` and `MaxStartups 10:30:100` in Fedora 45's and Ubuntu 26.04's cloud images. **[verified 2026-12-15, OpenSSH 10.5p1 and 10.2p1]**
 - Beyond `MaxSessions`, a client prints `mux_client_request_session: session request failed: Session open refused by peer`, connects by itself and runs the command: of 12 at once, 10 rode the master and 2 had connections of their own, as their ports in `SSH_CONNECTION` showed. **[verified 2026-12-15, OpenSSH 10.2p1, Ubuntu 26.04's cloud image]**
-- Beyond the first number of `MaxStartups` connections not yet logged in, sshd drops new ones at random, 30 % of them at first and all at the third number. **[docs, sshd_config(5)]**
-- Of 12 connections at once to Ubuntu 26.04's VM, each through one master of its box, one ended with 255 and printed nothing with `LogLevel=ERROR`; all 12 to Fedora 45's got in. **[verified 2026-12-15, OpenSSH 10.2p1]**
-- What dropped that one was `MaxStartups`. **[unverified]**
 
 ## R_sftp — What does OpenSSH's SFTP server offer, and what does it leave to its client?
 

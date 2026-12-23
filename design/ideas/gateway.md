@@ -6,45 +6,27 @@ Horda becomes two programs, always called by these names here:
 - **the Gateway** is a small script on each box, all that the Client reaches there. It does five
   things and nothing else, and it, not the Client, logs in to the VMs.
 
-```
-today:   Horda ──login──> box
-         Horda ──login to each VM, through the box──> VM
-
-then:    Client ──ssh as horda, the Client's key──> sshd on the box
-                                                     └─ Gateway: checks the request, does it, exits
-                                                          ├─ virsh: report, start, shutdown
-                                                          └─ ssh to the VM, the box's key: run, port
-```
-
 The Gateway is built, reviewed and in a repository of its own, mvysny/horda-gateway, which is the
-submodule `gateway/` here. It owns the protocol (`gateway/design/protocol.md`), what a box needs and
-its setup and settings (`gateway/README.md`), and why the Gateway is as it is
-(`gateway/design/decisions.md`). This file has the Client's side and the plan (owner, 2026-12-23).
+submodule `gateway/` here. All about it is told there and not again here: who has access, what a box
+needs and its setup (`gateway/README.md`), the protocol (`gateway/design/protocol.md`), the
+processes and connections (`gateway/design/architecture.md`), and why it is so, a daemon and Cockpit
+among the roads not taken (`gateway/design/decisions.md`). This file has the Client's side and the
+plan (owner, 2026-12-23).
 
 ## Why
 
-- **Our own bugs are the threat,** more than a Client taken over by a page or a terminal (owner).
-  Horda logs in to a box as the user, who may do anything there, and it sends `rm -rf` to VMs
-  (`horda/copying.py`). Sent to the box by mistake, the Gateway refuses it.
-- **Keys become simple.** The Client has one key, and each VM accepts one, its box's. A new computer
-  is one line on each box and nothing in the VMs. Fewer keys in fewer places are fewer that slip to
-  where they shouldn't be.
+- **Our own bugs are the threat, and keys become simple:** `gateway/design/decisions.md`. The Client
+  sends `rm -rf` to VMs (`horda/copying.py`), which the Gateway refuses if it is sent to the box by
+  mistake.
 - **It splits the problem.** The Gateway changes rarely and with care; the Client can take on more
   for the user's comfort.
 
 ## Decided (owner, 2026-12-23)
 
 - **Every box needs the Gateway.** One way to reach a box, so none that is seldom used and rots.
-- **Over ssh, not HTTPS:** see "Why not".
-- **A user `horda` on the box,** not the user's own login.
 - **This computer is a box like any other,** over ssh to `localhost`. A unix socket is for v2.
 - **One user.** All VMs of a box are the user's own, and a key that the box accepts opens every one.
-- **The box may read the traffic to its VMs:** it has their disks and memory anyway.
-- **Any port of a VM's own localhost may be asked for,** with no list of allowed ones.
 - **Safe first, quick later,** where the two pull apart.
-- **JSON between the programs, TOML for what a person writes.**
-- **The box's admin decides about VMs whose network isn't clean,** in the Gateway's config, not the
-  Client.
 - **The Client asks the user to accept a box's key,** and keeps it itself: see "Adding a box".
 - **The Client makes its own key,** at its first start, in its state folder, from the checkout and in
   the Flatpak alike. So it needs neither the user's agent nor `~/.ssh`, and the Flatpak shares
@@ -60,9 +42,6 @@ its setup and settings (`gateway/README.md`), and why the Gateway is as it is
 
 - **The Client always logs in as `horda`,** given in one place (`gateway.Keys.ask`), and a box is not
   added as `user@tower`.
-- **A Client's key goes into the box's list for the Gateway only,** never into the user's own
-  `authorized_keys`, where it would open the user's account. So the setup writes the list, not the
-  user by hand.
 - **The Client never hands out the Gateway or its setup.** It says "tower's Gateway is version 1, this
   needs 2", and the user takes the new one from where it can be read. A Client that was taken over
   could show another script to paste; a hash that the Client checks proves nothing for the same
@@ -149,7 +128,7 @@ or split.
    can't fetch the submodule before that, so it comes before this branch is pushed. **The owner reads
    the Gateway there in full:** open.
    A testbed of the Gateway's own, with a dummy Client that is easier to drive than Horda, is the
-   owner's idea for that repository (2026-12-23). Its `bin/client` is that Client; the box is still
+   owner's idea for that repository (2026-12-23). Its `tests/bin/client` is that Client; the box is still
    `bin/vms`' `gateway` here.
 4. **The owner puts it on their own box,** and the branch is merged. The Gateway is **stable** only
    once it has run there for a while: a real network, many VMs and long use may still ask for a
@@ -166,12 +145,5 @@ or split.
 
 ## Why not
 
-- **A daemon over HTTPS:** it would do the same five things, but the login, the certificates, the
-  terminals and many streams at once would be ours to write, on the network and with a right as good
-  as root's. sshd has them all. It would be worth it for a Client in a plain browser or on a phone.
-- **A Gateway that only connects,** with the Client's own login to each VM inside: it holds the
-  Client to a few commands just as well, but leaves a key of every computer in every VM.
-- **Cockpit:** a login there is a whole session, with a terminal and files, so it holds nothing
-  back.
 - **Flatpak's `org.freedesktop.Flatpak`,** which starts programs on the host: any program, so no
   sandbox is left.

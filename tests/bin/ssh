@@ -41,6 +41,9 @@ if [ "$login" = horda ] && [ -z "$address" ]; then
   export SSH_ORIGINAL_COMMAND="$3"
   # A test stops the SFTP server, as a network that takes its time, and Horda then ends its ssh.
   [[ "$3" != *"/sftp-server "* ]] || exec python3 "$fake/pump.py" "$FAKE_GATEWAYS/$host/horda-gateway"
+  # Not exec'd for a terminal: a hangup ends ssh, never the Gateway itself, which sees its terminal
+  # close, as the box's sshd does it. Here this shell's end closes it, as the terminal is its own.
+  [ -z "$terminal" ] || { "$FAKE_GATEWAYS/$host/horda-gateway"; exit $?; }
   exec "$FAKE_GATEWAYS/$host/horda-gateway"
 fi
 # Found by its address, as by the real ssh.
