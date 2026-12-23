@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Says what is newer than in the last release of the Flatpak: Horda, the page engine, and what the
-manifest pins. It only looks, and changes nothing. If there is something, raise what is pinned in
-io.github.mvysny.Horda.yml, commit and push that, and run `build.sh --newest`, which takes the rest.
+manifest pins. It only looks, and changes nothing. What to do about it: RELEASING.md.
 Usage: flatpak/newer.py
 """
 
@@ -18,7 +17,6 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / "io.github.mvysny.Horda.yml"
-HORDA = "https://github.com/mvysny/horda.git"
 BASE_APPS = ("io.qt.PySide.BaseApp", "io.qt.qtwebengine.BaseApp")
 """The one that the bundle is built on, and the one with Chromium that it is built on in turn."""
 
@@ -49,10 +47,10 @@ def newest(names: list[str]) -> str:
     return max((name for name in names if version(name)), key=lambda name: version(name) or ())
 
 
-def horda(pinned: str) -> list[str]:
-    git("fetch", "-q", "origin", "master")
-    log = git("log", "--oneline", f"{pinned}..origin/master", "--", ":/horda", ":/bin").splitlines()
-    return [f"Horda: {len(log)} commits since {pinned[:7]}"] if log else []
+def horda(released: str) -> list[str]:
+    since = f"{released}..origin/master"
+    count = int(git("rev-list", "--count", since, "--", ":/horda", ":/bin"))
+    return [f"Horda: {count} commits since {released}"] if count else []
 
 
 def page_engine(branch: str, released: str | None) -> list[str]:
@@ -120,15 +118,18 @@ def main() -> int:
         for source in module["sources"]
         if isinstance(source, dict)
     ]
-    days = sorted(tag.removeprefix("flatpak-") for tag in refs(HORDA, "refs/tags/flatpak-*"))
-    released = days[-1] if days else None
-    if released is None:
-        print("There is no release yet, so whatever Flathub has now will be new.")
+    git("fetch", "-q", "--tags", "origin", "master")
+    tags = [tag for tag in git("tag").split() if version(tag)]
+    found, day = [], None
+    if not tags:
+        print("There is no release yet. This is only about what the manifest pins:")
     else:
-        ago = (date.today() - date.fromisoformat(released)).days
-        print(f"The last release is of {released}, {ago} days ago.")
-    pinned = next(source["commit"] for source in sources if source.get("url") == HORDA)
-    found = horda(pinned) + page_engine(str(manifest["base-version"]), released)
+        released = newest(tags)
+        day = git("log", "-1", "--format=%cs", released).strip()
+        ago = (date.today() - date.fromisoformat(day)).days
+        print(f"The last release is {released} of {day}, {ago} days ago.")
+        found = horda(released)
+    found += page_engine(str(manifest["base-version"]), day)
     for source in sources:
         found += pinned_source(source)
     print("\n".join(found) if found else "Nothing is newer.")

@@ -1,5 +1,13 @@
-# No [project] table: Horda is run from its checkout and everything it needs is a Fedora package,
-# see README.md. This file only configures the tools.
+# Horda is run from its checkout, or from the Flatpak of build.sh, and everything it needs is
+# a Fedora package, see README.md: this is nothing to install with pip. It holds the version, and
+# configures the tools.
+
+[project]
+name = "horda"
+# Between releases the one to come, with .dev0, as Python writes what Gradle calls -SNAPSHOT. A
+# release takes that away: RELEASING.md.
+version = "0.1.dev0"
+requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

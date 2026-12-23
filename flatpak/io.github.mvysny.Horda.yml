@@ -1,5 +1,6 @@
-# Horda as a Flatpak: design/ideas/flatpak.md says why each permission is there. Every source is
-# named by its hash. `build.sh` builds it, and with `--newest` names a newer Horda in it first.
+# Horda as a Flatpak: design/ideas/flatpak.md says why each permission is there. Horda is the one of
+# the checkout that this file is in, so a tag names both, and every other source is named by its
+# hash. `build.sh` in the root builds it.
 id: io.github.mvysny.Horda
 branch: stable
 runtime: org.kde.Platform
@@ -96,16 +97,21 @@ modules:
   - name: horda
     buildsystem: simple
     build-commands:
+      - find . -name __pycache__ -prune -exec rm -r {} +
       - mkdir -p /app/share/horda
       - cp -r bin horda LICENSE /app/share/horda/
       - install -Dm755 horda.sh /app/bin/horda
       - install -Dm644 horda/ui/icon.svg /app/share/icons/hicolor/scalable/apps/${FLATPAK_ID}.svg
       - install -Dm644 horda.desktop /app/share/applications/${FLATPAK_ID}.desktop
     sources:
-      - type: git
-        url: https://github.com/mvysny/horda.git
-        commit: f1d7dea4c0e34ecc18b57c3e0f45fd3eb3f1b66b
-        disable-submodules: true  # the Gateway, which only a box and the tests need
+      - type: dir
+        path: ../horda
+        dest: horda
+      - type: dir
+        path: ../bin
+        dest: bin
+      - type: file
+        path: ../LICENSE
       - type: script
         dest-filename: horda.sh
         commands:

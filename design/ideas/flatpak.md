@@ -92,8 +92,8 @@ has a key of its own.
 
 ## What the hash proves
 
-- The manifest pins Horda by its commit, and every other source by a hash. Anybody can read exactly
-  that, and an update of the manifest is a diff.
+- A release is a tag, which names a commit: Horda, and the manifest beside it, which names every
+  other source by a hash. Anybody can read exactly that, and an update is a diff.
 - It doesn't prove that the package was built from it: that is the builder's word, unless the user
   builds it too. For Horda's own part there is a check without a build: its Python is installed as
   source, so the installed files can be compared with the commit's. Qt, qtermwidget and fzf are
@@ -127,8 +127,8 @@ The README's advice to choose Fedora stays.
 
 The owner looks every two weeks whether Horda or anything in the bundle has something newer, and
 makes a release if so (owner, 2026-12-23), so no job watches the BaseApps. `flatpak/newer.py` says
-what is newer. `flatpak/build.sh --newest` updates the BaseApps and builds Horda anew, also when nothing of
-Horda's changed; the other versions are pinned in the manifest and in `fzf-modules.json`, and are
+what is newer. `build.sh` updates the BaseApps and builds Horda anew, also when nothing of Horda's
+changed; the other versions are pinned in the manifest and in `fzf-modules.json`, and are
 raised there by hand. That adds up to two
 weeks to the table above.
 
@@ -202,7 +202,7 @@ barrier that one flag upstream would bring.
 The owner uses the Flatpak on their own desktop first, and reports the missing flag to Flathub only
 with that experience. This computer's own VMs show once it is added as the box `localhost`.
 
-The package is `flatpak/build.sh`'s, of Horda with `horda.flatpak`. Installed from its one file on
+The package is `build.sh`'s, of Horda with `horda.flatpak`. Installed from its one file on
 Fedora 45 in a VM, it does what the experiment's did, and its toast on the sandbox is true there.
 Files' `~/Downloads` is there where the desktop's user folders name it (`user-dirs.dirs`). It
 shouldn't run beside the checkout's Horda: both take the same port here for a VM's code-server.

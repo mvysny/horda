@@ -316,7 +316,8 @@ def test_reads_a_report_as_the_spec_says_and_ignores_one_that_breaks_its_rules()
     assert read_status("state=idle:state=error:progress=40:title=eA") == Status("error")
     assert read_status("state=clear:app=make") is None
     # The message as one line of plain text, which reads as it is, padded or not.
-    sneaky = read_status(f"state=done:msg={encoded('Fixed \u202ethe <b>cart</b>  now')}")
+    message = encoded("Fixed \u202ethe <b>cart</b>  now")
+    sneaky = read_status(f"state=done:msg={message}")
     assert sneaky == Status("done", message="Fixed the <b>cart</b> now")
     assert read_status("state=done:msg=b2s=") == read_status("state=done:msg=b2s")
     long = "x" * (TITLE_LENGTH + 50)

@@ -46,7 +46,7 @@ fi
 # One script for every container: the copy is made inside, as nothing may be written to the checkout.
 run() {
     podman run --rm --network=none --security-opt label=disable --cpus="$cpus" -v "$PWD:/src:ro" "$image" bash -c '
-        mkdir /tmp/w && cd /src && tar --exclude=./.claude --exclude=__pycache__ -cf - . | tar -xf - -C /tmp/w
+        mkdir /tmp/w && cd /src && tar --exclude=./.claude --exclude=./build --exclude=./.flatpak-builder --exclude=__pycache__ -cf - . | tar -xf - -C /tmp/w
         cd /tmp/w && '"$1" _ "${@:2}" 2>&1 | grep -v "^MESA"
 }
 
