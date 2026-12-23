@@ -47,12 +47,19 @@ def test_a_vms_cpu_is_the_cores_it_used_between_two_reports():
         ("dev@localhost:65535", ("dev@localhost", "65535")),
         ("fe80::1", ("fe80::1", None)),
         ("dev@fd00::7", ("dev@fd00::7", None)),
+        ("fd00::ab", ("fd00::ab", None)),
     ],
 )
 def test_takes_a_hostname_and_a_port_after_it(host, address):
     """The port is part of the box's name: two tunnels on one computer lead to two boxes."""
     assert at(host).host == host.strip()
     assert at(host).address == address
+
+
+def test_the_case_of_a_boxs_name_does_not_count():
+    """Nor does it for ssh, which says `tower` and looks for tower's key."""
+    assert at("Tower.LAN:8500") == at("tower.lan:8500")
+    assert at("Tower").name == "tower"
 
 
 @pytest.mark.parametrize("host", ["", "-oProxyCommand=x", "a b", "tower;reboot", "$(id)", "%h"])

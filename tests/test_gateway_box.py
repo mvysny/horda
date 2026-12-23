@@ -8,15 +8,17 @@ import pytest
 
 from horda import gateway, process, ssh
 from horda.boxes import VM, State, at
-from horda.code_server import can_listen
+from horda.code_server import can_listen, local_port
 from horda.gateway import Keys
 from horda.way import Way
 from tests.desktop import wait_until
 from tests.window import button, fetch, labels, meters, open_folder, page, rows, shown, takes_keys
 
+WEB_ID = "0d2c1f6e-8a51-4a4e-9a53-3b1f0c7d9e21"
+
 REPORT = {
     "version": 1,
-    "vms": [{"uuid": "0-web", "name": "web", "state": "running", "cpu_time": 7}],
+    "vms": [{"uuid": WEB_ID, "name": "web", "state": "running", "cpu_time": 7}],
     "problem": "",
     "cores": 8,
     "cpu_busy": 10,
@@ -242,9 +244,41 @@ def test_only_the_vms_own_localhost_is_reached(tmp_path):
         Way(web, Keys(tmp_path)).dig(20001, "10.0.0.7", 8080, print, print)
 
 
+POSES = "echo 'horda@tower: Permission denied (publickey).' >&2; exit 255"
+"""What a VM runs that wants Horda to take its words for those of the ssh to its box."""
+
+
+def test_a_vm_can_not_pass_its_words_off_as_its_boxs(boxes, tmp_path):
+    vm = boxes.vm("tower", "web")
+    keys = Keys(tmp_path / "keys")
+    web = VM(at("tower"), (vm / "uuid").read_text().strip(), "web", State.RUNNING)
+    answers: list[process.Answer] = []
+    Way(web, keys).ask(POSES, answers.append)
+    Way(web, keys).ask("echo 'Host key verification failed.' >&2; exit 255", answers.append)
+    wait_until(lambda: len(answers) == 2)
+    said = {(answer.error, answer.status) for answer in answers}
+    assert said == {
+        ("horda@tower: Permission denied (publickey).", 255),
+        ("Host key verification failed.", 255),
+    }
+    assert keys.refused == {}
+
+
+def test_nor_as_a_page_of_it_opens(boxes, tmp_path, monkeypatch):
+    vm = boxes.vm("tower", "web")
+    keys = Keys(tmp_path / "keys")
+    web = VM(at("tower"), (vm / "uuid").read_text().strip(), "web", State.RUNNING)
+    monkeypatch.setattr("horda.tunnel.WATCH", POSES)
+    ended: list[str] = []
+    Way(web, keys).dig(local_port(web), "localhost", 8080, print, ended.append)
+    wait_until(lambda: ended)
+    assert ended == ["horda@tower: Permission denied (publickey)."]
+    assert keys.refused == {}
+
+
 def test_who_refused_whom():
     """A VM may refuse the box in the words in which a box refuses Horda."""
-    tower = at("tower:8500")
+    tower = at("Tower:8500")
     denied = "Permission denied (publickey)."
     assert "the Gateway's setup has to run there" in gateway.advice(tower, f"horda@tower: {denied}")
     inside = f"alice@192.168.122.11: {denied}"
@@ -254,8 +288,8 @@ def test_who_refused_whom():
 def test_reads_a_report():
     tower = at("tower")
     report = gateway.parse_report(tower, json.dumps(REPORT))
-    assert report.vms == (VM(tower, "0-web", "web", State.RUNNING),)
-    assert (report.vm_cpu, report.cores, report.memory_total) == ({"0-web": 7}, 8, 2**34)
+    assert report.vms == (VM(tower, WEB_ID, "web", State.RUNNING),)
+    assert (report.vm_cpu, report.cores, report.memory_total) == ({WEB_ID: 7}, 8, 2**34)
     with pytest.raises(gateway.GatewayError, match="no such file"):
         gateway.parse_report(tower, '{"error": "CONFIG_ERROR", "message": "no such file"}')
 
@@ -265,7 +299,11 @@ def test_reads_a_report():
     [
         ({"version": 2}, "speaks version 2 and this Horda version 1: Horda needs an update"),
         ({"cores": None, "vms": 3}, "tower's Gateway reports what Horda can't read"),
-        ({"vms": [{"uuid": "0-web", "name": "web", "state": "asleep"}]}, "can't read: .*asleep"),
+        ({"vms": [{"uuid": WEB_ID, "name": "web", "state": "asleep"}]}, "can't read: .*asleep"),
+        # It becomes the name of a folder on this computer, among other things.
+        ({"vms": [{"uuid": "/home/alice/x", "name": "web", "state": "off"}]}, "can't read"),
+        ({"vms": [{"uuid": f"../{WEB_ID}", "name": "web", "state": "off"}]}, "can't read"),
+        ({"vms": [{"uuid": 7, "name": "web", "state": "off"}]}, "can't read"),
     ],
 )
 def test_a_report_that_horda_can_not_read(change, problem):

@@ -93,17 +93,29 @@ class AddBox(QDialog):
             lines.addWidget(widget)
         self._pasted.setFocus()
         self.finished.connect(self._ended)
-        keys.public(self._show_command, self._fail)
         self._look_up()
+
+    def _look_up(self) -> None:
+        """Asks the box for its key, once Horda has its own: without that there is no command to
+        show, and nothing to log in with."""
+        self._busy(f"Asking {self._box.name} for its key…")
+        self._keys.public(self._show_command, self._no_key)
 
     def _show_command(self, public: str) -> None:
         if shiboken6.isValid(self):
             self._command.setText(f"sudo ./setup {getuser()} '{public}'")
             self._command.setCursorPosition(0)
+            gateway.look_up(self._box, self._found, self._no_answer)
 
-    def _look_up(self) -> None:
-        self._busy(f"Asking {self._box.name} for its key…")
-        gateway.look_up(self._box, self._found, self._fail)
+    def _no_key(self, problem: str) -> None:
+        if shiboken6.isValid(self):
+            self._shown.setText(f"Horda didn't ask {self._box.name} yet.")
+            self._fail(problem)
+
+    def _no_answer(self, problem: str) -> None:
+        if shiboken6.isValid(self):
+            self._shown.setText(f"{self._box.name} doesn't answer yet.")
+            self._fail(problem)
 
     def _found(self, key: BoxKey) -> None:
         if not shiboken6.isValid(self):
@@ -162,8 +174,6 @@ class AddBox(QDialog):
         if not self._pasted.hasFocus():
             # As the button was disabled, the focus went on to Cancel, which Enter would press.
             self._button.setFocus()
-        if self._key is None:
-            self._shown.setText(f"{self._box.name} doesn't answer yet.")
         self._complain(problem)
 
     def _complain(self, problem: str) -> None:

@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from horda import process, ssh
 from horda.boxes import VM, Box, Report, State
@@ -135,7 +136,7 @@ class Keys:
 
     def accept(self, box: Box, key: BoxKey) -> None:
         """From now on the box is the machine that has this key, and no other. Raises OSError."""
-        self._write([*self._others(box), f"{_alias(box)} {key.kind} {key.blob}"])
+        self._write([*self._others(box), f"{box.host} {key.kind} {key.blob}"])
 
     def forget(self, box: Box) -> None:
         """Raises OSError."""
@@ -159,7 +160,7 @@ class Keys:
             "GlobalKnownHostsFile=/dev/null",
             "StrictHostKeyChecking=yes",
             "UpdateHostKeys=no",
-            f"HostKeyAlias={_alias(box)}",
+            f"HostKeyAlias={box.host}",
             "IdentitiesOnly=yes",
             "IdentityAgent=none",
             "PreferredAuthentications=publickey",
@@ -183,7 +184,7 @@ class Keys:
             return []
 
     def _others(self, box: Box) -> list[str]:
-        return [line for line in self._lines() if line.split()[:1] != [_alias(box)]]
+        return [line for line in self._lines() if line.split()[:1] != [box.host]]
 
     def _write(self, lines: list[str]) -> None:
         """In one step, so a crash leaves the old file or the new one."""
@@ -264,12 +265,13 @@ def watch(keys: Keys, box: Box) -> list[str]:
 
 def parse_report(box: Box, line: str) -> Report:
     """Reads a report of the Gateway's. Raises GatewayError if it is an error, and ValueError, with
-    a message, if Horda can't read it."""
+    a message, if Horda can't read it. A VM's UUID becomes part of paths here and of requests, so
+    it is one, whatever the box says."""
     said = parse(line)
     if said.get("version") != VERSION:
         raise ValueError(other_version(box, said.get("version")))
     try:
-        vms = [VM(box, vm["uuid"], vm["name"], _STATES[vm["state"]]) for vm in said["vms"]]
+        vms = [VM(box, _uuid(vm), vm["name"], _STATES[vm["state"]]) for vm in said["vms"]]
         report = Report(
             vms=tuple(sorted(vms, key=lambda vm: (vm.name.casefold(), vm.uuid))),
             problem=said["problem"],
@@ -279,11 +281,15 @@ def parse_report(box: Box, line: str) -> Report:
             memory_used=said["memory_used"],
             memory_total=said["memory_total"],
             uptime=said["uptime"],
-            vm_cpu={vm["uuid"]: vm["cpu_time"] for vm in said["vms"] if "cpu_time" in vm},
+            vm_cpu={_uuid(vm): vm["cpu_time"] for vm in said["vms"] if "cpu_time" in vm},
         )
-    except (KeyError, TypeError, AttributeError) as e:
+    except (KeyError, TypeError, AttributeError, ValueError) as e:
         raise ValueError(f"{box.name}'s Gateway reports what Horda can't read: {e!r}") from None
     return report
+
+
+def _uuid(vm: dict[str, Any]) -> str:
+    return str(UUID(vm["uuid"]))
 
 
 _STATES = {"running": State.RUNNING, "off": State.OFF, "other": State.OTHER}
@@ -329,8 +335,9 @@ def other_version(box: Box, speaks: object) -> str:
 
 
 def advice(box: Box, error: str) -> str:
-    """Says how to repair it, where it is the setup that is wrong and not the network. Only what
-    keeps Horda out of the box: a VM may refuse the box's own login, in ssh's same words."""
+    """Says how to repair it, where it is the setup that is wrong and not the network. Only for
+    what ssh said before the Gateway's own line came: after that it may be a VM's words, which
+    could pass for ssh's."""
     if refused(box, error):
         return (
             f"{box.name} doesn't let Horda in: the Gateway's setup has to run there with its key."
@@ -348,11 +355,6 @@ def advice(box: Box, error: str) -> str:
 def refused(box: Box, error: str) -> bool:
     """Whether ssh says that it is the box that didn't take Horda's key."""
     return f"@{box.address[0]}: Permission denied" in error
-
-
-def _alias(box: Box) -> str:
-    """The name of the box's key: ssh looks for it in lower case (R_ssh_known_hosts)."""
-    return box.host.lower()
 
 
 def _path(path: Path) -> str:

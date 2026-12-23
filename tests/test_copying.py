@@ -606,6 +606,26 @@ def test_says_so_when_a_login_shell_prints_before_the_server():
         vm.open()
 
 
+BROKEN_PIPE = "echo mux_client_request_session: read from master failed: Broken pipe >&2"
+"""What ssh says as the shared connection is dead, before it connects by itself (R_ssh_master)."""
+
+
+@pytest.mark.parametrize(
+    ("command", "problem"),
+    [("cat >&2", None), ("echo rm: no such file >&2; exit 1", "rm: no such")],
+)
+def test_a_command_runs_although_ssh_complains_of_the_shared_connection(command, problem):
+    vm = There(["false"], lambda asked: ["sh", "-c", f"{BROKEN_PIPE}; {GREETING}; {asked}"])
+    said = vm.run(command, [b"shop"])
+    assert said == problem if problem is None else said is not None and said.startswith(problem)
+
+
+def test_says_why_a_command_never_got_to_the_vm():
+    vm = There(["false"], lambda asked: ["sh", "-c", f"{BROKEN_PIPE}; echo no route >&2; exit 255"])
+    with pytest.raises(Lost, match=r"Broken pipe\nno route$"):
+        vm.run("true", [])
+
+
 def test_says_why_ssh_failed():
     vm = There(["sh", "-c", "echo no route >&2; exit 255"], lambda command: ["false"])
     with pytest.raises(Lost, match="no route"):

@@ -710,7 +710,8 @@ class FilesTab(QWidget):
                 return
             if not isinstance(error, FilesError):
                 raise error
-            self._lose(Lost(self._way.advice(str(error))))
+            why = str(error)
+            self._lose(Lost(why if there.reached else self._way.advice(why)))
 
         self._worker.do(there.open, opened, failed)
 

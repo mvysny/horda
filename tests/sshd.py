@@ -156,6 +156,14 @@ class RealSsh:
         ones."""
         self._signal(key_name, signal.SIGSTOP)
 
+    def end_reports(self, host: str) -> None:
+        """Kills the Gateway that reports, as the box does when it is out of memory: it says
+        nothing more, and ssh keeps the connection for whoever uses it."""
+        for pid in _below(self._sshds[host].pid):
+            asked = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+            if b"SSH_ORIGINAL_COMMAND=report" in asked:
+                os.kill(pid, signal.SIGKILL)
+
     def logins(self, key_name: str) -> int:
         """How many times ssh logged in to a machine."""
         return (self._folder / f"{key_name}-log").read_text().count("Accepted publickey")

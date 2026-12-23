@@ -59,6 +59,9 @@ class Listening:
         """Why the VM was out of reach the last time."""
         self._refusal = ""
         """What the Gateway said was wrong before this watch ended."""
+        self._reached = False
+        """Whether this watch got to the Gateway: what is said after that may be the VM's words,
+        see `gateway.advice`."""
         self._stop_watch: Callable[[], None] = lambda: None
         self._again = QTimer(singleShot=True, interval=AGAIN_SECONDS * 1000)
         self._again.timeout.connect(self._watch)
@@ -91,6 +94,7 @@ class Listening:
     def _watch(self) -> None:
         lines = 0
         self._refusal = ""
+        self._reached = False
 
         def said(line: str) -> None:
             nonlocal lines
@@ -103,6 +107,7 @@ class Listening:
         self._stop_watch = process.follow(self._watch_argv, said, self._lost)
 
     def _greeted(self, line: str) -> None:
+        self._reached = True
         try:
             gateway.parse(line)
         except GatewayError as e:
@@ -123,9 +128,12 @@ class Listening:
 
     def _lost(self, reason: str) -> None:
         """The watch ended, and so did the connections, as they share its way."""
-        self._why = self._refusal or self._keys.advice(self._box, reason or "the connection ended")
+        reason = reason or "the connection ended"
+        refused = not self._reached and gateway.refused(self._box, reason)
+        said = reason if self._reached else self._keys.advice(self._box, reason)
+        self._why = self._refusal or said
         # A key that was refused isn't tried again in a moment, see `gateway.Keys.refused`.
-        if not self._ready or gateway.refused(self._box, reason):
+        if not self._ready or refused:
             self._end(self._why)
             return
         if not self._patience.isActive():

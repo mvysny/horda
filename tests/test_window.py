@@ -1774,3 +1774,19 @@ def shown_switch(window: Window, title: str) -> QCheckBox | None:
     dialog = preferences_dialog(window)
     shown = widgets(dialog) if dialog is not None else iter(())
     return next((w for w in shown if isinstance(w, QCheckBox) and w.text() == title), None)
+
+
+def test_a_page_keeps_its_profile_from_an_older_horda(
+    boxes, open_window, desktop, code_server, state_path
+):
+    """Whose own computer was no box, so its VMs' ids had none."""
+    vm = boxes.vm("localhost", "web", "work/shop")
+    code_server(vm)
+    uuid = (vm / "uuid").read_text().strip()
+    older = state_path.parent / "web-qt" / uuid
+    older.mkdir(parents=True)
+    (older / "was").touch()
+    window = open_window("localhost")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    assert (older.with_name(f"{uuid}@localhost") / "was").exists() and not older.exists()

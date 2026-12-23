@@ -181,6 +181,36 @@ def test_a_box_that_does_not_answer(tower, open_window, desktop):
     assert button(dialog).text() == "Try again"
 
 
+def test_says_why_horda_has_no_key_and_tries_again(tower, boxes, open_window, desktop, state_path):
+    keygen = boxes.bin / "ssh-keygen"
+    keygen.rename(boxes.bin / "away")
+    window = open_window()
+    new_box(window).setFocus()
+    desktop.type(tower.host)
+    desktop.press("Enter")
+    wait_until(lambda: window.findChildren(AddBox))
+    dialog = window.findChildren(AddBox)[0]
+    wait_until(lambda: "Horda can't make its key: ssh-keygen didn't start" in said(dialog))
+    desktop_waits(1)  # nor does the box's answer hide it
+    assert "Horda can't make its key" in said(dialog)
+    assert (command(dialog), button(dialog).text()) == ("", "Try again")
+    (boxes.bin / "away").rename(keygen)
+    button(dialog).click()
+    wait_until(lambda: command(dialog) and tower.fingerprint.split()[1] in said(dialog))
+    assert "Horda can't make its key" not in said(dialog)
+
+
+def test_a_box_in_other_case_is_the_one_in_the_list(boxes, open_window, desktop):
+    """Cancelled, the dialog would forget the key of the one that is there."""
+    boxes.vm("tower", "web")
+    window = open_window("tower")
+    new_box(window).setFocus()
+    desktop.type("Tower")
+    desktop.press("Enter")
+    wait_until(lambda: "tower is in the list already" in labels(window))
+    assert closed(window)
+
+
 def test_a_box_is_a_host_alone(boxes, open_window, desktop):
     window = open_window()
     new_box(window).setFocus()

@@ -17,6 +17,7 @@ from tests.test_files_tab import card, confirm, names, open_files, put_on
 from tests.window import (
     button,
     fetch,
+    has_keys,
     labels,
     new_terminal,
     open_folder,
@@ -226,6 +227,66 @@ def test_a_box_whose_connection_died_in_a_suspend_is_connected_to_anew(
     wait_until(lambda: real_ssh.logins("tower") >= 2, 12)  # the report's connection, made anew
     boxes.vm("tower", "phone", "work/camera")
     wait_until(lambda: "phone" in rows(window), 10)
+
+
+def with_a_terminal(boxes, real_ssh, open_window, desktop, code_server):
+    """A window on the box `tower`, with a terminal in its VM `web`, which holds the connection."""
+    vm = boxes.vm("tower", "web", "work/shop")
+    real_ssh.vm(vm)
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window), 10)
+    open_terminal(window, desktop)
+    desktop.press("Alt+0")  # where the box says how it is
+    wait_until(lambda: "web" in rows(window))
+    return window
+
+
+def goes_on(window, desktop) -> None:
+    """The terminal of before, over the connection of before."""
+    desktop.press("Alt+2")
+    wait_until(lambda: terminal(window).strip() and has_keys(window))
+    desktop.type("echo hor''da")
+    desktop.press("Enter")
+    wait_until(lambda: re.search(r"^horda$", terminal(window), re.MULTILINE), 10)
+
+
+def test_a_report_that_ends_with_an_error_comes_again_while_a_terminal_stays(
+    boxes, real_ssh, open_window, desktop, code_server, monkeypatch
+):
+    """The connection stays for the terminal, so ssh doesn't tell that the report ended."""
+    monkeypatch.setattr("horda.box_watch.RECONNECT_SECONDS", 1)
+    gateway = boxes.gateway("tower")
+    program = gateway.read_text()
+    assert "ANSWER_SECONDS = 30" in program
+    gateway.write_text(program.replace("ANSWER_SECONDS = 30", "ANSWER_SECONDS = 1"))
+    virsh = gateway.parent / "bin/virsh"
+    hangs = gateway.parent / "hangs"
+    virsh.write_text(virsh.read_text().replace("\n", f"\n[ ! -e {hangs} ] || exec sleep 60\n", 1))
+    window = with_a_terminal(boxes, real_ssh, open_window, desktop, code_server)
+    logins = real_ssh.logins("tower")
+    hangs.touch()
+    wait_until(lambda: "virsh doesn't answer within 1 seconds" in labels(window), 10)
+    hangs.unlink()
+    wait_until(lambda: "web" in rows(window), 10)
+    assert "virsh doesn't answer" not in labels(window)
+    goes_on(window, desktop)
+    assert real_ssh.logins("tower") == logins
+
+
+def test_a_report_that_ends_without_a_word_comes_again_while_a_terminal_stays(
+    boxes, real_ssh, open_window, desktop, code_server, monkeypatch
+):
+    monkeypatch.setattr("horda.box_watch.RECONNECT_SECONDS", 1)
+    monkeypatch.setattr("horda.box_watch.SILENT_SECONDS", 5)
+    window = with_a_terminal(boxes, real_ssh, open_window, desktop, code_server)
+    logins = real_ssh.logins("tower")
+    real_ssh.end_reports("tower")
+    wait_until(lambda: "tower's Gateway doesn't report any more" in labels(window), 10)
+    wait_until(lambda: "web" in rows(window), 10)
+    goes_on(window, desktop)
+    assert real_ssh.logins("tower") == logins
 
 
 @pytest.mark.parametrize("lost", ["tower", "web.tower"])

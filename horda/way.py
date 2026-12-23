@@ -90,7 +90,7 @@ class Way:
     ) -> None:
         """Runs a command in the VM to its end, by its login shell, as `process.ask` does. If it
         never ran, or the connection was lost, the answer's status is None or ssh.FAILED, and its
-        error says why, with advice."""
+        error says why; with advice only if the Gateway wasn't reached, see `gateway.advice`."""
         refusal = self.keys.refused.get(self.vm.box)
         if refusal is not None:
             QTimer.singleShot(0, lambda: on_answer(process.Answer(b"", refusal, None)))
@@ -124,10 +124,7 @@ class Way:
             return process.Answer(b"", e.message, None)
         except ValueError as e:
             return process.Answer(b"", f"{self.vm.box.name}: {e}", None)
-        error = answer.error
-        if error is not None and answer.status in (ssh.FAILED, None):
-            error = self.advice(error)
-        return process.Answer(rest, error, answer.status)
+        return process.Answer(rest, answer.error, answer.status)
 
     def dig(
         self,
@@ -156,5 +153,5 @@ class Way:
         ).stop
 
     def advice(self, error: str) -> str:
-        """What ssh said when it lost the VM or never reached it, with how to repair that."""
+        """What ssh said when it never reached the Gateway, with how to repair that."""
         return self.keys.advice(self.vm.box, error)

@@ -11,8 +11,8 @@ class Box:
     other, `localhost`."""
 
     host: str
-    """What the user added it as, which is its name in Horda: what to call it on ssh's command
-    line, and a `:port` after it if they gave one; see `address`."""
+    """What the user added it as, in lower case, which is its name in Horda: what to call it on
+    ssh's command line, and a `:port` after it if they gave one; see `address`."""
 
     @property
     def name(self) -> str:
@@ -30,8 +30,9 @@ _WITH_PORT = re.compile(r"([^:]+):([0-9]+)")
 
 
 def at(host: str) -> Box:
-    """The box that `ssh <host>` reaches, or `ssh -p 8500 <host>` for `<host>:8500`. Raises
-    ValueError, with a message for the user."""
+    """The box that `ssh <host>` reaches, or `ssh -p 8500 <host>` for `<host>:8500`. In lower case,
+    as ssh has it in what it says and where it looks for a key (R_ssh_known_hosts): `Tower` is
+    `tower`, not another box. Raises ValueError, with a message for the user."""
     host = host.strip()
     # The host becomes part of ssh's ProxyCommand, which a shell runs: nothing special gets in.
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.@:-]*", host):
@@ -39,7 +40,7 @@ def at(host: str) -> Box:
     given = _WITH_PORT.fullmatch(host)
     if host.count(":") == 1 and not (given and 0 < int(given[2]) < 65536):
         raise ValueError(f"“{host}” has no port after its colon, a number from 1 to 65535")
-    return Box(host)
+    return Box(host.lower())
 
 
 class State(Enum):

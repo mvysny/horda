@@ -453,10 +453,13 @@ class Window(QWidget):
     def _profile_of(self, vm: VM) -> QWebEngineProfile:
         """What the pages of the VM's code-server share, made once a tab asks for it."""
         if vm.id not in self._profiles:
-            data = self._state_path.parent / "web-qt" / vm.id
+            data = self._state_path.parent / "web-qt"
             caches = QStandardPaths.StandardLocation.GenericCacheLocation
-            cache = Path(QStandardPaths.writableLocation(caches)) / "horda" / "web-qt" / vm.id
-            self._profiles[vm.id] = browser_profile(data, cache, self)
+            cache = Path(QStandardPaths.writableLocation(caches)) / "horda" / "web-qt"
+            if not self._profiles:  # none is in use yet
+                state.rename_older(data)
+                state.rename_older(cache)
+            self._profiles[vm.id] = browser_profile(data / vm.id, cache / vm.id, self)
         return self._profiles[vm.id]
 
     def _open_after(self, tab: CodeTab, folder: Folder) -> None:

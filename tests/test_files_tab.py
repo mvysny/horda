@@ -732,3 +732,19 @@ def test_a_click_marks_with_ctrl_and_a_second_one_opens(
     wait_until(lambda: "New folder in" in card(window))
     desktop.press("Escape")
     wait_until(lambda: card(window) == "" and focus() is tab.left.list)
+
+
+def test_a_vm_whose_sftp_server_poses_as_ssh_gets_no_advice(
+    boxes, open_window, desktop, code_server, here, monkeypatch
+):
+    """Its words are shown, but say nothing about its box, nor keep Horda from it."""
+    poses = "echo horda@tower: Permission denied >&2; exit 255"
+    monkeypatch.setattr("horda.way._SFTP", poses)
+    code_server(boxes.vm("tower", "web", "work/shop"))
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
+    open_menu(window, desktop)
+    desktop.press("f")
+    wait_until(lambda: "web on tower: horda@tower: Permission denied" in labels(window), 10)
+    assert "setup has to run" not in labels(window)

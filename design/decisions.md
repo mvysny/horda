@@ -463,6 +463,12 @@ two, or it is made anew, and the clients that waited for it connect by themselve
 does everything that goes through it: a terminal connects again by itself, and a page stays
 (`D_page_stays`).
 
+The report may end alone, with an error of the Gateway's, as when virsh doesn't answer, or without a
+word, as when the box killed it. ssh doesn't tell, as the master lives on for whatever else goes
+through it. So Horda goes by the error, or by 45 seconds of silence, and asks for reports anew through
+the same master, as a client. Why not make the master anew: that would end every terminal and every
+copy on the box, whose connections are fine.
+
 A socket lets any program of the user's ask the Gateway without logging in. That is no more than
 Horda's key allows, which has no passphrase and which they could read as well.
 

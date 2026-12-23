@@ -67,6 +67,9 @@ class There:
     def __init__(self, argv: list[str], in_vm: Callable[[str], list[str]]) -> None:
         self._argv = argv
         self._in_vm = in_vm
+        self.reached = False
+        """Whether `open` got to the Gateway: what is said after that may be the VM's words, see
+        `gateway.advice`."""
         self._ssh: subprocess.Popen[bytes] | None = None
         self._asked = 0
         """The number of the last request."""
@@ -144,22 +147,31 @@ class There:
 
     def _greeting(self, running: subprocess.Popen[bytes]) -> None:
         """Reads the Gateway's own line, which comes first. Raises Lost if it lets nobody through:
-        with its words, or with ssh's, which never got there."""
+        with its words, or with ssh's, which never got there.
+
+        For a command, what ssh says comes on stdout too, and before that line: also as it only
+        complains of the shared connection, and then connects by itself (R_ssh_master)."""
         assert running.stdout is not None
-        line = running.stdout.readline(MOST_SAID)
-        if not line and running is self._ssh:
+        before = ""
+        while line := running.stdout.readline(MOST_SAID).decode(errors="replace"):
+            if running is self._ssh:
+                self.reached = True
+            try:
+                gateway.parse(line)
+                return
+            except gateway.GatewayError as e:
+                before = e.message
+                break
+            except ValueError:
+                before += line
+                if running is self._ssh or len(before) > MOST_SAID:
+                    break
+        if not before and running is self._ssh:
             raise self._lost()  # ssh says why on stderr
-        try:
-            gateway.parse(line.decode(errors="replace"))
-        except (gateway.GatewayError, ValueError) as e:
-            running.kill()
-            running.wait()
-            self._forget(running)
-            if isinstance(e, gateway.GatewayError):
-                raise Lost(e.message) from None
-            # For a command, what ssh says comes on stdout too.
-            said = line.decode(errors="replace").strip()
-            raise Lost(said or "the connection ended") from None
+        running.kill()
+        running.wait()
+        self._forget(running)
+        raise Lost(before.strip() or "the connection ended")
 
     def entries(self, folder: bytes) -> list[Entry]:
         handle = self._open(_OPENDIR, folder, b"")

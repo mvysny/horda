@@ -5,7 +5,7 @@ import pytest
 from horda.boxes import at
 from horda.first_tab import FirstTab, Kind
 from horda.recent import Opened
-from horda.state import Saved, StateError, read, update
+from horda.state import Saved, StateError, read, rename_older, update
 
 
 def change(path, **changes):
@@ -66,6 +66,36 @@ def test_a_boxs_user_from_an_older_horda_is_left_out(tmp_path):
     path = tmp_path / "state.json"
     path.write_text('{"boxes": ["dev@tower", "attic", "tower", "dev@cellar:8500"]}')
     assert read(path).boxes == [at("tower"), at("attic"), at("cellar:8500")]
+
+
+def test_the_vms_of_a_box_that_had_a_user_or_capitals_keep_what_they_had(tmp_path):
+    path = tmp_path / "state.json"
+    path.write_text(
+        '{"boxes": ["dev@Tower", "tower"], "ports": {"0-web@dev@Tower": 20001},'
+        ' "colours": {"0-web@dev@Tower": "#3584e4", "0-app@dev@cellar:8500": null},'
+        ' "recent": [{"vm": "0-web@dev@Tower", "path": "shop"}, {"vm": "0-web@tower",'
+        ' "path": "shop"}, {"vm": "0-web@tower", "path": "app"}]}'
+    )
+    saved = read(path)
+    assert saved.boxes == [at("tower")]
+    assert saved.ports == {"0-web@tower": 20001}
+    assert saved.colours == {"0-web@tower": "#3584e4", "0-app@cellar:8500": None}
+    assert saved.recent == [Opened("0-web@tower", "shop"), Opened("0-web@tower", "app")]
+
+
+def test_what_is_kept_in_a_folder_for_each_vm_goes_to_its_id_of_now(tmp_path):
+    for name in ("0-web", "0-app@dev@Tower", "0-old", "0-old@localhost", "0-new@tower"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "was").write_text(name)
+    rename_older(tmp_path)
+    rename_older(tmp_path / "none")
+    assert {each.name: (each / "was").read_text() for each in tmp_path.iterdir()} == {
+        "0-web@localhost": "0-web",
+        "0-app@tower": "0-app@dev@Tower",
+        "0-old": "0-old",
+        "0-old@localhost": "0-old@localhost",
+        "0-new@tower": "0-new@tower",
+    }
 
 
 def test_each_read_without_a_file_gives_lists_of_its_own(tmp_path):
