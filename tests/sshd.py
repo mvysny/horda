@@ -67,6 +67,7 @@ class RealSsh:
 
     def __init__(self, boxes: Boxes) -> None:
         self._boxes = boxes
+        boxes.use_the_real_gateway()
         self._folder = boxes.root.parent / "ssh"
         self._folder.mkdir()
         self._sshds: dict[str, subprocess.Popen[bytes]] = {}

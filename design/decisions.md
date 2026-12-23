@@ -269,7 +269,7 @@ be used, and rot. Why a script that sshd runs, and not a daemon or Cockpit, is i
 It has a repository of its own so that an agent at work on Horda can't change it in passing, and the
 user reads each of its diffs. Here it is a git submodule: a commit's hash, which git checks, and an
 update is a line in a diff that leads to the Gateway's own. Horda itself needs nothing of it, only
-the tests, which run against the real one. The price is `git submodule update --init` in each new
+the tests: a few run the real one, and one holds the dummy of all others to it (`design/testing.md`). The price is `git submodule update --init` in each new
 checkout and worktree, and `--force` to remove such a worktree. Why not a copy of its files: it is a
 second home, which may be edited. Why not a script that fetches a commit into a cache: it does what a
 submodule does, in code of ours.

@@ -1,0 +1,125 @@
+#!/bin/bash
+# Stands in for the Gateway of the box $FAKE_BOX, with nothing but the box's folder: no libvirt, no
+# config, no check of the network. It answers as the real one does on the stand-in for virsh, whose
+# files in a VM's folder it knows too (on_box/virsh), but in a few ms rather than some 170 of the
+# processor's: see "The Gateway in the tests" in design/testing.md. tests/test_dummy_gateway.py holds
+# it to the real one's words. Builtins alone where it can, as a program started is what costs.
+shopt -s nullglob
+cd "$FAKE_BOXES/$FAKE_BOX" || exit 1
+
+quoted() { local text="${1//\\/\\\\}"; REPLY="\"${text//\"/\\\"}\""; }
+
+refuse() {  # code, message
+  if [ -t 0 ]; then echo "$2"; else quoted "$2"; echo "{\"error\": \"$1\", \"message\": $REPLY}"; fi
+  exit 1
+}
+
+find_vm() {  # the VM's folder and its state, in virsh's words
+  local vm uuid
+  [ ! -e broken ] || refuse LIBVIRT_ERROR "$BROKEN"
+  for vm in */; do
+    read -r uuid < "$vm/uuid"
+    [ "$uuid" = "$1" ] || continue
+    name="${vm%/}"
+    read -r state < "$name/state"
+    state="${state/#off/shut off}"
+    return
+  done
+  refuse NO_SUCH_VM "this box has no VM $1"
+}
+BROKEN="error: failed to connect to the <hypervisor>"
+
+report() {
+  local user nice system idle iowait irq softirq steal rest key value vm uuid state name uptime used
+  local cores vms problem total available count
+  while true; do
+    count=0
+    while read -r key user_ nice_ system_ idle_ iowait_ irq_ softirq_ steal_ rest; do
+      case "$key" in
+        cpu) user=$user_ nice=$nice_ system=$system_ idle=$idle_ iowait=$iowait_ irq=$irq_ softirq=$softirq_ steal=$steal_ ;;
+        cpu*) count=$((count + 1)) ;;
+        *) break ;;
+      esac
+    done < /proc/stat
+    while read -r key value rest; do
+      case "$key" in
+        MemTotal:) total=$((value * 1024)) ;;
+        MemAvailable:) available=$((value * 1024)); break ;;
+      esac
+    done < /proc/meminfo
+    read -r uptime rest < /proc/uptime
+    vms="" problem='""'
+    if [ -e broken ]; then
+      quoted "$BROKEN"; problem="$REPLY"
+    else
+      for vm in */; do
+        name="${vm%/}"
+        read -r uuid < "$name/uuid"
+        read -r state < "$name/state"
+        [[ "$state" == running || "$state" == off ]] || state=other
+        quoted "$name"
+        vms+="${vms:+, }{\"uuid\": \"$uuid\", \"name\": $REPLY, \"state\": \"$state\""
+        if [ "$state" = running ]; then
+          cores=0
+          [ ! -e "$name/cores" ] || read -r cores < "$name/cores" || [ -n "$cores" ]
+          vms+=", \"cpu_time\": $((10#${uptime/./} * 10000000 * cores))"
+        fi
+        vms+="}"
+      done
+    fi
+    used=$((user + nice + system + irq + softirq + steal))
+    echo "{\"version\": 1, \"vms\": [$vms], \"problem\": $problem, \"cores\": $count," \
+      "\"cpu_busy\": $used, \"cpu_total\": $((used + idle + iowait))," \
+      "\"memory_used\": $((total - available)), \"memory_total\": $total, \"uptime\": $uptime}" || exit 1
+    # Waits two seconds with no program started: nothing ever comes from this pipe.
+    read -r -t 2 -u "$never" || true
+  done
+}
+
+power() {
+  find_vm "$2"
+  if [ "$1" = start ] && [ "$state" != running ]; then
+    [ ! -e "$name/cannot-start" ] || refuse LIBVIRT_ERROR "error: Failed to start domain"
+    [ -e "$name/ends-at-once" ] || echo running > "$name/state"
+  elif [ "$1" = shutdown ] && [ "$state" != "shut off" ]; then
+    [ ! -e "$name/cannot-shut-down" ] || refuse LIBVIRT_ERROR "error: Failed to shutdown domain '$2'"
+    : > "$name/asked-to-shut-down"
+  fi
+  echo '{"ok": true}'
+}
+
+reach() {  # finds the VM and says that it lets the box in, or why not
+  local key where
+  find_vm "$1"
+  [ "$state" = running ] || refuse VM_NOT_RUNNING "$name is $state"
+  address=""
+  if [ -e "$name/lease" ]; then read -r address < "$name/lease"; else read -r address < "$name/address"; fi
+  [ -n "$address" ] || refuse VM_UNREACHABLE "$name has no network address yet"
+  if [ ! -d "$name/home" ]; then
+    echo "$address" >> "$FAKE_BOXES/refused"  # a line for each try, as the stand-in for ssh does
+    refuse VM_UNREACHABLE "$name doesn't answer ssh: ssh: connect to host $address port 22: Connection refused"
+  fi
+  if [ -e "$name/refuses-login" ]; then
+    read -r key < "$FAKE_GATEWAY_KEY"
+    where="~/.ssh/authorized_keys of $FAKE_LOGIN"
+    refuse VM_REFUSED_LOGIN "$name doesn't let this box in. Put its key into $where there: $key"
+  fi
+  [ -t 0 ] || echo '{"ok": true}'
+}
+
+in_vm() {  # the stand-in for ssh, as from the box, with none of Horda's own environment
+  exec env -i PATH="$PATH" HOME="$HOME" LC_ALL=C.UTF-8 ${TERM:+TERM="$TERM"} \
+    FAKE_BOXES="$FAKE_BOXES" FAKE_BOX="$FAKE_BOX" "$FAKE_SSH" -o "HostName=$address" "$@"
+}
+
+request="$SSH_ORIGINAL_COMMAND"
+read -r verb uuid rest <<< "${request%%$'\n'*}"
+case "$request" in
+  report) exec {never}<> <(:); report ;;
+  "start "*|"shutdown "*) power "$verb" "$uuid" ;;
+  "run "*)
+    reach "$uuid"
+    if [ -t 0 ]; then in_vm -t -- vm "${request#run "$uuid" }"; else in_vm -- vm "${request#run "$uuid" }"; fi ;;
+  "port "*) reach "$uuid"; in_vm -W "localhost:$rest" -- vm ;;
+  *) refuse BAD_REQUEST "the Gateway knows no such request" ;;
+esac

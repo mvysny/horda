@@ -16,6 +16,12 @@ from tests.window import button, fetch, labels, meters, open_folder, page, rows,
 
 WEB_ID = "0d2c1f6e-8a51-4a4e-9a53-3b1f0c7d9e21"
 
+
+@pytest.fixture(autouse=True)
+def real_gateway(boxes) -> None:
+    boxes.use_the_real_gateway()
+
+
 REPORT = {
     "version": 1,
     "vms": [{"uuid": WEB_ID, "name": "web", "state": "running", "cpu_time": 7}],

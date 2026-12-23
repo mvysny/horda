@@ -374,7 +374,7 @@ sudo dnf install python3-pytest python3-mypy ruff python3-gobject mutter dbus-da
 sudo apt install python3-pytest mypy python3-gi mutter dbus-daemon openssh-server tmux fish curl
 ```
 
-Then, the first line once in each checkout, as the tests run the real Gateway:
+Then, the first line once in each checkout, as some tests run the real Gateway:
 
 ```
 git submodule update --init

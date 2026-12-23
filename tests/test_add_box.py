@@ -122,10 +122,9 @@ def test_a_box_that_is_not_set_up_yet_is_tried_again_only_when_asked(
     say_same(dialog, desktop)
     wait_until(lambda: "doesn't let Horda in: the Gateway's setup has to run" in said(dialog), 10)
     assert button(dialog).text() == "Try again"
-    tried = tower.logins()
-    assert tried == 1
+    wait_until(lambda: tower.logins() == 1)  # sshd logs it a moment after Horda saw it refused
     desktop_waits(1.5)
-    assert tower.logins() == tried
+    assert tower.logins() == 1
     tower.set_up(public_key(dialog))
     desktop.press("Enter")
     wait_until(lambda: closed(window), 10)

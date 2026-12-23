@@ -14,8 +14,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
-from gateway.tests.box import install
-
 _BIN = Path(__file__).parent / "bin"
 
 # What the commands need. Nothing else is on the PATH: no real ssh, and no real virsh either.
@@ -34,6 +32,7 @@ class Boxes:
     tmux: Path
     """Short, as a socket's path can't be long."""
     _vms: int = 0
+    _real: bool = False
 
     def box(self, host: str) -> Path:
         folder = self.root / host
@@ -47,14 +46,47 @@ class Boxes:
         return sorted(each.name for each in self.root.glob("*/"))
 
     def gateway(self, host: str) -> Path:
-        """The real Gateway of the box, run as sshd would, with the request in its environment. Its
-        virsh, ip and ssh are the box's stand-ins, whatever that environment says. It lets Horda in
-        to a VM whose network isn't clean, as the VMs here have no filter unless a test gives them
-        one; its `config.toml` is beside it."""
-        folder = self.tmux / "g" / host  # short, as its sockets are below it
+        """The Gateway of the box, run as sshd would, with the request in its environment: the
+        dummy of tests/bin/gateway, or the real one once `use_the_real_gateway` was called."""
+        folder = self.tmux / "g" / host  # short, as the real one's sockets are below it
+        program = folder / "horda-gateway"
         if folder.exists():
-            return folder / "horda-gateway"
+            return program
         (folder / "state/masters").mkdir(parents=True)
+        (folder / "state/id_ed25519.pub").write_text(f"ssh-ed25519 AAAA horda@{host}\n")
+        if self._real:
+            self._install(host)
+            return program
+        # Read in by this shell rather than started by it, as each request runs it.
+        known = {
+            "FAKE_BOXES": self.root,
+            "FAKE_BOX": host,
+            "FAKE_GATEWAY_KEY": folder / "state/id_ed25519.pub",
+            "FAKE_LOGIN": getpass.getuser(),
+            "FAKE_SSH": _BIN / "ssh",
+            "PATH": self.bin,
+        }
+        said = "".join(f"{name}={shlex.quote(str(value))}\n" for name, value in known.items())
+        program.write_text(f"#!/bin/bash\n{said}. {shlex.quote(str(_BIN / 'gateway'))}\n")
+        program.chmod(0o755)
+        return program
+
+    def use_the_real_gateway(self) -> None:
+        """On all boxes, those so far too: for what the Gateway itself does, its config and its look
+        at the network, and for the real ssh, whose connections to the VMs it makes. It takes ten
+        times as much of the processor for each request."""
+        self._real = True
+        for folder in (self.tmux / "g").glob("*/"):
+            self._install(folder.name)
+
+    def _install(self, host: str) -> None:
+        """Its virsh, ip and ssh are the box's stand-ins, whatever its environment says. It lets
+        Horda in to a VM whose network isn't clean, as the VMs here have no filter unless a test
+        gives them one; its `config.toml` is beside it."""
+        # Only now, as the submodule is needed for nothing else here.
+        from gateway.tests.box import install
+
+        folder = self.tmux / "g" / host
         (folder / "bin").mkdir()
         stand_ins = {"virsh": _BIN / "on_box/virsh", "ip": _BIN / "on_box/ip", "ssh": _BIN / "ssh"}
         for tool, stand_in in stand_ins.items():
@@ -67,8 +99,7 @@ class Boxes:
         (folder / "config.toml").write_text(
             f'login = "{getpass.getuser()}"\nallow_unclean_network = true\n'
         )
-        (folder / "state/id_ed25519.pub").write_text(f"ssh-ed25519 AAAA horda@{host}\n")
-        return install(
+        install(
             folder / "horda-gateway",
             config=folder / "config.toml",
             state=folder / "state",

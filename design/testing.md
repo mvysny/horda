@@ -62,6 +62,21 @@ sessions of their other work: no test may touch it.
   back to `/tmp` worked there without a sign. The guard catches it there too, as `/tmp/tmux-0`
   appears.
 
+## The Gateway in the tests
+
+The boxes of most tests have a dummy Gateway, `tests/bin/gateway`: a shell script that knows only the
+box's folder, with no libvirt, no config and no look at the network. The owner's call, 2026-12-23: the
+Gateway has a repository and a gate of its own, so Horda's tests may assume that it works.
+
+- **What it gives is the processor's time:** 15 ms for a command in a VM, against 142 for the real
+  one on the stand-in for virsh. The tests that fail now and then do so on a busy computer.
+- **`tests/test_dummy_gateway.py` holds the dummy to the real one's words:** each request and each
+  refusal goes to both. What a test needs of the Gateway and the dummy lacks goes in there as well,
+  or the dummy may say what no box does.
+- **The real one runs** in `tests/test_gateway_box.py`, for its config, its look at the network and
+  what Horda makes of both; in `tests/test_add_box.py`; and behind the real ssh, in
+  `tests/test_real_ssh.py` and the testbed: `Boxes.use_the_real_gateway`.
+
 ## In a container of CI's Fedora
 
 `tests/in-container fedora` runs the gate in podman with CI's exact packages, and `ubuntu` its other
