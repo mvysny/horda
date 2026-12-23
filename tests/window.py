@@ -462,8 +462,8 @@ def loaded(window: Window) -> bool:
 
 
 def takes_keys(window: Window) -> bool:
-    """Whether the page that is shown takes what is typed: on a busy computer that is some time
-    after it has loaded. See tests.code_server.PAGE."""
+    """Whether the page that is shown has loaded and takes what is typed, which its title says too:
+    see tests.code_server.PAGE."""
     return loaded(window) and _ask_pages(window, "drawn") == [True]
 
 

@@ -232,12 +232,13 @@ class Desktop:
 
 def wait_until(
     condition: Callable[[], object],
-    seconds: float = 5,
+    seconds: float = 20,
     instead: Callable[[], object] | None = None,
 ) -> None:
     """Runs the main loop until the condition holds; fails if it never does, saying what there
-    was `instead`, if given. Qt's loop, a few milliseconds at a time: so Qt also deletes what was
-    deleted later."""
+    was `instead`, if given. Long by default, as only a test that fails waits for all of it: on half
+    a CPU, a page took 5.6 seconds to come. Qt's loop, a few milliseconds at a time: so Qt also
+    deletes what was deleted later."""
     deadline = time.monotonic() + seconds
     while not condition():
         if time.monotonic() >= deadline:

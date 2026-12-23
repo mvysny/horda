@@ -25,13 +25,19 @@ from urllib.parse import parse_qs, unquote, urlsplit
 # with Ctrl is taken, as VS Code takes Ctrl+Tab, and written as ^Tab. One with Alt is written as
 # M-ArrowLeft and left to the engine, as VS Code leaves the Alt keys it has no use for. `wheeled`
 # adds up the clicks of the wheel as VS Code reads them, from `wheelDeltaY`, down being negative.
-# A file that the page's window was told to open it adds to the title, `<path>`. `drawn` says that
-# its first frame is out: Chromium drops the keys typed before.
-PAGE = """<!doctype html><title>{title}</title><script>
+# A file that the page's window was told to open it adds to the title, `<path>`. The title comes
+# only with the first contentful paint, `drawn`, before whatever was added: Chromium drops the keys
+# typed until then, so a test that waits for the title may type. And so the page has a text: an
+# empty one never has such a paint, and nothing tells when it takes keys.
+PAGE = """<!doctype html><script>
 setInterval(() => fetch("/alive?window={window}").then(answer => answer.text())
   .then(opened => document.title += opened).catch(() => {{}}), 100);
 var wheeled = 0, drawn = false;
-requestAnimationFrame(() => requestAnimationFrame(() => drawn = true));
+new PerformanceObserver(painted => {{
+  if (!painted.getEntriesByName("first-contentful-paint").length) return;
+  drawn = true;
+  document.title = {title} + document.title;
+}}).observe({{type: "paint", buffered: true}});
 addEventListener("wheel", event => wheeled += event.wheelDeltaY / 120);
 const folder = new URLSearchParams(location.search).get("folder") || "";
 const later = 1500;  // ms; WebKit counted a timer of 300 ms as the key, R_webkit_new_windows
@@ -73,7 +79,7 @@ addEventListener("keydown", event => {{
   }}
   else if (event.key.length == 1) document.title += event.key;
 }});
-</script>"""
+</script><p>A page</p>"""
 
 
 class _Sockets:
@@ -189,7 +195,9 @@ class CodeServer:
         self.sockets = _Sockets(vm)
 
         def page(title: str, window: int | str = "") -> str:
-            return PAGE.format(title=title, port=self._server.server_port, window=window)
+            return PAGE.format(
+                title=json.dumps(title), port=self._server.server_port, window=window
+            )
 
         class Handler(BaseHTTPRequestHandler):
             # Keeps its connections, as code-server does: through a Gateway each is an ssh.

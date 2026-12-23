@@ -1,5 +1,6 @@
 """Boxes and VMs made of folders, and the programs through which Horda takes them for real ones."""
 
+import atexit
 import getpass
 import os
 import re
@@ -7,6 +8,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -146,11 +148,32 @@ class Boxes:
         return answer.stdout
 
     def stop(self) -> None:
-        """Ends every VM's tmux, and with it the sessions."""
+        """Ends every VM's tmux, and with it the sessions. The folders of those stay until the run
+        ends, see `_clear`: what a closed terminal still asked of a VM may come after this, and a
+        tmux whose folder is gone would start the user's own server."""
         for vm in range(1, self._vms + 1):
-            tmux = own_tmux(self.tmux / str(vm))
-            subprocess.run(["tmux", "kill-server"], env=tmux, capture_output=True)
-        shutil.rmtree(self.tmux, ignore_errors=True)
+            _end_tmux(self.tmux / str(vm))
+        shutil.rmtree(self.tmux / "g", ignore_errors=True)
+
+
+_made: list[Path] = []
+"""The `tmux` of all the boxes of this run."""
+
+
+def _end_tmux(folder: Path) -> None:
+    subprocess.run(["tmux", "kill-server"], env=own_tmux(folder), capture_output=True)
+
+
+@atexit.register
+def _clear() -> None:
+    """Ends the tmux servers that came after their boxes' `stop`, and deletes all the folders."""
+    if _made:
+        time.sleep(1)  # for what the last test's VMs were still asked
+    for short in _made:
+        for folder in short.iterdir():
+            if any(folder.glob("tmux-*/default")):
+                _end_tmux(folder)
+        shutil.rmtree(short, ignore_errors=True)
 
 
 def git(folder: Path, *args: str) -> str:
@@ -198,5 +221,6 @@ def make(folder: Path, setenv: Callable[[str, str], None]) -> Boxes:
     setenv("PATH", str(tools))
     setenv("FAKE_BOXES", str(folder / "boxes"))
     short = Path(tempfile.mkdtemp(prefix="horda-tmux-"))
+    _made.append(short)
     setenv("FAKE_GATEWAYS", str(short / "g"))
     return Boxes(folder / "boxes", tools, short)

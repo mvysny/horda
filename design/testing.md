@@ -52,6 +52,9 @@ sessions of their other work: no test may touch it.
   (`tests/conftest.py`): a tmux that a test starts without a folder lands there.
 - **A real ssh session gets its folder from sshd's `SetEnv`** (`tests/sshd.py`): sshd builds a
   session's environment anew, so nothing of the test's reaches it otherwise.
+- **A VM's folder stays until the run ends** (`tests.boxes.Boxes.stop`): what a closed terminal
+  still asks of its VM may come after the test, and its tmux, the folder gone, started a server in
+  `/tmp`, in CI's Ubuntu job on 2026-12-23. The guard then failed the next test.
 - **After every test, `users_tmux_untouched` compares the user's tmux socket with what it was:** a
   socket that is gone, new or another fails the test. Starting or ending one's own tmux during a
   run fails it too: run it again.
@@ -95,9 +98,21 @@ test imports kept: it must fail, and for the reason it is about. The test of the
 
 ## Flakes
 
-A key typed into a page may be lost although the page has loaded and has the focus: Chromium drops
-what comes before the page's first frame, which on a busy computer took long enough to fail 2 tests
-of 3 (2026-12-23). `takes_keys` in `tests/window.py` waits for that frame.
+A key typed into a page may be lost although the page has loaded, has the focus and has drawn a
+frame: Chromium drops what comes before the first contentful paint (2026-12-23). So the stand-in's
+page (`tests/code_server.py`) has a text, and gets its title only with that paint: a test that waits
+for the title may type. Two frames of `requestAnimationFrame` weren't enough, and an empty page never
+has such a paint.
+
+To bring such a flake back, hold the CPU back, `podman run --cpus=0.7`: it failed two tests of three
+that way, as CI did once in some runs, and none since, even on half a CPU. What then still failed had
+only waited too briefly, so `wait_until` waits 20 seconds by default.
+
+Not solved: after Alt+T's menu closes, the window sometimes never gets the keyboard back, not in 20
+seconds either, which is what most of the list below saw. With six parts of the gate at once on 8
+cores, 14 of 1570 tests failed so on 2026-12-23. `--cpus=0.9` brings it back:
+`test_c_and_i_in_the_menu_on_projects_open_the_folder_whose_row_has_the_focus` failed in four of six
+runs. So don't run more of the gate at once than the computer has cores for.
 
 Each seen once, and not again when tried. If one comes back, catch what the window showed as the
 test waited, in a copy of the checkout, before changing anything.

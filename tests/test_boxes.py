@@ -82,3 +82,11 @@ def test_a_copy_of_a_vm_on_another_box_is_another_vm():
     copies = [replace(WEB, box=box) for box in (at("localhost"), TOWER, at("attic"))]
     assert len({vm.id for vm in copies}) == 3
     assert all("/" not in vm.id and not vm.id.startswith(".") for vm in copies)
+
+
+def test_a_vm_asked_after_its_box_has_stopped_leaves_the_users_tmux_alone(boxes):
+    # As by a terminal that was closed while it still made its session.
+    vm = boxes.vm("tower", "web")
+    boxes.stop()
+    boxes.tmux_in(vm, "new-session", "-d", "-s", "late")
+    assert boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}") == "late\n"

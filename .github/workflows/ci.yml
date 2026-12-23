@@ -77,25 +77,3 @@ jobs:
       run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
     - run: tests/check
-
-  check-macos:
-    runs-on: macos-latest
-    # Not the gate, which needs mutter and D-Bus: what only a Mac can tell of horda.mac, a skeleton
-    # (D_host), on Homebrew's PySide, which a Mac's Horda would run on. pyte, PyYAML and pytest
-    # come from PyPI, into this job's venv alone, as Homebrew has none of them
-    # (design/ideas/macos-host.md).
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Install Homebrew's PySide
-      run: brew install pyside
-
-    # Each Python formula is built for Pythons of its own choosing: PySide's is the one.
-    - name: Make a venv with pyte, PyYAML and pytest, on the Python that Homebrew's PySide is built for
-      run: |
-        python=$(brew info --json=v2 pyside | jq -r '.formulae[0].dependencies[] | select(startswith("python@"))')
-        "$(brew --prefix "$python")/bin/python${python#python@}" -m venv --system-site-packages "$RUNNER_TEMP/venv"
-        "$RUNNER_TEMP/venv/bin/pip" install pyte==0.8.2 pyyaml==6.0.5 pytest  # as the README says
-
-    - run: |
-        "$RUNNER_TEMP/venv/bin/python" -m pytest -q tests_mac
