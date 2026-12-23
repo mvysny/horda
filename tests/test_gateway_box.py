@@ -82,6 +82,30 @@ def test_a_gateway_with_a_broken_config_says_so_until_it_is_repaired(
     assert "there is no setting" not in labels(window)
 
 
+def test_a_vm_that_another_could_pose_as_is_refused_by_its_box(boxes, open_window):
+    """Whatever Horda's preferences say: the box's config decides."""
+    web, phone = (boxes.vm("tower", name, "work/shop") for name in ("web", "phone"))
+    boxes.filter(web)
+    config = boxes.gateway("tower").parent / "config.toml"
+    config.write_text(config.read_text().replace("network = true", "network = false"))
+    window = open_window("tower")
+    why = "another VM could pose as web: phone has no clean-traffic filter"
+    wait_until(lambda: rows(window).get("web") == f"Running · No folders yet: {why}")
+    boxes.filter(phone)
+    wait_until(lambda: rows(window)["web"] == "Running · 2 folders", 15)
+
+
+def test_a_vm_that_refuses_the_boxs_login_says_which_key_it_needs(boxes, open_window):
+    web = boxes.vm("tower", "web", "work/shop")
+    (web / "refuses-login").touch()
+    key = boxes.gateway("tower").parent / "state/id_ed25519.pub"
+    key.write_text("ssh-ed25519 AAAA horda@tower\n")
+    window = open_window("tower")
+    wait_until(lambda: "ssh-ed25519 AAAA horda@tower" in rows(window).get("web", ""))
+    assert "web doesn't let this box in. Put its key into" in rows(window)["web"]
+    assert "setup" not in rows(window)["web"]
+
+
 def test_a_box_that_refuses_hordas_key_is_not_asked_again_at_once(boxes, open_window, monkeypatch):
     """Its sshd would take no connection from this computer any more, the user's own neither."""
     monkeypatch.setattr("horda.box_watch.RECONNECT_SECONDS", 0.2)
@@ -95,6 +119,15 @@ def test_a_box_that_refuses_hordas_key_is_not_asked_again_at_once(boxes, open_wi
     refuses.unlink()
     with pytest.raises(AssertionError):
         wait_until(lambda: "phone" in rows(window), 2)
+
+
+def test_who_refused_whom():
+    """A VM may refuse the box in the words in which a box refuses Horda."""
+    tower = at("tower:8500")
+    denied = "Permission denied (publickey)."
+    assert "the Gateway's setup has to run there" in gateway.advice(tower, f"horda@tower: {denied}")
+    inside = f"alice@192.168.122.11: {denied}"
+    assert gateway.advice(tower, inside) == inside
 
 
 def test_reads_a_report():

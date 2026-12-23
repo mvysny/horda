@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QColorDialog, QLabel, QMenu
 
-from horda import folders, gateway, process, shell, ssh
+from horda import folders, gateway, process, shell, ssh, way
 from horda.boxes import VM, State
 from horda.colours import Colours
 from horda.gateway import Keys
@@ -15,6 +15,7 @@ from horda.guard import Guard
 from horda.state import StateError
 from horda.ui.dot import dot, ring
 from horda.ui.rows import Button, MenuButton, Row, Spinner, dim, label, tooltip
+from horda.way import Way
 
 RETRY_SECONDS = 2
 """How soon to ask again a VM that didn't answer; each further time waits twice as long."""
@@ -157,28 +158,27 @@ class VMRow(Row):
         if self.vm.state is not State.RUNNING or self._asking or self._stopped:
             return
         self._asking = True
-        ssh.locate(self.vm, self._guard.only_clean, self._located, self._failed)
+        way.find(self.vm, self._keys, self._guard.only_clean, self._found_way, self._failed)
 
-    def _located(self, route: ssh.Route) -> None:
+    def _found_way(self, there: Way) -> None:
         if self._stopped:
             return
-        command = ssh.in_vm(self.vm, route, folders.LIST_COMMAND)
-        process.ask(command, partial(self._got_folders, route), most=folders.MOST_LISTED)
+        got = partial(self._got_folders, there)
+        there.ask(folders.LIST_COMMAND, got, most=folders.MOST_LISTED)
 
-    def _got_folders(self, route: ssh.Route, answer: process.Answer) -> None:
+    def _got_folders(self, there: Way, answer: process.Answer) -> None:
         if self._stopped:
             return
         # What find listed is kept only if find itself failed in part. Any other failure, such as
         # ssh's 255 for a lost connection, may have cut the list short.
         partly = answer.status == folders.FIND_PARTLY and answer.output
         if answer.error is not None and not partly:
-            self._failed(ssh.advice_for_vm(self.vm, route, answer.error))
+            self._failed(answer.error)
             return
         self._asking = False
         if self.vm.state is State.RUNNING and not self._sessions_asked:
             self._sessions_asked = True
-            command = ssh.in_vm(self.vm, route, ssh.in_sh(shell.LIST_COMMAND))
-            process.ask(command, partial(self._got_sessions, route))
+            there.ask(ssh.in_sh(shell.LIST_COMMAND), self._got_sessions)
         if self.vm.state is State.RUNNING:
             self._retry_seconds = RETRY_SECONDS
             listing = folders.parse_listing(answer.output)
@@ -187,10 +187,10 @@ class VMRow(Row):
             if changed:
                 self._changed()
 
-    def _got_sessions(self, route: ssh.Route, answer: process.Answer) -> None:
+    def _got_sessions(self, answer: process.Answer) -> None:
         if self._stopped:
             return
-        problem = answer.error and ssh.advice_for_vm(self.vm, route, answer.error)
+        problem = answer.error
         if problem and answer.status in (ssh.FAILED, None):
             # Asked again with the folders, as for a VM that doesn't answer for a moment.
             self._sessions_asked = False

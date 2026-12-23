@@ -1718,13 +1718,13 @@ def test_a_vm_is_reached_at_the_address_of_its_filter_not_of_its_lease(
 def test_with_the_switch_on_a_vm_that_another_could_pose_as_is_refused_until_it_is_not(
     boxes, open_window, state_path
 ):
-    web = boxes.vm("tower", "web", "work/shop")
+    web = boxes.vm("local", "web", "work/shop")
     boxes.filter(web)
-    phone = boxes.vm("tower", "phone", "work/app")
+    phone = boxes.vm("local", "phone", "work/app")
     boxes.filter(phone, [])
-    boxes.bridge_port("tower", "enp3s0")
+    boxes.bridge_port("local", "enp3s0")
     state.update(state_path, lambda saved: replace(saved, only_clean_networks=True))
-    window = open_window("tower")
+    window = open_window()
     wait_until(lambda: "Horda doesn't connect" in rows(window).get("web", ""))
     assert rows(window)["web"] == (
         "Running · No folders yet: Horda doesn't connect, as another VM could pose as it: phone's"
@@ -1733,7 +1733,7 @@ def test_with_the_switch_on_a_vm_that_another_could_pose_as_is_refused_until_it_
         " Horda connect all the same"
     )
     boxes.filter(phone)
-    (boxes.box("tower") / "bridge-ports").unlink()
+    (boxes.box("local") / "bridge-ports").unlink()
     reached = {"web": "Running · 2 folders", "phone": "Running · 2 folders"}
     wait_until(lambda: rows(window) == reached, 15)
 

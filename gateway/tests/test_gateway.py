@@ -368,7 +368,9 @@ def test_a_vm_that_can_not_be_reached(box: Box) -> None:
     box.vms[WEB]["state"] = "running"
     box.save()
     code, message = box.refusal(f"port {WEB} 22")
-    assert code == "VM_REFUSED_LOGIN" and "web doesn't accept this box's key" in message
+    key = (box.state / "id_ed25519.pub").read_text().strip()
+    assert code == "VM_REFUSED_LOGIN" and message.startswith("web doesn't let this box in")
+    assert message.endswith(f"authorized_keys of {getpass.getuser()} there: {key}")
 
 
 @pytest.mark.parametrize("lease", ["", "127.0.0.1", "169.254.3.4"])

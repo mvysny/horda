@@ -316,7 +316,7 @@ or split.
    1. the Client's own key, and adding a box with its fingerprint: done;
    2. the boxes and their VMs, start and shutdown: done, but for this computer's own, which goes on
       with `virsh` until step 5;
-   3. what runs in a VM: the search, terminals, Files, worktrees;
+   3. what runs in a VM: the search, terminals, Files, worktrees: done;
    4. ports: code-server and the apps' pages;
    5. the old ways go: `virsh` here, the agent and `~/.ssh`, the preferences' switch for a network
       that isn't clean;

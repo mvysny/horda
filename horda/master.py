@@ -2,7 +2,6 @@
 
 import logging
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QTimer
@@ -12,6 +11,7 @@ from horda.boxes import VM
 from horda.gateway import Keys
 from horda.guard import Guard
 from horda.host import HOST
+from horda.way import ByGateway, Direct, Way
 
 READY = ssh.in_sh("while echo ready; do sleep 2; done")
 """What the connection runs: a line once it is up, and one every two seconds after, which says that
@@ -22,9 +22,8 @@ QUIET_SECONDS = 5
 and made anew. The sessions that go through it would otherwise wait until ssh noticed, 15 seconds,
 before connecting by themselves (R_ssh_master)."""
 
-OnReady = Callable[[ssh.Route, str | None], None]
-"""Gets where the VM is, and the socket that a session goes through; None if it couldn't be made,
-and each session then connects by itself."""
+OnReady = Callable[[Way], None]
+"""Gets the way into the VM: over the shared connection, or without it if it couldn't be made."""
 
 
 class Master:
@@ -91,16 +90,35 @@ class Master:
 
         return release
 
-    def reach(self, on_ready: OnReady, on_problem: Callable[[str], None]) -> None:
+    def reach(
+        self, on_ready: OnReady, on_problem: Callable[[str], None], *, sure: bool = False
+    ) -> None:
         """Calls `on_ready` once connected, or `on_problem` with why it doesn't connect; never at
         once, also if it is connected already. After a wake, once the connection said it still
-        answers, or once it was made anew. Only while held."""
+        answers, or once it was made anew. Only while held.
+
+        Through a Gateway there is nothing to connect: it keeps the connection to the VM, and the
+        one to the box is horda.box_watch's. With `sure`, the VM is asked first whether it answers,
+        for a caller that couldn't tell the Gateway's refusal from the VM's own words."""
+        if self.vm.box.host is not None:
+            way = ByGateway(self.vm, self._keys)
+
+            def answered(answer: process.Answer) -> None:
+                if answer.error is None:
+                    on_ready(way)
+                else:
+                    on_problem(answer.error)
+
+            if sure:
+                way.ask("true", answered)
+            else:
+                QTimer.singleShot(0, lambda: on_ready(way))
+            return
         if self._route is not None and self._guard.only_clean and not self._route.clean:
             self._retire()
         if self._route is not None and not self._quiet.waiting:
-            route, socket = self._route, str(self._socket)
-
-            QTimer.singleShot(0, lambda: on_ready(route, socket))
+            known = Direct(self.vm, self._route, str(self._socket))
+            QTimer.singleShot(0, lambda: on_ready(known))
             return
         self._waiting.append((on_ready, on_problem))
         if self._route is None and not self._connecting:
@@ -118,16 +136,12 @@ class Master:
         advice."""
         release = self.hold()
 
-        def located(route: ssh.Route, socket: str | None) -> None:
+        def located(way: Way) -> None:
             def answered(answer: process.Answer) -> None:
                 release()
-                if answer.error is not None and answer.status in (ssh.FAILED, None):
-                    advice = ssh.advice_for_vm(self.vm, route, answer.error)
-                    answer = replace(answer, error=advice)
                 on_answer(answer)
 
-            argv = ssh.in_vm(self.vm, route, ssh.in_sh(command), via=socket)
-            process.ask(argv, answered, stdin, fine=fine)
+            way.ask(ssh.in_sh(command), answered, stdin, fine)
 
         def unreachable(problem: str) -> None:
             release()
@@ -161,7 +175,7 @@ class Master:
                 "the terminals of %s share no connection: %s", self.vm.label, e
             )
             self._connecting = False
-            self._tell(lambda on_ready, _: on_ready(route, None))
+            self._tell(lambda on_ready, _: on_ready(Direct(self.vm, route)))
             return
         self._socket = socket
         up = False
@@ -176,7 +190,7 @@ class Master:
                 up = True
                 self._connecting = False
                 self._route = route
-            self._tell(lambda on_ready, _: on_ready(route, str(socket)))
+            self._tell(lambda on_ready, _: on_ready(Direct(self.vm, route, str(socket))))
 
         def ended(reason: str) -> None:
             if attempt != self._attempt:

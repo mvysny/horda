@@ -13,8 +13,8 @@
 # With -s it runs OpenSSH's own SFTP server, and writes its process number into the file `sftp`;
 # with a file `sftp-fails` in the VM's folder, one that greets and then ends, and adds a line to it.
 # As the user horda it is the box's Gateway, the real one, that gets the command.
-address="" box="" login="" control="" master="" operation="" forward="" terminal="" strict="" subsystem=""
-while [ "$1" != "--" ]; do
+address="" box="" login="" alone="" control="" master="" operation="" forward="" terminal="" strict="" subsystem=""
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do
   case "$1" in
     HostName=*) address="${1#HostName=}" ;;
     StrictHostKeyChecking=*) [ -n "$strict" ] || strict="${1#StrictHostKeyChecking=}" ;;
@@ -25,6 +25,7 @@ while [ "$1" != "--" ]; do
     -L) forward="$2" ;;
     -t) terminal=yes ;;
     -s) subsystem=yes ;;
+    -N) alone=yes ;;
     -l) login="$2" ;;
   esac
   shift
@@ -33,6 +34,10 @@ host="$2"
 [ $# -ge 3 ] || set -- "$1" "$2" 'cat | bash --norc --noprofile'
 fake="$(dirname "$(readlink -f "$0")")"
 export SHELL="$fake/login"
+# There is never a connection to a VM that the Gateway's commands could share, so it makes one each
+# time, with -N, which fails as the command would.
+[ "$operation" != check ] || exit 255
+box="${box:-${FAKE_BOX:-}}"
 [ "$operation" != forward ] || exec python3 "$fake/forward.py" --ask "$control" "$forward"
 refuse() {
   echo "No ED25519 host key is known for $1 and you have requested strict checking." >&2
@@ -44,7 +49,7 @@ if [ -z "$address" ]; then
   [ -d "$FAKE_BOXES/$host" ] || { echo "ssh: Could not resolve hostname $host" >&2; exit 255; }
   if [ "$login" = horda ]; then
     [ ! -e "$FAKE_BOXES/$host/refuses-horda" ] || { echo "horda@$host: Permission denied (publickey)." >&2; exit 255; }
-    SSH_ORIGINAL_COMMAND="$3" exec "$FAKE_BOXES/../gateways/$host/horda-gateway"
+    SSH_ORIGINAL_COMMAND="$3" exec "$FAKE_GATEWAYS/$host/horda-gateway"
   fi
   FAKE_BOX="$host" PATH="$PATH_ON_BOX" exec bash -c "$3"
 fi
@@ -60,6 +65,7 @@ for vm in "$FAKE_BOXES/${box:-local}"/*/; do
     export TMUX_TMPDIR
     # Without its folder, tmux would go to /tmp: the user's own server. See tests.boxes.own_tmux.
     [ -d "$TMUX_TMPDIR" ] || { echo "no $TMUX_TMPDIR: its tmux would be the user's own" >&2; exit 255; }
+    [ -z "$alone" ] || exit 0
     [ ! -e "$vm/slow" ] || sleep 1
     if [ -e "$vm/connection-lost" ]; then
       bash -c "$3" | head -c 10
@@ -80,6 +86,8 @@ for vm in "$FAKE_BOXES/${box:-local}"/*/; do
       fi
       exit $status
     fi
+    # Through the Gateway it is a command as any other.
+    case "$3" in *"/sftp-server "*) subsystem=yes ;; esac
     if [ -n "$subsystem" ]; then
       if [ -e "$vm/sftp-fails" ]; then
         head -c 9 > /dev/null

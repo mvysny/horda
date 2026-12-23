@@ -25,6 +25,7 @@ from horda.ui.banner import Banner
 from horda.ui.qterm_view import QTermView
 from horda.ui.terminal_view import TerminalView
 from horda.ui.tint import symbolic
+from horda.way import Way
 
 RETRY_SECONDS = (0, 1, 2, 5, 10, 30)
 """How long a terminal that lost its connection waits before each try to connect again; the last
@@ -343,10 +344,9 @@ class TerminalTab(QWidget):
         event.accept()
 
     def _end(self, whatever_runs: bool, done: Callable[[bool], None]) -> None:
-        def located(route: ssh.Route, socket: str | None) -> None:
+        def located(way: Way) -> None:
             ending = ssh.in_sh(shell.end(self._session, whatever_runs))
-            command = ssh.in_vm(self.vm, route, ending, via=socket)
-            process.ask(command, answered, fine=(0, shell.RUNNING))
+            way.ask(ending, answered, fine=(0, shell.RUNNING))
 
         def answered(answer: process.Answer) -> None:
             if self._closed:
@@ -497,21 +497,23 @@ class TerminalTab(QWidget):
         # there to read; once attached, tmux draws it all again.
         self._terminal.reset()
 
-        def located(route: ssh.Route, socket: str | None) -> None:
+        def located(way: Way) -> None:
             if attempt != self._attempt:
                 return
             if self._created:
-                self._start(route, socket)
+                self._start(way)
             else:
-                self._create(route, socket)
+                self._create(way)
 
         def lost(problem: str) -> None:
             if attempt == self._attempt:
                 self._unreached(problem)
 
-        self._master.reach(located, lost)
+        # To attach is a terminal's own ssh, where what is wrong would be said among the VM's words;
+        # to make a session says it here.
+        self._master.reach(located, lost, sure=self._created)
 
-    def _create(self, route: ssh.Route, socket: str | None) -> None:
+    def _create(self, way: Way) -> None:
         attempt = self._attempt
         assert self.mark is not None
         command = shell.create(self.folder, self._follow, self.mark, self.program, self._group)
@@ -519,7 +521,7 @@ class TerminalTab(QWidget):
         def answered(answer: process.Answer) -> None:
             if attempt != self._attempt:
                 return
-            problem = answer.error and ssh.advice_for_vm(self.vm, route, answer.error)
+            problem = answer.error
             if problem and answer.status in (ssh.FAILED, None):
                 self._unreached(problem)
                 return
@@ -535,18 +537,17 @@ class TerminalTab(QWidget):
             else:
                 self._created = True
                 self._banner.hide()
-                self._start(route, socket)
+                self._start(way)
 
-        process.ask(ssh.in_vm(self.vm, route, ssh.in_sh(command), via=socket), answered)
+        way.ask(ssh.in_sh(command), answered)
 
-    def _start(self, route: ssh.Route, socket: str | None) -> None:
+    def _start(self, way: Way) -> None:
         """ssh in the pty that holds the keys typed ahead, if it still does, or in a new one."""
         # Below what an earlier connection left, if anything. Horda's own text, never the VM's.
         if not self._terminal.at_line_start:
             self._terminal.feed(b"\r\n")
-        argv = ssh.login(self.vm, route, shell.attach(self._session), via=socket)
         try:
-            self._terminal.start(argv)
+            self._terminal.start(way.login(shell.attach(self._session)))
         except OSError as e:
             self._say(f"ssh doesn't start: {e}")
             return

@@ -372,7 +372,7 @@ def test_the_terminal_button_of_a_vm_that_is_off_starts_it_and_the_tab_waits_unt
     button(window, "Terminal").setFocus()
     desktop.press("Enter")
     wait_until(
-        lambda: "web on tower is booting up…\nit has no network address yet" in labels(window)
+        lambda: "web on tower is booting up…\nweb has no network address yet" in labels(window)
     )
     assert tab_order(window) == ["Projects", "[>_ ~]"]
     # It says so all along, also while it tries again.
@@ -380,7 +380,7 @@ def test_the_terminal_button_of_a_vm_that_is_off_starts_it_and_the_tab_waits_unt
     # sshd's turn to refuse, as before anybody may log in.
     (web / "refuses-login").touch()
     (web / "address").write_text(address)
-    wait_until(lambda: "booting up…\nweb: Permission denied" in labels(window), 10)
+    wait_until(lambda: "booting up…\nweb doesn't let this box in" in labels(window), 10)
     (web / "refuses-login").unlink()
     wait_until(lambda: prompted(window), 10)
     assert "booting" not in labels(window)
@@ -389,7 +389,6 @@ def test_the_terminal_button_of_a_vm_that_is_off_starts_it_and_the_tab_waits_unt
     assert not (web / "home" / "typed-while-it-boots").exists()
     # The VM runs now, for a terminal from this one too: it isn't started again.
     (web / "cannot-start").touch()
-    (web / "state").write_text("off\n")
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
 

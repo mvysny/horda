@@ -455,11 +455,12 @@ def connect(uuid: str, number: int, config: Config) -> list[str]:
     goes through it. The network is checked each time, also for a connection that is up: past the
     VM's own limit of sessions, ssh connects once more by itself."""
     place = locate(uuid, config)
+    login = config.logins.get(place.name, config.login)
     socket = f"{STATE}/masters/{uuid}.{number}"
     ssh = ["ssh", "-F", "none", "-S", socket, "-i", f"{STATE}/id_ed25519", "-e", "none"]
     options = [
         f"HostName={place.address}",
-        f"User={config.logins.get(place.name, config.login)}",
+        f"User={login}",
         "IdentitiesOnly=yes",
         "IdentityAgent=none",
         "BatchMode=yes",
@@ -482,13 +483,17 @@ def connect(uuid: str, number: int, config: Config) -> list[str]:
             master = [*ssh, "-M", "-f", "-N", "-o", "ControlPersist=300", "--", "vm"]
             if subprocess.run(master, stdin=none, stdout=none, stderr=errors).returncode:
                 errors.seek(0)
-                raise _no_login(place.name, errors.read().decode(errors="replace").strip())
+                raise _no_login(place.name, login, errors.read().decode(errors="replace").strip())
     return [*ssh, "-o", "ControlMaster=no"]
 
 
-def _no_login(vm: str, error: str) -> Refusal:
+def _no_login(vm: str, login: str, error: str) -> Refusal:
     if "Permission denied" in error:
-        return Refusal("VM_REFUSED_LOGIN", f"{vm} doesn't accept this box's key: {error}")
+        with open(f"{STATE}/id_ed25519.pub") as file:
+            key = file.read().strip()
+        where = f"~/.ssh/authorized_keys of {login}"
+        message = f"{vm} doesn't let this box in. Put its key into {where} there: {key}"
+        return Refusal("VM_REFUSED_LOGIN", message)
     return Refusal("VM_UNREACHABLE", f"{vm} doesn't answer ssh: {error}")
 
 

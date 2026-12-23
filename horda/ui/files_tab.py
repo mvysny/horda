@@ -42,6 +42,7 @@ from horda.ui.cover import Cover, Question, Underway, Viewer
 from horda.ui.files_pane import Pane, many
 from horda.ui.rows import Button
 from horda.ui.tint import symbolic
+from horda.way import Way
 from horda.worker import Worker
 
 RETRY_SECONDS = (0, 1, 2, 5, 10, 30)
@@ -665,11 +666,11 @@ class FilesTab(QWidget):
                 before.stop()
         self._there = self._opening = None
 
-        def located(route: ssh.Route, socket: str | None) -> None:
+        def located(way: Way) -> None:
             if attempt != self._attempt:
                 return
             if self._vm_folder:
-                self._open(route, socket)
+                self._open(way)
                 return
             command = ssh.in_sh(shell.whereabouts(self._start_in, self._follow))
 
@@ -680,12 +681,12 @@ class FilesTab(QWidget):
                 places = answer.output.split(b"\0")
                 if len(places) != 3 or not all(each.startswith(b"/") for each in places[:2]):
                     problem = answer.error or "it doesn't say where its home folder is"
-                    self._lose(Lost(ssh.advice_for_vm(self.vm, route, problem)))
+                    self._lose(Lost(problem))
                     return
                 self._home, self._vm_folder = places[:2]
-                self._open(route, socket)
+                self._open(way)
 
-            process.ask(ssh.in_vm(self.vm, route, command, via=socket), answered)
+            way.ask(command, answered)
 
         def unreachable(problem: str) -> None:
             if attempt == self._attempt:
@@ -693,12 +694,9 @@ class FilesTab(QWidget):
 
         self._master.reach(located, unreachable)
 
-    def _open(self, route: ssh.Route, socket: str | None) -> None:
+    def _open(self, way: Way) -> None:
         attempt = self._attempt
-        there = There(
-            ssh.sftp(self.vm, route, via=socket),
-            lambda command: ssh.in_vm(self.vm, route, command, via=socket),
-        )
+        there = There(way.sftp(), way.command, greets=way.greets)
         self._opening = there
 
         def opened(_: None) -> None:
@@ -717,7 +715,7 @@ class FilesTab(QWidget):
                 return
             if not isinstance(error, FilesError):
                 raise error
-            self._lose(Lost(ssh.advice_for_vm(self.vm, route, str(error))))
+            self._lose(Lost(way.advice(str(error))))
 
         self._worker.do(there.open, opened, failed)
 

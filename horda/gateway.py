@@ -132,9 +132,12 @@ class Keys:
         if others != self._lines():
             self._write(others)
 
-    def ask(self, box: Box, request: str, shared: list[str] | None = None) -> list[str]:
+    def ask(
+        self, box: Box, request: str, shared: list[str] | None = None, terminal: bool = False
+    ) -> list[str]:
         """The command line that asks the box's Gateway: over the connection that all requests to
-        the box share, if it is up, or as `shared` says; see D_shared_connections."""
+        the box share, if it is up, or as `shared` says; see D_shared_connections. With `terminal`,
+        for a `run`, the command there gets the terminal that ssh runs in."""
         host, port = box.address
         if shared is None:
             shared = ssh.through(str(ssh.box_socket(box)))
@@ -153,7 +156,7 @@ class Keys:
             "LogLevel=ERROR",
         ]
         return [
-            *("ssh", "-F", "none", *shared, "-T", "-e", "none"),
+            *("ssh", "-F", "none", *shared, "-t" if terminal else "-T", "-e", "none"),
             *(word for option in options for word in ("-o", option)),
             *("-i", _path(self._private), "-l", USER),
             *([] if port is None else ["-p", port]),
@@ -320,8 +323,9 @@ def other_version(box: Box, speaks: object) -> str:
 
 
 def advice(box: Box, error: str) -> str:
-    """Adds how to repair it, where it is the setup that is wrong and not the network."""
-    if "Permission denied" in error:
+    """Says how to repair it, where it is the setup that is wrong and not the network. Only what
+    keeps Horda out of the box: a VM may refuse the box's own login, in ssh's same words."""
+    if refused(box, error):
         return (
             f"{box.name} doesn't let Horda in: the Gateway's setup has to run there with its key."
         )
@@ -333,6 +337,11 @@ def advice(box: Box, error: str) -> str:
             " forget the box and add it again; if not, another machine may pose as it."
         )
     return error
+
+
+def refused(box: Box, error: str) -> bool:
+    """Whether ssh says that it is the box that didn't take Horda's key."""
+    return f"@{box.address[0]}: Permission denied" in error
 
 
 def _alias(box: Box) -> str:

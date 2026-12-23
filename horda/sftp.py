@@ -13,7 +13,7 @@ from contextlib import suppress
 from dataclasses import replace
 from threading import Lock
 
-from horda import process
+from horda import gateway, process
 from horda.files import (
     CHUNK,
     LONGEST_NAME,
@@ -64,9 +64,12 @@ class There:
     command line that runs a `sh` command in the VM. All but `interrupt` and `stop` wait for the VM,
     see `horda.files`."""
 
-    def __init__(self, argv: list[str], in_vm: Callable[[str], list[str]]) -> None:
+    def __init__(
+        self, argv: list[str], in_vm: Callable[[str], list[str]], *, greets: bool = False
+    ) -> None:
         self._argv = argv
         self._in_vm = in_vm
+        self._greets = greets
         self._ssh: subprocess.Popen[bytes] | None = None
         self._asked = 0
         """The number of the last request."""
@@ -85,6 +88,8 @@ class There:
     def open(self) -> None:
         """Connects. Raises Lost, with ssh's words, if that fails."""
         self._ssh = self._start(self._argv, subprocess.PIPE, subprocess.PIPE)
+        if self._greets:
+            self._greeting(self._ssh)
         self._write(struct.pack(">BI", _INIT, VERSION))
         kind, answer = self._packet()
         if kind != _VERSION or answer.number() < VERSION:
@@ -126,6 +131,8 @@ class There:
             self._mark = "" if to_the_end else mark
             try:
                 running = self._start(self._in_vm(marked), file.fileno(), subprocess.STDOUT)
+                if self._greets:
+                    self._greeting(running)
                 assert running.stdout is not None
                 said = running.stdout.read(MOST_SAID)
                 while running.stdout.read(MOST_SAID):
@@ -139,6 +146,25 @@ class There:
         if status == 0:
             return None
         return said.decode(errors="replace").strip() or f"the command failed with status {status}"
+
+    def _greeting(self, running: subprocess.Popen[bytes]) -> None:
+        """Reads the Gateway's own line, which comes first. Raises Lost if it lets nobody through:
+        with its words, or with ssh's, which never got there."""
+        assert running.stdout is not None
+        line = running.stdout.readline(MOST_SAID)
+        if not line and running is self._ssh:
+            raise self._lost()  # ssh says why on stderr
+        try:
+            gateway.parse(line.decode(errors="replace"))
+        except (gateway.GatewayError, ValueError) as e:
+            running.kill()
+            running.wait()
+            self._forget(running)
+            if isinstance(e, gateway.GatewayError):
+                raise Lost(e.message) from None
+            # For a command, what ssh says comes on stdout too.
+            said = line.decode(errors="replace").strip()
+            raise Lost(said or "the connection ended") from None
 
     def entries(self, folder: bytes) -> list[Entry]:
         handle = self._open(_OPENDIR, folder, b"")

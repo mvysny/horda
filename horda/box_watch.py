@@ -143,7 +143,7 @@ class BoxWatch:
         self._stop = None
         self._forget_socket()
         self._quiet.heard()
-        refused = "Permission denied" in reason
+        refused = self.box.host is not None and gateway.refused(self.box, reason)
         if self.box.host is not None:
             reason = self._refusal or gateway.advice(self.box, reason)
         self._on_lost(reason)

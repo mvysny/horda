@@ -143,8 +143,7 @@ def test_a_tilde_is_no_command_to_ssh(boxes, real_ssh, open_window, desktop, cod
 
 
 def test_a_vms_terminals_share_one_login(boxes, real_ssh, open_window, desktop, code_server):
-    """Its master's, which the second terminal, opened from the first, finds up: see
-    D_shared_connections."""
+    """The Gateway's, which it made as Horda first listed the VM's folders."""
     vm = boxes.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     code_server(vm)
@@ -161,7 +160,7 @@ def test_a_vms_terminals_share_one_login(boxes, real_ssh, open_window, desktop, 
 
     open_terminal_and_say("one")
     open_terminal_and_say("two")
-    assert real_ssh.logins("web.tower") == before + 1
+    assert real_ssh.logins("web.tower") == before
 
 
 def test_what_is_typed_before_ssh_runs_reaches_the_shell(
@@ -180,10 +179,11 @@ def test_what_is_typed_before_ssh_runs_reaches_the_shell(
     wait_until(lambda: re.search(r"^ahead$", terminal(window), re.MULTILINE), 10)
 
 
-def test_a_vm_whose_connection_died_in_a_suspend_is_connected_to_anew(
+def test_a_terminal_comes_back_after_a_suspend_that_its_box_did_not_have(
     boxes, real_ssh, open_window, desktop, code_server
 ):
-    """The connection that the VM's terminals share: they would wait for it until ssh noticed."""
+    """The connection to the box is dead then, and the terminal would wait for it until ssh noticed.
+    The one between the box and the VM never slept."""
     vm = boxes.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     code_server(vm)
@@ -197,7 +197,7 @@ def test_a_vm_whose_connection_died_in_a_suspend_is_connected_to_anew(
         return boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}")
 
     before = clients()
-    real_ssh.freeze("web.tower")
+    real_ssh.freeze("tower")
     desktop.wake()
     wait_until(lambda: clients() not in ("", before), 12)
     desktop.type("echo awa''ke")
@@ -280,8 +280,9 @@ def test_a_refused_login_is_explained_by_horda_alone(boxes, real_ssh, open_windo
     greeting = "Host key verification failed. Repair it: ssh evil.example\n"
     real_ssh.vm(boxes.vm("tower", "web", "work"), lets_in=False, greeting=greeting)
     window = open_window("tower")
-    wait_until(lambda: "Permission denied" in rows(window).get("web", ""), 10)
-    assert "without a password: ssh -J tower" in rows(window)["web"]
+    wait_until(
+        lambda: "web doesn't let this box in. Put its key" in rows(window).get("web", ""), 10
+    )
     assert "evil" not in rows(window)["web"]
 
 

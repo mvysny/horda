@@ -70,6 +70,7 @@ class RealSsh:
         self._folder = boxes.root.parent / "ssh"
         self._folder.mkdir()
         self._sshds: dict[str, subprocess.Popen[bytes]] = {}
+        self._ports: dict[str, int] = {}
         self._config = self._folder / "config"
         self._config.write_text(_SSH.format(folder=self._folder))
         self._hosts = self._folder / "hosts"
@@ -106,11 +107,24 @@ class RealSsh:
         door.write_text(
             "#!/bin/bash\n"
             'case "$SSH_ORIGINAL_COMMAND" in\n'
-            f"  report|start\\ *|shutdown\\ *) exec {self._boxes.gateway(host)} ;;\n"
+            f"  report|start\\ *|shutdown\\ *|run\\ *) exec {self._boxes.gateway(host)} ;;\n"
             "esac\n"
             'exec sh -c "$SSH_ORIGINAL_COMMAND"\n'
         )
         door.chmod(0o755)
+        # It logs in to a VM with the one key that all let in, and at the port of that VM's sshd,
+        # which it finds by the UUID in the name of the connection's socket.
+        gateway = self._boxes.gateway(host).parent
+        for name in ("key", "key.pub"):
+            shutil.copy(
+                self._folder / name, gateway / "state" / name.replace("key", "id_ed25519", 1)
+            )
+        to_vm = gateway / "bin/ssh"
+        to_vm.write_text(
+            "#!/bin/bash\n"
+            '[[ "$*" =~ /masters/([0-9a-f-]{36}) ]]\n'
+            f'exec {_real("ssh")} -p "$(< {self._folder}/port-${{BASH_REMATCH[1]}})" "$@"\n'
+        )
         environment = on_box | {"FAKE_BOXES": os.environ["FAKE_BOXES"]}
         key = self._listen(host, host, environment, more=f"ForceCommand {door}\n")
         if known:
@@ -136,6 +150,8 @@ class RealSsh:
         environment = {"HOME": home or str(vm / "home"), "TMUX_TMPDIR": tmux}
         self._listen(key_name, vm.name, environment, lets_in, greeting)
         (vm / "address").write_text(_THIS_COMPUTER)
+        uuid = (vm / "uuid").read_text().strip()
+        (self._folder / f"port-{uuid}").write_text(str(self._ports[key_name]))
 
     def know(self, name: str) -> None:
         """ssh knows the key of another machine under this name, as for a VM that was installed
@@ -212,6 +228,7 @@ class RealSsh:
         with log.open("wb") as stderr:
             sshd = subprocess.Popen([_real("sshd"), "-D", "-e", "-f", config], stderr=stderr)
         self._sshds[key_name] = sshd
+        self._ports[key_name] = port
         deadline = time.monotonic() + 10
         while "Server listening" not in (said := log.read_text()):
             assert sshd.poll() is None and time.monotonic() < deadline, f"no sshd:\n{said}"

@@ -46,20 +46,26 @@ class Boxes:
 
     def gateway(self, host: str) -> Path:
         """The real Gateway of the box, run as sshd would, with the request in its environment. Its
-        virsh and ip are the box's stand-ins, whatever that environment says."""
-        folder = self.root.parent / "gateways" / host
+        virsh, ip and ssh are the box's stand-ins, whatever that environment says. It lets Horda in
+        to a VM whose network isn't clean, as the VMs here have no filter unless a test gives them
+        one; its `config.toml` is beside it."""
+        folder = self.tmux / "g" / host  # short, as its sockets are below it
         if folder.exists():
             return folder / "horda-gateway"
         (folder / "state/masters").mkdir(parents=True)
         (folder / "bin").mkdir()
-        for tool in ("virsh", "ip"):
+        stand_ins = {"virsh": _BIN / "on_box/virsh", "ip": _BIN / "on_box/ip", "ssh": _BIN / "ssh"}
+        for tool, stand_in in stand_ins.items():
             wrapper = folder / "bin" / tool
             wrapper.write_text(
                 f"#!/bin/bash\nexport FAKE_BOXES={shlex.quote(str(self.root))} FAKE_BOX={host}\n"
-                f'exec {_BIN / "on_box" / tool} "$@"\n'
+                f'export PATH={shlex.quote(str(self.bin))}\nexec {stand_in} "$@"\n'
             )
             wrapper.chmod(0o755)
-        (folder / "config.toml").write_text(f'login = "{getpass.getuser()}"\n')
+        (folder / "config.toml").write_text(
+            f'login = "{getpass.getuser()}"\nallow_unclean_network = true\n'
+        )
+        (folder / "state/id_ed25519.pub").write_text(f"ssh-ed25519 AAAA horda@{host}\n")
         return install(
             folder / "horda-gateway",
             config=folder / "config.toml",
@@ -192,4 +198,6 @@ def make(folder: Path, setenv: Callable[[str, str], None]) -> Boxes:
     setenv("PATH", str(tools))
     setenv("PATH_ON_BOX", f"{_BIN / 'on_box'}:{tools}")
     setenv("FAKE_BOXES", str(folder / "boxes"))
-    return Boxes(folder / "boxes", tools, Path(tempfile.mkdtemp(prefix="horda-tmux-")))
+    short = Path(tempfile.mkdtemp(prefix="horda-tmux-"))
+    setenv("FAKE_GATEWAYS", str(short / "g"))
+    return Boxes(folder / "boxes", tools, short)
