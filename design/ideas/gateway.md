@@ -129,7 +129,7 @@ VMs or a stand-in for `virsh`.
 
 ## The trial (2026-12-23)
 
-`gateway/horda-gateway` and `gateway/90-horda.conf`, beside this file, on the Ubuntu 26.04 VM of
+`gateway/horda-gateway` and `gateway/90-horda.conf`, beside this file, first on the Ubuntu 26.04 VM of
 `bin/vms` as the box (OpenSSH 10.2p1), with a stand-in for `virsh`, and the Fedora 45 VM behind it,
 with a real code-server 4.151.0. It works, and the page is as quick as today.
 
@@ -169,9 +169,27 @@ The page had at most 6 connections open at once.
   a socket that the gateway makes would also reach libvirt's socket, which `horda` may use.
 - When the VM's network went away, a request took 19 s to fail, and the next one after worked.
 
-Not tried: a real `virsh` and the check of the network, each of which adds to every request; Fedora
-as the box, where SELinux has a say in what sshd runs and in `horda`'s home; a real network; days of
-use.
+### On Fedora, with a real libvirt
+
+The same day, on `bin/vms`' `gateway` (`design/testing.md`): Fedora 45 with SELinux enforcing, and
+two VMs inside it. `gateway/setup` puts the program there, which now has the check of the network,
+`boxes.parse_network` as it is.
+
+- **SELinux has nothing against it:** no denial in the audit log, and no rule or label of ours.
+- **The main refusals are the same,** and `start` and `shutdown` work on real VMs.
+- **The check holds against a real attack.** With its filter on, `android` couldn't take `flow`'s
+  address. With the filter taken away it did: four of five logins from the box to that address
+  landed on `android`. The gateway refused `flow` all the while and named `android`, and worked
+  again once the filter was back.
+- **The number of `virsh` is what costs.** With one for each question a request took 0.6-0.7 s, with
+  two in all 0.25-0.5 s, each start of `virsh` being some 50 ms there. The VMs run two levels deep, so
+  these don't compare with the table above.
+- **The state comes first:** a VM that is off has no port on the bridge, so the check alone said that
+  another VM could pose as it.
+- A VM that still boots is `No route to host` or a timeout of ssh's 5 s, then the gateway's line.
+
+Not tried: a real network between Horda and the box, days of use, a box with many VMs, where each
+filtered port adds to the check, and the switch that lets a VM through whose network isn't clean.
 
 ## Open questions
 
@@ -190,12 +208,10 @@ use.
 
 ## Next
 
-1. The same on Fedora as the box, with SELinux, and with a real `virsh` and the check of the
-   network.
-2. `gateway/`, with its setup and its tests.
-3. Horda over it: the commands leave `boxes.py`, and `localhost` takes the place of `virsh` here.
-4. The README's setup, and the Flatpak without the agent and `~/.ssh`.
-5. Its own repository.
+1. `gateway/`, with its setup and its tests.
+2. Horda over it: the commands leave `boxes.py`, and `localhost` takes the place of `virsh` here.
+3. The README's setup, and the Flatpak without the agent and `~/.ssh`.
+4. Its own repository.
 
 ## For v2
 
