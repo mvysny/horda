@@ -198,6 +198,25 @@ boxes that you accepted, `known_boxes`. Horda's key has no passphrase, so whoeve
 gets into all of your VMs. To end that, take the key out of each box's list, as the Gateway's README
 says. Which user a VM is logged in to is up to the Gateway's settings on its box.
 
+### As a Flatpak
+
+A trial so far: one package with Qt and the rest inside, for any distribution, which needs no
+AppArmor profile on Ubuntu. There is no download yet, so build it from the checkout, with `flatpak`
+and `flatpak-builder` installed, then install and start it:
+
+```
+./build.sh
+flatpak install --user build/horda.flatpak
+flatpak run io.github.mvysny.Horda
+```
+
+It brings its own desktop entry and icon, so it is in GNOME's app grid as **Horda (Flatpak)**, and can
+be pinned to the dash. If it isn't there after the install, log out and in again once.
+
+It keeps its state and its key in `~/.var/app/io.github.mvysny.Horda/`, apart from the checkout's, so
+each box has to be given this key too. Don't run it beside the checkout's Horda: both take the same
+port on your computer for a VM's code-server.
+
 ## Use
 
 - **Type** to find a folder in any running VM. It matches the way fzf's Alt+C does: `wshop` finds

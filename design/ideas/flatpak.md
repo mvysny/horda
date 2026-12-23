@@ -217,7 +217,8 @@ To look at, as the VMs couldn't tell:
 - **A wake from a suspend:** do the connections come back at once?
 - **Links,** which go through the portal to the normal browser, and an app's at a port of Horda's.
 - **Files:** whether `~/Downloads` is enough, and whether what the pane says in the home is clear.
-- **The icon and the focus** in GNOME, where it is called Horda (Flatpak).
+- **The focus** in GNOME, where it is called Horda (Flatpak). Its icon is there, after logging out and
+  in again (owner, 2026-12-23).
 - **The toast on the page's sandbox** comes once a run. That is the known gap, not a new one.
 - **"Mesa: The provided filesystem timestamp for the cache is bogus!"** on stderr is harmless: Flatpak
   dates every file of a runtime to 1970, which Mesa refuses as its driver's date, so it keeps no
