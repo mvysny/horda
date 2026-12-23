@@ -16,7 +16,8 @@ then:    Client ──ssh as horda, the Client's key──> sshd on the box
                                                           └─ ssh to the VM, the box's key: run, port
 ```
 
-Tried on 2026-12-23, see "The trial"; nothing of it is built. It began as a box that holds Horda to
+Tried on 2026-12-23, see "The trial". The Gateway is built, in `gateway/`; the Client doesn't use
+it yet. It began as a box that holds Horda to
 a few commands, and became the Gateway in talking it over (owner, 2026-12-23).
 
 ## Why
@@ -83,7 +84,7 @@ The request is ssh's command. What the Gateway itself says is JSON, one object t
   an error like any other, with its message.
 - **The codes:** `BAD_REQUEST`, `NO_SUCH_VM`, `VM_NOT_RUNNING`, `NETWORK_NOT_CLEAN`,
   `VM_UNREACHABLE`, which may still be booting, so the Client tries again, `VM_REFUSED_LOGIN`,
-  `LIBVIRT_ERROR`, `CONFIG_ERROR` and `INTERNAL_ERROR`.
+  `TOO_MANY`, `LIBVIRT_ERROR`, `CONFIG_ERROR` and `INTERNAL_ERROR`.
 - **The first line of `run` and `port` is always the Gateway's,** so a VM can't pass its own output
   off as an error of the Gateway's. A status or stderr alone couldn't tell: the command may exit
   with any status and print anything. The line comes once the connection to the VM is up, and after
@@ -95,6 +96,8 @@ The request is ssh's command. What the Gateway itself says is JSON, one object t
 - **Each request has to match one regular expression as a whole,** with `re.fullmatch`. `grep -x`
   checks line by line, so a second line would slip through.
 - **No request has an address in it.** The Gateway finds the VM by its UUID.
+- **The VM's login shell runs the command of a `run`,** and may be fish, so the Client wraps what
+  needs more than a plain command in `sh -c`, as `ssh.in_sh` does today.
 - **Files needs no request of its own:** it is a `run` of the VM's `sftp-server`.
 
 ## The Gateway
@@ -204,7 +207,7 @@ it, and on a real box it would open every VM. It gets `bin/vms`' `gateway` (`des
 
 ## The trial (2026-12-23)
 
-`gateway/horda-gateway` and `gateway/90-horda.conf`, beside this file, first on the Ubuntu 26.04 VM
+With a trial program, which `gateway/` has replaced, first on the Ubuntu 26.04 VM
 of `bin/vms` as the box (OpenSSH 10.2p1), with a stand-in for `virsh`, and the Fedora 45 VM behind
 it, with a real code-server 4.151.0. It works, and the page is as quick as today.
 
@@ -248,7 +251,7 @@ The page had at most 6 connections open at once.
 ### On Fedora, with a real libvirt
 
 The same day, on `bin/vms`' `gateway` (`design/testing.md`): Fedora 45 with SELinux enforcing, and
-two VMs inside it. `gateway/setup` puts the script there, which now has the check of the network,
+two VMs inside it. The trial program now had the check of the network,
 `boxes.parse_network` as it is.
 
 - **SELinux has nothing against it:** no denial in the audit log, and no rule or label of ours.
@@ -284,13 +287,27 @@ takes 10 sessions on a connection (`MaxSessions`) and drops some logins beyond 1
 - What runs in the VM may go on then, as with any ssh, and seems to count against that connection
   until it ends (likely, not looked into): ssh then logs in by itself.
 
+### What `gateway/` showed there
+
+The Gateway proper, put on the same box by its own `setup`, does all of the above again.
+
+- **OpenSSH 10.5 prints `sshd -T`'s keywords as in its manual, 10.2 in lower case.** `setup` asks
+  sshd whether its rule holds for `horda`, before there is such a user, and takes it back if not.
+- **`virsh -q` ends no line after its own `echo`,** so the Gateway does without `-q`.
+- **A port where nothing listens** gets the Gateway's `{"ok": true}`, as the VM was reached, and then
+  ssh's `Session open refused by peer` and the status 255.
+- **A Client whose key the box doesn't take is shut out for a while,** by sshd's penalties
+  (`PerSourcePenalties`), and so is the user's own ssh from that computer. So the Client mustn't
+  try again by itself after a refused login.
+- `run … true` took 0.32-0.45 s, and 25 terminals at once were up within 6-7 s, all of them.
+
 Not tried: a real network between the Client and the box, days of use, a box with many VMs, where
 each filtered port adds to the check, and the switch that lets a VM through whose network isn't
 clean.
 
 ## Next
 
-1. `gateway/`, with its setup and its tests.
+1. The owner reads `gateway/`.
 2. The Client over it: the commands leave `boxes.py`, and `localhost` takes the place of `virsh`
    here.
 3. The README's setup, and the Flatpak without the agent and `~/.ssh`.

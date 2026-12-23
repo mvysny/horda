@@ -2,7 +2,7 @@
 # see README.md. This file only configures the tools.
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "gateway/tests"]
 pythonpath = ["."]
 # PyGObject's own, about asyncio, which the one test that reads with GIO does not use.
 filterwarnings = ["ignore::DeprecationWarning:gi.*"]
