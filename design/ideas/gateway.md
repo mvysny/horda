@@ -44,6 +44,12 @@ a few commands, and became the Gateway in talking it over (owner, 2026-12-23).
 - **The box's admin decides about VMs whose network isn't clean,** in the Gateway's config, not the
   Client.
 - **The Client asks the user to accept a box's key,** and keeps it itself: see "Adding a box".
+- **The Client makes its own key,** at its first start, in its state folder, from the checkout and in
+  the Flatpak alike. So it needs neither the user's agent nor `~/.ssh`, and the Flatpak shares
+  neither. The key has no passphrase, so whoever reads that folder has the VMs: it is the user's
+  alone, mode 600, and a line taken out of each box's list ends it.
+- **The Gateway logs a little for now:** each start, shutdown and refusal, to the system's journal,
+  and never the text of a `run`, which may hold a secret. It grows as the need shows.
 - **A box is a host and a port, no jump host.** Tailscale is the way to one that is far away.
 - **A repository of its own, later.** It starts in this one, in `gateway/`: see "Where it lives".
 - **The Client runs in two ways, both supported:** from its checkout in a development VM, where an
@@ -262,17 +268,12 @@ clean.
 
 ## Open questions
 
-Each has an answer that is leaned to; the owner has seen them and said nothing against them.
+One is left, with an answer that is leaned to.
 
 - `Q_sessions`: what of a VM's `MaxSessions`, 10, which counts every `run` on the connection that
   they share? Beyond it ssh connects by itself and prints `Session open refused by peer`, which must
   not reach a terminal. Leaning to a login of its own for each terminal, a little slower to open,
   and one connection for the short commands. Not tried. A `port` doesn't count.
-- `Q_key`: which key does the Client use? Leaning to one that it makes itself at its first start, in
-  its state folder, for the checkout and the Flatpak alike: then it needs neither the user's agent
-  nor `~/.ssh`, and there is one way.
-- `Q_log`: does the Gateway log? Leaning to each start, shutdown and refusal, to the system's
-  journal, and never the text of a `run`, which may hold a secret.
 
 ## Next
 

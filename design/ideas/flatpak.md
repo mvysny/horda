@@ -98,7 +98,7 @@ override: the README can then say what it costs, at the moment it is paid.
 Or neither, which the owner chose on 2026-12-23: this computer is the box `localhost`, over ssh,
 with nothing of libvirt in the bundle. An ordinary login there would bypass the sandbox altogether,
 so it goes through the Gateway, which does five things and no more: `gateway.md`. `Q_local_vms` then
-falls away, and so do the shared `~/.ssh` files and the agent, if Horda gets a key of its own there.
+falls away, and so do the shared `~/.ssh` files and the agent, as the Client makes a key of its own.
 
 ## What the hash proves
 
