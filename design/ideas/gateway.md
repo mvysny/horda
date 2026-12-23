@@ -10,8 +10,8 @@ today:    Horda ──login──> box
 gateway:  Horda ──one login──> box ──the box's own key──> its VMs
 ```
 
-Nothing of it is built. It began as a box that holds Horda to a few commands, and became the gateway
-in talking it over (owner, 2026-12-23).
+Tried on 2026-12-23, see "The trial"; nothing of it is built. It began as a box that holds Horda to
+a few commands, and became the gateway in talking it over (owner, 2026-12-23).
 
 ## Why
 
@@ -60,7 +60,7 @@ in talking it over (owner, 2026-12-23).
 
 ## On the box
 
-sshd starts it for each request; in between, at most its connections to the VMs stay (`Q_shared`).
+sshd starts it for each request; in between, at most its connections to the VMs stay.
 
 ```
 Match User horda
@@ -127,41 +127,61 @@ VMs or a stand-in for `virsh`.
 - An older gateway should go on working with something missing in the window, not fail. Between
   2026-12-14 and 2026-12-18 `REPORT_COMMAND` changed twice, both times for a CPU meter.
 
-## What is known
+## The trial (2026-12-23)
 
-Tried on 2026-12-22, with OpenSSH 10.2p1 and a trial program of three commands, tied to a key with
-`command="…",restrict`:
+`gateway/horda-gateway` and `gateway/90-horda.conf`, beside this file, on the Ubuntu 26.04 VM of
+`bin/vms` as the box (OpenSSH 10.2p1), with a stand-in for `virsh`, and the Fedora 45 VM behind it,
+with a real code-server 4.151.0. It works, and the page is as quick as today.
 
-- Its commands work, also through a shared connection as Horda's (`D_shared_connections`): each
-  session is held to the program, not only the first.
-- `sh -c 'id'`, a start with `;id` or a second line after the UUID, a terminal, SFTP, `-W`, and `-L`
-  to a unix socket such as libvirt's are refused.
-- Bytes passed on by the program carry a login to another sshd, as `ProxyCommand`.
+**The account holds.** Refused: a shell, with a terminal or without, any other command, a request
+with more after it or a second line, SFTP and scp, `-W`, `-L` to a unix socket that every user may
+open, `-R` and `-D`. A shared connection doesn't let another command in either. The `xargs -0 -r rm
+-rf --` that Horda sends to VMs is refused as well. The user's own login on the box is as before.
 
-From sshd_config(5), not tried: the `Match User` form above. `ForceCommand` holds for a shell, a
-command and a subsystem, and `Match` takes `MaxSessions` too.
+**All five requests work,** `start` and `shutdown` as far as the stand-in goes. `run` passes on the
+status, 20 MB of binary stdin unchanged, a command of two lines, and a terminal with its size, its
+changes of size and Ctrl+C.
+
+**Quick enough,** without a real network in between, which would add its round trips:
+
+| | Today | Gateway |
+|---|---|---|
+| code-server's page until its files show, a new browser, three times | 3.7-5.0 s | 3.8-4.0 s |
+| the same, loaded again | 2.9-3.8 s | 2.9-3.5 s |
+| one more connection to a port | 4 ms | 50-60 ms |
+| `run … true`, connections up | 50 ms | 95 ms |
+| 100 MB out of the VM | 163 MB/s | 126 MB/s |
+| a key's echo in a terminal | 21 ms | 21 ms |
+
+The page had at most 6 connections open at once.
+
+**What it showed about the design:**
+
+- **ssh's own master is enough,** so no service of ours for now. It outlives the request and the
+  login that made it, and ends when idle for as long as `ControlPersist` says.
+- **The first request has to make it under a lock, the others wait.** With `ControlMaster=auto`, 20
+  first requests at once got in each other's way, and some failed. With the lock all 20 worked.
+- **ssh needs the VM's address each time,** also with a master: beyond the VM's `MaxSessions` it
+  connects by itself. So the network is checked at each request, not only at the first.
+- **Files needs no sixth request:** `sftp -D` works over a `run` that starts whichever of Fedora's
+  and Ubuntu's `sftp-server` is there.
+- **Horda listens itself for a page,** with one `port` for each connection. ssh's own forwarding to
+  a socket that the gateway makes would also reach libvirt's socket, which `horda` may use.
+- When the VM's network went away, a request took 19 s to fail, and the next one after worked.
+
+Not tried: a real `virsh` and the check of the network, each of which adds to every request; Fedora
+as the box, where SELinux has a say in what sshd runs and in `horda`'s home; a real network; days of
+use.
 
 ## Open questions
 
-- `Q_ports`: how quick is a page through `port`? Safe comes first and quick later (owner), so this
-  no longer decides whether the gateway is built. Today Horda's ssh ends in the VM and forwards a
-  port here to one there (`horda/tunnel.py`). Now it ends on the box, with forwarding off, so Horda
-  listens itself and sends one `port` for each connection of the page's. Not ssh's own forwarding
-  to a socket that the gateway makes: that would also reach libvirt's socket, which `horda` may use.
-- `Q_shared`: what keeps one connection to each VM, for all requests to share? A new terminal took
-  over a second without (`D_shared_connections`). A process that goes on running is fine (owner).
-  Leaning to ssh's own: the first request's ssh stays as the master, `ControlMaster=auto` with a
-  `ControlPersist` of some minutes, and ends by itself when nobody has used it for that long. The
-  network is checked when it connects, as now. A service of ours would hold the state of all
-  requests and pass their bytes on, so it is more to review; it is next if ssh's master doesn't
-  outlive its request well, and may come with v2's unix socket. sshd stays the way in either way.
-- `Q_sessions`: `run` and `port` are sessions, and sshd lets 10 share a connection (`MaxSessions`);
-  `-W` didn't count. Beyond that ssh connects by itself, which works but costs a handshake
-  (`R_ssh_master`). Raise it in the `Match` block?
-- `Q_sftp`: Files talks to the VM's SFTP server, a subsystem of ssh's and no command. Is it a sixth
-  request, or a `run` of `sftp-server`, whose path Fedora and Ubuntu don't share?
+- `Q_sessions`: the box's limit is raised in the `Match` block, but the VM's own `MaxSessions`, 10,
+  now counts every `run` of every tab, as they share one connection. Beyond it ssh connects by
+  itself and prints `Session open refused by peer`, which must not reach a terminal. A `port`
+  doesn't count.
 - `Q_errors`: how does Horda tell the gateway's own refusal, such as a VM that is off, from a
-  command that failed in the VM?
+  command that failed in the VM? In the trial both are a line on stderr and a status, 1 for a
+  refusal.
 - `Q_key`: does Horda make its key itself, in its state folder, for the checkout and the Flatpak
   alike? Leaning to yes: then it needs neither the user's agent nor `~/.ssh`, and there is one way.
 - `Q_box_key`: ssh has to know the box's key, and Horda never accepts one by itself. The setup could
@@ -170,8 +190,8 @@ command and a subsystem, and `Match` takes `MaxSessions` too.
 
 ## Next
 
-1. The `Match User` form, `Q_ports` and `Q_shared`, with a trial program on the VMs of `bin/vms`:
-   does the account hold, does a connection to a VM outlive its request, and how quick is a page?
+1. The same on Fedora as the box, with SELinux, and with a real `virsh` and the check of the
+   network.
 2. `gateway/`, with its setup and its tests.
 3. Horda over it: the commands leave `boxes.py`, and `localhost` takes the place of `virsh` here.
 4. The README's setup, and the Flatpak without the agent and `~/.ssh`.

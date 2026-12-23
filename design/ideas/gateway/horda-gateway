@@ -1,0 +1,56 @@
+#!/usr/bin/python3 -I
+"""The trial's gateway: runs for the user horda, whatever ssh is asked for."""
+import fcntl, os, re, subprocess, sys, time
+
+UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+REQUEST = re.compile(
+    rf"(?P<report>report)|(?P<power>start|shutdown) (?P<vm>{UUID})"
+    rf"|run (?P<in_vm>{UUID}) (?P<command>.+)|port (?P<of_vm>{UUID}) (?P<port>[1-9][0-9]{{0,4}})",
+    re.DOTALL,
+)
+HOME = "/var/lib/horda"
+
+def refuse(why):
+    sys.exit(f"horda-gateway: {why}")
+
+def virsh(*args):
+    return subprocess.run(["virsh", "-c", "qemu:///system", *args], stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True).stdout
+
+def to_vm(uuid, *options):
+    """ssh to the VM through the one connection kept to it, which the first request makes; the others
+    wait for it. ssh gets the address too, as beyond the VM's MaxSessions it connects by itself."""
+    found = re.search(r"\b(\d+\.\d+\.\d+\.\d+)/", virsh("domifaddr", uuid))
+    if not found:
+        refuse("the VM has no address")
+    socket = f"{HOME}/masters/{uuid}"
+    ssh = ["ssh", "-S", socket, "-o", f"HostName={found[1]}", "-o", "BatchMode=yes",
+           "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+           "-o", "LogLevel=ERROR", "-o", "ServerAliveInterval=5", "-o", "ConnectTimeout=5"]
+    with open(f"{socket}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if subprocess.run([*ssh, "-O", "check", "vm"], stdin=subprocess.DEVNULL,
+                          capture_output=True).returncode:
+            made = subprocess.run([*ssh, "-M", "-f", "-N", "-o", "ControlPersist=20", "vm"],
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+            if made.returncode:
+                refuse("the VM doesn't let the box in")
+    os.execvp("ssh", [*ssh, "-o", "ControlMaster=no", *options])
+
+asked = REQUEST.fullmatch(os.environ.get("SSH_ORIGINAL_COMMAND", ""))
+if asked is None:
+    refuse("no such request")
+if asked["report"]:
+    while True:
+        print("report 1", virsh("list", "--all", "--uuid").strip(), "end", sep="\n", flush=True)
+        time.sleep(2)
+elif asked["power"]:
+    os.execvp("virsh", ["virsh", "-c", "qemu:///system", asked["power"], asked["vm"]])
+elif asked["in_vm"]:
+    tty = ["-t"] if os.isatty(0) else ["-T"]
+    to_vm(asked["in_vm"], *tty, "--", "vm", asked["command"])
+else:
+    port = int(asked["port"])
+    if port > 65535:
+        refuse("no such port")
+    to_vm(asked["of_vm"], "-W", f"127.0.0.1:{port}", "--", "vm")
