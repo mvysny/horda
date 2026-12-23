@@ -91,8 +91,8 @@ What npm counts for each, with `npm install --dry-run` on 2026-12-20:
 - **A complete rewrite:** about 15,500 lines in `horda/`, and about 11,800 in the tests and
   `bin/`. 34 of the 39 test files import Horda's modules, so only what drives the window from
   outside could stay (`Q_tests`).
-- **The promise "Reviewable before it runs"** says Python, Fedora's packages alone and no build
-  step; it would need rewording, and `D_reviewable` revisiting. Its threat stays whatever the
+- **The promise "Reviewable before it runs"** says Python, installed as its source; it
+  would need rewording, and `D_reviewable` revisiting. Its threat stays whatever the
   stack, an attacker in a VM who would most like to change Horda: hence few packages, pinned and
   read, and builds that anyone can reproduce from the source. A bad package runs in the main
   process, past every sandbox.

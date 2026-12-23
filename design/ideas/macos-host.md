@@ -42,7 +42,8 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
   `D_qt_not_glib`. Horda runs on Qt's loop alone, and D-Bus goes through jeepney.
 - **Reviewable, not small** (owner, 2026-12-20): moved to AGENTS.md's promise "Reviewable before
   it runs" and `D_reviewable`. Being small is no longer a goal. The review stays, by the user or
-  an agent, at any size: no PyPI or npm, no build step, every update a diff.
+  an agent, at any size: no PyPI or npm, every update a diff. A build step is
+  allowed since 2026-12-23, where it names its sources by hash.
 - **One class for each system** (owner, 2026-12-20): what Linux and a Mac each do their own way
   goes through `horda.host.HOST`, `horda.linux.Linux` or `horda.mac.Mac` (`D_host`). The Mac's is
   a skeleton, never run on a Mac: the next session tries it in the macOS VM, see "A way in".
@@ -269,8 +270,8 @@ A Mac needs `pyside` and `fzf` from Homebrew, and pyte and PyYAML from elsewhere
 - `Q_pyte`: Homebrew has no pyte. Copy pyte and wcwidth into the checkout? They are pure Python
   and readable, but the licence needs checking first: MacPorts says MIT, FreeBSD's port says
   LGPL 3. Or install them into a venv from PyPI, against the "nothing from PyPI" convention. Or
-  wait for a Homebrew formula. Building qtermwidget 2 against Homebrew's Qt is possible, but it is
-  a build step, which the promise "no build step" rules out. Or libghostty, which parses for
+  wait for a Homebrew formula. Building qtermwidget 2 against Homebrew's Qt is possible: a
+  build step, which is allowed since 2026-12-23 (`D_reviewable`). Or libghostty, which parses for
   JetBrains' terminal since 2026-10: a library with a C API, which ctypes could reach as it
   reaches qtermwidget. Homebrew has only the Ghostty app, as a cask.
 - `Q_frame`: Qt 6.9's `ExpandedClientAreaHint` with `NoTitleBarBackgroundHint` keeps the Mac's

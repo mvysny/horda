@@ -95,9 +95,10 @@ leaves this computer out, and boxes over ssh work as ever.
 default, the most common setup works at once, and the Flatpak isolates nobody. Leaning to the
 override: the README can then say what it costs, at the moment it is paid.
 
-Or neither: this computer as the box `localhost`, over ssh, with nothing of libvirt in the bundle.
-An ordinary login there bypasses the sandbox altogether, unless the key is held to what Horda needs:
-`strict-box-commands.md`.
+Or neither, which the owner chose on 2026-12-23: this computer is the box `localhost`, over ssh,
+with nothing of libvirt in the bundle. An ordinary login there would bypass the sandbox altogether,
+so it goes through a gateway that does five things and no more: `gateway.md`. `Q_local_vms` then
+falls away, and so do the shared `~/.ssh` files and the agent, if Horda gets a key of its own there.
 
 ## What the hash proves
 
@@ -110,10 +111,11 @@ An ordinary login there bypasses the sandbox altogether, unless the key is held 
 - **An update can run before it is read,** as a software centre may install it by itself.
   `flatpak mask` holds an app's updates back, and the README would have to say so.
 - Building it from the checkout keeps today's order, read and then run.
-- The promise "Reviewable before it runs" says "from its checkout, on Fedora's packages alone, with
-  no build step". It would have to say that this is the main way, and what the Flatpak keeps of it;
-  `D_reviewable` too. The pure Python packages, pyte, wcwidth and jeepney, and PyYAML would come
-  from their release archives by hash, against "nothing from PyPI" in letter if not in spirit.
+- The promise "Reviewable before it runs" and `D_reviewable` allow such a build (owner, 2026-12-23).
+  The Flatpak is then the way to use Horda, and the checkout the way to develop it, in a VM; both
+  stay supported, and the README has to say so. The pure Python packages, pyte, wcwidth and jeepney,
+  and PyYAML would come from their release archives by hash, against "nothing from PyPI" in letter
+  if not in spirit.
 
 ## Chromium is ours to ship
 

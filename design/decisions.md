@@ -75,9 +75,8 @@ find the project, so the launcher would be needed anyway.
 
 Horda is the one program on the host that reaches every VM, so it is what an attacker in a VM
 would most like to change, and an update is the way a change would come in. So what runs has to be
-what can be reviewed: the source in the checkout, run by Python from the distribution's packages,
-with nothing built in between, and each update a diff, `git log -p`, that the user reads before
-running it, or has an agent read. An agent reads a codebase of any size, much larger than a person
+what can be reviewed: Horda's Python, installed as its source, and each update a diff,
+`git log -p`, that the user can read before running it, or have an agent read. An agent reads a codebase of any size, much larger than a person
 would, so the review doesn't need Horda to stay small. The owner's call, 2026-12-20: Horda's mission
 is a solid environment for programming with agents, open source, and features come before
 smallness.
@@ -85,14 +84,18 @@ smallness.
 Why not stay small enough for a person to read in an evening: that suits a program made for
 teaching, which Horda isn't. When this was decided it was about 15,500 lines, with 11,800 more of
 tests and scripts, since a window of tabs, terminals, Files and worktrees takes that, and holding it
-back would cost features that `D_purpose` asks for. Why not drop the review along with the
+back would cost features that `D_purpose` asks for. Why not rule out any build step, as Horda did
+until 2026-12-23: it kept Horda from being a Flatpak, which holds a Horda with a bug, or one that
+was taken over, away from the user's files. A build is fine where it names every source by its
+hash: Horda's own part can still be compared with the commit, and the rest is binaries, as it is
+from the distribution. Why not drop the review along with the
 smallness: an update could then hide anything, in a dependency fetched at install or in a build
 whose output nobody reads, on the one machine that reaches every VM.
 
 What it rules out: dependencies from PyPI or npm, whose updates come as lock files of packages that
 nobody reviews, where the distribution's packages come vetted and kept up to date by the
-distribution; and a build step, after which what runs is a binary rather than the source
-(`D_python`, `D_qtermwidget`). What it keeps: the less code stands between the VMs and the host, the
+distribution; and a build whose sources nobody can name.
+What it keeps: the less code stands between the VMs and the host, the
 better (`D_own_launcher`), as a measure of what a VM can reach, not of what a person can read.
 
 ## D_python — Why Python rather than JavaScript, Vala, Kotlin or Ruby?
@@ -576,8 +579,7 @@ terminals unless the user turns it off in the preferences.
 Why through ctypes: neither distribution packages Python bindings for it, and the methods Horda
 needs are no slots, which Qt would call by name (`R_qtermwidget`). Bindings of Horda's own, made with
 sip or shiboken, or a shim in C++, would need a compiler and the libraries' development packages on
-every computer, and a build before Horda runs, which breaks "Reviewable before it runs"
-(`D_reviewable`); shiboken's
+every computer that runs Horda from its checkout, and a build before it runs; shiboken's
 would have to be built again for every PySide that the distribution ships. ctypes calls the
 library's own symbols, which stay as long as its soname, with pointers and numbers alone; the
 widget is made by qtermwidget's own factory, so no size of it is needed (`horda.ui.qtermwidget`).
