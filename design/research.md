@@ -641,13 +641,13 @@ as they change by the week.
 
 ## R_vm_spoofing_by_hand — How do the test VMs pose as each other, get a port without a restart, or boot from another address?
 
-What the checks of `R_libvirt_spoofing` took, on the VMs of `bin/vms`, both on `default` with the dev box as their box.
+What the checks of `R_libvirt_spoofing` took, on the VMs of `tests/vms/vms`, both on `default` with the dev box as their box.
 
-- Ubuntu 26.04's cloud image has no `arping`: a few lines of Python as root send the gratuitous ARP from a raw socket (`AF_PACKET`). In the background of `bin/vms ssh` it dies with the session; in its foreground it runs. **[verified 2026-12-15, Ubuntu 26.04's cloud image]**
+- Ubuntu 26.04's cloud image has no `arping`: a few lines of Python as root send the gratuitous ARP from a raw socket (`AF_PACKET`). In the background of `tests/vms/vms ssh` it dies with the session; in its foreground it runs. **[verified 2026-12-15, Ubuntu 26.04's cloud image]**
 - Which VM answers at an address: `ssh <address> hostname` from the box, with `/dev/null` for the known_hosts files, beside `ip neigh show <address> dev virbr0`. **[verified 2026-12-15, same]**
 - `virsh attach-device --live` with a NIC of a fixed MAC adds a port to a running VM. Ubuntu's networkd takes such a NIC by DHCP at once, through dracut's `zzzz-dracut-default.network`, unless a `.network` with `Unmanaged=yes` for that MAC is there first. `virsh detach-interface --mac` takes it away; `detach-device` with the same XML finds two matches. **[verified 2026-12-15, libvirt 12.0.0, same]**
 - Ubuntu's initramfs takes a lease before the system's own network settings. Without networking in it (`omit_dracutmodules+=" systemd-networkd network systemd-network-management dyn-netconf net-lib "`, then `dracut -f`), and with the address in a `.network` under `/etc/systemd/network/` that sorts before netplan's, the VM's first packet comes from that address. It then has no address to ssh to; `virsh qemu-agent-command` with `guest-exec` still reaches it. **[verified 2026-12-15, same]**
-- `bin/vms reset` reverts the VMs' definitions too: a filter added with `--config` is gone after it. **[verified 2026-12-15]**
+- `tests/vms/vms reset` reverts the VMs' definitions too: a filter added with `--config` is gone after it. **[verified 2026-12-15]**
 
 ## R_ssh_jump — How does ssh reach a VM through its box?
 
@@ -671,16 +671,6 @@ What the checks of `R_libvirt_spoofing` took, on the VMs of `bin/vms`, both on `
 - With `StrictHostKeyChecking=no` and `/dev/null` as the first `UserKnownHostsFile`, ssh reads no later one: it logs in to a machine whose key another file has under the name, and at `LogLevel=ERROR` prints nothing, neither the "REMOTE HOST IDENTIFICATION HAS CHANGED" warning nor that it added the key. **[verified 2026-12-15, OpenSSH 10.2p1]**
 - `UpdateHostKeys`, on unless `UserKnownHostsFile` or `VerifyHostKeyDNS` is set, adds the other keys that the machine offers after the login to `UserKnownHostsFile`, if its key was found there and not in `GlobalKnownHostsFile`. **[docs, ssh_config(5), OpenSSH 10.2p1]**
 
-## R_ssh_forward — What does ssh do with the forwards in `~/.ssh/config`, and how else does a port get added?
-
-- With `ExitOnForwardFailure=yes`, a `LocalForward` of the config whose port is taken ends ssh, with `bind [127.0.0.1]:<port>: Address already in use`, as a `-L` of the command line would. **[verified 2026-12-14, OpenSSH 10.6p1]**
-- `ClearAllForwardings=yes` drops the `-L` of the command line too. **[docs, ssh_config(5)]**
-- A `LocalForward` without an address doesn't fail when only `127.0.0.1` has its port taken. **[verified 2026-12-14, same]**
-- `ssh -F none -S <socket> -O forward -L <forward> -- <any>` adds a port to a connection that was started with `-M -S <socket>`, also one with `ClearAllForwardings=yes`. It ends with 0 once ssh listens there, and with 255 and `Port forwarding failed` if the port is taken. **[verified 2026-12-14, same]**
-- A master that is killed leaves its control socket behind. **[verified 2026-12-14, same]**
-- `RemoteCommand` in the config breaks a command given on the command line, and `RequestTTY force` gives a terminal without one here, which ends each line with a carriage return; `-o RemoteCommand=none` and `-T` on the command line win over both. **[verified 2026-12-14, same]**
-- With `StrictHostKeyChecking=no` and another key known under the name, ssh prints its "REMOTE HOST IDENTIFICATION HAS CHANGED" warning, even with `LogLevel=ERROR`, and logs in. It drops the `-L` of the command line, and with `ExitOnForwardFailure=yes` ends, but a port added afterwards with `-O forward` works. **[verified 2026-12-15, OpenSSH 10.2p1]**
-
 ## R_ssh_escape — What does ssh make of a `~` in what it gets to send?
 
 - With a terminal, a `~` right after a newline is ssh's own: `~.` ends the connection, `~C` opens ssh's command line. **[docs, ssh(1); verified 2026-12-14, OpenSSH 10.6p1]**
@@ -688,7 +678,9 @@ What the checks of `R_libvirt_spoofing` took, on the VMs of `bin/vms`, both on `
 - The newline that ends a line of the command line is read there, so the next `~` doesn't start a line for ssh. **[verified 2026-12-14, same]**
 - `-o EscapeChar=none` passes every `~` on as it is. **[verified 2026-12-14, same]**
 
-## R_ssh_master — What do an ssh master and its clients do, and how many sessions and logins at once does a VM's sshd take?
+## R_ssh_master — What do an ssh master and its clients do?
+
+How many sessions and logins at once an sshd takes is in `gateway/design/research.md`.
 
 - A `ProxyCommand` of `ssh -o ControlMaster=no -S <socket> -W '[%h]:%p' -- tower` reaches the VM through the master of `tower` at that socket, without a connection of its own. **[verified 2026-12-15, OpenSSH 10.2p1]**
 - A client ends with the remote command's exit status, as over a connection of its own. **[verified 2026-12-15, same]**
@@ -697,11 +689,7 @@ What the checks of `R_libvirt_spoofing` took, on the VMs of `bin/vms`, both on `
 - A master started with `-M -S` on a socket left behind runs as a connection of its own, without a socket, and prints `ControlSocket <socket> already exists, disabling multiplexing`. **[verified 2026-12-15, same]**
 - Through a master whose other side stopped answering, as its sshd's processes stopped with `SIGSTOP`, a new client waits until the master gives up after `ServerAliveInterval` × `ServerAliveCountMax`, 5 s × 3 here and 19.7 s in all; then it prints `mux_client_request_session: read from master failed: Broken pipe`, connects by itself and runs the command. **[verified 2026-12-15, OpenSSH 10.2p1, Ubuntu 26.04's cloud image]**
 - A client's own `EscapeChar` decides, whatever the master's: with `none`, a `~.` that starts a line reaches the remote; with `~`, it ends that client with 255. **[verified 2026-12-15, same]**
-- `sshd -T` gives `MaxSessions 10` and `MaxStartups 10:30:100` in Fedora 45's and Ubuntu 26.04's cloud images. **[verified 2026-12-15, OpenSSH 10.5p1 and 10.2p1]**
 - Beyond `MaxSessions`, a client prints `mux_client_request_session: session request failed: Session open refused by peer`, connects by itself and runs the command: of 12 at once, 10 rode the master and 2 had connections of their own, as their ports in `SSH_CONNECTION` showed. **[verified 2026-12-15, OpenSSH 10.2p1, Ubuntu 26.04's cloud image]**
-- Beyond the first number of `MaxStartups` connections not yet logged in, sshd drops new ones at random, 30 % of them at first and all at the third number. **[docs, sshd_config(5)]**
-- Of 12 connections at once to Ubuntu 26.04's VM, each through one master of its box, one ended with 255 and printed nothing with `LogLevel=ERROR`; all 12 to Fedora 45's got in. **[verified 2026-12-15, OpenSSH 10.2p1]**
-- What dropped that one was `MaxStartups`. **[unverified]**
 
 ## R_sftp — What does OpenSSH's SFTP server offer, and what does it leave to its client?
 

@@ -14,13 +14,14 @@ from tests.window import (
     page,
     prompted,
     tab_order,
+    takes_keys,
     terminal,
 )
 
 
 def open_shop(window: Window, desktop: Desktop) -> None:
     open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
 
 
 def open_lazygit(window: Window, desktop: Desktop) -> None:
@@ -39,7 +40,7 @@ def started(vm: Path) -> list[str]:
 def test_g_in_the_menu_opens_lazygit_in_the_folder_right_after_the_tab_and_q_closes_it(
     boxes, open_window, desktop, code_server
 ):
-    vm = boxes.vm("local", "web", "work/shop", lazygit=True)
+    vm = boxes.vm("tower", "web", "work/shop", lazygit=True)
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -51,7 +52,7 @@ def test_g_in_the_menu_opens_lazygit_in_the_folder_right_after_the_tab_and_q_clo
     folder, mark, pid = started(vm)
     assert folder == str(vm / "home/work/shop")
     shown = window.tabs.selected()
-    assert shown is not None and shown.tooltip == "web · ~/work/shop · lazygit"
+    assert shown is not None and shown.tooltip == "web on tower · ~/work/shop · lazygit"
     # lazygit itself is the session's program, with no shell around it, and the session is marked.
     assert boxes.tmux_in(vm, "list-panes", "-a", "-F", "#{pane_pid}").split() == [pid]
     assert boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split() == [
@@ -65,7 +66,7 @@ def test_g_in_the_menu_opens_lazygit_in_the_folder_right_after_the_tab_and_q_clo
 def test_lazygit_from_a_terminal_starts_where_its_shell_is_and_a_terminal_from_it_too(
     boxes, open_window, desktop, code_server
 ):
-    vm = boxes.vm("local", "web", "work/shop/src", lazygit=True)
+    vm = boxes.vm("tower", "web", "work/shop/src", lazygit=True)
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -87,12 +88,12 @@ def test_lazygit_from_a_terminal_starts_where_its_shell_is_and_a_terminal_from_i
 
 
 def test_says_when_the_vm_has_no_lazygit_and_tries_again(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
     open_lazygit(window, desktop)
-    wait_until(lambda: "web has no lazygit where its login shell looks." in labels(window))
+    wait_until(lambda: "web on tower has no lazygit where its login shell looks." in labels(window))
     assert tab_order(window) == ["Projects", "shop", "[⎇ shop]"]
     assert boxes.tmux_in(vm, "list-sessions") == ""
     boxes.add_lazygit(vm)
@@ -104,7 +105,7 @@ def test_says_when_the_vm_has_no_lazygit_and_tries_again(boxes, open_window, des
 def test_a_lazygit_that_fails_leaves_what_it_said_in_sight_and_its_tab_closes_without_asking(
     boxes, open_window, desktop, code_server
 ):
-    vm = boxes.vm("local", "web", "work/shop", lazygit=True)
+    vm = boxes.vm("tower", "web", "work/shop", lazygit=True)
     (vm / "broken").touch()
     code_server(vm)
     window = open_window()
@@ -122,7 +123,7 @@ def test_a_lazygit_that_fails_leaves_what_it_said_in_sight_and_its_tab_closes_wi
 def test_a_lazygit_tab_is_lazygit_again_once_horda_starts_again(
     boxes, open_window, desktop, code_server
 ):
-    vm = boxes.vm("local", "web", "work/shop", lazygit=True)
+    vm = boxes.vm("tower", "web", "work/shop", lazygit=True)
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)

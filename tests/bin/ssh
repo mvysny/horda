@@ -1,51 +1,54 @@
 #!/bin/bash
 # Stands in for ssh. A box is a folder under $FAKE_BOXES, a VM is a folder in its box; the command
-# really runs, with the VM's home as its home. A file `slow` in the VM's folder makes it take a
-# second to answer, `connection-lost` breaks the connection after a few bytes. A connection with
-# -M -S <socket> forwards the ports that `-S <socket> -O forward -L …` asks for, see forward.py.
-# Without a command it is a login to bash, which reads a pipe, as with the real ssh -T. The login
-# shell is `login`. A command runs in the home folder, as sshd's do, with the VM's own tmux. With -t,
-# each connection adds a line to the VM's file `terminals`; and if the VM has a file `cut` when the
-# command ends, ssh ends as if it lost the connection, and takes the file away. Like the real ssh,
-# it knows no VM's key, so it refuses a VM unless told StrictHostKeyChecking=no first; nor the key
-# of a box with a file `unknown-key`, so it refuses that box and every VM through it. A VM with a
-# file `refuses-login` refuses the login, as when ssh's key isn't among the VM's authorized keys.
-# With -s it runs OpenSSH's own SFTP server, and writes its process number into the file `sftp`;
-# with a file `sftp-fails` in the VM's folder, one that greets and then ends, and adds a line to it.
-address="" box="" control="" master="" operation="" forward="" terminal="" strict="" subsystem=""
-while [ "$1" != "--" ]; do
+# really runs, with the VM's home as its home. As the user horda it is the box's Gateway, the real
+# one, that gets the command, and whose own ssh to a VM is this one again. A file `slow` in the VM's
+# folder makes it take a second to answer, `connection-lost` breaks the connection after a few
+# bytes. The login shell is `login`. A command runs in the home folder, as sshd's do, with the VM's
+# own tmux. With -t, each connection adds a line to the VM's file `terminals`; and if the VM has a
+# file `cut` when the command ends, ssh ends as if it lost the connection, and takes the file away.
+# A box with a file `unknown-key` has one that ssh doesn't know, and one with `refuses-horda`
+# doesn't take Horda's. A VM with a file `refuses-login` refuses the login, as when the box's key
+# isn't among the VM's authorized keys. Where the command is an SFTP server, OpenSSH's own runs, and
+# writes its process number into the file `sftp`; with a file `sftp-fails` in the VM's folder, one
+# that greets and then ends, and adds a line to it. With -W it passes bytes to and from a port, see
+# pass_on.py.
+address="" pass="" login="" alone="" operation="" terminal=""
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do
   case "$1" in
     HostName=*) address="${1#HostName=}" ;;
-    StrictHostKeyChecking=*) [ -n "$strict" ] || strict="${1#StrictHostKeyChecking=}" ;;
-    ProxyCommand=*) box="${1##* }" ;;
-    -M) master=yes ;;
-    -S) control="$2" ;;
     -O) operation="$2" ;;
-    -L) forward="$2" ;;
+    -W) pass="$2" ;;
     -t) terminal=yes ;;
-    -s) subsystem=yes ;;
+    -N) alone=yes ;;
+    -l) login="$2" ;;
   esac
   shift
 done
 host="$2"
-[ $# -ge 3 ] || set -- "$1" "$2" 'cat | bash --norc --noprofile'
 fake="$(dirname "$(readlink -f "$0")")"
 export SHELL="$fake/login"
-[ "$operation" != forward ] || exec python3 "$fake/forward.py" --ask "$control" "$forward"
-refuse() {
-  echo "No ED25519 host key is known for $1 and you have requested strict checking." >&2
-  echo "Host key verification failed." >&2
-  exit 255
-}
-[ ! -e "$FAKE_BOXES/${box:-$host}/unknown-key" ] || refuse "${box:-$host}"
-if [ -z "$address" ]; then
+# There is never a connection to a VM that the Gateway's commands could share, so it makes one each
+# time, with -N, which fails as the command would.
+[ -z "$operation" ] || exit 255
+if [ "$login" = horda ] && [ -z "$address" ]; then
   [ -d "$FAKE_BOXES/$host" ] || { echo "ssh: Could not resolve hostname $host" >&2; exit 255; }
-  FAKE_BOX="$host" PATH="$PATH_ON_BOX" exec bash -c "$3"
+  if [ -e "$FAKE_BOXES/$host/unknown-key" ]; then
+    echo "No ED25519 host key is known for $host and you have requested strict checking." >&2
+    echo "Host key verification failed." >&2
+    exit 255
+  fi
+  [ ! -e "$FAKE_BOXES/$host/refuses-horda" ] || { echo "horda@$host: Permission denied (publickey)." >&2; exit 255; }
+  export SSH_ORIGINAL_COMMAND="$3"
+  # A test stops the SFTP server, as a network that takes its time, and Horda then ends its ssh.
+  [[ "$3" != *"/sftp-server "* ]] || exec python3 "$fake/pump.py" "$FAKE_GATEWAYS/$host/horda-gateway"
+  # Not exec'd for a terminal: a hangup ends ssh, never the Gateway itself, which sees its terminal
+  # close, as the box's sshd does it. Here this shell's end closes it, as the terminal is its own.
+  [ -z "$terminal" ] || { "$FAKE_GATEWAYS/$host/horda-gateway"; exit $?; }
+  exec "$FAKE_GATEWAYS/$host/horda-gateway"
 fi
-# Found by its address, as by the real ssh; the host is only what ~/.ssh/config may call it.
-for vm in "$FAKE_BOXES/${box:-local}"/*/; do
+# Found by its address, as by the real ssh.
+for vm in "$FAKE_BOXES/$FAKE_BOX"/*/; do
   if [ "$(cat "$vm/address")" = "$address" ] && [ -d "$vm/home" ]; then
-    [ "$strict" = no ] || refuse "$host"
     [ ! -e "$vm/refuses-login" ] || { echo "$host: Permission denied (publickey)." >&2; exit 255; }
     export HOME="${vm%/}/home"
     cd "$HOME" || exit 255
@@ -54,6 +57,8 @@ for vm in "$FAKE_BOXES/${box:-local}"/*/; do
     export TMUX_TMPDIR
     # Without its folder, tmux would go to /tmp: the user's own server. See tests.boxes.own_tmux.
     [ -d "$TMUX_TMPDIR" ] || { echo "no $TMUX_TMPDIR: its tmux would be the user's own" >&2; exit 255; }
+    [ -z "$alone" ] || exit 0
+    [ -z "$pass" ] || exec python3 "$fake/pass_on.py" "$pass"
     [ ! -e "$vm/slow" ] || sleep 1
     if [ -e "$vm/connection-lost" ]; then
       bash -c "$3" | head -c 10
@@ -74,7 +79,7 @@ for vm in "$FAKE_BOXES/${box:-local}"/*/; do
       fi
       exit $status
     fi
-    if [ -n "$subsystem" ]; then
+    if [[ "$3" == *"/sftp-server "* ]]; then
       if [ -e "$vm/sftp-fails" ]; then
         head -c 9 > /dev/null
         echo tried >> "$vm/sftp-fails"
@@ -85,9 +90,7 @@ for vm in "$FAKE_BOXES/${box:-local}"/*/; do
       [ ! -x /usr/libexec/openssh/sftp-server ] || exec /usr/libexec/openssh/sftp-server
       exec /usr/lib/openssh/sftp-server
     fi
-    [ -n "$master" ] || exec bash -c "$3"
-    echo $$ > "$vm/forwarding"
-    exec python3 "$fake/forward.py" "$control" bash -c "$3"
+    exec bash -c "$3"
   fi
 done
 # A line for each time, so that a test can count the tries.

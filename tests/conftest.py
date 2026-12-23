@@ -103,15 +103,15 @@ def open_window(state_path: Path, boxes: Boxes) -> Iterator[Callable[..., Window
     windows = []
 
     def open_with(*hosts: str, wide: bool = False, qtermwidget: bool = False) -> Window:
-        """Opens Horda as if these boxes had been added before. In a window narrower than
+        """Opens Horda as if these boxes had been added before, or without any given, those that the
+        test made. In a window narrower than
         SIDE_BY_SIDE, where the boxes are below the projects and a search takes their place too,
         unless `wide`. Its terminals are Horda's own, TerminalViews, unless `qtermwidget`: the
         tests of their cells and pixels are written for those."""
-        if hosts:
-            state.update(
-                state_path, lambda saved: replace(saved, boxes=[at(host) for host in hosts])
-            )
         try:
+            made = [at(host) for host in hosts or boxes.hosts]
+            if made and state.read(state_path).boxes != made:
+                state.update(state_path, lambda saved: replace(saved, boxes=made))
             if state.read(state_path).terminals_use_qtermwidget != qtermwidget:
                 state.update(
                     state_path, lambda saved: replace(saved, terminals_use_qtermwidget=qtermwidget)

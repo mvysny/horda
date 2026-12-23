@@ -5,6 +5,7 @@ computer only, run as whoever runs the tests, and let in one key that is made fo
 ~/.ssh is read or changed. ssh knows each box's key, as it has to, and no VM's.
 """
 
+import getpass
 import os
 import shutil
 import signal
@@ -17,6 +18,8 @@ from tests.boxes import Boxes, own_tmux
 
 # Not the PATH, where `ssh` is the stand-in.
 _REAL = "/usr/bin:/usr/sbin"
+
+_USER = getpass.getuser()
 
 SFTP_SERVER = next(
     (
@@ -63,22 +66,54 @@ class RealSsh:
     """Takes the place of the stand-in for ssh. The virsh on the boxes is still one."""
 
     def __init__(self, boxes: Boxes) -> None:
+        self._boxes = boxes
         self._folder = boxes.root.parent / "ssh"
         self._folder.mkdir()
         self._sshds: dict[str, subprocess.Popen[bytes]] = {}
-        self._config = self._folder / "config"
-        self._config.write_text(_SSH.format(folder=self._folder))
+        self._ports: dict[str, int] = {}
+        self._hosts = self._folder / "hosts"
+        """Where each machine is."""
+        self._hosts.write_text(_SSH.format(folder=self._folder))
         self._make_key("key")
         stand_in = boxes.bin / "ssh"
         stand_in.unlink()  # a link, and writing would go through it
-        stand_in.write_text(f'#!/bin/sh\nexec {_real("ssh")} -F {self._config} "$@"\n')
+        # It reads where the machines are, in the place of no config, and logs in the user who runs
+        # the tests in the place of horda: sshd can let in nobody else here.
+        stand_in.write_text(
+            "#!/bin/bash\n"
+            f"options=(-o UserKnownHostsFile={self._folder}/known_hosts)\n"
+            "while [ $# -gt 0 ]; do\n"
+            '  case "$1 $2" in\n'
+            f'    "-F none") options+=(-F {self._hosts}); shift 2 ;;\n'
+            f'    "-l horda") options+=(-l {_USER}); shift 2 ;;\n'
+            '    *) options+=("$1"); shift ;;\n'
+            "  esac\n"
+            "done\n"
+            f'exec {_real("ssh")} "${{options[@]}}"\n'
+        )
         stand_in.chmod(0o755)
         (boxes.bin / "ssh-keygen").symlink_to(_real("ssh-keygen"))
 
     def box(self, host: str, known: bool = True) -> None:
         """Lets Horda in to a box, whose key ssh knows unless not `known`."""
-        on_box = {"PATH": f"{os.environ['PATH_ON_BOX']}:/usr/bin", "FAKE_BOX": host}
-        key = self._listen(host, host, on_box | {"FAKE_BOXES": os.environ["FAKE_BOXES"]})
+        on_box = {"FAKE_BOX": host}
+        # It logs in to a VM with the one key that all let in, and at the port of that VM's sshd,
+        # which it finds by the UUID in the name of the connection's socket.
+        gateway = self._boxes.gateway(host).parent
+        for name in ("key", "key.pub"):
+            shutil.copy(
+                self._folder / name, gateway / "state" / name.replace("key", "id_ed25519", 1)
+            )
+        to_vm = gateway / "bin/ssh"
+        to_vm.write_text(
+            "#!/bin/bash\n"
+            '[[ "$*" =~ /masters/([0-9a-f-]{36}) ]]\n'
+            f'exec {_real("ssh")} -p "$(< {self._folder}/port-${{BASH_REMATCH[1]}})" "$@"\n'
+        )
+        environment = on_box | {"FAKE_BOXES": os.environ["FAKE_BOXES"]}
+        key = self._listen(
+            host, host, environment, more=f"ForceCommand {gateway / 'horda-gateway'}\n"
+        )
         if known:
             self._know(host, key)
 
@@ -94,25 +129,22 @@ class RealSsh:
         `greeting` is sent before the login.
         """
         host = vm.parent.name
-        if host != "local" and host not in self._sshds:
+        if host not in self._sshds:
             self.box(host)
-        key_name = vm.name if host == "local" else f"{vm.name}.{host}"
+        key_name = f"{vm.name}.{host}"
         # The VM's own tmux, also where the VM is this computer, with its owner's tmux.
         tmux = own_tmux(Path((vm / "tmux-dir").read_text()))["TMUX_TMPDIR"]
         environment = {"HOME": home or str(vm / "home"), "TMUX_TMPDIR": tmux}
         self._listen(key_name, vm.name, environment, lets_in, greeting)
         (vm / "address").write_text(_THIS_COMPUTER)
+        uuid = (vm / "uuid").read_text().strip()
+        (self._folder / f"port-{uuid}").write_text(str(self._ports[key_name]))
 
     def know(self, name: str) -> None:
         """ssh knows the key of another machine under this name, as for a VM that was installed
         anew since."""
         key = self._make_key(f"other-{name}-key")
         self._know(name, key)
-
-    def config(self, text: str) -> None:
-        """Adds to what stands in for ~/.ssh/config, as the user may have written it."""
-        with self._config.open("a") as ssh_config:
-            ssh_config.write(text)
 
     def cut(self, key_name: str) -> None:
         """Ends every connection to a machine, as a crash of it would. It takes new ones."""
@@ -123,6 +155,14 @@ class RealSsh:
         didn't last through, and ssh notices only when its keep-alives go unanswered. It takes new
         ones."""
         self._signal(key_name, signal.SIGSTOP)
+
+    def end_reports(self, host: str) -> None:
+        """Kills the Gateway that reports, as the box does when it is out of memory: it says
+        nothing more, and ssh keeps the connection for whoever uses it."""
+        for pid in _below(self._sshds[host].pid):
+            asked = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+            if b"SSH_ORIGINAL_COMMAND=report" in asked:
+                os.kill(pid, signal.SIGKILL)
 
     def logins(self, key_name: str) -> int:
         """How many times ssh logged in to a machine."""
@@ -148,6 +188,7 @@ class RealSsh:
         environment: dict[str, str],
         lets_in: bool = True,
         greeting: str = "",
+        more: str = "",
     ) -> Path:
         """Starts an sshd for a machine, which ssh reaches as `host` and keeps the key of as
         `key_name`; returns that key."""
@@ -166,8 +207,9 @@ class RealSsh:
                 sftp_server=SFTP_SERVER,
                 environment=" ".join(f'"{name}={value}"' for name, value in environment.items()),
             )
+            + more
         )
-        with self._config.open("a") as ssh_config:
+        with self._hosts.open("a") as ssh_config:
             ssh_config.write(f"Host {host}\n  HostName 127.0.0.1\n  Port {port}\n")
             ssh_config.write(f"  HostKeyAlias {key_name}\n")
 
@@ -175,6 +217,7 @@ class RealSsh:
         with log.open("wb") as stderr:
             sshd = subprocess.Popen([_real("sshd"), "-D", "-e", "-f", config], stderr=stderr)
         self._sshds[key_name] = sshd
+        self._ports[key_name] = port
         deadline = time.monotonic() + 10
         while "Server listening" not in (said := log.read_text()):
             assert sshd.poll() is None and time.monotonic() < deadline, f"no sshd:\n{said}"

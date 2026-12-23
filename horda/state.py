@@ -2,6 +2,7 @@
 change a part of it with `update`, which keeps the rest."""
 
 import json
+import logging
 import math
 import os
 import re
@@ -46,8 +47,6 @@ class Saved:
     then."""
     first_tab: str = "ide"
     """What a project opens with, by its name, see horda.first_tab."""
-    only_clean_networks: bool = False
-    """Whether Horda connects only to VMs whose network is clean, see horda.guard."""
     pages_use_gpu: bool = True
     """Whether the pages are drawn with the GPU, see horda.gpu."""
     ctrl_tab_changes_tabs: bool = False
@@ -76,12 +75,13 @@ def read(path: Path) -> Saved:
     unusable."""
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
-        added = [boxes.at(host) for host in saved["boxes"]]
+        added = list(dict.fromkeys(boxes.at(_host(host)) for host in saved["boxes"]))
         # The first versions had none of these.
-        given, painted = saved.get("ports", {}), saved.get("colours", {})
+        given, painted = _boxed(saved.get("ports", {})), _boxed(saved.get("colours", {}))
         level, theme, font = saved.get("zoom", 1), saved.get("theme"), saved.get("font")
         # A folder's "digit", from the Horda whose Alt and a digit went to a folder, is left out.
-        opened = [Opened(folder["vm"], folder["path"]) for folder in saved.get("recent", [])]
+        recent = [Opened(_on_a_box(each["vm"]), each["path"]) for each in saved.get("recent", [])]
+        opened = list(dict.fromkeys(recent))  # as two boxes may have become one
         files_here = saved.get("files_here")
         first_tab = saved.get("first_tab", _DEFAULTS.first_tab)
         # Any, as each is checked to be a bool right below.
@@ -122,6 +122,37 @@ def read(path: Path) -> Saved:
         first_tab,
         **flags,
     )
+
+
+def _host(host: str) -> str:
+    """The name of a box. An older Horda took it as user@host, in any case; the user is always the
+    Gateway's now, and the case doesn't count, see `boxes.at`."""
+    return host.rpartition("@")[2].lower()
+
+
+def _on_a_box(vm: str) -> str:
+    """The id of a VM, see `VM.id`. An older Horda's own computer was no box, and its VMs' ids had
+    none; see `_host` for the others."""
+    uuid, _, host = vm.partition("@")
+    return f"{uuid}@{_host(host) or 'localhost'}"
+
+
+def _boxed(by_vm: dict[str, Any]) -> dict[str, Any]:
+    return {_on_a_box(vm): value for vm, value in by_vm.items()}
+
+
+def rename_older(folder: Path) -> None:
+    """Gives what an older Horda kept in this folder for a VM, by its id then, the id of now. What
+    is there under that already stays, and the older is left alone."""
+    if not folder.is_dir():
+        return
+    for each in list(folder.iterdir()):
+        now = folder / _on_a_box(each.name)
+        if not now.exists():
+            try:
+                each.rename(now)
+            except OSError as e:
+                logging.getLogger(__name__).warning("%s stays under its old name: %s", each, e)
 
 
 def update(path: Path, change: Callable[[Saved], Saved]) -> None:

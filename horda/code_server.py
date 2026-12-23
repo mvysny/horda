@@ -16,10 +16,10 @@ from urllib.parse import parse_qs, quote, urlsplit
 import yaml
 from PySide6.QtCore import QTimer
 
-from horda import process, ssh, tunnel
+from horda import process
 from horda.boxes import VM
 from horda.folders import Folder
-from horda.guard import Guard
+from horda.way import Way
 
 RETRY_SECONDS = 3
 
@@ -168,16 +168,16 @@ the path away before the app gets it, `/absproxy/<port>/` leaves it. See R_code_
 
 
 class CodeServer:
-    """The way to a VM's code-server: an ssh that forwards `port`, for as long as anybody listens.
+    """The way to a VM's code-server: `port` leads to it, for as long as anybody listens.
     Which app's page it passes on at an address, `app_at`; horda.apps opens it, see D_app_ports.
 
     Connects again by itself. Horda doesn't start code-server; it is a service in the VM.
     """
 
-    def __init__(self, vm: VM, port: int, guard: Guard) -> None:
-        self.vm = vm
+    def __init__(self, way: Way, port: int) -> None:
+        self.vm = way.vm
         self.port = port
-        self._guard = guard
+        self._way = way
         self.settings: Settings | None = None
         """There once `connected` was true."""
         self.connected = False
@@ -189,10 +189,8 @@ class CodeServer:
         self._retry = QTimer(singleShot=True, interval=RETRY_SECONDS * 1000)
         """Connects again once it fires."""
         self._retry.timeout.connect(self._connect)
-        self._route: ssh.Route | None = None
         self._fresh = False
         """Whether `settings` were read for this connection and nobody used them yet."""
-        self._control = ssh.control(vm.id)
 
     @property
     def origin(self) -> str:
@@ -263,10 +261,8 @@ class CodeServer:
             self._fresh = False
             on_read(self.settings)
             return
-        assert self._route is not None
-        command = ssh.in_vm(self.vm, self._route, SETTINGS_COMMAND)
         on_answer = self._unless_stopped(partial(self._read_again, on_read))
-        process.ask(command, on_answer, most=MOST_SETTINGS)
+        self._way.ask(SETTINGS_COMMAND, on_answer, most=MOST_SETTINGS)
 
     def _read_again(self, on_read: Callable[[Settings], None], answer: process.Answer) -> None:
         assert self.settings is not None
@@ -287,8 +283,8 @@ class CodeServer:
 
     def _connect(self) -> None:
         self._attempt += 1
-        located, lost = self._unless_stopped(self._located), self._unless_stopped(self._lost)
-        ssh.locate(self.vm, self._guard.only_clean, located, lost)
+        on_answer = self._unless_stopped(self._got_settings)
+        self._way.ask(SETTINGS_COMMAND, on_answer, most=MOST_SETTINGS)
 
     def _unless_stopped(self, callback: Callable[[T], None]) -> Callable[[T], None]:
         """Drops the answer if nobody waits for this attempt any more."""
@@ -300,26 +296,20 @@ class CodeServer:
 
         return call
 
-    def _located(self, route: ssh.Route) -> None:
-        command = ssh.in_vm(self.vm, route, SETTINGS_COMMAND)
-        on_answer = self._unless_stopped(partial(self._got_settings, route))
-        process.ask(command, on_answer, most=MOST_SETTINGS)
-
-    def _got_settings(self, route: ssh.Route, answer: process.Answer) -> None:
+    def _got_settings(self, answer: process.Answer) -> None:
         if answer.error is not None:
-            self._lost(ssh.advice_for_vm(self.vm, route, answer.error))
+            self._lost(answer.error)
             return
         try:
             self.settings = parse_settings(answer.output)
-            target = f"{self.settings.host}:{self.settings.port}"
-            self._stop = tunnel.dig(
-                self.vm, route, self._control, self.port, target,
+            self._stop = self._way.dig(
+                self.port, self.settings.host, self.settings.port,
                 self._unless_stopped(self._forwarded), self._unless_stopped(self._lost),
             )  # fmt: skip
-        except (ValueError, OSError) as e:
+        except ValueError as e:
             self._lost(str(e))
             return
-        self._route, self._fresh = route, True
+        self._fresh = True
 
     def _forwarded(self, port: int) -> None:
         self.connected, self.problem = True, None

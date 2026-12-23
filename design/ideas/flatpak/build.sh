@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the trial Flatpak of ../flatpak.md into one file, horda.flatpak, in the folder it is called
-# from. For Ubuntu 26.04, such as `bin/vms`' VM, with the packages flatpak, flatpak-builder, git,
+# from. For Ubuntu 26.04, such as `tests/vms/vms`' VM, with the packages flatpak, flatpak-builder, git,
 # fzf, python3-pyte, python3-jeepney, python3-yaml and python3-wcwidth, and with Flathub's
 # org.kde.Sdk, org.kde.Platform and io.qt.PySide.BaseApp, each //6.11, installed with --user.
 # Usage: build.sh SOURCE.tar, where SOURCE.tar is `git archive HEAD bin/horda horda LICENSE`.

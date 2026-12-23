@@ -7,6 +7,18 @@
 # says, if not its own. Each running VM has a port, named in its file `port`, on the bridge virbr0;
 # a file `filter` gives that port libvirt's clean-traffic filter, with the IPs in it. A file `cores`
 # is how many of the box's cores the VM uses, a whole number; none without it.
+# `virsh -c qemu:///system 'one; two'` does one after the other, as the Gateway asks.
+if [ "$1" = -c ]; then
+  status=0
+  rest="$3; "
+  while [ -n "$rest" ]; do
+    one="${rest%%; *}"
+    rest="${rest#*; }"
+    read -ra words <<< "$one"
+    if [ "${words[0]}" = echo ]; then echo "${one#echo }"; else "$0" "${words[@]}"; status=$?; fi
+  done
+  exit $status
+fi
 cd "$FAKE_BOXES/${FAKE_BOX:-local}" || exit 1
 [ ! -e broken ] || { printf '\nerror: failed to connect to the <hypervisor>\n' >&2; exit 1; }
 shopt -s nullglob
@@ -17,6 +29,12 @@ case "$*" in
     echo ;;
   "list --inactive --uuid") grep -lx off */state | while read -r f; do cat "${f%state}uuid"; done; echo ;;
   "list --state-running --uuid") grep -lx running */state | while read -r f; do cat "${f%state}uuid"; done; echo ;;
+  "domstate "*|"domname "*)
+    vm="$(vm_with "$2")"
+    [ -n "$vm" ] || { printf "error: failed to get domain '%s'\n" "$2" >&2; exit 1; }
+    if [ "$1" = domname ]; then printf '%s\n\n' "${vm%/}"; exit; fi
+    state="$(cat "$vm/state")"
+    printf '%s\n\n' "${state/#off/shut off}" ;;
   "start "*)
     vm="$(vm_with "$2")"
     [ ! -e "$vm/cannot-start" ] || { printf '\nerror: Failed to start domain\n' >&2; exit 1; }

@@ -25,11 +25,13 @@ from urllib.parse import parse_qs, unquote, urlsplit
 # with Ctrl is taken, as VS Code takes Ctrl+Tab, and written as ^Tab. One with Alt is written as
 # M-ArrowLeft and left to the engine, as VS Code leaves the Alt keys it has no use for. `wheeled`
 # adds up the clicks of the wheel as VS Code reads them, from `wheelDeltaY`, down being negative.
-# A file that the page's window was told to open it adds to the title, `<path>`.
+# A file that the page's window was told to open it adds to the title, `<path>`. `drawn` says that
+# its first frame is out: Chromium drops the keys typed before.
 PAGE = """<!doctype html><title>{title}</title><script>
 setInterval(() => fetch("/alive?window={window}").then(answer => answer.text())
   .then(opened => document.title += opened).catch(() => {{}}), 100);
-var wheeled = 0;
+var wheeled = 0, drawn = false;
+requestAnimationFrame(() => requestAnimationFrame(() => drawn = true));
 addEventListener("wheel", event => wheeled += event.wheelDeltaY / 120);
 const folder = new URLSearchParams(location.search).get("folder") || "";
 const later = 1500;  // ms; WebKit counted a timer of 300 ms as the key, R_webkit_new_windows
@@ -171,7 +173,7 @@ class _Sockets:
 class CodeServer:
     """Listens in the VM whose folder it gets, and writes that VM's config.yaml, which says that it
     listens on `address`, and at `port` if it is given: one of the VM's own, such as 8080, which
-    tests/bin/forward.py takes to where this really listens. `sockets` are how it is told to open a
+    tests/bin/pass_on.py takes to where this really listens. `sockets` are how it is told to open a
     file."""
 
     def __init__(
@@ -190,6 +192,9 @@ class CodeServer:
             return PAGE.format(title=title, port=self._server.server_port, window=window)
 
         class Handler(BaseHTTPRequestHandler):
+            # Keeps its connections, as code-server does: through a Gateway each is an ssh.
+            protocol_version = "HTTP/1.1"
+
             def do_GET(handler) -> None:
                 url = urlsplit(handler.path)
                 if url.path == "/file":
@@ -219,11 +224,13 @@ class CodeServer:
                 handler.answer(302, "", ("Location", f"/?{query}"), cookie)
 
             def answer(handler, status: int, text: str, *headers: tuple[str, str]) -> None:
+                body = text.encode()
+                length = ("Content-Length", str(len(body)))
                 handler.send_response(status)
-                for header in (("Content-Type", "text/html"), *headers):
+                for header in (("Content-Type", "text/html"), length, *headers):
                     handler.send_header(*header)
                 handler.end_headers()
-                handler.wfile.write(text.encode())
+                handler.wfile.write(body)
 
             def log_message(handler, *args: object) -> None:
                 """Says nothing: the tests look at the window."""

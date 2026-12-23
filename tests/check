@@ -2,15 +2,18 @@
 # Everything that must be green: tests, types, lint, docs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [ ! -e gateway/horda-gateway ]; then
+    echo "tests/check: gateway/ is empty, and the tests need it: git submodule update --init" >&2
+    exit 1
+fi
 python3 -m pytest -q
 python3 -m mypy
-python3 -m mypy gateway/horda-gateway
 python3 -m mypy --platform darwin  # horda.mac, and no call that only Linux has: D_host
 if command -v ruff >/dev/null; then
-    ruff check . bin/horda bin/testbed gateway/horda-gateway
-    ruff format --check . bin/horda bin/testbed gateway/horda-gateway
+    ruff check . bin/horda tests/testbed
+    ruff format --check . bin/horda tests/testbed
 else
     # Ubuntu packages no ruff: CI's Fedora job checks the style. See design/testing.md.
-    echo "bin/check: no ruff here, so no lint and no format check; CI's Fedora job runs them" >&2
+    echo "tests/check: no ruff here, so no lint and no format check; CI's Fedora job runs them" >&2
 fi
 design/verify_design_tripwires.sh

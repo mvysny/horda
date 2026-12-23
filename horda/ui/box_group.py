@@ -10,7 +10,7 @@ from horda.box_watch import BoxWatch
 from horda.boxes import VM, Box, Report
 from horda.colours import Colours
 from horda.folders import Listing
-from horda.guard import Guard
+from horda.gateway import Keys
 from horda.ui.cpu_meter import CpuMeter
 from horda.ui.rows import Group, MenuButton, dim, label, tooltip
 from horda.ui.vm_row import VMRow
@@ -26,15 +26,14 @@ class BoxGroup(Group):
 
     `on_folders` is called when a VM's folders changed, or `vms`, `problems` or `looking`;
     `on_sessions` gets a VM's tmux sessions, `on_terminal` a VM for a terminal, see VMRow;
-    `on_remove` is called when the user wants the box gone. The computer Horda runs on can't be
-    removed.
+    `on_remove` is called when the user wants the box gone.
     """
 
     def __init__(
         self,
         box: Box,
         colours: Colours,
-        guard: Guard,
+        keys: Keys,
         on_folders: Callable[[], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM], None],
@@ -43,7 +42,7 @@ class BoxGroup(Group):
         super().__init__(box.name)
         self.box = box
         self._colours = colours
-        self._guard = guard
+        self._keys = keys
         self._on_folders = on_folders
         self._on_sessions = on_sessions
         self._on_terminal = on_terminal
@@ -61,9 +60,7 @@ class BoxGroup(Group):
         line = QHBoxLayout(beside_title)
         line.setContentsMargins(0, 0, 0, 0)
         line.setSpacing(18)
-        # Before the meters, which then end at the same place in every box, with a menu or without.
-        if box.host is not None:
-            line.addWidget(self._more(lambda: on_remove(self)))
+        line.addWidget(self._more(lambda: on_remove(self)))
         line.addWidget(self._cpu)
         line.addWidget(self._memory)
         self.set_header_suffix(beside_title)
@@ -75,7 +72,7 @@ class BoxGroup(Group):
         dim(self._note)
         self.add(self._problem)
         self.add(self._note)
-        self._watch = BoxWatch(box, self._show, self._complain, self._lost)
+        self._watch = BoxWatch(box, keys, self._show, self._complain, self._lost)
 
     @property
     def vms(self) -> list[VM]:
@@ -142,7 +139,7 @@ class BoxGroup(Group):
         self._show_vms(report.vms)
         for row in self._rows.values():
             row.show_cpu(None if last is None else report.vm_cores_since(last, row.vm))
-        self._note.setText("No VMs: `virsh list --all` shows none here.")
+        self._note.setText("No VMs: `virsh -c qemu:///system list --all` shows none there.")
         self._note.setVisible(not report.vms and not report.problem)
         self._complain(report.problem)
         if last is None:
@@ -156,7 +153,7 @@ class BoxGroup(Group):
                 self._rows[vm.uuid] = VMRow(
                     vm,
                     self._colours,
-                    self._guard,
+                    self._keys,
                     self._on_folders,
                     self._on_sessions,
                     self._on_terminal,

@@ -1,5 +1,5 @@
 """The apps in a VM, such as a web app being written, in the normal browser of this computer: each
-at a port of Horda's that an ssh of its own forwards to the app's port in the VM. See D_app_ports.
+at a port of Horda's that leads to the app's port in the VM. See D_app_ports.
 """
 
 from collections.abc import Callable
@@ -9,37 +9,33 @@ from urllib.parse import urlsplit
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 
-from horda import ssh, tunnel
-from horda.boxes import VM
 from horda.code_server import app_port, can_listen
-from horda.guard import Guard
+from horda.way import Way
 
 
 @dataclass(frozen=True)
 class _App:
     """The forward of an app's port in the VM to one on this computer."""
 
-    here: int = 0
-    """The port on this computer; 0 while the VM is being found."""
-    stop: Callable[[], None] = lambda: None
+    here: int
+    """The port on this computer."""
+    stop: Callable[[], None]
     ready: bool = False
-    """Whether ssh has the port yet."""
+    """Whether the port leads there yet."""
 
 
 class Apps:
     """The VM's apps, opened in the normal browser at ports forwarded to them. Held by the VM's
     tabs, code-server's pages and terminals alike: a forward lasts until the last of them lets go,
-    or until its ssh ends, as on a suspend; the next link forwards it again. See D_app_ports.
+    or until the VM is lost; the next link forwards it again. See D_app_ports.
     """
 
-    def __init__(self, vm: VM, guard: Guard) -> None:
-        self.vm = vm
-        self._guard = guard
+    def __init__(self, way: Way) -> None:
+        self.vm = way.vm
+        self._way = way
         self._holders = 0
         self._apps: dict[int, _App] = {}
         """The forwards, by the app's port in the VM."""
-        self._round = 0
-        """Counted up when the last tab lets go: what is under way for an earlier one is dropped."""
 
     def hold(self) -> Callable[[], None]:
         """Keeps the forwards until what this returns is called."""
@@ -53,7 +49,6 @@ class Apps:
             let_go = True
             self._holders -= 1
             if self._holders == 0:
-                self._round += 1
                 for app in self._apps.values():
                     app.stop()
                 self._apps.clear()
@@ -64,9 +59,9 @@ class Apps:
         self, port: int, rest: str, on_problem: Callable[[str], None], scheme: str = "http"
     ) -> None:
         """Opens the app at `port` in the VM in the normal browser, at `rest`, the address from its
-        path on: at the port of Horda's that forwards to it, once ssh has it, at once if it has it
-        already. Asked again while ssh connects, it does nothing more. `on_problem` gets what to
-        tell the user, naming the VM, if it doesn't open."""
+        path on: at the port of Horda's that leads to it, once it does, at once if it does already.
+        Asked again meanwhile, it does nothing more. `on_problem` gets what to tell the user, naming
+        the VM, if it doesn't open."""
 
         def at(here: int) -> None:
             browse(f"{scheme}://127.0.0.1:{here}{rest}", on_problem)
@@ -79,30 +74,6 @@ class Apps:
             if app.ready:
                 at(app.here)
             return
-        self._apps[port] = _App()
-        this_round = self._round
-
-        def located(route: ssh.Route) -> None:
-            if this_round == self._round:
-                self._dig(route, port, at, failed)
-
-        def not_located(problem: str) -> None:
-            if this_round == self._round:
-                del self._apps[port]
-                failed(problem)
-
-        # Anew for each app, through the box's connection, as a VM's network may have changed
-        # since a tab connected (D_shared_connections).
-        ssh.locate(self.vm, self._guard.only_clean, located, not_located)
-
-    def _dig(
-        self,
-        route: ssh.Route,
-        port: int,
-        at: Callable[[int], None],
-        failed: Callable[[str], None],
-    ) -> None:
-        """Forwards a port of Horda's to the app's, and calls `at` with it once ssh has it."""
 
         def ready(here: int) -> None:
             self._apps[port] = replace(self._apps[port], ready=True)
@@ -113,13 +84,10 @@ class Apps:
             if not self._apps.pop(port).ready:
                 failed(reason)
 
-        base = ssh.control(self.vm.id)
-        control = base.with_name(f"{base.name}-{port}")
         try:
             here = app_port(self.vm, port, can_listen)
-            stop = tunnel.dig(self.vm, route, control, here, f"localhost:{port}", ready, ended)
-        except (ValueError, OSError) as e:
-            del self._apps[port]
+            stop = self._way.dig(here, "localhost", port, ready, ended)
+        except ValueError as e:
             failed(str(e))
             return
         self._apps[port] = _App(here, stop)

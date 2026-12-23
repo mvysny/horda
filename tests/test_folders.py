@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from horda.boxes import LOCAL, VM, State
+from horda.boxes import VM, State, at
 from horda.folders import (
     LIST_COMMAND,
     MOST_FOUND,
@@ -17,7 +17,7 @@ from horda.folders import (
 )
 from tests.desktop import wait_until
 
-WEB, PHONE = (VM(LOCAL, f"0-{name}", name, State.RUNNING) for name in ("web", "phone"))
+WEB, PHONE = (VM(at("tower"), f"0-{name}", name, State.RUNNING) for name in ("web", "phone"))
 
 
 def found(typed: str, listings: dict[VM, Listing]) -> list[Folder]:
@@ -193,8 +193,8 @@ def test_finds_among_a_few_folders_the_best_first_and_of_two_as_good_the_one_giv
 
 
 def test_finds_among_a_few_folders_those_in_a_running_vm_first():
-    off = VM(LOCAL, "0-attic", "attic", State.OFF)
-    paused = VM(LOCAL, "0-cellar", "cellar", State.OTHER)
+    off = VM(at("tower"), "0-attic", "attic", State.OFF)
+    paused = VM(at("tower"), "0-cellar", "cellar", State.OTHER)
     shop, shed = Folder(off, "work/shop"), Folder(paused, "work/shed")
     shelf, shopping = Folder(WEB, "work/shelf"), Folder(PHONE, "work/acme/shopping")
     # Also before a better match, and each part in fzf's order.

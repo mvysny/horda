@@ -17,11 +17,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from horda import boxes, shell, state
+from horda import boxes, gateway, shell, state
 from horda.boxes import VM, Box
 from horda.colours import Colours
 from horda.folders import Folder, Listing
-from horda.guard import Guard
+from horda.gateway import Keys
+from horda.ui.add_box import AddBox
 from horda.ui.box_group import BoxGroup
 from horda.ui.folder_list import FolderList, FolderRow
 from horda.ui.recent_group import RecentGroup
@@ -36,7 +37,7 @@ SIDE_BY_SIDE = 1100
 """From this width of the tab on, the boxes go beside the projects: each column then has some 500
 pixels, as much as a box's meters and a VM's buttons need."""
 
-NEW_BOX = "Add a box: the hostname of a machine with VMs"
+NEW_BOX = "Add a box: the hostname of a machine with VMs, or localhost"
 
 
 class ProjectsTab(QWidget):
@@ -68,7 +69,7 @@ class ProjectsTab(QWidget):
         self,
         state_path: Path,
         colours: Colours,
-        guard: Guard,
+        keys: Keys,
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM, str], None],
@@ -77,7 +78,7 @@ class ProjectsTab(QWidget):
         super().__init__()
         self._state_path = state_path
         self._colours = colours
-        self._guard = guard
+        self._keys = keys
         self._added = state.read(state_path).boxes
         self._groups: list[BoxGroup] = []
         self._on_open = on_open
@@ -170,7 +171,7 @@ class ProjectsTab(QWidget):
         self._wide = False
         self._arrange()  # until the tab has its width
 
-        for box in [boxes.LOCAL] * boxes.has_virsh() + self._added:
+        for box in self._added:
             self._show_box(box)
 
     @property
@@ -301,7 +302,7 @@ class ProjectsTab(QWidget):
         group = BoxGroup(
             box,
             self._colours,
-            self._guard,
+            self._keys,
             self._folders_changed,
             self._on_sessions,
             lambda vm: self._on_terminal(vm, ""),
@@ -312,20 +313,37 @@ class ProjectsTab(QWidget):
         self._folders_changed()  # its folders are to come
 
     def _add_box(self) -> None:
+        """Asks about the box in a dialog, and adds it once its Gateway answered."""
         problem = ""
         try:
             box = boxes.at(self._new_box.text())
+            if "@" in self._new_box.text():
+                raise ValueError(
+                    f"A box is a hostname alone: Horda always logs in as {gateway.USER}"
+                )
             if box in self._added:
                 raise ValueError(f"{box.name} is in the list already")
-            added = [*self._added, box]
-            state.update(self._state_path, lambda saved: replace(saved, boxes=added))
-        except (ValueError, OSError) as e:
+        except ValueError as e:
             problem = str(e)
         else:
-            self._added.append(box)
-            self._show_box(box)
-            self._new_box.clear()
-            self._search.setFocus()
+            dialog = AddBox(box, self._keys, self)
+            dialog.added.connect(lambda: self._keep_box(box))
+            dialog.open()
+        self._complain_of_new_box(problem)
+
+    def _keep_box(self, box: Box) -> None:
+        added = [*self._added, box]
+        try:
+            state.update(self._state_path, lambda saved: replace(saved, boxes=added))
+        except OSError as e:
+            self._complain_of_new_box(str(e))
+            return
+        self._added.append(box)
+        self._show_box(box)
+        self._new_box.clear()
+        self._search.setFocus()
+
+    def _complain_of_new_box(self, problem: str) -> None:
         self._new_box_problem.setText(problem)
         self._new_box_problem.setVisible(bool(problem))
 
@@ -333,6 +351,7 @@ class ProjectsTab(QWidget):
         left = [box for box in self._added if box != group.box]
         state.update(self._state_path, lambda saved: replace(saved, boxes=left))
         self._added = left
+        self._keys.forget(group.box)
         self._groups.remove(group)
         group.stop()
         group.hide()

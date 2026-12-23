@@ -33,11 +33,13 @@ jobs:
       run: usermod -p '*' root
 
     - uses: actions/checkout@v7
+      with:
+        submodules: true  # the Gateway, which the tests run
 
     - name: Trust the checkout, which belongs to another user than the container's
       run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-    - run: bin/check
+    - run: tests/check
 
   check-ubuntu:
     runs-on: ubuntu-latest
@@ -50,7 +52,7 @@ jobs:
       # `_`.
       LANG: C.UTF-8
     steps:
-    # Before the checkout, as in Fedora's job. Ubuntu packages no ruff: bin/check skips the lint,
+    # Before the checkout, as in Fedora's job. Ubuntu packages no ruff: tests/check skips the lint,
     # which Fedora's job runs. Qt draws Adwaita's icons, SVG files, with its SVG plugins, which apt
     # brings only as a recommendation. fonts-ubuntu is a second monospace font, which a test picks
     # in the place of the first.
@@ -68,11 +70,13 @@ jobs:
       run: usermod -p '*' root && mkdir -p /run/sshd
 
     - uses: actions/checkout@v7
+      with:
+        submodules: true  # the Gateway, which the tests run
 
     - name: Trust the checkout, which belongs to another user than the container's
       run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-    - run: bin/check
+    - run: tests/check
 
   check-macos:
     runs-on: macos-latest

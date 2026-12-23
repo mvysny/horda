@@ -34,15 +34,10 @@ build runs, see "The experiment"; the rest is from docs, manifests and Horda's c
 - **Files:** Horda's state, cache and the pages' profile go into the app's own folder,
   `~/.var/app/<id>/`, as Flatpak points the XDG folders there. Files, the tab, needs a real folder
   of the user's to copy to and from, such as `~/Downloads`: `Q_files`.
-- **ssh:** OpenSSH's client is in the freedesktop runtime. Not all of `~/.ssh`, as virt-manager's
-  Flatpak shares it, but `config` and `known_hosts`, read-only, and the agent's socket: a Horda
-  that was taken over could use the keys while it runs, not carry them off. It asks that the keys
-  are in the agent. Horda never writes `known_hosts`: a box's key is accepted by hand, in a terminal
-  outside the Flatpak (`D_vm_keys`). To look out for:
-  - a config that `Include`s other files, or whose `ProxyCommand`, `IdentityAgent` or `Match exec`
-    names something outside the sandbox;
-  - a single file is shared as it was at the start: one replaced by a rename, as `ssh-keygen -R`
-    does, may stay the old one until Horda starts again.
+- **ssh:** OpenSSH's client is in the freedesktop runtime. Nothing of `~/.ssh` and no agent, as Horda
+  has a key of its own and keeps the boxes' keys itself, both in the app's own folder
+  (`D_own_key`). To do: the trial's manifest still shares `config`, `known_hosts` and the agent's
+  socket, which a Horda before the Gateway needed.
 - **Network:** all or nothing. Flatpak has no "localhost only", and ssh has to reach the boxes, so
   Horda gets the network. Horda could keep its *pages* to the port of their own code-server; that
   would hold a page that behaves, not an engine that was taken over, and doesn't need a Flatpak.
@@ -87,18 +82,10 @@ much to keep up.
 
 ## VMs on this computer
 
-Horda runs `virsh` here through `sh`, so the bundle needs libvirt's client, built from source, and
-the socket in `/run/libvirt`, as virt-manager's Flatpak has both. Without `virsh`, `boxes.has_virsh`
-leaves this computer out, and boxes over ssh work as ever.
-
-`Q_local_vms`: shared by default, or only once the user allows it with `flatpak override`? By
-default, the most common setup works at once, and the Flatpak isolates nobody. Leaning to the
-override: the README can then say what it costs, at the moment it is paid.
-
-Or neither, which the owner chose on 2026-12-23: this computer is the box `localhost`, over ssh,
-with nothing of libvirt in the bundle. An ordinary login there would bypass the sandbox altogether,
-so it goes through the Gateway, which does five things and no more: `gateway.md`. `Q_local_vms` then
-falls away, and so do the shared `~/.ssh` files and the agent, as the Client makes a key of its own.
+This computer is the box `localhost`, over ssh (owner, 2026-12-23), so nothing of libvirt is in the
+bundle. An ordinary login there would bypass the sandbox altogether, so it goes through the Gateway,
+which does five things and no more: `gateway/README.md`. Neither `~/.ssh` nor the agent is shared, as Horda
+has a key of its own.
 
 ## What the hash proves
 
@@ -164,8 +151,6 @@ manifest by hand, from the needs listed here and not from the one that an agent 
   ended at once, with 0 (Flatpak 1.16.6).
 - `horda/desktop_entry.py`: done. The package brings the entry and the icon, so none is written, and
   the app id is the package's, `io.github.mvysny.Horda` (`horda/flatpak.py`).
-- `ssh.advice_for_box` and its like: the commands they give are for a terminal outside the sandbox,
-  which they are already; a key that isn't in the agent needs a word of its own.
 - The bundle: qtermwidget, fzf, pyte, wcwidth, jeepney and PyYAML; Python, OpenSSH and Qt are there.
 - Terminals run ssh alone, so nothing needs a shell on the host, and the permission to start
   programs there, `org.freedesktop.Flatpak`, stays out: it would undo the sandbox.
@@ -173,7 +158,7 @@ manifest by hand, from the needs listed here and not from the one that an agent 
 ## The experiment (2026-12-22)
 
 Horda at 6db3ae0, unchanged, as a Flatpak on `io.qt.PySide.BaseApp` 6.11, built on Ubuntu 26.04 and
-run there and on Fedora 45 with SELinux enforcing, in the VMs of `bin/vms`, on a headless weston.
+run there and on Fedora 45 with SELinux enforcing, in the VMs of `tests/vms/vms`, on a headless weston.
 The VM played the box, with a stand-in for `virsh`, and, at its own address through the box, the
 VM; code-server was the tests' stand-in. Its manifest has since grown into
 `flatpak/io.github.mvysny.Horda.yml`.
@@ -201,8 +186,7 @@ barrier that one flag upstream would bring.
 ## Next: the owner's desktop (owner, 2026-12-22)
 
 The owner uses the Flatpak on their own desktop first, and reports the missing flag to Flathub only
-with that experience. The trial's manifest shares what is needed for boxes over ssh, and no
-`virsh`, so this computer's own VMs don't show.
+with that experience. This computer's own VMs show once it is added as the box `localhost`.
 
 The package is `flatpak/build.sh`'s, of Horda with `horda.flatpak`. Installed from its one file on
 Fedora 45 in a VM, it does what the experiment's did, and its toast on the sandbox is true there.
@@ -213,8 +197,8 @@ To look at, as the VMs couldn't tell:
 
 - **The GPU:** are pages drawn with it, and as quickly as from the checkout?
 - **A real code-server,** for a day's work: extensions, Claude Code's chat, the clipboard.
-- **ssh with the real `~/.ssh/config`:** its `Include`s and `ProxyCommand`s, and whether the
-  desktop's own agent has the keys.
+- **A box added in the Flatpak:** its key is another than the checkout's, so each box's list gets it
+  too.
 - **A bell's notification,** and whether a click on it shows the tab.
 - **A wake from a suspend:** do the connections come back at once?
 - **Links,** which go through the portal to the normal browser, and an app's at a port of Horda's.
@@ -224,7 +208,7 @@ To look at, as the VMs couldn't tell:
 
 ## Open questions
 
-- `Q_local_vms`, `Q_rebuilds`: above.
+- `Q_rebuilds`: above.
 - `Q_files`: Files gets `~/Downloads` (owner, 2026-12-23); the user can add others with
   `flatpak override`. The pane has to say why the home looks empty.
 - `Q_x11`: Wayland alone, or X11 as a fallback, which lets a program watch the other X11 windows?

@@ -1,7 +1,7 @@
 # Testing
 
 Where Horda is checked, how the tests leave the user's own things alone, and what the tests'
-surroundings lack that a desktop has: what running `bin/check`, the tests, pictures of the
+surroundings lack that a desktop has: what running `tests/check`, the tests, pictures of the
 window and the test VMs has taught. Why the tests
 drive the real window is a convention in `AGENTS.md`; what one test or helper does is its doc
 comment; what Qt or another upstream does in general is `research.md`'s. No slugs: cite a section
@@ -13,7 +13,7 @@ by its heading.
 
 - **On the developer's own computer, Fedora Workstation 45 or later, or Ubuntu 26.04;** any other
   is unsupported. The README's "Develop" has the packages of each. The owner's call, 2026-12-17.
-- **Ubuntu packages no ruff:** there `bin/check` skips the lint and the format check, and says so;
+- **Ubuntu packages no ruff:** there `tests/check` skips the lint and the format check, and says so;
   CI's Fedora job runs them.
 - **The versions differ from CI's:** Ubuntu 26.04 has Qt 6.10, Fedora 45 Qt 6.12, and older mypy,
   mutter, tmux, pytest and pyte. What passes here may fail there, and the other way. The owner
@@ -30,7 +30,7 @@ by its heading.
   ssh sessions too. CI's containers have no PackageKit. A test that gives a login shell a PATH of
   its own puts `gettext` on it.
 - **Runs at the same time don't disturb each other,** such as the gate, another agent's tests and
-  `bin/testbed`: each has its own compositor, buses and tmux, and its stand-in VMs their own ports
+  `tests/testbed`: each has its own compositor, buses and tmux, and its stand-in VMs their own ports
   (`tests.boxes.Boxes.vm`). Until 2026-12-18 every run's first VM had the same port, 25133, and one
   of two runs failed at a page that never came, its tab saying that the port is taken.
 - **No long `--basetemp`:** the stand-in VMs are folders in it, and where a test waits for what `pwd`
@@ -95,9 +95,21 @@ test imports kept: it must fail, and for the reason it is about. The test of the
 
 ## Flakes
 
+A key typed into a page may be lost although the page has loaded and has the focus: Chromium drops
+what comes before the page's first frame, which on a busy computer took long enough to fail 2 tests
+of 3 (2026-12-23). `takes_keys` in `tests/window.py` waits for that frame.
+
 Each seen once, and not again when tried. If one comes back, catch what the window showed as the
 test waited, in a copy of the checkout, before changing anything.
 
+- `test_connects_again_after_the_connection_ended`, of Files: natively on Ubuntu, once in two full
+  runs on 2026-12-23, three parts side by side: Files was open, and the window hadn't the keyboard
+  back from Alt+T's menu 10 s later. Not in three runs of it alone.
+  With every test's VMs behind a Gateway, which takes more of the processor, so did 3 of 668 the
+  same day, three parts side by side; `open_menu` in `tests/window.py` now waits for the page.
+- `test_with_terminal_picked_a_worktree_opens_with_one_but_code_servers_own_window_is_its`: natively
+  on Ubuntu, once on 2026-12-23, three parts side by side: Escape on the question about deleting the
+  worktree, and the window hadn't the keyboard back 5 s later. Not in six runs of it alone.
 - `test_the_recent_matches_come_first_and_not_again_after_them`: natively on Ubuntu, once in 6
   full runs on 2026-12-17, beside a gate in a container.
 - `test_a_page_asks_nobody_while_ssh_is_down`: once in those 6, something connected to the test's
@@ -145,7 +157,7 @@ test waited, in a copy of the checkout, before changing anything.
   and natively on Ubuntu AppArmor refuses the tests' `python3` the namespaces
   (`R_qt_webengine_sandbox`). Every code tab would say so in a toast, so `tests/conftest.py` sets
   `HORDA_DANGEROUSLY_SKIP_SANDBOX_CHECK=1`, and only the tests of the check take it away.
-  `bin/testbed` sets it too, unless it is set to 0 already.
+  `tests/testbed` sets it too, unless it is set to 0 already.
 - **The pointer, after it rested on a code page:** in the headless mutter, Qt then stops following
   it, so a window test that points after one that hovered a page fails, every time in that order.
   Not flaky, and still open: such a test runs alone, or before the page-hovering ones.
@@ -153,7 +165,7 @@ test waited, in a copy of the checkout, before changing anything.
 ## Pictures and mockups
 
 - **The real window:** a throwaway test that calls `tests.window.save_png`, in the container's
-  copy. Not `bin/testbed`: it opens the code-server of this computer, and what it types lands in
+  copy. Not `tests/testbed`: it opens the code-server of this computer, and what it types lands in
   real files.
 - **A proposal:** drawn offscreen from Horda's own widgets and style sheets rather than in HTML,
   on any host with PySide6, as the owner picks from such sheets: today's real `TitleBar` above the
@@ -177,8 +189,8 @@ test waited, in a copy of the checkout, before changing anything.
 
 ## A box with VMs of its own
 
-`bin/vms`' `gateway` stands for a whole setup of a user's: this computer is where Horda runs,
-`horda-gateway` is a box, and two VMs run inside it, on the box's own libvirt. `bin/vms --help`,
+`tests/vms/vms`' `gateway` stands for a whole setup of a user's: this computer is where Horda runs,
+`horda-gateway` is a box, and two VMs run inside it, on the box's own libvirt. `tests/vms/vms --help`,
 "THE BOX", has what is in each.
 
 ```
@@ -189,22 +201,26 @@ this computer                 Horda, from its checkout
 ```
 
 - **What it is for:** whatever needs a real `virsh`, a real sshd and SELinux at once, such as the
-  gateway (`design/ideas/gateway.md`), and one VM posing as another, which takes two on one bridge.
+  Gateway (`gateway/design/testing.md` has what to try there), and one VM posing as another, which takes two on one bridge.
   `fedora` and `ubuntu` are quicker where one VM is enough.
 - **Why inside a VM and not on this computer's libvirt:** a box gets a user, an sshd file and a
   program that runs as good as root. In a VM, a mistake there costs a reset, and the developer's own
   VMs are out of reach.
-- **A round:** `bin/vms lease`, `bin/vms reset gateway`, `bin/vms ssh gateway`, then
-  `virsh -c qemu:///system start <you>-vm-flow` there, `bin/vms ssh flow` from here, and
-  `bin/vms release --shutdown`. The reset takes back the two VMs too, as their disks and definitions
+- **A round:** `tests/vms/vms lease`, `tests/vms/vms reset gateway`, `tests/vms/vms ssh gateway`, then
+  `virsh -c qemu:///system start <you>-vm-flow` there, `tests/vms/vms ssh flow` from here, and
+  `tests/vms/vms release --shutdown`. The reset takes back the two VMs too, as their disks and definitions
   are files of the box's.
-- **It starts clean,** in the sense of `D_vm_keys`: both VMs have the `clean-traffic` filter. A test of
+- **It starts clean,** as `gateway/design/decisions.md` means it: both VMs have the `clean-traffic` filter. A test of
   a network that isn't takes a filter away first.
 - **What is to be tested isn't in it.** It is installed after each reset, so that its setup is tested
   too.
 - **Its times compare only with each other:** the VMs run two levels deep or more, and there is no
   real network in between. A reset takes half a minute, each VM inside some 80 s more to answer ssh
   once started, and `create` four minutes (2026-12-23, on a dev box that is a VM itself).
+- **What it can't show:** a real network between Horda and the box, a box with many VMs, where each
+  filtered port adds to the Gateway's check, and days of use.
+- **The Horda that an agent drives has a key of its own, and no real box may let it in:** it would
+  open every VM there. This box is what it is for.
 - It isn't part of the gate, and CI doesn't have it.
 
 ## Measuring
@@ -215,7 +231,7 @@ this computer                 Horda, from its checkout
   before blaming a process. A large pool doesn't prove that much was in use at once. A VM with a
   virtio GPU has no pool: measure on a computer with the GPU.
 - **Horda's ssh, through a box without a network:** `localhost` is a box once the developer's key
-  logs in to this computer's own sshd and `localhost` is in `~/.ssh/known_hosts`, with `bin/vms`'s
+  logs in to this computer's own sshd and `localhost` is in `~/.ssh/known_hosts`, with `tests/vms/vms`'s
   VMs on this computer's libvirt: the real sshd, PAM and login shell, but loopback, so the numbers
   are the processor's alone, and a real network adds its round trips. `D_shared_connections`'s
   handshakes were timed so.

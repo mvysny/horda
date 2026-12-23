@@ -5,7 +5,7 @@ import pytest
 from horda.boxes import at
 from horda.first_tab import FirstTab, Kind
 from horda.recent import Opened
-from horda.state import Saved, StateError, read, update
+from horda.state import Saved, StateError, read, rename_older, update
 
 
 def change(path, **changes):
@@ -15,8 +15,8 @@ def change(path, **changes):
 def test_remembers_the_boxes_in_order(tmp_path):
     path = tmp_path / "horda" / "state.json"
     assert read(path).boxes == []
-    change(path, boxes=[at("tower"), at("dev@attic")])
-    assert read(path).boxes == [at("tower"), at("dev@attic")]
+    change(path, boxes=[at("tower"), at("attic:8500")])
+    assert read(path).boxes == [at("tower"), at("attic:8500")]
     assert [file.name for file in path.parent.iterdir()] == ["state.json"]
 
 
@@ -26,25 +26,76 @@ def test_remembers_the_ports_the_colours_the_zoom_the_theme_the_font_the_recent_
     path = tmp_path / "state.json"
     assert read(path) == Saved()
     assert (read(path).zoom, read(path).theme, read(path).font) == (1, None, None)
-    change(path, ports={"0-web": 20001})
-    change(path, colours={"0-web": "#3584e4"})
+    change(path, ports={"0-web@attic": 20001})
+    change(path, colours={"0-web@attic": "#3584e4"})
     change(path, zoom=1.33)
     change(path, theme="catppuccin_mocha")
     change(path, font="DejaVu Sans Mono 13")
-    change(path, recent=[Opened("0-web", "work/shop")])
+    change(path, recent=[Opened("0-web@attic", "work/shop")])
     change(path, boxes=[at("tower")])
-    change(path, ports={"0-web": 20001, "0-phone@tower": 20002})
-    change(path, colours={"0-web": "#3584e4", "0-phone@tower": None})
-    change(path, recent=[Opened("0-phone@tower", "work/app"), Opened("0-web", "work/shop")])
+    change(path, ports={"0-web@attic": 20001, "0-phone@tower": 20002})
+    change(path, colours={"0-web@attic": "#3584e4", "0-phone@tower": None})
+    change(path, recent=[Opened("0-phone@tower", "work/app"), Opened("0-web@attic", "work/shop")])
     assert read(path) == Saved(
         boxes=[at("tower")],
-        ports={"0-web": 20001, "0-phone@tower": 20002},
-        colours={"0-web": "#3584e4", "0-phone@tower": None},
+        ports={"0-web@attic": 20001, "0-phone@tower": 20002},
+        colours={"0-web@attic": "#3584e4", "0-phone@tower": None},
         zoom=1.33,
         theme="catppuccin_mocha",
         font="DejaVu Sans Mono 13",
-        recent=[Opened("0-phone@tower", "work/app"), Opened("0-web", "work/shop")],
+        recent=[Opened("0-phone@tower", "work/app"), Opened("0-web@attic", "work/shop")],
     )
+
+
+def test_the_vms_of_an_older_hordas_own_computer_are_localhosts(tmp_path):
+    """This computer was no box then, and its VMs' ids had none. They keep their colours, and their
+    ports, so their pages keep their layout, once `localhost` is added."""
+    path = tmp_path / "state.json"
+    path.write_text(
+        '{"boxes": [], "ports": {"0-web": 20001, "0-web@tower": 20002},'
+        ' "colours": {"0-web": null}, "recent": [{"vm": "0-web", "path": "work/shop"}]}'
+    )
+    saved = read(path)
+    assert saved.ports == {"0-web@localhost": 20001, "0-web@tower": 20002}
+    assert saved.colours == {"0-web@localhost": None}
+    assert saved.recent == [Opened("0-web@localhost", "work/shop")]
+
+
+def test_a_boxs_user_from_an_older_horda_is_left_out(tmp_path):
+    """Horda logs in as the Gateway's user, whoever it was before."""
+    path = tmp_path / "state.json"
+    path.write_text('{"boxes": ["dev@tower", "attic", "tower", "dev@cellar:8500"]}')
+    assert read(path).boxes == [at("tower"), at("attic"), at("cellar:8500")]
+
+
+def test_the_vms_of_a_box_that_had_a_user_or_capitals_keep_what_they_had(tmp_path):
+    path = tmp_path / "state.json"
+    path.write_text(
+        '{"boxes": ["dev@Tower", "tower"], "ports": {"0-web@dev@Tower": 20001},'
+        ' "colours": {"0-web@dev@Tower": "#3584e4", "0-app@dev@cellar:8500": null},'
+        ' "recent": [{"vm": "0-web@dev@Tower", "path": "shop"}, {"vm": "0-web@tower",'
+        ' "path": "shop"}, {"vm": "0-web@tower", "path": "app"}]}'
+    )
+    saved = read(path)
+    assert saved.boxes == [at("tower")]
+    assert saved.ports == {"0-web@tower": 20001}
+    assert saved.colours == {"0-web@tower": "#3584e4", "0-app@cellar:8500": None}
+    assert saved.recent == [Opened("0-web@tower", "shop"), Opened("0-web@tower", "app")]
+
+
+def test_what_is_kept_in_a_folder_for_each_vm_goes_to_its_id_of_now(tmp_path):
+    for name in ("0-web", "0-app@dev@Tower", "0-old", "0-old@localhost", "0-new@tower"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "was").write_text(name)
+    rename_older(tmp_path)
+    rename_older(tmp_path / "none")
+    assert {each.name: (each / "was").read_text() for each in tmp_path.iterdir()} == {
+        "0-web@localhost": "0-web",
+        "0-app@tower": "0-app@dev@Tower",
+        "0-old": "0-old",
+        "0-old@localhost": "0-old@localhost",
+        "0-new@tower": "0-new@tower",
+    }
 
 
 def test_each_read_without_a_file_gives_lists_of_its_own(tmp_path):
@@ -59,7 +110,7 @@ def test_a_recent_folders_digit_from_an_older_horda_is_left_out(tmp_path):
     """Alt and a digit went to a folder that Recent gave it, which the file kept beside it."""
     path = tmp_path / "state.json"
     path.write_text('{"boxes": [], "recent": [{"vm": "0-web", "path": "work/shop", "digit": 1}]}')
-    assert read(path).recent == [Opened("0-web", "work/shop")]
+    assert read(path).recent == [Opened("0-web@localhost", "work/shop")]
     change(path, zoom=1.1)
     assert '"digit"' not in path.read_text()
 
@@ -73,16 +124,6 @@ def test_remembers_what_a_project_opens_with(tmp_path):
     # One that only a later Horda knows.
     change(path, first_tab="telepathy")
     assert FirstTab(path).kind is Kind.IDE
-
-
-def test_remembers_whether_horda_connects_only_to_vms_whose_network_is_clean(tmp_path):
-    path = tmp_path / "state.json"
-    assert read(path).only_clean_networks is False
-    change(path, only_clean_networks=True)
-    change(path, boxes=[at("tower")])
-    assert read(path).only_clean_networks is True
-    change(path, only_clean_networks=False)
-    assert (read(path).only_clean_networks, read(path).boxes) == (False, [at("tower")])
 
 
 def test_remembers_whether_the_pages_are_drawn_with_the_gpu(tmp_path):
@@ -122,10 +163,12 @@ def test_remembers_whether_a_bell_shows_a_notification_and_a_critical_one(tmp_pa
     )
 
 
-@pytest.mark.parametrize("switch", ["arrows_move_tabs", "arrows_change_tabs"])
+@pytest.mark.parametrize(
+    "switch", ["arrows_move_tabs", "arrows_change_tabs", "only_clean_networks"]
+)
 def test_forgets_the_switches_that_are_gone(tmp_path, switch):
-    """Moving the tabs is gone, and Alt with the arrows changes them, without a switch: an older
-    Horda's switch for either is left behind."""
+    """Moving the tabs is gone, Alt with the arrows changes them without a switch, and each box's
+    Gateway decides about its networks: an older Horda's switch for any is left behind."""
     path = tmp_path / "state.json"
     path.write_text(f'{{"boxes": [], "{switch}": true}}')
     change(path, ctrl_tab_changes_tabs=True)
@@ -136,7 +179,7 @@ def test_reads_the_first_version_which_had_no_ports_colours_zoom_theme_font_nor_
     path = tmp_path / "state.json"
     path.write_text('{"boxes": ["tower"]}')
     assert read(path) == Saved(boxes=[at("tower")])
-    assert (read(path).only_clean_networks, read(path).pages_use_gpu) == (False, True)
+    assert read(path).pages_use_gpu is True
     assert (read(path).notify_of_bells, read(path).bell_notices_critical) == (True, False)
 
 
@@ -178,8 +221,6 @@ def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
         '{"boxes": [], "recent": [{"vm": "0-web"}]}',
         '{"boxes": [], "recent": [{"vm": "0-web", "path": 3}]}',
         '{"boxes": [], "recent": [{"vm": null, "path": "work/shop"}]}',
-        '{"boxes": [], "only_clean_networks": "yes"}',
-        '{"boxes": [], "only_clean_networks": 1}',
         '{"boxes": [], "pages_use_gpu": "no"}',
         '{"boxes": [], "pages_use_gpu": 0}',
         '{"boxes": [], "ctrl_tab_changes_tabs": "yes"}',

@@ -1,19 +1,19 @@
 """One VM in its box's list."""
 
 from collections.abc import Callable
-from functools import partial
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QColorDialog, QLabel, QMenu
 
-from horda import boxes, folders, process, shell, ssh
+from horda import folders, process, shell, ssh
 from horda.boxes import VM, State
 from horda.colours import Colours
-from horda.guard import Guard
+from horda.gateway import Keys
 from horda.state import StateError
 from horda.ui.dot import dot, ring
 from horda.ui.rows import Button, MenuButton, Row, Spinner, dim, label, tooltip
+from horda.way import Way
 
 RETRY_SECONDS = 2
 """How soon to ask again a VM that didn't answer; each further time waits twice as long."""
@@ -30,8 +30,8 @@ ICONS = {
 
 class VMRow(Row):
     """What the VM is doing, buttons to start it, to open a terminal in it and to shut it down,
-    and its colour, which the user may change. While it runs, the row knows its folders, if
-    `guard` lets Horda connect.
+    and its colour, which the user may change. While it runs, the row knows its folders, if the
+    Gateway lets Horda in.
 
     The state is a sign in front of the colour, as the box reported it last: a green ▶ for a VM
     that runs, a grey ■ or ⏸ for one that doesn't, whose name is dimmed too. The buttons say in
@@ -54,14 +54,14 @@ class VMRow(Row):
         self,
         vm: VM,
         colours: Colours,
-        guard: Guard,
+        keys: Keys,
         on_folders: Callable[[], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM], None],
     ) -> None:
         super().__init__(selectable=True)
         self.vm = vm
-        self._guard = guard
+        self._way = Way(vm, keys)
         self.listing: folders.Listing | None = None
         """The VM's folders, or None as long as it hasn't answered."""
         self.problem: str | None = None
@@ -154,28 +154,21 @@ class VMRow(Row):
         if self.vm.state is not State.RUNNING or self._asking or self._stopped:
             return
         self._asking = True
-        ssh.locate(self.vm, self._guard.only_clean, self._located, self._failed)
+        self._way.ask(folders.LIST_COMMAND, self._got_folders, most=folders.MOST_LISTED)
 
-    def _located(self, route: ssh.Route) -> None:
-        if self._stopped:
-            return
-        command = ssh.in_vm(self.vm, route, folders.LIST_COMMAND)
-        process.ask(command, partial(self._got_folders, route), most=folders.MOST_LISTED)
-
-    def _got_folders(self, route: ssh.Route, answer: process.Answer) -> None:
+    def _got_folders(self, answer: process.Answer) -> None:
         if self._stopped:
             return
         # What find listed is kept only if find itself failed in part. Any other failure, such as
         # ssh's 255 for a lost connection, may have cut the list short.
         partly = answer.status == folders.FIND_PARTLY and answer.output
         if answer.error is not None and not partly:
-            self._failed(ssh.advice_for_vm(self.vm, route, answer.error))
+            self._failed(answer.error)
             return
         self._asking = False
         if self.vm.state is State.RUNNING and not self._sessions_asked:
             self._sessions_asked = True
-            command = ssh.in_vm(self.vm, route, ssh.in_sh(shell.LIST_COMMAND))
-            process.ask(command, partial(self._got_sessions, route))
+            self._way.ask_sh(shell.LIST_COMMAND, self._got_sessions)
         if self.vm.state is State.RUNNING:
             self._retry_seconds = RETRY_SECONDS
             listing = folders.parse_listing(answer.output)
@@ -184,10 +177,10 @@ class VMRow(Row):
             if changed:
                 self._changed()
 
-    def _got_sessions(self, route: ssh.Route, answer: process.Answer) -> None:
+    def _got_sessions(self, answer: process.Answer) -> None:
         if self._stopped:
             return
-        problem = answer.error and ssh.advice_for_vm(self.vm, route, answer.error)
+        problem = answer.error
         if problem and answer.status in (ssh.FAILED, None):
             # Asked again with the folders, as for a VM that doesn't answer for a moment.
             self._sessions_asked = False
@@ -219,14 +212,14 @@ class VMRow(Row):
         self._starting = True
         self._start_problem = None
         self._describe()
-        process.ask(ssh.on_box(self.vm.box, boxes.start_command(self.vm)), self._started)
+        self._way.start(self._started)
 
-    def _started(self, answer: process.Answer) -> None:
+    def _started(self, problem: str | None) -> None:
         if self._stopped:
             return
-        if answer.error is not None:
+        if problem is not None:
             self._starting = False
-            self._start_problem = answer.error
+            self._start_problem = problem
             self._describe()
         # It worked, so the box's next report puts the row right, even one that says off as
         # before. Unless a report from while virsh started the VM said running, and did already.
@@ -239,16 +232,16 @@ class VMRow(Row):
         self._shutting_down = True
         self._shutdown_problem = None
         self._describe()
-        process.ask(ssh.on_box(self.vm.box, boxes.shutdown_command(self.vm)), self._asked_down)
+        self._way.shut_down(self._asked_down)
 
-    def _asked_down(self, answer: process.Answer) -> None:
+    def _asked_down(self, problem: str | None) -> None:
         if self._stopped:
             return
         # Again, for a VM that doesn't listen: the user may ask once more.
         self._asking_down = False
-        if answer.error is not None:
+        if problem is not None:
             self._shutting_down = False
-            self._shutdown_problem = answer.error
+            self._shutdown_problem = problem
         self._describe()
 
     def _choose_colour(self) -> None:

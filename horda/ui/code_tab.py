@@ -23,19 +23,19 @@ from PySide6.QtWebEngineCore import (
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
 
-from horda import boxes, opening, process, ssh
+from horda import opening
 from horda.apps import Apps, browse
 from horda.boxes import VM, State
 from horda.code_server import CodeServer, Settings, advice_for
 from horda.folders import Folder
 from horda.host import HOST
-from horda.master import Master
 from horda.opening import File
 from horda.sandbox import Problem
 from horda.ui.action_menu import written
 from horda.ui.banner import Banner
 from horda.ui.rows import Button, label
 from horda.ui.watch import follow_window
+from horda.way import Way
 
 OPEN_SECONDS = 5
 """How long after a key or a click in the tab its page may open a window, see D_links."""
@@ -71,7 +71,7 @@ class CodeTab(QWidget):
         self,
         folder: Folder,
         server: CodeServer,
-        master: Master,
+        way: Way,
         apps: Apps,
         profile: Callable[[], QWebEngineProfile],
         on_open: Callable[[Folder], None],
@@ -85,13 +85,12 @@ class CodeTab(QWidget):
         `on_unsandboxed` gets what the process of the tab's first page lacks of Chromium's
         sandbox, if anything, see horda.sandbox. `on_advice` gets what the user should change in
         code-server's settings, if anything, each time the tab logs in, see
-        code_server.advice_for. `apps` are the VM's, which the tab holds while it is open. `master`
-        is the connection that the VM's terminals share, over which the tab tells code-server to
-        open a file, see `open_file`."""
+        code_server.advice_for. `apps` are the VM's, which the tab holds while it is open. By
+        `way` the tab tells code-server to open a file, see `open_file`."""
         super().__init__()
         self.folder = folder
         self._server = server
-        self._master = master
+        self._way = way
         self._apps = apps
         self._let_go = apps.hold()
         self._profile = profile
@@ -202,7 +201,7 @@ class CodeTab(QWidget):
             if window is not None and window != self._before:
                 files, self._files = self._files, []
                 names = ", ".join(map(str, files))
-                opening.open_files(self._master, window, files, partial(self._not_opened, names))
+                opening.open_files(self._way, window, files, partial(self._not_opened, names))
             elif looks > 1:
                 again = partial(self._hand_over, page, looks - 1)
                 QTimer.singleShot(LOOK_SECONDS * 1000, self, again)
@@ -228,7 +227,7 @@ class CodeTab(QWidget):
         settings = self._server.settings
         assert settings is not None  # there since the first connection, and a page needs one
         folder = posixpath.join(settings.home, self.shown_folder()).rstrip("/") or "/"
-        opening.find_window(self._master, settings.home, folder, found, failed)
+        opening.find_window(self._way, settings.home, folder, found, failed)
 
     def zoom(self, level: float) -> None:
         """Zooms the page, 1 for 100 %: text, pictures and layout, as Ctrl+= in a browser."""
@@ -292,13 +291,13 @@ class CodeTab(QWidget):
     def _start_vm(self) -> None:
         vm = self.folder.vm
         self._say(f"Starting {vm.label}…")
-        process.ask(ssh.on_box(vm.box, boxes.start_command(vm)), self._started)
+        self._way.start(self._started)
 
-    def _started(self, answer: process.Answer) -> None:
+    def _started(self, problem: str | None) -> None:
         if self._ended:
             return  # the tab was closed meanwhile
-        if answer.error is not None:
-            self._failed(f"{self.folder.vm.label} didn't start: {answer.error}")
+        if problem is not None:
+            self._failed(f"{self.folder.vm.label} didn't start: {problem}")
             return
         self._starting = False
         self._booting = True

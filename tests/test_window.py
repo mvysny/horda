@@ -20,7 +20,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPalette
 from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QToolButton, QWidget
 
 from horda import sandbox, state
-from horda.boxes import LOCAL, VM, State, at
+from horda.boxes import VM, State, at
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen, local_port
 from horda.colours import PALETTE
 from horda.desktop_entry import CHECKOUT, entry
@@ -47,6 +47,7 @@ from tests.window import (
     label_of,
     labels,
     labels_in,
+    listeners,
     loaded,
     meters,
     new_box,
@@ -74,6 +75,7 @@ from tests.window import (
     tab_keys,
     tab_order,
     tabs,
+    takes_keys,
     tinge,
     tip,
     titles,
@@ -99,29 +101,23 @@ def test_tells_gnome_its_icon_through_a_desktop_entry_of_this_checkout(open_wind
     assert (entries / "local.HordaTest.desktop").read_text() == entry(CHECKOUT)
 
 
-def test_shows_the_vms_of_this_computer_and_of_other_boxes(boxes, open_window):
-    boxes.vm("local", "web", "work/shop")
+def test_shows_the_vms_of_every_box(boxes, open_window):
+    """This computer is one as any other."""
+    boxes.vm("localhost", "web", "work/shop")
     boxes.vm("tower", "phone", "work/camera", "music")
     boxes.vm("tower", "attic", state="off")
-    window = open_window("tower")
+    window = open_window("localhost", "tower")
     wait_until(
         lambda: (
             rows(window)
             == {"web": "Running · 2 folders", "attic": "Off", "phone": "Running · 3 folders"}
         )
     )
-    assert "This computer" in labels(window) and "tower" in labels(window)
-
-
-def test_without_virsh_this_computer_is_no_box(boxes, open_window):
-    boxes.vm("tower", "web")
-    window = open_window("tower")
-    wait_until(lambda: "web" in rows(window))
-    assert "This computer" not in labels(window)
+    assert "localhost" in labels(window) and "tower" in labels(window)
 
 
 def test_the_projects_stay_in_the_middle_as_wide_as_they_read_well(boxes, open_window):
-    boxes.vm("local", "web", "work/shop")
+    boxes.vm("tower", "web", "work/shop")
     window = open_window()
     wait_until(lambda: "web" in rows(window))
     # Room to spare, in one column.
@@ -159,15 +155,18 @@ def test_shows_which_vm_keeps_its_box_busy(boxes, open_window):
 
 
 def test_typing_finds_folders_in_all_vms(boxes, open_window, desktop):
-    boxes.vm("local", "web", "work/shop", "work/api", ".config/shop")
+    boxes.vm("attic", "web", "work/shop", "work/api", ".config/shop")
     boxes.vm("tower", "phone", "work/shopping")
-    window = open_window("tower")
+    window = open_window()
     wait_until(lambda: len([about for about in rows(window).values() if "folders" in about]) == 2)
     desktop.type("shp")
     wait_until(
         lambda: (
             rows(window)
-            == {"shop": "~/work/shop [web]", "shopping": "~/work/shopping [phone on tower]"}
+            == {
+                "shop": "~/work/shop [web on attic]",
+                "shopping": "~/work/shopping [phone on tower]",
+            }
         )
     )
     desktop.type("x")
@@ -177,7 +176,7 @@ def test_typing_finds_folders_in_all_vms(boxes, open_window, desktop):
 
 
 def test_escape_goes_back_from_the_matches_too(boxes, open_window, desktop):
-    boxes.vm("local", "web", "work/shop")
+    boxes.vm("tower", "web", "work/shop")
     window = open_window()
     wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
     desktop.type("shop")
@@ -195,8 +194,8 @@ def test_the_chosen_match_stays_chosen_while_the_vms_change(
     boxes, open_window, desktop, code_server, monkeypatch
 ):
     monkeypatch.setattr(vm_row, "RETRY_SECONDS", 0)  # a VM that doesn't answer is asked at once
-    code_server(boxes.vm("local", "web", "work/shop", "work/shed"))
-    phone = boxes.vm("local", "phone")
+    code_server(boxes.vm("tower", "web", "work/shop", "work/shed"))
+    phone = boxes.vm("tower", "phone")
     shutil.rmtree(phone / "home")
     window = open_window()
     wait_until(lambda: "Connection refused" in rows(window).get("phone", ""))
@@ -218,7 +217,7 @@ def test_the_chosen_match_stays_chosen_while_the_vms_change(
 
 
 def test_typing_notices_new_folders(boxes, open_window, desktop):
-    home = boxes.vm("local", "web", "work") / "home"
+    home = boxes.vm("tower", "web", "work") / "home"
     window = open_window()
     wait_until(lambda: rows(window) == {"web": "Running · 1 folder"})
     (home / "work" / "shop").mkdir()
@@ -316,18 +315,18 @@ def test_a_paused_vm_says_so_and_offers_nothing(boxes, open_window):
 def vm_id(vm: Path) -> str:
     """As VM.id has it."""
     uuid = (vm / "uuid").read_text().strip()
-    return uuid if vm.parent.name == "local" else f"{uuid}@{vm.parent.name}"
+    return f"{uuid}@{vm.parent.name}"
 
 
 def test_the_folders_opened_last_come_first(boxes, open_window, desktop, code_server):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     for name in ("shop", "api", "shop"):
         open_folder(window, desktop, name)
         wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
         desktop.press("Alt+Home")
     wait_until(lambda: list(rows(window))[:3] == ["shop", "api", "web"])
-    assert rows(window)["api"] == "~/work/api [web]"
+    assert rows(window)["api"] == "~/work/api [web on tower]"
     # Kept, and two keys away.
     close(window)
     window = open_window()
@@ -340,7 +339,7 @@ def test_the_folders_opened_last_come_first(boxes, open_window, desktop, code_se
 def test_down_goes_from_the_search_to_the_first_row_and_up_back(
     boxes, open_window, desktop, code_server, state_path
 ):
-    web = boxes.vm("local", "web", "work/shop", "work/shelf")
+    web = boxes.vm("tower", "web", "work/shop", "work/shelf")
     code_server(web)
     state.update(
         state_path, lambda saved: replace(saved, recent=[Opened(vm_id(web), "work/shelf")])
@@ -362,7 +361,7 @@ def test_down_goes_from_the_search_to_the_first_row_and_up_back(
 
 
 def test_the_boxes_go_beside_the_projects_in_a_wide_window(boxes, open_window, desktop, state_path):
-    web = boxes.vm("local", "web", "work/shop", "work/shelf")
+    web = boxes.vm("tower", "web", "work/shop", "work/shelf")
     state.update(
         state_path, lambda saved: replace(saved, recent=[Opened(vm_id(web), "work/shelf")])
     )
@@ -375,7 +374,9 @@ def test_the_boxes_go_beside_the_projects_in_a_wide_window(boxes, open_window, d
     wait_until(lambda: place("web").x() > place("shelf").x() + row(window, "shelf").width())
     # The matches take the place of the recent folders alone: the VMs stay in sight.
     desktop.type("shop")
-    wait_until(lambda: rows(window) == {"shop": "~/work/shop [web]", "web": "Running · 3 folders"})
+    wait_until(
+        lambda: rows(window) == {"shop": "~/work/shop [web on tower]", "web": "Running · 3 folders"}
+    )
     desktop.press("Escape")
     wait_until(lambda: "shelf" in rows(window))
     # Narrower, the boxes go below the projects.
@@ -393,7 +394,7 @@ def test_the_keys_go_through_the_projects_before_the_boxes_beside_them(
 ):
     """The first VM's row is higher up than the first recent folder's, which has the search above
     it: the keys still go down the projects first, as they read."""
-    web = boxes.vm("local", "web", "work/shop", "work/shelf")
+    web = boxes.vm("tower", "web", "work/shop", "work/shelf")
     state.update(
         state_path,
         lambda saved: replace(
@@ -408,13 +409,13 @@ def test_the_keys_go_through_the_projects_before_the_boxes_beside_them(
     desktop.press("Up")
     wait_until(lambda: focus() is row(window, "shelf"))
     desktop.press("Tab")
-    wait_until(lambda: focus() is row(window, "web"))
+    wait_until(lambda: focus() is button(window, "More for tower"))
     desktop.press("Shift+Tab")
     wait_until(lambda: focus() is row(window, "shelf"))
 
 
 def test_leaves_out_a_recent_folder_that_is_gone(boxes, open_window, state_path):
-    web = boxes.vm("local", "web", "work/shop")
+    web = boxes.vm("tower", "web", "work/shop")
     recent = [
         Opened(vm_id(web), "work/shop"),
         Opened(vm_id(web), "work/api"),
@@ -427,7 +428,7 @@ def test_leaves_out_a_recent_folder_that_is_gone(boxes, open_window, state_path)
 
 
 def test_keeps_a_recent_folder_inside_a_project(boxes, open_window, state_path):
-    web = boxes.vm("local", "web", "work/shop/.git", "work/shop/api")
+    web = boxes.vm("tower", "web", "work/shop/.git", "work/shop/api")
     state.update(
         state_path,
         lambda saved: replace(
@@ -454,7 +455,7 @@ def test_a_recent_folder_starts_its_vm_and_its_tab_waits_until_it_booted(
     desktop.press("Enter")
     # It once waited in vain in CI, which didn't say for what: a key, or the VM's start.
     wait_until(
-        lambda: "web on tower is booting up…\nit has no network address yet" in labels(window),
+        lambda: "web on tower is booting up…\nweb has no network address yet" in labels(window),
         instead=lambda: (titles(window), focus(), rows(window), labels(window)),
     )
     # Opened again while it boots, it is the same tab.
@@ -473,7 +474,7 @@ def test_a_recent_folder_starts_its_vm_and_its_tab_waits_until_it_booted(
 def test_says_why_the_vm_of_a_recent_folder_does_not_start(
     boxes, open_window, desktop, code_server, state_path
 ):
-    web = boxes.vm("local", "web", "work/shop", state="off")
+    web = boxes.vm("tower", "web", "work/shop", state="off")
     code_server(web)
     (web / "cannot-start").touch()
     state.update(state_path, lambda saved: replace(saved, recent=[Opened(vm_id(web), "work/shop")]))
@@ -481,16 +482,17 @@ def test_says_why_the_vm_of_a_recent_folder_does_not_start(
     wait_until(lambda: "shop" in rows(window))
     desktop.press("Tab")
     desktop.press("Enter")
-    wait_until(lambda: "web didn't start: error: Failed to start domain" in labels(window))
+    wait_until(lambda: "web on tower didn't start: error: Failed to start domain" in labels(window))
     (web / "cannot-start").unlink()
     button(window, "Try again").click()
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
 
 
 def test_says_when_it_can_not_keep_a_recent_folder(boxes, open_window, desktop, state_path):
-    boxes.vm("local", "web", "work/shop")
+    boxes.vm("tower", "web", "work/shop")
+    state.update(state_path, lambda saved: replace(saved, boxes=[at("tower")]))
     # Where the file is written before it replaces the old one.
-    state_path.with_suffix(".new").mkdir(parents=True)
+    state_path.with_suffix(".new").mkdir()
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: tabs(window))
@@ -500,7 +502,7 @@ def test_says_when_it_can_not_keep_a_recent_folder(boxes, open_window, desktop, 
 
 
 def test_delete_or_the_x_forgets_a_recent_folder_at_once(boxes, open_window, desktop, state_path):
-    web = boxes.vm("local", "web", "work/shop", "work/api", "work/docs")
+    web = boxes.vm("tower", "web", "work/shop", "work/api", "work/docs")
     shop, api, docs = (Opened(vm_id(web), f"work/{name}") for name in ("shop", "api", "docs"))
     state.update(state_path, lambda saved: replace(saved, recent=[shop, api, docs]))
     window = open_window()
@@ -547,9 +549,9 @@ def test_delete_or_the_x_forgets_a_recent_folder_at_once(boxes, open_window, des
 def test_the_recent_matches_come_first_and_not_again_after_them(
     boxes, open_window, desktop, code_server, state_path
 ):
-    web = boxes.vm("local", "web", "work/shop", "work/shelf")
+    web = boxes.vm("tower", "web", "work/shop", "work/shelf")
     code_server(web)
-    attic = boxes.vm("local", "attic", "work/shell", state="off")
+    attic = boxes.vm("tower", "attic", "work/shell", state="off")
     state.update(
         state_path,
         lambda saved: replace(
@@ -563,7 +565,7 @@ def test_the_recent_matches_come_first_and_not_again_after_them(
     wait_until(
         lambda: groups(window) == [("Recent", ["shelf", "shell"]), ("Other folders", ["shop"])]
     )
-    assert rows(window)["shell"] == "~/work/shell · off [attic]"
+    assert rows(window)["shell"] == "~/work/shell · off [attic on tower]"
 
     # Down goes on from the recent ones to the others; once they are laid out, as Horda goes by
     # where they are, and a hand is slower than the window.
@@ -598,18 +600,20 @@ def test_waits_for_a_vm_that_is_still_booting(boxes, open_window):
 
 
 def test_keeps_the_folders_of_a_vm_that_does_not_answer_for_a_moment(boxes, open_window, desktop):
-    home = boxes.vm("local", "web", "work/shop") / "home"
+    home = boxes.vm("tower", "web", "work/shop") / "home"
     window = open_window()
     wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
     home.rename(home.with_name("away"))
     desktop.type("shop")  # asks every VM again
-    wait_until(lambda: "web: ssh: connect to host" in labels(window))
+    wait_until(
+        lambda: "web on tower: web doesn't answer ssh: ssh: connect to host" in labels(window)
+    )
     desktop.press("Escape")
     wait_until(
         lambda: (
             rows(window)
             .get("web", "")
-            .startswith("Running · 2 folders, asked again in vain: ssh: connect to host")
+            .startswith("Running · 2 folders, asked again in vain: web doesn't answer ssh: ssh: ")
         )
     )
     desktop.type("shop")
@@ -617,7 +621,7 @@ def test_keeps_the_folders_of_a_vm_that_does_not_answer_for_a_moment(boxes, open
 
 
 def test_a_listing_cut_short_is_no_listing(boxes, open_window):
-    (boxes.vm("local", "web", "work/shop", "work/api") / "connection-lost").touch()
+    (boxes.vm("tower", "web", "work/shop", "work/api") / "connection-lost").touch()
     window = open_window()
     wait_until(lambda: "closed by remote host" in rows(window).get("web", ""))
     assert rows(window)["web"].startswith("Running · No folders yet: Connection to")
@@ -637,7 +641,7 @@ def test_enter_before_the_vms_answered_opens_the_folder_once_they_did(
 
 
 def test_finds_folders_behind_links(boxes, open_window, desktop):
-    vm = boxes.vm("local", "web", "work")
+    vm = boxes.vm("tower", "web", "work")
     (vm / "data" / "shop").mkdir(parents=True)
     # Out of the home, and a loop, which find complains about.
     (vm / "home" / "work" / "projects").symlink_to(vm / "data")
@@ -645,11 +649,11 @@ def test_finds_folders_behind_links(boxes, open_window, desktop):
     window = open_window()
     wait_until(lambda: rows(window) == {"web": "Running · 3 folders"})
     desktop.type("shop")
-    wait_until(lambda: rows(window) == {"shop": "~/work/projects/shop [web]"})
+    wait_until(lambda: rows(window) == {"shop": "~/work/projects/shop [web on tower]"})
 
 
 def test_projects_come_first_and_the_folders_inside_them_are_left_out(boxes, open_window, desktop):
-    boxes.vm("local", "web", "work/acme/billing/.git", "work/acme/billing/billing-core")
+    boxes.vm("tower", "web", "work/acme/billing/.git", "work/acme/billing/billing-core")
     window = open_window()
     wait_until(lambda: rows(window) == {"web": "Running · 3 folders"})
     desktop.type("acme")
@@ -657,35 +661,22 @@ def test_projects_come_first_and_the_folders_inside_them_are_left_out(boxes, ope
 
 
 def test_one_unreachable_vm_or_box_does_not_hide_the_others(boxes, open_window, desktop):
-    boxes.vm("local", "web", "work/shop")
-    shutil.rmtree(boxes.vm("local", "phone") / "home")
-    window = open_window("attic")
+    boxes.vm("tower", "web", "work/shop")
+    shutil.rmtree(boxes.vm("tower", "phone") / "home")
+    window = open_window("attic", "tower")
     wait_until(lambda: "Could not resolve hostname attic" in labels(window))
     wait_until(lambda: "Connection refused" in rows(window).get("phone", ""))
     wait_until(lambda: rows(window)["web"] == "Running · 2 folders")
     desktop.type("shop")
     wait_until(lambda: "shop" in rows(window))
     assert "attic: ssh: Could not resolve hostname attic" in labels(window)
-    assert "phone: ssh: connect to host" in labels(window)
+    assert "phone on tower: phone doesn't answer ssh: ssh: connect to host" in labels(window)
 
 
 def test_shows_what_virsh_complains_about(boxes, open_window):
     (boxes.box("tower") / "broken").touch()
     window = open_window("tower")
     wait_until(lambda: "error: failed to connect to the <hypervisor>" in labels(window))
-
-
-def test_adds_a_box_and_remembers_it(boxes, open_window, desktop, state_path):
-    boxes.vm("tower", "web", "work/shop")
-    window = open_window()
-    focus_new_box(window)
-    desktop.type("tower")
-    desktop.press("Enter")
-    wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
-    assert state.read(state_path).boxes == [at("tower")]
-    # The focus went back, so typing searches again.
-    desktop.type("shop")
-    wait_until(lambda: "shop" in rows(window))
 
 
 def test_refuses_a_box_it_can_not_add(boxes, open_window, desktop, state_path):
@@ -714,7 +705,7 @@ def test_two_fingers_scroll_projects_too(boxes, open_window, desktop):
     """Window._touchpad hands on a page's scroll alone: Qt would give one it sent on to the row
     under the pointer, never to the list around it."""
     for n in range(25):
-        boxes.vm("local", f"vm{n:02}")
+        boxes.vm("tower", f"vm{n:02}")
     window = open_window()
     wait_until(lambda: "vm24" in rows(window))
     scroll(window, desktop, row(window, "vm03"), 100)
@@ -723,7 +714,7 @@ def test_two_fingers_scroll_projects_too(boxes, open_window, desktop):
 
 def test_a_folder_name_is_never_markup(boxes, open_window, desktop, code_server):
     """Nor are the tooltips that name it: Qt shows one as markup if it starts like some."""
-    code_server(boxes.vm("local", "<i>web", "work/<b>bold & co"))
+    code_server(boxes.vm("tower", "<i>web", "work/<b>bold & co"))
     window = open_window()
     wait_until(lambda: "<i>web" in labels(window) and "2 folders" in labels(window))
     assert tip(button(window, "The colour of")) == "The colour of <i>web's tabs"
@@ -731,7 +722,7 @@ def test_a_folder_name_is_never_markup(boxes, open_window, desktop, code_server)
     wait_until(lambda: "<b>bold & co" in labels(window))
     desktop.press("Enter")
     wait_until(lambda: titles(window) == ["<b>bold & co"])
-    assert tip(tab(window, "<b>bold & co")) == "<i>web · ~/work/<b>bold & co"
+    assert tip(tab(window, "<b>bold & co")) == "<i>web on tower · ~/work/<b>bold & co"
     desktop.press("Alt+Home")
     wait_until(lambda: "<b>bold & co" in rows(window))
     forget = tip(button(window, "Forget <b>bold"))
@@ -746,9 +737,8 @@ def test_does_not_overwrite_a_state_it_can_not_read(open_window, state_path):
     assert state_path.read_text() == "<b>"
 
 
-@pytest.mark.parametrize("box", ["local", "tower"])
-def test_opens_a_folder_logged_in(boxes, open_window, desktop, code_server, box):
-    server = code_server(boxes.vm(box, "web", "work/shop & co"))
+def test_opens_a_folder_logged_in(boxes, open_window, desktop, code_server):
+    server = code_server(boxes.vm("tower", "web", "work/shop & co"))
     window = open_window("tower")
     # Enter comes long before the folders are found: it opens what was typed, when it is there.
     open_folder(window, desktop, "shop")
@@ -760,7 +750,7 @@ def test_opens_a_folder_logged_in(boxes, open_window, desktop, code_server, box)
 
 
 def test_opens_a_folder_without_a_password(boxes, open_window, desktop, code_server):
-    server = code_server(boxes.vm("local", "web", "work/shop"), password=None)
+    server = code_server(boxes.vm("tower", "web", "work/shop"), password=None)
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -771,7 +761,7 @@ def test_says_at_each_tab_whose_page_runs_without_the_sandbox(
     boxes, open_window, desktop, code_server, monkeypatch
 ):
     monkeypatch.delenv(sandbox.SKIP)  # which every other test sets, see conftest
-    code_server(boxes.vm("local", "web", "work/shop", "work/blog", "work/wiki"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/blog", "work/wiki"))
     window = open_window()
 
     def opened(name: str) -> None:
@@ -788,7 +778,8 @@ def test_says_at_each_tab_whose_page_runs_without_the_sandbox(
         assert toasts(window) == []
         return
     said = [
-        f"The page of web runs without Chromium's whole sandbox: its process {missing.lacks}."
+        "The page of web on tower runs without Chromium's whole sandbox: its process"
+        f" {missing.lacks}."
         " Should the VM break out of the page, it could reach your files. Horda's README says"
         " how to give pages the sandbox, under Install."
     ]
@@ -812,7 +803,7 @@ def test_says_at_each_tab_whose_page_runs_without_the_sandbox(
 
 
 def test_says_once_a_run_what_every_page_in_a_flatpak_lacks(boxes, open_window):
-    boxes.vm("local", "web")
+    boxes.vm("tower", "web")
     window = open_window()
     web = VM(at("tower"), "web", "1111", State.RUNNING)
     known = sandbox.judged(["network"], True, inside=True)
@@ -835,9 +826,9 @@ def test_says_once_a_run_what_every_page_in_a_flatpak_lacks(boxes, open_window):
 def test_says_once_for_each_vm_what_to_change_in_its_code_servers_settings(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"), address="0.0.0.0")
-    code_server(boxes.vm("local", "phone", "work/camera"))
-    code_server(boxes.vm("local", "attic", "work/diary"), port=8080)
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"), address="0.0.0.0")
+    code_server(boxes.vm("tower", "phone", "work/camera"))
+    code_server(boxes.vm("tower", "attic", "work/diary"), port=8080)
     window = open_window()
 
     def said(listens: str, change: str) -> str:
@@ -856,7 +847,7 @@ def test_says_once_for_each_vm_what_to_change_in_its_code_servers_settings(
         wait_until(lambda: page(window) == f"/home/work/{name}:", 10)
 
     open_next("shop")
-    exposed = "web listens on 0.0.0.0, so other VMs may reach it"
+    exposed = "web on tower listens on 0.0.0.0, so other VMs may reach it"
     assert toasts(window) == [said(exposed, "its address to 127.0.0.1")]
     # It stays until it is closed, and then the VM's next tab doesn't say it again.
     next(w for w in widgets(window) if isinstance(w, Toast)).findChild(QToolButton).click()
@@ -865,14 +856,14 @@ def test_says_once_for_each_vm_what_to_change_in_its_code_servers_settings(
     open_next("camera")  # at 127.0.0.1, and not at 8080
     assert toasts(window) == []
     open_next("diary")
-    crowded = "attic listens on port 8080, which many web apps want"
+    crowded = "attic on tower listens on port 8080, which many web apps want"
     assert toasts(window) == [said(crowded, "its port to another, such as 5000")]
 
 
 def test_a_command_in_a_toast_can_be_copied_and_then_the_page_has_the_keys_again(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop"), port=8080)
+    code_server(boxes.vm("tower", "web", "work/shop"), port=8080)
     window = open_window()
     wait_until(lambda: "web" in rows(window))
     open_folder(window, desktop, "shop")
@@ -892,7 +883,7 @@ def test_a_command_in_a_toast_can_be_copied_and_then_the_page_has_the_keys_again
 
 
 def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_server):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     for name in ("shop", "api"):
         open_folder(window, desktop, name)
@@ -905,7 +896,7 @@ def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_
     desktop.press("Alt+Right")
     wait_until(lambda: page(window) == "/home/work/api:")
     desktop.press("Alt+Left")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
     # A digit that no tab has changes nothing; Alt+0 is Projects, as Alt+Home is.
@@ -920,7 +911,7 @@ def test_keys_change_the_tab_even_from_a_page(boxes, open_window, desktop, code_
 def test_alt_0_puts_the_focus_in_the_search_wherever_it_was_in_projects(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop")
     # Left from the new box's hostname, where the tab view would give the focus back.
@@ -939,7 +930,7 @@ def test_alt_and_a_digit_show_the_tab_of_that_place_whose_digit_its_tab_shows(
 ):
     """Counted across the groups, Projects 0; a group's label shows none. A tab that closes gives
     its digit to the next."""
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
@@ -964,7 +955,7 @@ def test_the_tenth_tab_after_projects_and_those_after_it_show_no_digit(
     boxes, open_window, desktop, code_server
 ):
     names = ("ant", "bee", "cat", "dog", "eel", "fox", "gnu", "hen", "jay", "kea")
-    code_server(boxes.vm("local", "web", *(f"work/{name}" for name in names)))
+    code_server(boxes.vm("tower", "web", *(f"work/{name}" for name in names)))
     window = open_window()
     open_tabs(window, desktop, *names)
     wait_until(lambda: tab_keys(window) == [*(f"{digit}:" for digit in range(10)), ""])
@@ -975,7 +966,7 @@ def test_the_tenth_tab_after_projects_and_those_after_it_show_no_digit(
 def test_with_the_switch_ctrl_tab_changes_the_tabs_in_place_of_alt_and_the_arrows(
     boxes, open_window, desktop, code_server, state_path
 ):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     switch = preferences_switch(window, desktop, preferences.CTRL_TAB)
@@ -985,7 +976,7 @@ def test_with_the_switch_ctrl_tab_changes_the_tabs_in_place_of_alt_and_the_arrow
     desktop.press("Escape")
     preferences_closed(window)
     desktop.press("Alt+1")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
     desktop.press("Ctrl+Tab")
     wait_until(lambda: page(window) == "/home/work/api:")
     # Alt with the arrows is the page's again: a shell's words, code-server's split terminal.
@@ -1003,7 +994,7 @@ def test_with_the_switch_ctrl_tab_changes_the_tabs_in_place_of_alt_and_the_arrow
 def test_ctrl_tab_changes_the_tabs_also_when_the_switch_can_not_be_kept(
     boxes, open_window, desktop, code_server, state_path
 ):
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_tabs(window, desktop, "shop")
     state_path.with_suffix(".new").mkdir(parents=True)
@@ -1019,7 +1010,7 @@ def test_ctrl_tab_changes_the_tabs_also_when_the_switch_can_not_be_kept(
 def test_a_click_on_a_groups_label_shows_its_first_tab_and_again_the_next(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
@@ -1036,11 +1027,11 @@ def test_a_click_on_a_groups_label_shows_its_first_tab_and_again_the_next(
 def test_a_click_shows_a_tab_and_its_x_or_the_middle_button_closes_one(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api", "work/docs"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api", "work/docs"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api", "docs")
     click(window, desktop, tab(window, "api"))
-    wait_until(lambda: page(window) == "/home/work/api:")
+    wait_until(lambda: page(window) == "/home/work/api:" and takes_keys(window))
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/api:x")
     shop = tab(window, "shop")
@@ -1056,7 +1047,7 @@ def test_a_click_shows_a_tab_and_its_x_or_the_middle_button_closes_one(
 def test_ctrl_alt_w_closes_the_tab_that_is_shown_but_never_projects(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
@@ -1075,7 +1066,7 @@ def test_ctrl_alt_w_closes_the_tab_that_is_shown_but_never_projects(
 def test_closing_the_tab_shown_shows_another_of_its_project_and_with_its_last_the_tab_before(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
@@ -1096,7 +1087,7 @@ def test_the_tabs_follow_horda_in_the_title_bar_and_wrap_onto_more_rows_a_group_
     boxes, open_window, desktop, code_server
 ):
     names = ("shop-storefront", "billing-payments", "user-documentation")
-    code_server(boxes.vm("local", "web", *(f"work/{name}" for name in names)))
+    code_server(boxes.vm("tower", "web", *(f"work/{name}" for name in names)))
     window = open_window()
     for name in names:
         open_folder(window, desktop, name)
@@ -1128,7 +1119,7 @@ def test_the_tabs_follow_horda_in_the_title_bar_and_wrap_onto_more_rows_a_group_
 def test_other_keys_that_change_tabs_elsewhere_go_to_the_page(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -1159,8 +1150,8 @@ def test_other_keys_that_change_tabs_elsewhere_go_to_the_page(
 def test_a_tab_that_connects_in_the_background_leaves_the_keyboard_alone(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop"))
-    phone = boxes.vm("local", "phone", "work/camera")
+    code_server(boxes.vm("tower", "web", "work/shop"))
+    phone = boxes.vm("tower", "phone", "work/camera")
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -1176,18 +1167,21 @@ def test_a_tab_that_connects_in_the_background_leaves_the_keyboard_alone(
     wait_until(lambda: page(window) == "/home/work/shop:x")
 
 
-def test_a_page_asks_nobody_while_ssh_is_down(boxes, open_window, desktop, code_server):
+def test_a_page_asks_nobody_once_its_port_is_lost(boxes, open_window, desktop, code_server):
     """Another program could listen on the port then, and get the page's cookie."""
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     server = code_server(vm)
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    os.kill(int((vm / "forwarding").read_text()), signal.SIGKILL)
-    wait_until(lambda: "web: " in labels(window) and "Trying again" in labels(window), 10)
+    (listener,) = listeners()
+    os.kill(listener, signal.SIGKILL)
+    wait_until(lambda: "web on tower: " in labels(window) and "Trying again" in labels(window), 10)
     uuid = (vm / "uuid").read_text().strip()
-    with socket.create_server(("127.0.0.1", local_port(VM(LOCAL, uuid, "web", State.OFF)))) as it:
-        wait_until(lambda: "Address already in use" in labels(window), 10)
+    with socket.create_server(
+        ("127.0.0.1", local_port(VM(at("tower"), uuid, "web", State.OFF)))
+    ) as it:
+        wait_until(lambda: "on this computer is taken" in labels(window), 10)
         it.setblocking(False)
         with pytest.raises(BlockingIOError):
             it.accept()
@@ -1198,7 +1192,7 @@ def test_a_page_asks_nobody_while_ssh_is_down(boxes, open_window, desktop, code_
 
 
 def test_tries_again_after_a_crash(boxes, open_window, desktop, code_server):
-    server = code_server(boxes.vm("local", "web", "work/shop"))
+    server = code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -1258,7 +1252,7 @@ def test_each_vm_has_a_colour_of_its_own_on_its_groups(
     boxes, open_window, desktop, code_server, state_path
 ):
     for name in ("web", "phone"):
-        code_server(boxes.vm("local", name, f"work/{name}-app"))
+        code_server(boxes.vm("tower", name, f"work/{name}-app"))
     window = open_window()
     # In the order the VMs come, which is by name.
     wait_until(lambda: dots(window) == {"phone": PALETTE[0], "web": PALETTE[1]})
@@ -1284,7 +1278,10 @@ def test_each_vm_has_a_colour_of_its_own_on_its_groups(
     wait_until(
         lambda: (
             rows(window)
-            == {"phone-app": "~/work/phone-app [phone]", "web-app": "~/work/web-app [web]"}
+            == {
+                "phone-app": "~/work/phone-app [phone on tower]",
+                "web-app": "~/work/web-app [web on tower]",
+            }
         )
     )
     assert pills(window) == {"phone-app": PALETTE[0], "web-app": PALETTE[1]}
@@ -1293,7 +1290,7 @@ def test_each_vm_has_a_colour_of_its_own_on_its_groups(
 def test_the_user_changes_the_colour_of_a_vm_or_takes_it_away(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -1324,7 +1321,7 @@ def test_the_user_changes_the_colour_of_a_vm_or_takes_it_away(
 
 
 def test_a_vm_without_a_colour_gets_none_the_next_time(boxes, open_window, desktop):
-    boxes.vm("local", "web")
+    boxes.vm("tower", "web")
     window = open_window()
     wait_until(lambda: dots(window) == {"web": PALETTE[0]})
     pick_colour(window, desktop, "web", "No colour")
@@ -1335,9 +1332,10 @@ def test_a_vm_without_a_colour_gets_none_the_next_time(boxes, open_window, deskt
 
 
 def test_says_when_it_can_not_keep_a_colour(boxes, open_window, state_path):
-    boxes.vm("local", "web")
+    boxes.vm("tower", "web")
+    state.update(state_path, lambda saved: replace(saved, boxes=[at("tower")]))
     # Where the file is written before it replaces the old one.
-    state_path.with_suffix(".new").mkdir(parents=True)
+    state_path.with_suffix(".new").mkdir()
     window = open_window()
     wait_until(
         lambda: "Its colour is gone once Horda ends: [Errno 21]" in rows(window).get("web", "")
@@ -1348,8 +1346,8 @@ def test_says_when_it_can_not_keep_a_colour(boxes, open_window, state_path):
 def test_ctrl_plus_and_minus_zoom_every_page_and_the_zoom_is_kept(
     boxes, open_window, desktop, code_server, state_path
 ):
-    code_server(boxes.vm("local", "web", "work/shop"))
-    code_server(boxes.vm("local", "phone", "work/camera"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
+    code_server(boxes.vm("tower", "phone", "work/camera"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:" and zoom(window) == 1)
@@ -1387,15 +1385,16 @@ def test_ctrl_plus_and_minus_zoom_every_page_and_the_zoom_is_kept(
 
 
 def test_says_when_it_can_not_keep_the_zoom(boxes, open_window, desktop, state_path):
+    state.update(state_path, lambda saved: replace(saved, boxes=[at("tower")]))
     # Where the file is written before it replaces the old one.
-    state_path.with_suffix(".new").mkdir(parents=True)
+    state_path.with_suffix(".new").mkdir()
     window = open_window()
     desktop.press("Ctrl+=")
     wait_until(lambda: "Zoom 110 %, gone once Horda ends: [Errno 21]" in labels(window))
 
 
 def test_says_when_code_server_does_not_run(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm).stop()
     window = open_window()
     open_folder(window, desktop, "shop")
@@ -1409,7 +1408,7 @@ def test_says_when_code_server_does_not_run(boxes, open_window, desktop, code_se
 
 
 def test_a_new_tab_logs_in_with_a_changed_password(boxes, open_window, desktop, code_server):
-    server = code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    server = code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -1421,11 +1420,11 @@ def test_a_new_tab_logs_in_with_a_changed_password(boxes, open_window, desktop, 
 
 
 def two_uuids_with_the_same_port() -> tuple[str, str]:
-    """Of VMs on this computer."""
+    """Of VMs on `tower`."""
     seen: dict[int, str] = {}
     for i in itertools.count(1000):
         uuid = str(UUID(int=i))
-        port = local_port(VM(LOCAL, uuid, "", State.OFF))
+        port = local_port(VM(at("tower"), uuid, "", State.OFF))
         if port in seen:
             return seen[port], uuid
         seen[port] = uuid
@@ -1435,7 +1434,7 @@ def two_uuids_with_the_same_port() -> tuple[str, str]:
 def test_two_vms_whose_ports_would_be_the_same_get_ports_of_their_own(
     boxes, open_window, desktop, code_server, state_path
 ):
-    vms = [boxes.vm("local", name, f"work/{name}-app") for name in ("web", "phone")]
+    vms = [boxes.vm("tower", name, f"work/{name}-app") for name in ("web", "phone")]
     for vm, uuid in zip(vms, two_uuids_with_the_same_port(), strict=True):
         (vm / "uuid").write_text(f"{uuid}\n")
         code_server(vm)
@@ -1448,27 +1447,27 @@ def test_two_vms_whose_ports_would_be_the_same_get_ports_of_their_own(
 
 
 def test_says_when_there_is_no_code_server(boxes, open_window, desktop):
-    boxes.vm("local", "web", "work/shop")
+    boxes.vm("tower", "web", "work/shop")
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: "config.yaml: No such file or directory" in labels(window))
 
 
 def test_never_sends_the_password_to_another_program(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     server = code_server(vm)
     uuid = (vm / "uuid").read_text().strip()
-    with socket.create_server(("127.0.0.1", local_port(VM(LOCAL, uuid, "web", State.OFF)))):
+    with socket.create_server(("127.0.0.1", local_port(VM(at("tower"), uuid, "web", State.OFF)))):
         window = open_window()
         open_folder(window, desktop, "shop")
-        wait_until(lambda: "Address already in use" in labels(window))
+        wait_until(lambda: "on this computer is taken" in labels(window))
     assert server.logins == 0
     wait_until(lambda: page(window) == "/home/work/shop:", 10)
 
 
 @pytest.mark.parametrize("by", ["key", "click"])
 def test_a_link_opens_in_the_normal_browser(boxes, open_window, desktop, code_server, by):
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -1487,10 +1486,10 @@ def test_a_link_opens_also_when_the_page_asks_a_moment_after_the_key(
     boxes, open_window, desktop, code_server
 ):
     # As for a link in Claude Code's chat: VS Code opens it once the extension in the VM asked.
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
     desktop.type("e")
     opened = boxes.root / "opened"
     wait_until(opened.exists)
@@ -1498,17 +1497,17 @@ def test_a_link_opens_also_when_the_page_asks_a_moment_after_the_key(
 
 
 def test_a_page_opens_no_window_by_itself(boxes, open_window, desktop, code_server):
-    code_server(boxes.vm("local", "web", "work/pushy"))
+    code_server(boxes.vm("tower", "web", "work/pushy"))
     window = open_window()
     open_folder(window, desktop, "pushy")
     wait_until(lambda: page(window) == "/home/work/pushy:refused")
 
 
 def test_a_page_opens_no_window_long_after_the_key(boxes, open_window, desktop, code_server):
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
     desktop.type("s")
     wait_until(lambda: page(window) == "/home/work/shop:refused", 10)
     assert not (boxes.root / "opened").exists()
@@ -1517,11 +1516,11 @@ def test_a_page_opens_no_window_long_after_the_key(boxes, open_window, desktop, 
 def test_a_folder_that_the_page_opens_gets_a_tab_after_the_page(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
     desktop.type("w")
     wait_until(lambda: page(window) == "/home/work/shop-wt:")
     # In a group of its own, which came last.
@@ -1534,12 +1533,12 @@ def test_a_worktree_inside_a_project_gets_a_group_right_after_the_projects(
     boxes, open_window, desktop, code_server
 ):
     """Its label names the project, and the worktree under it, as code-server opens it."""
-    vm = boxes.vm("local", "web", "work/shop/.git", "work/api/.git", "work/shop/.claude/worktrees")
+    vm = boxes.vm("tower", "web", "work/shop/.git", "work/api/.git", "work/shop/.claude/worktrees")
     code_server(vm)
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
     desktop.type("t")
     wait_until(lambda: page(window) == "/home/work/shop/.claude/worktrees/fix:")
     wait_until(lambda: bands(window) == ["shop | IDE", "shop/fix | [IDE]", "api | IDE"])
@@ -1562,7 +1561,7 @@ def test_a_worktree_inside_a_project_gets_a_group_right_after_the_projects(
 def test_the_title_bar_fades_while_another_window_has_the_focus(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop", "work/api"))
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     # On Projects, so that neither group's tab is shown.
@@ -1592,10 +1591,10 @@ def test_an_app_opens_in_the_normal_browser_at_a_port_of_horda_s_own(
 ):
     # As VS Code opens a link to localhost:<port>: at code-server's /proxy/<port>/, whose cookie the
     # normal browser doesn't have. See D_app_ports.
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
     desktop.type("p")
     opened = boxes.root / "opened"
     wait_until(opened.exists)
@@ -1619,7 +1618,7 @@ def test_an_app_opens_in_the_normal_browser_at_a_port_of_horda_s_own(
 
 
 def test_says_why_an_app_does_not_open(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     server = code_server(vm)
     window = open_window()
     open_folder(window, desktop, "shop")
@@ -1627,25 +1626,25 @@ def test_says_why_an_app_does_not_open(boxes, open_window, desktop, code_server)
     # The page's own connection stays; the app's is a new one.
     (vm / "refuses-login").touch()
     desktop.type("p")
-    said = f"The app at port {server.port} of web didn't open: web: Permission denied"
+    said = f"The app at port {server.port} of web on tower didn't open: web doesn't let this box in"
     wait_until(lambda: said in labels(window))
     assert not (boxes.root / "opened").exists()
 
 
 def test_a_folder_outside_the_home_gets_no_tab(boxes, open_window, desktop, code_server):
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
     desktop.type("r")
-    wait_until(lambda: "in the home of web only, not /" in labels(window))
+    wait_until(lambda: "in the home of web on tower only, not /" in labels(window))
     assert titles(window) == ["shop"]
     assert not (boxes.root / "opened").exists()
 
 
 @pytest.mark.parametrize("key", ["d", "f"], ids=["download", "link"])
 def test_a_page_can_not_put_files_on_this_computer(boxes, open_window, desktop, code_server, key):
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -1660,7 +1659,7 @@ def test_a_page_reads_twenty_pixels_of_touchpad_as_twenty_pixels(
     boxes, open_window, desktop, code_server
 ):
     """Qt WebEngine on Wayland would read 20 px as two clicks, see Window._touchpad."""
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -1678,20 +1677,19 @@ def test_a_page_reads_twenty_pixels_of_touchpad_as_twenty_pixels(
     assert wheeled(window) == pytest.approx(-1 - 40 / 120), wheeled(window)
 
 
-def test_closing_the_last_tab_of_a_vm_ends_its_page_and_its_ssh(
+def test_closing_the_last_tab_of_a_vm_ends_its_page_and_its_port(
     boxes, open_window, desktop, code_server
 ):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
-    ssh = Path("/proc", (vm / "forwarding").read_text().strip())
-    assert ssh.exists()
+    assert listeners()
     assert web_processes()
     button(window, "Close Tab").click()
     wait_until(lambda: "web" in rows(window))
-    wait_until(lambda: not ssh.exists())
+    wait_until(lambda: not listeners())
     wait_until(lambda: not web_processes())
 
 
@@ -1699,93 +1697,14 @@ def test_an_unknown_key_of_a_box_is_refused_with_advice(boxes, open_window):
     boxes.vm("tower", "web")
     (boxes.box("tower") / "unknown-key").touch()
     window = open_window("tower")
-    wait_until(lambda: "Host key verification failed" in labels(window))
-    assert "accept it, once, in a terminal: ssh tower" in labels(window)
-
-
-@pytest.mark.parametrize("only_clean", [False, True])
-@pytest.mark.parametrize("filtered", [False, True])
-def test_a_vm_is_reached_at_the_address_of_its_filter_not_of_its_lease(
-    boxes, open_window, state_path, only_clean, filtered
-):
-    """`phone` answered DHCP for `web`, whose lease has `phone`'s address now. Without the
-    filters, and the switch off, Horda goes there: what the switch off gives up, see D_vm_keys."""
-    web = boxes.vm("local", "web", "work/shop")
-    phone = boxes.vm("local", "phone", "work/app", "work/game")
-    (web / "lease").write_text((phone / "address").read_text())
-    if filtered:
-        boxes.filter(web)
-        boxes.filter(phone)
-    state.update(state_path, lambda saved: replace(saved, only_clean_networks=only_clean))
-    window = open_window()
-    if filtered:
-        reached = {"web": "Running · 2 folders", "phone": "Running · 3 folders"}
-        wait_until(lambda: rows(window) == reached)
-    elif only_clean:
-        wait_until(lambda: "Horda doesn't connect" in rows(window).get("web", ""))
-    else:
-        wait_until(
-            lambda: rows(window) == {"web": "Running · 3 folders", "phone": "Running · 3 folders"}
-        )
-
-
-def test_with_the_switch_on_a_vm_that_another_could_pose_as_is_refused_until_it_is_not(
-    boxes, open_window, state_path
-):
-    web = boxes.vm("tower", "web", "work/shop")
-    boxes.filter(web)
-    phone = boxes.vm("tower", "phone", "work/app")
-    boxes.filter(phone, [])
-    boxes.bridge_port("tower", "enp3s0")
-    state.update(state_path, lambda saved: replace(saved, only_clean_networks=True))
-    window = open_window("tower")
-    wait_until(lambda: "Horda doesn't connect" in rows(window).get("web", ""))
-    assert rows(window)["web"] == (
-        "Running · No folders yet: Horda doesn't connect, as another VM could pose as it: phone's"
-        " clean-traffic filter has no IP; the port enp3s0 has no clean-traffic filter. virtui's"
-        " health check gives every VM a clean-traffic filter with an IP; or the preferences let"
-        " Horda connect all the same"
-    )
-    boxes.filter(phone)
-    (boxes.box("tower") / "bridge-ports").unlink()
-    reached = {"web": "Running · 2 folders", "phone": "Running · 2 folders"}
-    wait_until(lambda: rows(window) == reached, 15)
-
-
-def test_the_switch_in_the_preferences_counts_from_the_next_connection_and_is_kept(
-    boxes, open_window, desktop, state_path
-):
-    boxes.vm("local", "web", "work/shop")
-    window = open_window()
-    wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
-    switch = preferences_switch(window, desktop)
-    assert not switch.isChecked()
-    desktop.press(" ")
-    wait_until(lambda: state.read(state_path).only_clean_networks)
-    desktop.press("Escape")
-    preferences_closed(window)
-    # The connection that the row made stays; Horda's next one is refused.
-    assert rows(window) == {"web": "Running · 2 folders"}
-    close(window)
-    window = open_window()
-    wait_until(lambda: "web has no clean-traffic filter" in rows(window).get("web", ""))
-    assert preferences_switch(window, desktop).isChecked()
-
-
-def test_says_when_it_can_not_keep_the_switch(boxes, open_window, desktop, state_path):
-    # Where the file is written before it replaces the old one.
-    state_path.with_suffix(".new").mkdir(parents=True)
-    window = open_window()
-    preferences_switch(window, desktop)
-    desktop.press(" ")
-    wait_until(lambda: "This is gone once Horda ends: [Errno 21]" in labels(window))
+    wait_until(lambda: "Horda doesn't know tower's key yet: forget the box" in labels(window))
 
 
 def test_the_gpu_switch_counts_from_the_next_start_and_is_kept(
     boxes, open_window, desktop, code_server, state_path
 ):
     """Chromium takes it as a switch when Horda starts, for all the pages of the run."""
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     assert Gpu(state_path).flags() == []
     switch = preferences_switch(window, desktop, preferences.GPU)
@@ -1797,7 +1716,7 @@ def test_the_gpu_switch_counts_from_the_next_start_and_is_kept(
     assert Gpu(state_path).flags() == ["--disable-gpu"]
     # The pages of this run are as they were, and work.
     open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window))
     desktop.press("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
     close(window)
@@ -1831,7 +1750,7 @@ def test_a_bug_that_nothing_caught_shows_in_a_toast_one_at_a_time(boxes, open_wi
 
 
 def preferences_switch(
-    window: Window, desktop: Desktop, title: str = preferences.ONLY_CLEAN
+    window: Window, desktop: Desktop, title: str = preferences.QTERMWIDGET
 ) -> QCheckBox:
     """Opens the preferences from Projects, with the keys, goes to their General tab, after the
     Terminal one, and puts the focus on the switch with that title there."""
@@ -1842,7 +1761,7 @@ def preferences_switch(
     assert dialog is not None
     wait_until(lambda: dialog.isActiveWindow() and dialog.isAncestorOf(focus() or window))
     desktop.press("Ctrl+Tab")
-    wait_until(lambda: shown_switch(window, preferences.ONLY_CLEAN) is not None)
+    wait_until(lambda: shown_switch(window, preferences.QTERMWIDGET) is not None)
     switch = shown_switch(window, title)
     assert switch is not None
     switch.setFocus()
@@ -1855,3 +1774,19 @@ def shown_switch(window: Window, title: str) -> QCheckBox | None:
     dialog = preferences_dialog(window)
     shown = widgets(dialog) if dialog is not None else iter(())
     return next((w for w in shown if isinstance(w, QCheckBox) and w.text() == title), None)
+
+
+def test_a_page_keeps_its_profile_from_an_older_horda(
+    boxes, open_window, desktop, code_server, state_path
+):
+    """Whose own computer was no box, so its VMs' ids had none."""
+    vm = boxes.vm("localhost", "web", "work/shop")
+    code_server(vm)
+    uuid = (vm / "uuid").read_text().strip()
+    older = state_path.parent / "web-qt" / uuid
+    older.mkdir(parents=True)
+    (older / "was").touch()
+    window = open_window("localhost")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    assert (older.with_name(f"{uuid}@localhost") / "was").exists() and not older.exists()

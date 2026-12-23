@@ -68,7 +68,7 @@ def enter(desktop: Desktop, command: str) -> None:
 def test_types_prints_copies_and_pastes_and_its_end_closes_the_tab(
     boxes, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("local", "web", "work/shop"))
+    code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window(qtermwidget=True)
     shown = open_shell(window, desktop)
     # Backspace takes a character back, as ^? does: qtermwidget's own keys would send ^H.
@@ -95,7 +95,7 @@ def test_a_drag_with_ctrl_and_shift_copies_a_rectangle_without_its_margins(
     """As in Horda's own terminal, where qtermwidget's own rectangle takes Ctrl+Alt+Shift, and
     Ctrl+Shift copies its lines as one; and its copy would keep the spaces at the lines' ends
     (R_qtermwidget). See D_rectangle_copy."""
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     (vm / "home/work/shop/block.txt").write_text(BLOCK)
     code_server(vm)
     window = open_window(qtermwidget=True)
@@ -109,7 +109,7 @@ def test_a_drag_with_ctrl_and_shift_copies_a_rectangle_without_its_margins(
 def test_the_title_goes_in_the_tab_as_text_and_a_bell_marks_it(
     boxes, open_window, desktop, code_server
 ):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window(qtermwidget=True)
     open_shell(window, desktop)
@@ -131,7 +131,7 @@ def test_the_tab_shows_what_the_program_says_it_does_and_qtermwidget_draws_none_
     boxes, open_window, desktop, code_server
 ):
     """OSC 7501, which Horda reads out of the bytes, as qtermwidget keeps nothing of it."""
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window(qtermwidget=True)
     open_shell(window, desktop)
@@ -155,7 +155,7 @@ def test_the_pointer_says_what_a_click_does_and_a_shift_click_opens_a_link(
     # As in TerminalView: an arrow while tmux takes the mouse, an I-beam with Shift held, and a
     # hand over a link, which a click then opens; qtermwidget shows no hand of its own. See
     # D_terminal_links.
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     (vm / "home/work/shop/links.txt").write_text("Docs at https://example.com/docs\n")
     code_server(vm)
     window = open_window(qtermwidget=True)
@@ -176,7 +176,7 @@ def test_the_pointer_says_what_a_click_does_and_a_shift_click_opens_a_link(
 
 
 def test_lazygit_runs_in_it_and_q_closes_it(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("local", "web", "work/shop", lazygit=True)
+    vm = boxes.vm("tower", "web", "work/shop", lazygit=True)
     code_server(vm)
     window = open_window(qtermwidget=True)
     open_folder(window, desktop, "shop")
@@ -212,7 +212,7 @@ def click(desktop: Desktop, shift: bool = False) -> None:
 def test_shift_click_opens_a_link_in_the_normal_browser(boxes, open_window, desktop, code_server):
     # As in Horda's own terminal, on the release: Shift as the press had it, which on Wayland Qt
     # may not know of otherwise (R_headless_keys). See D_terminal_links.
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     (vm / "home/work/shop/links.txt").write_text("Docs at https://example.com/docs?a=1&b=2.\n")
     code_server(vm)
     window = open_window(qtermwidget=True)
@@ -243,7 +243,7 @@ def test_a_link_that_a_program_set_spells_its_address_out_before_it_opens(
 ):
     """As in Horda's own terminal. qtermwidget 2.3.0, Ubuntu's, has no links that programs set:
     it shows their text alone, and a click on it asks nothing (R_qtermwidget)."""
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     (vm / "home/work/shop/set-links.txt").write_text(SET_LINKS)
     code_server(vm)
     window = open_window(qtermwidget=True)

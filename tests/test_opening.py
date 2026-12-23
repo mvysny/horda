@@ -118,7 +118,7 @@ def shift_click_at(window: Window, desktop: Desktop, text: str) -> None:
 def test_shift_click_on_a_path_opens_the_file_in_the_ide_tab_and_shows_it(
     boxes, open_window, desktop, code_server, picture
 ):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     (vm / "home/work/shop/a.py").touch()
     server = code_server(vm)
     window = open_window()
@@ -142,7 +142,7 @@ def test_shift_click_on_a_path_opens_the_file_in_the_ide_tab_and_shows_it(
 def test_a_relative_path_opens_from_the_folder_that_the_shell_is_in_or_the_project(
     boxes, open_window, desktop, code_server
 ):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     shop = vm / "home/work/shop"
     (shop / "src").mkdir()
     (shop / "src/inner.py").touch()
@@ -155,7 +155,7 @@ def test_a_relative_path_opens_from_the_folder_that_the_shell_is_in_or_the_proje
     enter(desktop, "cd src")
     show(window, desktop, vm, "Update(README.md)", "inner.py:7", "gone/or.py")
     shift_click_at(window, desktop, "gone/or")
-    wait_until(lambda: "There is no file gone/or.py in web" in toasts(window))
+    wait_until(lambda: "There is no file gone/or.py in web on tower" in toasts(window))
     shift_click_at(window, desktop, "inner.py")
     wait_until(lambda: page(window) == f"/home/work/shop:<{shop}/src/inner.py:7>")
     desktop.press("Alt+2")
@@ -165,14 +165,14 @@ def test_a_relative_path_opens_from_the_folder_that_the_shell_is_in_or_the_proje
 
 
 def test_says_that_there_is_no_such_file_and_stays(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
     new_terminal(window, desktop)
     show(window, desktop, vm, "/srv/gone.png")
     shift_click_at(window, desktop, "gone.png")
-    wait_until(lambda: "There is no file /srv/gone.png in web" in toasts(window))
+    wait_until(lambda: "There is no file /srv/gone.png in web on tower" in toasts(window))
     assert tab_order(window) == ["Projects", "shop", "[>_ shop]"]
 
 
@@ -180,7 +180,7 @@ def test_a_path_that_wrapped_after_a_margin_opens_from_either_line(
     boxes, open_window, desktop, code_server
 ):
     # As Claude Code wraps one that is longer than its line; only the VM knows that it is one path.
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -205,7 +205,7 @@ def test_opens_in_the_worktrees_window_also_when_the_projects_came_later(
     boxes, open_window, desktop, code_server, picture
 ):
     # code-server then names the project's window for the worktree's folder, which is inside it.
-    vm = boxes.vm("local", "web", "work/shop", "work/shop/.claude/worktrees/fix")
+    vm = boxes.vm("tower", "web", "work/shop", "work/shop/.claude/worktrees/fix")
     server = code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -238,7 +238,7 @@ def test_opens_the_ide_tab_first_if_it_was_closed_and_not_in_the_window_that_it_
     boxes, open_window, desktop, code_server, picture
 ):
     # code-server keeps the window of a page that is gone for hours, and takes a file for it.
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     server = code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -255,7 +255,7 @@ def test_opens_the_ide_tab_first_if_it_was_closed_and_not_in_the_window_that_it_
 
 
 def test_says_what_the_vm_lacks_to_open_a_file(boxes, open_window, desktop, code_server, picture):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -263,7 +263,7 @@ def test_says_what_the_vm_lacks_to_open_a_file(boxes, open_window, desktop, code
     show(window, desktop, vm, picture)
     (boxes.bin / "curl").unlink()
     shift_click_at(window, desktop, "pic.png")
-    wait_until(lambda: f"code-server in web didn't open {picture}: " in labels(window))
+    wait_until(lambda: f"code-server in web on tower didn't open {picture}: " in labels(window))
     assert "curl" in labels(window)
     assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
 
@@ -271,7 +271,7 @@ def test_says_what_the_vm_lacks_to_open_a_file(boxes, open_window, desktop, code
 def test_a_link_that_a_program_set_to_a_file_opens_it_in_the_ide_tab(
     boxes, open_window, desktop, code_server, picture
 ):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     said = f"\x1b]8;;file://{picture}\x1b\\the picture\x1b]8;;\x1b\\ here\n"
     (vm / "home/work/shop/said").write_text(said)
     code_server(vm)
@@ -289,7 +289,7 @@ def test_a_link_that_a_program_set_to_a_file_opens_it_in_the_ide_tab(
 def test_a_path_in_qtermwidget_opens_as_in_hordas_own_terminal(
     boxes, open_window, desktop, code_server, picture
 ):
-    vm = boxes.vm("local", "web", "work/shop")
+    vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window(qtermwidget=True)
     open_shop(window, desktop)

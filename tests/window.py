@@ -3,6 +3,7 @@
 import contextlib
 import http.client
 import os
+import sys
 import time
 from collections import Counter
 from collections.abc import Iterator
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from horda import process
 from horda.shell import Program
 from horda.ui.action_menu import ActionMenu
 from horda.ui.code_tab import CodeTab
@@ -459,6 +461,18 @@ def loaded(window: Window) -> bool:
     return web is not None and not web.page().isLoading()
 
 
+def takes_keys(window: Window) -> bool:
+    """Whether the page that is shown takes what is typed: on a busy computer that is some time
+    after it has loaded. See tests.code_server.PAGE."""
+    return loaded(window) and _ask_pages(window, "drawn") == [True]
+
+
+def listeners() -> list[int]:
+    """The programs that listen here for a port in a VM, see horda/listen.py."""
+    running = [each for each in process._running if each.program() == sys.executable]
+    return [each.processId() for each in running]
+
+
 def page_process(window: Window) -> int:
     """The pid of the process that runs the page that is shown; 0 while there is none."""
     web = _web(window)
@@ -495,7 +509,10 @@ def terminal(window: Window) -> str:
 
 
 def open_menu(window: Window, desktop: Desktop) -> None:
-    """Alt+T, held until the menu is open, as a hand holds it; see Desktop.press."""
+    """Alt+T, held until the menu is open, as a hand holds it; see Desktop.press. Not over a page
+    that still loads, where the window may not get the keyboard back: see "Flakes" in
+    design/testing.md."""
+    wait_until(lambda: _web(window) is None or loaded(window), 10)
     desktop.press("Alt+t", until=lambda: menu(window))
 
 

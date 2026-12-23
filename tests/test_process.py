@@ -1,13 +1,10 @@
 """The one that goes on printing: it has to end when Horda does."""
 
 import os
-import subprocess
 import sys
 from pathlib import Path
 
 from horda import process
-from horda.boxes import LOCAL, REPORT_COMMAND, parse_report
-from horda.ssh import on_box
 from tests.desktop import wait_until
 
 
@@ -83,21 +80,6 @@ def test_keeps_the_end_of_what_a_program_says():
     process.ask([sys.executable, "-c", says], answers.append)
     wait_until(lambda: answers)
     assert answers[0].error.endswith("x why") and len(answers[0].error) <= 65536
-
-
-def test_this_computer_reports_until_nobody_listens():
-    # As Python does to its children's children when Horda is killed: a write fails, no signal.
-    ignoring = "import signal, os, sys; signal.signal(signal.SIGPIPE, signal.SIG_IGN); "
-    argv = [sys.executable, "-c", f"{ignoring}os.execvp(sys.argv[1], sys.argv[1:])"]
-    box = subprocess.Popen(
-        [*argv, *on_box(LOCAL, REPORT_COMMAND)],
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-    )  # fmt: skip
-    assert box.stdout.readline() == "report\n"
-    lines = list(iter(box.stdout.readline, "end\n"))
-    assert parse_report(LOCAL, lines).memory_used > 0
-    box.stdout.close()
-    box.wait(timeout=10)
 
 
 def test_a_program_gets_the_usual_signals_and_none_of_hordas_files():

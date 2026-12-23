@@ -13,11 +13,10 @@ from PySide6.QtCore import QTimer, Signal, SignalInstance
 from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from horda import boxes, links, opening, process, shell, ssh
+from horda import links, opening, process, shell, ssh
 from horda.apps import Apps, browse
 from horda.boxes import VM, State
 from horda.host import HOST
-from horda.master import Master
 from horda.terminal import Status
 from horda.themes import Theme
 from horda.ui.ask_to_end import ask_to_end
@@ -25,6 +24,7 @@ from horda.ui.banner import Banner
 from horda.ui.qterm_view import QTermView
 from horda.ui.terminal_view import TerminalView
 from horda.ui.tint import symbolic
+from horda.way import Way
 
 RETRY_SECONDS = (0, 1, 2, 5, 10, 30)
 """How long a terminal that lost its connection waits before each try to connect again; the last
@@ -116,8 +116,7 @@ class TerminalTab(QWidget):
     the session that the VM listed, `listed`, which started in `folder`. With a `program`, the new
     session runs lazygit or Claude Code there instead of the shell, see D_lazygit and D_claude. A
     new session keeps `group`, the folder of the group of tabs it opens in, see shell.create. It
-    goes through `master`, the connection to the VM that its terminals share, which the tab holds
-    while it is open, as it does the VM's `apps`.
+    goes there by `way`, and the tab holds the VM's `apps` while it is open.
 
     What is typed before the first connection's ssh runs waits for it in the terminal's pty.
 
@@ -156,7 +155,7 @@ class TerminalTab(QWidget):
         self,
         vm: VM,
         folder: str,
-        master: Master,
+        way: Way,
         apps: Apps,
         follow: str | None = None,
         listed: shell.Session | None = None,
@@ -171,7 +170,7 @@ class TerminalTab(QWidget):
         self._booting = False
         """The tab started the VM, which hasn't answered since."""
         self._group = group
-        self._master = master
+        self._way = way
         self._apps = apps
         self.folder = folder
         """Where the shell started, as the VM said: below the home folder, or from the root if it
@@ -231,7 +230,6 @@ class TerminalTab(QWidget):
         # Also when coming back from another tab.
         self.setFocusProxy(view)
 
-        self._let_go = master.hold()
         self._let_apps_go = apps.hold()
         self._unwatch = HOST.watch_wake(self._woken)
         if vm.state is not State.OFF:
@@ -336,18 +334,10 @@ class TerminalTab(QWidget):
         self._unwatch()
         self._unwatch = lambda: None
         self._terminal.stop()
-        # After ssh: the last terminal ends the VM's master, which would end ssh as a lost one.
-        self._let_go()
-        self._let_go = lambda: None
         self._let_apps_go()
         event.accept()
 
     def _end(self, whatever_runs: bool, done: Callable[[bool], None]) -> None:
-        def located(route: ssh.Route, socket: str | None) -> None:
-            ending = ssh.in_sh(shell.end(self._session, whatever_runs))
-            command = ssh.in_vm(self.vm, route, ending, via=socket)
-            process.ask(command, answered, fine=(0, shell.RUNNING))
-
         def answered(answer: process.Answer) -> None:
             if self._closed:
                 return  # the window was closed meanwhile
@@ -369,7 +359,8 @@ class TerminalTab(QWidget):
             self._over = True
             done(True)
 
-        self._master.reach(located, failed)
+        ending = shell.end(self._session, whatever_runs)
+        self._way.ask_sh(ending, answered, fine=(0, shell.RUNNING))
 
     def _open_link(self, address: str) -> None:
         """A link that the user Shift+clicked, in the normal browser; one of an app in the VM, at a
@@ -411,7 +402,7 @@ class TerminalTab(QWidget):
                 return
             self.opens.emit(found)
 
-        self._master.ask(command, answered, fine=(0, opening.NO_FILE))
+        self._way.ask_sh(command, answered, fine=(0, opening.NO_FILE))
 
     def _warn(self, problem: str) -> None:
         """Says it in the window, unless the tab was closed meanwhile."""
@@ -469,11 +460,11 @@ class TerminalTab(QWidget):
         attempt = self._attempt
         label = self.vm.label
 
-        def started(answer: process.Answer) -> None:
+        def started(problem: str | None) -> None:
             if attempt != self._attempt:
                 return  # the tab was closed meanwhile
-            if answer.error is not None:
-                self._say(f"{label} didn't start: {answer.error}", button="Try again")
+            if problem is not None:
+                self._say(f"{label} didn't start: {problem}", button="Try again")
                 return
             self.vm = replace(self.vm, state=State.RUNNING)
             self._booting = True
@@ -481,7 +472,7 @@ class TerminalTab(QWidget):
             self._connect()
 
         self._say(f"Starting {label}…", None)
-        process.ask(ssh.on_box(self.vm.box, boxes.start_command(self.vm)), started)
+        self._way.start(started)
 
     def _connect(self) -> None:
         if self.vm.state is State.OFF:
@@ -497,21 +488,23 @@ class TerminalTab(QWidget):
         # there to read; once attached, tmux draws it all again.
         self._terminal.reset()
 
-        def located(route: ssh.Route, socket: str | None) -> None:
+        def located() -> None:
             if attempt != self._attempt:
                 return
             if self._created:
-                self._start(route, socket)
+                self._start()
             else:
-                self._create(route, socket)
+                self._create()
 
         def lost(problem: str) -> None:
             if attempt == self._attempt:
                 self._unreached(problem)
 
-        self._master.reach(located, lost)
+        # To attach is a terminal's own ssh, where what is wrong would be said among the VM's words;
+        # to make a session says it here.
+        self._way.reach(located, lost, sure=self._created)
 
-    def _create(self, route: ssh.Route, socket: str | None) -> None:
+    def _create(self) -> None:
         attempt = self._attempt
         assert self.mark is not None
         command = shell.create(self.folder, self._follow, self.mark, self.program, self._group)
@@ -519,7 +512,7 @@ class TerminalTab(QWidget):
         def answered(answer: process.Answer) -> None:
             if attempt != self._attempt:
                 return
-            problem = answer.error and ssh.advice_for_vm(self.vm, route, answer.error)
+            problem = answer.error
             if problem and answer.status in (ssh.FAILED, None):
                 self._unreached(problem)
                 return
@@ -535,18 +528,17 @@ class TerminalTab(QWidget):
             else:
                 self._created = True
                 self._banner.hide()
-                self._start(route, socket)
+                self._start()
 
-        process.ask(ssh.in_vm(self.vm, route, ssh.in_sh(command), via=socket), answered)
+        self._way.ask_sh(command, answered)
 
-    def _start(self, route: ssh.Route, socket: str | None) -> None:
+    def _start(self) -> None:
         """ssh in the pty that holds the keys typed ahead, if it still does, or in a new one."""
         # Below what an earlier connection left, if anything. Horda's own text, never the VM's.
         if not self._terminal.at_line_start:
             self._terminal.feed(b"\r\n")
-        argv = ssh.login(self.vm, route, shell.attach(self._session), via=socket)
         try:
-            self._terminal.start(argv)
+            self._terminal.start(self._way.login(shell.attach(self._session)))
         except OSError as e:
             self._say(f"ssh doesn't start: {e}")
             return

@@ -14,7 +14,7 @@ from PySide6.QtCore import QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QIcon, QKeyEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from horda import process, shell, ssh, state
+from horda import process, shell, state
 from horda.boxes import VM
 from horda.copying import Answer, Choice, Job, Progress, Stopped, TooMany
 from horda.files import (
@@ -33,7 +33,6 @@ from horda.files import (
     to_edit,
 )
 from horda.host import HOST
-from horda.master import Master
 from horda.sftp import There
 from horda.state import StateError
 from horda.ui.ask_to_end import ask_to_end
@@ -42,6 +41,7 @@ from horda.ui.cover import Cover, Question, Underway, Viewer
 from horda.ui.files_pane import Pane, many
 from horda.ui.rows import Button
 from horda.ui.tint import symbolic
+from horda.way import Way
 from horda.worker import Worker
 
 RETRY_SECONDS = (0, 1, 2, 5, 10, 30)
@@ -71,17 +71,16 @@ class FilesTab(QWidget):
     where the shell of the terminal marked `follow` is; this computer's where it was last. See
     D_files_tab.
 
-    It goes through `master`, the connection that the VM's terminals share, which it holds while it
-    is open, and connects again by itself. Whatever waits for a disk or the VM does so on a thread
-    of the tab's own, one thing after the other. While a copy is under way the panes wait behind a
-    Cover, the other tabs go on, and closing the tab asks first, see `end`."""
+    It goes there by `way`, and connects again by itself. Whatever waits for a disk or the VM does
+    so on a thread of the tab's own, one thing after the other. While a copy is under way the panes
+    wait behind a Cover, the other tabs go on, and closing the tab asks first, see `end`."""
 
     def __init__(
-        self, vm: VM, folder: str, master: Master, state_path: Path, follow: str | None = None
+        self, vm: VM, folder: str, way: Way, state_path: Path, follow: str | None = None
     ) -> None:
         super().__init__()
         self.vm = vm
-        self._master = master
+        self._way = way
         self._state_path = state_path
         self._start_in = folder
         self._follow = follow
@@ -155,7 +154,6 @@ class FilesTab(QWidget):
         self.cover = Cover(self)
         self.setFocusProxy(self.left)
 
-        self._let_go = master.hold()
         self._unwatch = HOST.watch_wake(self._woken)
         self._paint_panes()
         self._activate(self.left)
@@ -251,8 +249,6 @@ class FilesTab(QWidget):
         self._job = None
         if self._there is not None:
             self._there.stop()
-        self._let_go()
-        self._let_go = lambda: None
         waiting, self._waiting = self._waiting, []
         for call in waiting:
             call()
@@ -665,13 +661,13 @@ class FilesTab(QWidget):
                 before.stop()
         self._there = self._opening = None
 
-        def located(route: ssh.Route, socket: str | None) -> None:
+        def located() -> None:
             if attempt != self._attempt:
                 return
             if self._vm_folder:
-                self._open(route, socket)
+                self._open()
                 return
-            command = ssh.in_sh(shell.whereabouts(self._start_in, self._follow))
+            command = shell.whereabouts(self._start_in, self._follow)
 
             def answered(answer: process.Answer) -> None:
                 if attempt != self._attempt:
@@ -680,25 +676,22 @@ class FilesTab(QWidget):
                 places = answer.output.split(b"\0")
                 if len(places) != 3 or not all(each.startswith(b"/") for each in places[:2]):
                     problem = answer.error or "it doesn't say where its home folder is"
-                    self._lose(Lost(ssh.advice_for_vm(self.vm, route, problem)))
+                    self._lose(Lost(problem))
                     return
                 self._home, self._vm_folder = places[:2]
-                self._open(route, socket)
+                self._open()
 
-            process.ask(ssh.in_vm(self.vm, route, command, via=socket), answered)
+            self._way.ask_sh(command, answered)
 
         def unreachable(problem: str) -> None:
             if attempt == self._attempt:
                 self._lose(Lost(problem))
 
-        self._master.reach(located, unreachable)
+        self._way.reach(located, unreachable)
 
-    def _open(self, route: ssh.Route, socket: str | None) -> None:
+    def _open(self) -> None:
         attempt = self._attempt
-        there = There(
-            ssh.sftp(self.vm, route, via=socket),
-            lambda command: ssh.in_vm(self.vm, route, command, via=socket),
-        )
+        there = There(self._way.sftp(), self._way.command)
         self._opening = there
 
         def opened(_: None) -> None:
@@ -717,7 +710,8 @@ class FilesTab(QWidget):
                 return
             if not isinstance(error, FilesError):
                 raise error
-            self._lose(Lost(ssh.advice_for_vm(self.vm, route, str(error))))
+            why = str(error)
+            self._lose(Lost(why if there.reached else self._way.advice(why)))
 
         self._worker.do(there.open, opened, failed)
 

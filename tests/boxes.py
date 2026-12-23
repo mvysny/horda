@@ -1,7 +1,9 @@
 """Boxes and VMs made of folders, and the programs through which Horda takes them for real ones."""
 
+import getpass
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -9,6 +11,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
+
+from gateway.tests.box import install
 
 _BIN = Path(__file__).parent / "bin"
 
@@ -21,8 +25,7 @@ _TOOLS = (  # noqa: SIM905
 
 @dataclass
 class Boxes:
-    """The box `local` is this computer, once it has virsh. Each VM has a tmux server of its own,
-    never the one of whoever runs the tests."""
+    """Each VM has a tmux server of its own, never the one of whoever runs the tests."""
 
     root: Path
     bin: Path
@@ -32,11 +35,43 @@ class Boxes:
 
     def box(self, host: str) -> Path:
         folder = self.root / host
-        if host == "local" and not folder.exists():
-            for tool in ("virsh", "ip"):
-                (self.bin / tool).symlink_to(_BIN / "on_box" / tool)
         folder.mkdir(parents=True, exist_ok=True)
+        self.gateway(host)
         return folder
+
+    @property
+    def hosts(self) -> list[str]:
+        """The boxes so far."""
+        return sorted(each.name for each in self.root.glob("*/"))
+
+    def gateway(self, host: str) -> Path:
+        """The real Gateway of the box, run as sshd would, with the request in its environment. Its
+        virsh, ip and ssh are the box's stand-ins, whatever that environment says. It lets Horda in
+        to a VM whose network isn't clean, as the VMs here have no filter unless a test gives them
+        one; its `config.toml` is beside it."""
+        folder = self.tmux / "g" / host  # short, as its sockets are below it
+        if folder.exists():
+            return folder / "horda-gateway"
+        (folder / "state/masters").mkdir(parents=True)
+        (folder / "bin").mkdir()
+        stand_ins = {"virsh": _BIN / "on_box/virsh", "ip": _BIN / "on_box/ip", "ssh": _BIN / "ssh"}
+        for tool, stand_in in stand_ins.items():
+            wrapper = folder / "bin" / tool
+            wrapper.write_text(
+                f"#!/bin/bash\nexport FAKE_BOXES={shlex.quote(str(self.root))} FAKE_BOX={host}\n"
+                f'export PATH={shlex.quote(str(self.bin))}\nexec {stand_in} "$@"\n'
+            )
+            wrapper.chmod(0o755)
+        (folder / "config.toml").write_text(
+            f'login = "{getpass.getuser()}"\nallow_unclean_network = true\n'
+        )
+        (folder / "state/id_ed25519.pub").write_text(f"ssh-ed25519 AAAA horda@{host}\n")
+        return install(
+            folder / "horda-gateway",
+            config=folder / "config.toml",
+            state=folder / "state",
+            path=f"{folder / 'bin'}:{self.bin}:/usr/bin:/usr/sbin",
+        )
 
     def vm(
         self,
@@ -161,6 +196,7 @@ def make(folder: Path, setenv: Callable[[str, str], None]) -> Boxes:
         (tools / tool).symlink_to(real)
     (tools / "ssh").symlink_to(_BIN / "ssh")
     setenv("PATH", str(tools))
-    setenv("PATH_ON_BOX", f"{_BIN / 'on_box'}:{tools}")
     setenv("FAKE_BOXES", str(folder / "boxes"))
-    return Boxes(folder / "boxes", tools, Path(tempfile.mkdtemp(prefix="horda-tmux-")))
+    short = Path(tempfile.mkdtemp(prefix="horda-tmux-"))
+    setenv("FAKE_GATEWAYS", str(short / "g"))
+    return Boxes(folder / "boxes", tools, short)
