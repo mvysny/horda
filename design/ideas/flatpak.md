@@ -165,7 +165,7 @@ manifest by hand, from the needs listed here and not from the one that an agent 
 ## The experiment (2026-12-22)
 
 Horda at 6db3ae0, unchanged, as a Flatpak on `io.qt.PySide.BaseApp` 6.11, built on Ubuntu 26.04 and
-run there and on Fedora 45 with SELinux enforcing, in the VMs of `bin/vms`, on a headless weston.
+run there and on Fedora 45 with SELinux enforcing, in the VMs of `tests/vms/vms`, on a headless weston.
 The VM played the box, with a stand-in for `virsh`, and, at its own address through the box, the
 VM; code-server was the tests' stand-in. Its manifest has since grown into
 `flatpak/io.github.mvysny.Horda.yml`.

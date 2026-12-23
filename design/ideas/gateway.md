@@ -68,7 +68,7 @@ So "whatever comes from a VM is untrusted" stays an invariant of the Client's, a
 what it deletes in one. The Client's key opens every VM of its boxes.
 
 **A Client in a development VM has a key of its own, and no real box accepts it:** an agent drives
-it, and on a real box it would open every VM. It gets `bin/vms`' `gateway` (`design/testing.md`).
+it, and on a real box it would open every VM. It gets `tests/vms/vms`' `gateway` (`design/testing.md`).
 
 ## Where it lives
 
@@ -107,7 +107,7 @@ each filtered port adds to the check.
 The Client's port is the test of whether the protocol has all it needs, so it comes before any review
 or split.
 
-1. **The Client moves onto the Gateway,** all of it, tried on `bin/vms`' `gateway`. On the branch
+1. **The Client moves onto the Gateway,** all of it, tried on `tests/vms/vms`' `gateway`. On the branch
    `gateway-client`: once it is merged, Horda from master shows no box without the Gateway. In steps,
    each of which works on the testbed:
    1. the Client's own key, and adding a box with its fingerprint: done;
@@ -128,7 +128,7 @@ or split.
    there in full:** open.
    A testbed of the Gateway's own, with a dummy Client that is easier to drive than Horda, is the
    owner's idea for that repository (2026-12-23). Its `tests/bin/client` is that Client; the box is still
-   `bin/vms`' `gateway` here.
+   `tests/vms/vms`' `gateway` here.
 4. **The branch is merged by a PR,** and the work goes on in master (owner, 2026-12-23).
 5. **The owner puts the Gateway on their own box.** It is **stable** only once it has run there for a
    while: a real network, many VMs and long use may still ask for a change.

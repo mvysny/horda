@@ -5,19 +5,19 @@
 # agent's own: it creates, breaks, resets and destroys them at will, and no other VM.
 #
 # USAGE
-#   bin/vms lease [--force]          take the VMs for this session, or fail naming the session that
-#                                    holds them; --force takes them from a live holder, only when the
-#                                    owner says so
-#   bin/vms release [--shutdown]     give them back; --shutdown also shuts them down, which frees
-#                                    their memory
-#   bin/vms status                   each VM's state and address, and who holds them
-#   bin/vms image [VM...]            fetch the cloud images, verify them against their distro's
-#                                    signed checksums, and store them in the libvirt pool `horda`
-#   bin/vms create [VM...]           build the VMs on those images and snapshot each as `fresh`
-#   bin/vms reset [VM...]            revert the VMs to `fresh` and boot them
-#   bin/vms ssh VM [CMD...]          a shell, or one command, in the VM as you (sudo for root)
-#   bin/vms ip VM                    print the VM's address
-#   bin/vms destroy [VM...]          remove the VMs, their snapshots and their disks; images stay
+#   tests/vms/vms lease [--force]          take the VMs for this session, or fail naming the session that
+#                                          holds them; --force takes them from a live holder, only when the
+#                                          owner says so
+#   tests/vms/vms release [--shutdown]     give them back; --shutdown also shuts them down, which frees
+#                                          their memory
+#   tests/vms/vms status                   each VM's state and address, and who holds them
+#   tests/vms/vms image [VM...]            fetch the cloud images, verify them against their distro's
+#                                          signed checksums, and store them in the libvirt pool `horda`
+#   tests/vms/vms create [VM...]           build the VMs on those images and snapshot each as `fresh`
+#   tests/vms/vms reset [VM...]            revert the VMs to `fresh` and boot them
+#   tests/vms/vms ssh VM [CMD...]          a shell, or one command, in the VM as you (sudo for root)
+#   tests/vms/vms ip VM                    print the VM's address
+#   tests/vms/vms destroy [VM...]          remove the VMs, their snapshots and their disks; images stay
 #
 # VM is `fedora`, `ubuntu` or `gateway`; `fedora` and `ubuntu` when left out. `ssh` also takes `flow`
 # and `android`, the VMs inside `gateway`. The usual run is `lease`, `reset`, the checks, then
@@ -33,7 +33,7 @@
 #   VMs of its own inside, `<you>-vm-flow` and `<you>-vm-android`: each has your user, tmux and git,
 #   and libvirt's clean-traffic filter with its address, and the first this computer's code-server,
 #   not running. They are off when the box boots; `virsh start <you>-vm-flow` in the box starts one,
-#   and `bin/vms ssh flow` logs in to it. A reset of the box resets them too. It needs nested virtualization, takes several minutes
+#   and `tests/vms/vms ssh flow` logs in to it. A reset of the box resets them too. It needs nested virtualization, takes several minutes
 #   to create, and has 4 vCPUs, 4096 MB and a 30 GB disk by default. The gateway itself isn't in it
 #   (gateway/README.md).
 #
@@ -60,7 +60,7 @@
 #   libvirt, QEMU, virt-install, curl, gpg and gpgv; for Ubuntu's image, Ubuntu's cloud-image keyring
 #   (the package ubuntu-keyring). The caller in group `libvirt`: a shell started before the group was
 #   granted lacks it, so the script re-runs itself under `sg libvirt` when it has to. Fedora's key is
-#   bin/keys/RPM-GPG-KEY-fedora-45-primary, as the package fedora-gpg-keys has it. The VMs need
+#   tests/vms/keys/RPM-GPG-KEY-fedora-45-primary, as the package fedora-gpg-keys has it. The VMs need
 #   outbound access for their packages.
 set -euo pipefail
 
@@ -115,7 +115,7 @@ flavour() {
   DISK_VOL="$NAME.qcow2"
 }
 
-# The VMs in the box horda-gateway, at the addresses that bin/vms-inside gives them.
+# The VMs in the box horda-gateway, at the addresses that tests/vms/vms-inside gives them.
 declare -rA INSIDE_IP=([flow]=192.168.122.11 [android]=192.168.122.12)
 
 log() { printf '==> %s\n' "$*" >&2; }
@@ -176,7 +176,7 @@ wait_for_vm() {
   log "waiting for cloud-init in $NAME"
   # As root: after a revert, Fedora's /run/cloud-init/cloud.cfg is root's alone.
   ssh "${ssh_opts[@]}" "$USER_NAME@$ip" 'sudo cloud-init status --wait >/dev/null' ||
-    log "cloud-init in $NAME reports an error: bin/vms ssh ${NAME#horda-} cloud-init status --long"
+    log "cloud-init in $NAME reports an error: tests/vms/vms ssh ${NAME#horda-} cloud-init status --long"
   # Through libvirt's own API for it, which doesn't taint the VM as qemu-agent-command may.
   tries=0
   until virsh_ domhostname "$NAME" --source agent >/dev/null 2>&1; do
@@ -254,7 +254,7 @@ EOF
 need_lease() {
   need_owner
   lock
-  holder || die "you hold no lease on the VMs; take it first: bin/vms lease"
+  holder || die "you hold no lease on the VMs; take it first: tests/vms/vms lease"
   [[ "$h_pid" == "$OWNER_PID" ]] || die "the VMs are held by $h_desc, not by you"
   unlock
 }

@@ -189,8 +189,8 @@ test waited, in a copy of the checkout, before changing anything.
 
 ## A box with VMs of its own
 
-`bin/vms`' `gateway` stands for a whole setup of a user's: this computer is where Horda runs,
-`horda-gateway` is a box, and two VMs run inside it, on the box's own libvirt. `bin/vms --help`,
+`tests/vms/vms`' `gateway` stands for a whole setup of a user's: this computer is where Horda runs,
+`horda-gateway` is a box, and two VMs run inside it, on the box's own libvirt. `tests/vms/vms --help`,
 "THE BOX", has what is in each.
 
 ```
@@ -206,9 +206,9 @@ this computer                 Horda, from its checkout
 - **Why inside a VM and not on this computer's libvirt:** a box gets a user, an sshd file and a
   program that runs as good as root. In a VM, a mistake there costs a reset, and the developer's own
   VMs are out of reach.
-- **A round:** `bin/vms lease`, `bin/vms reset gateway`, `bin/vms ssh gateway`, then
-  `virsh -c qemu:///system start <you>-vm-flow` there, `bin/vms ssh flow` from here, and
-  `bin/vms release --shutdown`. The reset takes back the two VMs too, as their disks and definitions
+- **A round:** `tests/vms/vms lease`, `tests/vms/vms reset gateway`, `tests/vms/vms ssh gateway`, then
+  `virsh -c qemu:///system start <you>-vm-flow` there, `tests/vms/vms ssh flow` from here, and
+  `tests/vms/vms release --shutdown`. The reset takes back the two VMs too, as their disks and definitions
   are files of the box's.
 - **It starts clean,** as `gateway/design/decisions.md` means it: both VMs have the `clean-traffic` filter. A test of
   a network that isn't takes a filter away first.
@@ -227,7 +227,7 @@ this computer                 Horda, from its checkout
   before blaming a process. A large pool doesn't prove that much was in use at once. A VM with a
   virtio GPU has no pool: measure on a computer with the GPU.
 - **Horda's ssh, through a box without a network:** `localhost` is a box once the developer's key
-  logs in to this computer's own sshd and `localhost` is in `~/.ssh/known_hosts`, with `bin/vms`'s
+  logs in to this computer's own sshd and `localhost` is in `~/.ssh/known_hosts`, with `tests/vms/vms`'s
   VMs on this computer's libvirt: the real sshd, PAM and login shell, but loopback, so the numbers
   are the processor's alone, and a real network adds its round trips. `D_shared_connections`'s
   handshakes were timed so.

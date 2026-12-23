@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# vms-inside — makes the VMs USER-vm-flow and USER-vm-android inside the box `horda-gateway`. bin/vms runs it there
+# vms-inside — makes the VMs USER-vm-flow and USER-vm-android inside the box `horda-gateway`. tests/vms/vms runs it there
 # as root, once, before it takes the box's snapshot; nobody runs it by hand, nor on a computer of
 # anybody's.
 #

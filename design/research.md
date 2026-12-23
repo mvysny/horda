@@ -641,13 +641,13 @@ as they change by the week.
 
 ## R_vm_spoofing_by_hand — How do the test VMs pose as each other, get a port without a restart, or boot from another address?
 
-What the checks of `R_libvirt_spoofing` took, on the VMs of `bin/vms`, both on `default` with the dev box as their box.
+What the checks of `R_libvirt_spoofing` took, on the VMs of `tests/vms/vms`, both on `default` with the dev box as their box.
 
-- Ubuntu 26.04's cloud image has no `arping`: a few lines of Python as root send the gratuitous ARP from a raw socket (`AF_PACKET`). In the background of `bin/vms ssh` it dies with the session; in its foreground it runs. **[verified 2026-12-15, Ubuntu 26.04's cloud image]**
+- Ubuntu 26.04's cloud image has no `arping`: a few lines of Python as root send the gratuitous ARP from a raw socket (`AF_PACKET`). In the background of `tests/vms/vms ssh` it dies with the session; in its foreground it runs. **[verified 2026-12-15, Ubuntu 26.04's cloud image]**
 - Which VM answers at an address: `ssh <address> hostname` from the box, with `/dev/null` for the known_hosts files, beside `ip neigh show <address> dev virbr0`. **[verified 2026-12-15, same]**
 - `virsh attach-device --live` with a NIC of a fixed MAC adds a port to a running VM. Ubuntu's networkd takes such a NIC by DHCP at once, through dracut's `zzzz-dracut-default.network`, unless a `.network` with `Unmanaged=yes` for that MAC is there first. `virsh detach-interface --mac` takes it away; `detach-device` with the same XML finds two matches. **[verified 2026-12-15, libvirt 12.0.0, same]**
 - Ubuntu's initramfs takes a lease before the system's own network settings. Without networking in it (`omit_dracutmodules+=" systemd-networkd network systemd-network-management dyn-netconf net-lib "`, then `dracut -f`), and with the address in a `.network` under `/etc/systemd/network/` that sorts before netplan's, the VM's first packet comes from that address. It then has no address to ssh to; `virsh qemu-agent-command` with `guest-exec` still reaches it. **[verified 2026-12-15, same]**
-- `bin/vms reset` reverts the VMs' definitions too: a filter added with `--config` is gone after it. **[verified 2026-12-15]**
+- `tests/vms/vms reset` reverts the VMs' definitions too: a filter added with `--config` is gone after it. **[verified 2026-12-15]**
 
 ## R_ssh_jump — How does ssh reach a VM through its box?
 
