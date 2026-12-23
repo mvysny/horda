@@ -287,6 +287,10 @@ def test_who_refused_whom():
     tower = at("Tower:8500")
     denied = "Permission denied (publickey)."
     assert "the Gateway's setup has to run there" in gateway.advice(tower, f"horda@tower: {denied}")
+    # As sshd's AllowUsers does, though the setup ran.
+    assert "an AllowUsers without horda" in gateway.advice(tower, f"horda@tower: {denied}")
+    here = gateway.advice(at("localhost"), f"horda@127.0.0.1: {denied}")
+    assert here.startswith("localhost doesn't let Horda in")
     inside = f"alice@192.168.122.11: {denied}"
     assert gateway.advice(tower, inside) == inside
 

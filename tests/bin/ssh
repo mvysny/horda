@@ -31,6 +31,7 @@ export SHELL="$fake/login"
 # time, with -N, which fails as the command would.
 [ -z "$operation" ] || exit 255
 if [ "$login" = horda ] && [ -z "$address" ]; then
+  [ "$host" != 127.0.0.1 ] || host=localhost
   [ -d "$FAKE_BOXES/$host" ] || { echo "ssh: Could not resolve hostname $host" >&2; exit 255; }
   if [ -e "$FAKE_BOXES/$host/unknown-key" ]; then
     echo "No ED25519 host key is known for $host and you have requested strict checking." >&2

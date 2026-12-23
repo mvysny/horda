@@ -39,6 +39,13 @@ def test_a_program_need_not_read_its_input():
     assert answers == [process.Answer(text, None, 0), process.Answer(b"one\n", "why", 3)]
 
 
+def test_hands_on_what_it_said_though_its_status_is_fine():
+    answers = []
+    process.ask(["sh", "-c", "echo why >&2; exit 1"], answers.append, fine=(0, 1))
+    wait_until(lambda: answers)
+    assert answers == [process.Answer(b"", None, 1, "why")]
+
+
 def test_says_why_it_ended():
     lines, ends = [], []
     process.follow(

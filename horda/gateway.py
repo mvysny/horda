@@ -205,8 +205,10 @@ def look_up(box: Box, on_key: Callable[[BoxKey], None], on_problem: Callable[[st
         if keys:
             on_key(min(keys, key=lambda key: KINDS.index(key.kind)))
             return
-        why = answer.error
-        on_problem(why or f"Nothing answers ssh at {host}, port {port or 22}")
+        # Once for each kind of key; nothing at all where nobody listens.
+        why = "; ".join(dict.fromkeys(answer.complaints.splitlines()))
+        nothing = f"Nothing answers ssh at {host}, port {port or 22}"
+        on_problem(answer.error or (f"{nothing}: {why}" if why else nothing))
 
     process.ask([*argv, *([] if port is None else ["-p", port]), "--", host], answered, fine=(0, 1))
 
@@ -339,8 +341,11 @@ def advice(box: Box, error: str) -> str:
     what ssh said before the Gateway's own line came: after that it may be a VM's words, which
     could pass for ssh's."""
     if refused(box, error):
+        # sshd says no more to who comes, so as not to tell which users there are.
         return (
             f"{box.name} doesn't let Horda in: the Gateway's setup has to run there with its key."
+            " If it did, sshd there may have an AllowUsers without horda: its log says so, in"
+            " journalctl -u ssh -u sshd."
         )
     if "host key is known for" in error:
         return f"Horda doesn't know {box.name}'s key yet: forget the box, and add it again."

@@ -21,9 +21,13 @@ class Box:
     @property
     def address(self) -> tuple[str, str | None]:
         """What ssh's command line calls the box, and the port apart, as ssh takes `tower:8500`
-        for a name (R_ssh_jump). An IPv6 address, which has two colons or more, has no port."""
+        for a name (R_ssh_jump). An IPv6 address, which has two colons or more, has no port.
+
+        `localhost` is 127.0.0.1, which nobody has to look up: a Flatpak knows the name only if this
+        computer's /etc/hosts or its DNS does (R_flatpak_localhost)."""
         given = _WITH_PORT.fullmatch(self.host)
-        return (given[1], given[2]) if given else (self.host, None)
+        host, port = (given[1], given[2]) if given else (self.host, None)
+        return ("127.0.0.1" if host == "localhost" else host, port)
 
 
 _WITH_PORT = re.compile(r"([^:]+):([0-9]+)")

@@ -44,6 +44,9 @@ def test_a_vms_cpu_is_the_cores_it_used_between_two_reports():
         ("dev@192.168.1.5", ("dev@192.168.1.5", None)),
         (" tower ", ("tower", None)),
         ("tower:8500", ("tower", "8500")),
+        # Never a name to look up: a Flatpak may not know it.
+        ("localhost", ("127.0.0.1", None)),
+        ("Localhost:8500", ("127.0.0.1", "8500")),
         ("dev@localhost:65535", ("dev@localhost", "65535")),
         ("fe80::1", ("fe80::1", None)),
         ("dev@fd00::7", ("dev@fd00::7", None)),
@@ -52,7 +55,7 @@ def test_a_vms_cpu_is_the_cores_it_used_between_two_reports():
 )
 def test_takes_a_hostname_and_a_port_after_it(host, address):
     """The port is part of the box's name: two tunnels on one computer lead to two boxes."""
-    assert at(host).host == host.strip()
+    assert at(host).host == host.strip().lower()
     assert at(host).address == address
 
 

@@ -709,6 +709,12 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 - After refused logins, sshd shuts out the address they came from: it logs `srclimit_penalise: <address>/32: activating ipv4 penalty of 20 seconds for penalty: failed authentication`, 20 seconds after two refusals here, and drops that address's connections until then, which ssh reports as `kex_exchange_identification: read: Connection reset by peer`. **[verified 2026-12-15, same]**
 - The address is the box's own on the VM's network, `192.168.123.1` here, where the box itself connected. Through `ssh -W` it is the same, as the box's sshd makes the connection, so a penalty earned by one computer holds for every computer that goes through that box. **[unverified]**
 
+## R_flatpak_localhost — Does a program in a Flatpak know `localhost`?
+
+- Only if the computer's `/etc/hosts` has it, which the sandbox gets, or its DNS says it. The KDE runtime 6.11 asks `files myhostname resolve dns`, but has no `libnss_myhostname`, which answers for the name elsewhere. With neither, `getaddrinfo` fails with `Temporary failure in name resolution`, while `127.0.0.1` works. **[verified 2026-12-23, Flatpak 1.16.6]**
+- systemd-resolved's stub answers for `localhost`, `::1` first. **[verified 2026-12-23, systemd of Ubuntu 26.04]**
+- `ssh-keyscan` then ends with 1, as where nothing listens, and says the reason on stderr once for each kind of key; where nothing listens it says nothing. **[verified 2026-12-23, OpenSSH 10.2p1]**
+
 ## R_fzf_filter — Can fzf search without its screen?
 
 - `fzf --filter=<typed>` reads the lines, prints the matches, best first, and exits with 1 if there are none. **[verified 2026-12-13, fzf 0.75.0]**

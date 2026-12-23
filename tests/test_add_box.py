@@ -180,6 +180,27 @@ def test_a_box_that_does_not_answer(tower, open_window, desktop):
     assert button(dialog).text() == "Try again"
 
 
+def test_says_why_a_box_can_not_be_asked(tower, open_window, desktop):
+    window = open_window()
+    dialog = ask_for(window, desktop, "tower.invalid")
+    why = [line for line in labels_in(dialog) if line.startswith("Nothing answers ssh")]
+    assert len(why) == 1
+    # In the words of ssh-keyscan, once, though it asked for three kinds of key.
+    assert why[0].startswith("Nothing answers ssh at tower.invalid, port 22: getaddrinfo tower")
+    assert why[0].count("getaddrinfo") == 1
+
+
+def test_localhost_is_added_by_its_name(tower, open_window, desktop, state_path):
+    window = open_window()
+    host = f"localhost:{tower.port}"
+    dialog = ask_for(window, desktop, host)
+    tower.set_up(public_key(dialog))
+    say_same(dialog, desktop)
+    wait_until(lambda: closed(window), 10)
+    assert state.read(state_path).boxes == [at(host)]
+    assert (state_path.parent / "known_boxes").read_text().split()[0] == host
+
+
 def test_says_why_horda_has_no_key_and_tries_again(tower, boxes, open_window, desktop, state_path):
     keygen = boxes.bin / "ssh-keygen"
     keygen.rename(boxes.bin / "away")

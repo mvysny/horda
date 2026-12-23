@@ -50,6 +50,8 @@ class Answer:
     error: str | None
     status: int | None
     """The exit status; None if the program didn't start, was stopped or was killed."""
+    complaints: str = ""
+    """What it said on stderr though its status was fine; else that is in `error`."""
 
 
 def ask(
@@ -69,8 +71,9 @@ def ask(
         output.extend(piece)
         return len(output) <= most
 
-    def ended(error: str | None, status: int | None) -> None:
-        on_answer(Answer(bytes(output) if len(output) <= most else b"", error, status))
+    def ended(error: str | None, status: int | None, complaints: str) -> None:
+        printed_all = bytes(output) if len(output) <= most else b""
+        on_answer(Answer(printed_all, error, status, complaints))
 
     too_much = f"{argv[0]} printed more than {_size(most)}, so Horda stopped it"
     _run(argv, stdin, printed, ended, fine, too_much)
@@ -103,7 +106,7 @@ def follow(
         unfinished.extend(rest)
         return len(unfinished) <= most
 
-    def ended(error: str | None, status: int | None) -> None:
+    def ended(error: str | None, status: int | None, complaints: str) -> None:
         on_end(error or "")
 
     too_much = f"{argv[0]} printed a line of more than {_size(most)}, so Horda stopped it"
@@ -121,14 +124,14 @@ def _run(
     argv: list[str],
     stdin: bytes | None,
     on_output: Callable[[bytes], bool],
-    on_end: Callable[[str | None, int | None], None],
+    on_end: Callable[[str | None, int | None, str], None],
     fine: tuple[int, ...],
     too_much: str,
 ) -> Callable[[], None]:
     """Starts the program, and hands what it prints to `on_output`, a piece at a time, for as long
     as that says it isn't too much. Then calls `on_end` once, with what went wrong, if anything,
-    and the exit status if it ended by itself. Returns what stops it, after which nothing is
-    called. Of stderr only the end is kept."""
+    the exit status if it ended by itself, and what it said on stderr if that status is fine.
+    Returns what stops it, after which nothing is called. Of stderr only the end is kept."""
     process = QProcess()
     process.setProgram(argv[0])
     process.setArguments(argv[1:])
@@ -136,11 +139,11 @@ def _run(
     complaints = bytearray()
     over = False
 
-    def end(error: str | None, status: int | None = None) -> None:
+    def end(error: str | None, status: int | None = None, said: str = "") -> None:
         nonlocal over
         if not over:
             over = True
-            on_end(error, status)
+            on_end(error, status, said)
 
     def printed() -> None:
         piece = bytes(process.readAllStandardOutput().data())
@@ -157,10 +160,10 @@ def _run(
         said()
         _forget(process)
         status = code if how == QProcess.ExitStatus.NormalExit else None
+        why = complaints.decode(errors="replace").replace("\r", "").strip()
         if status in fine:
-            end(None, status)
+            end(None, status, why)
         else:
-            why = complaints.decode(errors="replace").replace("\r", "").strip()
             end(why or f"{argv[0]} ended unexpectedly", status)
 
     def failed(error: QProcess.ProcessError) -> None:
