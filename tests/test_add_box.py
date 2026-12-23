@@ -84,7 +84,7 @@ def test_a_box_is_added_once_its_key_is_the_same_and_its_gateway_answers(
     say_same(dialog, desktop)
     wait_until(lambda: closed(window), 10)
     assert state.read(state_path).boxes == [at(tower.host)]
-    assert f"127.0.0.1:{tower.port}" in labels(window)
+    wait_until(lambda: f"127.0.0.1:{tower.port}" in labels(window))
     known = (state_path.parent / "known_boxes").read_text().split()
     assert known[0] == tower.host and BoxKey(known[1], known[2]).is_said_by(tower.fingerprint)
     assert stat.S_IMODE((state_path.parent / "id_ed25519").stat().st_mode) == 0o600

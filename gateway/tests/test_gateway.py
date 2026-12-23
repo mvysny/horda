@@ -265,9 +265,14 @@ def test_a_port_where_nothing_listens(box: Box) -> None:
     assert errors != b""
 
 
-def test_a_port_passes_bytes_both_ways(box: Box) -> None:
+@pytest.mark.parametrize("address", ["127.0.0.1", "::1"])
+def test_a_port_passes_bytes_both_ways(box: Box, address: str) -> None:
+    """Whichever address the VM has for localhost: that is where a program there listens."""
+    if address not in {found[4][0] for found in socket.getaddrinfo("localhost", None)}:
+        pytest.skip(f"localhost isn't {address} on this computer")
     given = os.urandom(2_000_000)
-    with socket.create_server(("127.0.0.1", 0)) as server:
+    family = socket.AF_INET6 if ":" in address else socket.AF_INET
+    with socket.create_server((address, 0), family=family) as server:
 
         def echo() -> None:
             connection, _ = server.accept()

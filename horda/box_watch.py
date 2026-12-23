@@ -65,6 +65,7 @@ class BoxWatch:
         """The box is gone from the list, or the window closed: no more watching, and nothing is
         called any more."""
         self._stopped = True
+        self._keys.refused.pop(self.box, None)
         self._unwake()
         self._unwake = lambda: None
         self._unwatch()
@@ -123,6 +124,7 @@ class BoxWatch:
         except ValueError as e:
             self._on_garbled(str(e))
         else:
+            self._keys.refused.pop(self.box, None)
             self._on_report(report)
 
     def _got_line_here(self, line: str) -> None:
@@ -145,6 +147,7 @@ class BoxWatch:
         self._quiet.heard()
         refused = self.box.host is not None and gateway.refused(self.box, reason)
         if self.box.host is not None:
-            reason = self._refusal or gateway.advice(self.box, reason)
+            self._keys.refused.pop(self.box, None)
+            reason = self._refusal or self._keys.advice(self.box, reason)
         self._on_lost(reason)
         self._again.start((REFUSED_SECONDS if refused else RECONNECT_SECONDS) * 1000)

@@ -18,13 +18,13 @@ from tests.window import (
     button,
     fetch,
     labels,
-    loaded,
     new_terminal,
     open_folder,
     open_terminal,
     page,
     rows,
     tab_order,
+    takes_keys,
     terminal,
 )
 
@@ -232,20 +232,29 @@ def test_a_box_whose_connection_died_in_a_suspend_is_connected_to_anew(
     wait_until(lambda: "phone" in rows(window), 10)
 
 
-def test_a_lost_connection_comes_back(boxes, real_ssh, open_window, desktop, code_server):
+@pytest.mark.parametrize("lost", ["tower", "web.tower"])
+def test_a_page_stays_over_a_lost_connection(
+    boxes, real_ssh, open_window, desktop, code_server, monkeypatch, lost
+):
+    """Horda's to the box, or the box's to the VM."""
+    monkeypatch.setattr("horda.box_watch.RECONNECT_SECONDS", 1)
     vm = boxes.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     server = code_server(vm)
     window = open_window("tower")
     open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window), 10)
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/shop:x")
-    real_ssh.cut("web.tower")
-    wait_until(lambda: "Trying again" in labels(window))
-    # The page was ended while ssh was down, and comes back as a new one.
-    wait_until(lambda: page(window) == "/home/work/shop:", 15)
-    assert server.logins == 2
+    logins = real_ssh.logins(lost)
+    real_ssh.cut(lost)
+    wait_until(lambda: real_ssh.logins(lost) > logins, 10)
+    desktop.type("y")
+    wait_until(lambda: page(window) == "/home/work/shop:xy")
+    # And its server answers it: it goes to the folder above.
+    desktop.type("u")
+    wait_until(lambda: page(window) == "/home/work:", 10)
+    assert server.logins == 1
 
 
 @pytest.mark.parametrize("box", ["local", "tower"])
@@ -307,7 +316,7 @@ def test_an_app_opens_at_a_port_forwarded_to_it(boxes, real_ssh, open_window, de
     code_server(vm)
     window = open_window("tower")
     open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:", 10)
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window), 10)
     desktop.type("p")
     opened = boxes.root / "opened"
     wait_until(opened.exists, 10)
@@ -354,7 +363,7 @@ def test_a_window_closed_in_the_middle_of_a_copy_leaves_no_half_a_file(
     code_server(vm)
     window = open_window("tower")
     open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:" and loaded(window), 10)
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window), 10)
     tab = open_files(window, desktop)
     tab.right.setFocus()
     put_on(tab.right, "big")

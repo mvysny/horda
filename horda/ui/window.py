@@ -429,7 +429,7 @@ class Window(QWidget):
         problem = None
         if vm.id not in self._servers:
             port, problem = self._port(vm)
-            self._servers[vm.id] = CodeServer(vm, port, self._guard)
+            self._servers[vm.id] = CodeServer(vm, port, self._guard, self._ssh_keys)
         tab = CodeTab(
             folder,
             self._servers[vm.id],
@@ -874,7 +874,7 @@ class Window(QWidget):
     def _apps_of(self, vm: VM) -> Apps:
         """The VM's apps, which its tabs open in the normal browser, see D_app_ports."""
         if vm.id not in self._apps:
-            self._apps[vm.id] = Apps(vm, self._guard)
+            self._apps[vm.id] = Apps(vm, self._guard, self._ssh_keys)
         return self._apps[vm.id]
 
     def _restyle(self) -> None:

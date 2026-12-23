@@ -90,6 +90,10 @@ class Keys:
     def __init__(self, folder: Path) -> None:
         self._private = folder / "id_ed25519"
         self._known = folder / "known_boxes"
+        self.refused: dict[Box, str] = {}
+        """The boxes that didn't take Horda's key, and what to tell the user. Only horda.box_watch
+        comes with it again, and says when it was taken: a page or a terminal that tries every few
+        seconds would get this computer shut out, see `box_watch.REFUSED_SECONDS`."""
 
     def public(self, on_key: Callable[[str], None], on_problem: Callable[[str], None]) -> None:
         """Hands on Horda's public key, one line, which a box has to let in; makes the key the
@@ -121,6 +125,13 @@ class Keys:
         name = re.sub(r"[^A-Za-z0-9.-]", "-", platform.node()) or "computer"
         command = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"horda@{name}"]
         process.ask([*command, "-f", str(self._private)], made)
+
+    def advice(self, box: Box, error: str) -> str:
+        """As the function `advice`, and keeps in mind that the box refused Horda's key."""
+        said = advice(box, error)
+        if refused(box, error):
+            self.refused[box] = said
+        return said
 
     def accept(self, box: Box, key: BoxKey) -> None:
         """From now on the box is the machine that has this key, and no other. Raises OSError."""
@@ -298,7 +309,7 @@ def _power(
     def answered(answer: process.Answer) -> None:
         line = answer.output.decode(errors="replace").partition("\n")[0]
         if not line and answer.error is not None:
-            on_done(advice(vm.box, answer.error))
+            on_done(keys.advice(vm.box, answer.error))
             return
         try:
             parse(line)

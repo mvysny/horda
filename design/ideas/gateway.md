@@ -16,8 +16,8 @@ then:    Client ──ssh as horda, the Client's key──> sshd on the box
                                                           └─ ssh to the VM, the box's key: run, port
 ```
 
-Tried on 2026-12-23, see "The trial". The Gateway is built, in `gateway/`; the Client doesn't use
-it yet. It began as a box that holds Horda to
+Tried on 2026-12-23, see "The trial". The Gateway is built, in `gateway/`, and the Client moves onto
+it, see "The plan". It began as a box that holds Horda to
 a few commands, and became the Gateway in talking it over (owner, 2026-12-23).
 
 ## Why
@@ -39,7 +39,7 @@ a few commands, and became the Gateway in talking it over (owner, 2026-12-23).
 - **This computer is a box like any other,** over ssh to `localhost`. A unix socket is for v2.
 - **One user.** All VMs of a box are the user's own, and a key that the box accepts opens every one.
 - **The box may read the traffic to its VMs:** it has their disks and memory anyway.
-- **Any port of a VM's own `127.0.0.1` may be asked for,** with no list of allowed ones.
+- **Any port of a VM's own localhost may be asked for,** with no list of allowed ones.
 - **Safe first, quick later,** where the two pull apart.
 - **JSON between the programs, TOML for what a person writes.** See "The protocol", "The config".
 - **The box's admin decides about VMs whose network isn't clean,** in the Gateway's config, not the
@@ -68,7 +68,7 @@ The request is ssh's command. What the Gateway itself says is JSON, one object t
 | `start <uuid>` | one object; a VM that runs already is no error |
 | `shutdown <uuid>` | one object, once the VM is asked, not once it is off; one that is off is no error |
 | `run <uuid> <command>` | one object, then what the command prints |
-| `port <uuid> <port>` | one object, then the bytes of that port of the VM's own `127.0.0.1` |
+| `port <uuid> <port>` | one object, then the bytes of that port of the VM's own localhost |
 
 ```
 {"ok": true}
@@ -99,6 +99,8 @@ The request is ssh's command. What the Gateway itself says is JSON, one object t
 - **The VM's login shell runs the command of a `run`,** and may be fish, so the Client wraps what
   needs more than a plain command in `sh -c`, as `ssh.in_sh` does today.
 - **Files needs no request of its own:** it is a `run` of the VM's `sftp-server`.
+- **`port` goes to `localhost`, by that name,** and the VM's sshd tries each address that the VM has
+  for it. Where that is `::1` too, as on Fedora, an app may listen there alone.
 
 ## The Gateway
 
@@ -317,7 +319,8 @@ or split.
    2. the boxes and their VMs, start and shutdown: done, but for this computer's own, which goes on
       with `virsh` until step 5;
    3. what runs in a VM: the search, terminals, Files, worktrees: done;
-   4. ports: code-server and the apps' pages;
+   4. ports: code-server and the apps' pages: done. A program of the Client's listens for them
+      (`horda/listen.py`), and a page stays over a connection that drops for up to 30 seconds;
    5. the old ways go: `virsh` here, the agent and `~/.ssh`, the preferences' switch for a network
       that isn't clean;
    6. the README's setup, and what the Flatpak shares.

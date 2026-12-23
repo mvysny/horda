@@ -454,7 +454,7 @@ def test_a_recent_folder_starts_its_vm_and_its_tab_waits_until_it_booted(
     desktop.press("Enter")
     # It once waited in vain in CI, which didn't say for what: a key, or the VM's start.
     wait_until(
-        lambda: "web on tower is booting up…\nit has no network address yet" in labels(window),
+        lambda: "web on tower is booting up…\nweb has no network address yet" in labels(window),
         instead=lambda: (titles(window), focus(), rows(window), labels(window)),
     )
     # Opened again while it boots, it is the same tab.

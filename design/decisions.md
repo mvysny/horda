@@ -427,6 +427,19 @@ it. Why not a config made from what `ssh -G` prints, without the forwards: that 
 be read back as a config, and every option ssh adds would have to pass through it. Why not only say
 which line of the config is in the way: the tab still couldn't connect.
 
+## D_page_stays — Why does a page of a VM behind a Gateway stay when the connection drops, through a program of Horda's that listens, rather than end with an ssh that forwards?
+
+The Gateway lets nobody forward (`design/ideas/gateway.md`), so each connection to a port is a
+request of its own, and something here has to listen and make them. That something needn't end with
+any ssh, so a page outlives a lost connection: code-server's waits for its server and goes on where it
+was, with what was typed in it, where a new page has to load and log in. The port stays Horda's all
+the while, so no other program gets the password (`D_code_server_password`). It ends once the VM was
+out of reach for 30 seconds (`tunnel.PATIENCE_SECONDS`), so that the tab says why, and at once if the
+Gateway refuses the VM or the VM was started anew, which its boot id tells: another program may
+listen at that port then. Why a program of its own (`horda/listen.py`) and not the window: every byte
+of a page would go through the main loop, in Python. Why something watches the VM meanwhile: the
+listener notices nothing before the page asks for something.
+
 ## D_shared_connections — Why do a box's connections go through the one that brings its report, and a VM's terminals through one connection of their own, rather than each connecting alone?
 
 A new terminal took over a second with a box over ssh, more than half of it in handshakes: five

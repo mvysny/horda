@@ -12,8 +12,9 @@
 # file `refuses-login` refuses the login, as when ssh's key isn't among the VM's authorized keys.
 # With -s it runs OpenSSH's own SFTP server, and writes its process number into the file `sftp`;
 # with a file `sftp-fails` in the VM's folder, one that greets and then ends, and adds a line to it.
+# With -W it passes bytes to and from a port, see forward.py too.
 # As the user horda it is the box's Gateway, the real one, that gets the command.
-address="" box="" login="" alone="" control="" master="" operation="" forward="" terminal="" strict="" subsystem=""
+address="" box="" pass="" login="" alone="" control="" master="" operation="" forward="" terminal="" strict="" subsystem=""
 while [ $# -gt 0 ] && [ "$1" != "--" ]; do
   case "$1" in
     HostName=*) address="${1#HostName=}" ;;
@@ -23,6 +24,7 @@ while [ $# -gt 0 ] && [ "$1" != "--" ]; do
     -S) control="$2" ;;
     -O) operation="$2" ;;
     -L) forward="$2" ;;
+    -W) pass="$2" ;;
     -t) terminal=yes ;;
     -s) subsystem=yes ;;
     -N) alone=yes ;;
@@ -66,6 +68,7 @@ for vm in "$FAKE_BOXES/${box:-local}"/*/; do
     # Without its folder, tmux would go to /tmp: the user's own server. See tests.boxes.own_tmux.
     [ -d "$TMUX_TMPDIR" ] || { echo "no $TMUX_TMPDIR: its tmux would be the user's own" >&2; exit 255; }
     [ -z "$alone" ] || exit 0
+    [ -z "$pass" ] || exec python3 "$fake/forward.py" --pass "$pass"
     [ ! -e "$vm/slow" ] || sleep 1
     if [ -e "$vm/connection-lost" ]; then
       bash -c "$3" | head -c 10

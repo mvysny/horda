@@ -6,12 +6,12 @@ from pathlib import Path
 
 from PySide6.QtCore import QTimer
 
-from horda import gateway, process, ssh, wake
+from horda import gateway, process, ssh, wake, way
 from horda.boxes import VM
 from horda.gateway import Keys
 from horda.guard import Guard
 from horda.host import HOST
-from horda.way import ByGateway, Direct, Way
+from horda.way import Direct, Way
 
 READY = ssh.in_sh("while echo ready; do sleep 2; done")
 """What the connection runs: a line once it is up, and one every two seconds after, which says that
@@ -101,18 +101,20 @@ class Master:
         one to the box is horda.box_watch's. With `sure`, the VM is asked first whether it answers,
         for a caller that couldn't tell the Gateway's refusal from the VM's own words."""
         if self.vm.box.host is not None:
-            way = ByGateway(self.vm, self._keys)
 
-            def answered(answer: process.Answer) -> None:
-                if answer.error is None:
-                    on_ready(way)
+            def found(there: Way) -> None:
+                def answered(answer: process.Answer) -> None:
+                    if answer.error is None:
+                        on_ready(there)
+                    else:
+                        on_problem(answer.error)
+
+                if sure:
+                    there.ask("true", answered)
                 else:
-                    on_problem(answer.error)
+                    on_ready(there)
 
-            if sure:
-                way.ask("true", answered)
-            else:
-                QTimer.singleShot(0, lambda: on_ready(way))
+            way.find(self.vm, self._keys, self._guard.only_clean, found, on_problem)
             return
         if self._route is not None and self._guard.only_clean and not self._route.clean:
             self._retire()

@@ -2,13 +2,17 @@
 
 import json
 import re
+from urllib.parse import urlsplit
 
 import pytest
 
-from horda import gateway
+from horda import gateway, process, ssh
 from horda.boxes import VM, State, at
+from horda.code_server import can_listen
+from horda.gateway import Keys
+from horda.way import ByGateway
 from tests.desktop import wait_until
-from tests.window import button, labels, meters, rows, shown
+from tests.window import button, fetch, labels, meters, open_folder, page, rows, shown, takes_keys
 
 REPORT = {
     "version": 1,
@@ -119,6 +123,123 @@ def test_a_box_that_refuses_hordas_key_is_not_asked_again_at_once(boxes, open_wi
     refuses.unlink()
     with pytest.raises(AssertionError):
         wait_until(lambda: "phone" in rows(window), 2)
+
+
+def test_nothing_else_comes_with_the_key_that_a_box_refused(
+    boxes, open_window, desktop, code_server, monkeypatch
+):
+    monkeypatch.setattr("horda.code_server.RETRY_SECONDS", 0.2)
+    window = shows_the_page(boxes, open_window, desktop, code_server, monkeypatch)
+    (boxes.box("tower") / "refuses-horda").touch()
+    end_the_connection(window)
+    wait_until(lambda: "web on tower: tower doesn't let Horda in" in labels(window), 10)
+    wait_until(lambda: "Trying again" in labels(window))
+    asked = []
+    monkeypatch.setattr(Keys, "ask", lambda *args, **more: asked.append(args) or ["false"])
+    with pytest.raises(AssertionError):
+        wait_until(lambda: asked, 2)
+
+
+# --- code-server's page and the apps' ---------------------------------------------------------
+
+
+def shows_the_page(boxes, open_window, desktop, code_server, monkeypatch):
+    """A window with the page of `shop` on `web`, whose start of the VM is in its file `boot`."""
+    monkeypatch.setattr(
+        "horda.tunnel.WATCH", ssh.in_sh("cat ../boot; while echo ready; do sleep 0.2; done")
+    )
+    vm = boxes.vm("tower", "web", "work/shop")
+    (vm / "boot").write_text("first\n")
+    code_server(vm)
+    window = open_window("tower")
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window), 10)
+    desktop.type("x")
+    wait_until(lambda: page(window) == "/home/work/shop:x")
+    return window
+
+
+def end_the_connection(window) -> None:
+    """As if the network was gone for a moment: what watches the VM ends, and the box's report."""
+    for each in list(process._running):
+        if each.program() == "ssh":
+            each.kill()
+
+
+def test_a_page_stays_while_the_vm_is_out_of_reach_for_a_moment(
+    boxes, open_window, desktop, code_server, monkeypatch
+):
+    window = shows_the_page(boxes, open_window, desktop, code_server, monkeypatch)
+    home = boxes.root / "tower/web/home"
+    home.rename(home.with_name("away"))
+    end_the_connection(window)
+    wait_until((boxes.root / "refused").exists, 10)
+    home.with_name("away").rename(home)
+    desktop.type("y")
+    wait_until(lambda: page(window) == "/home/work/shop:xy")
+    desktop.type("u")
+    wait_until(lambda: page(window) == "/home/work:", 10)
+
+
+def test_a_page_ends_once_the_vm_is_out_of_reach_for_long(
+    boxes, open_window, desktop, code_server, monkeypatch
+):
+    monkeypatch.setattr("horda.tunnel.PATIENCE_SECONDS", 2)
+    window = shows_the_page(boxes, open_window, desktop, code_server, monkeypatch)
+    home = boxes.root / "tower/web/home"
+    home.rename(home.with_name("away"))
+    end_the_connection(window)
+    wait_until(lambda: "Connection refused" in labels(window), 10)
+    assert "Trying again" in labels(window)
+
+
+def test_a_page_ends_at_once_with_its_vm(boxes, open_window, desktop, code_server, monkeypatch):
+    window = shows_the_page(boxes, open_window, desktop, code_server, monkeypatch)
+    (boxes.root / "tower/web/state").write_text("off\n")
+    end_the_connection(window)
+    wait_until(lambda: "Trying again" in labels(window) or "web is off" in labels(window), 10)
+
+
+def test_a_page_comes_anew_once_its_vm_was_started_anew(
+    boxes, open_window, desktop, code_server, monkeypatch
+):
+    window = shows_the_page(boxes, open_window, desktop, code_server, monkeypatch)
+    (boxes.root / "tower/web/boot").write_text("second\n")
+    end_the_connection(window)
+    wait_until(
+        lambda: page(window) == "/home/work/shop:", 15, lambda: (page(window), labels(window))
+    )
+
+
+def test_an_app_opens_through_the_gateway(boxes, open_window, desktop, code_server, monkeypatch):
+    window = shows_the_page(boxes, open_window, desktop, code_server, monkeypatch)
+    desktop.type("p")
+    opened = boxes.root / "opened"
+    wait_until(opened.exists, 10)
+    address = opened.read_text().removeprefix("open ").strip()
+    assert fetch(address) == b"the app"
+    button(window, "Close Tab").click()
+    wait_until(lambda: can_listen(urlsplit(address).port))
+
+
+def test_says_why_an_app_does_not_open_through_the_gateway(
+    boxes, open_window, desktop, code_server, monkeypatch
+):
+    window = shows_the_page(boxes, open_window, desktop, code_server, monkeypatch)
+    (boxes.root / "tower/web/refuses-login").touch()
+    desktop.type("p")
+    wait_until(
+        lambda: "didn't open: web doesn't let this box in" in labels(window),
+        10,
+        lambda: labels(window),
+    )
+    assert not (boxes.root / "opened").exists()
+
+
+def test_only_the_vms_own_localhost_is_reached(tmp_path):
+    web = VM(at("tower"), "0-web", "web", State.RUNNING)
+    with pytest.raises(ValueError, match="bind-addr to 127"):
+        ByGateway(web, Keys(tmp_path)).dig(20001, "10.0.0.7", 8080, tmp_path, print, print)
 
 
 def test_who_refused_whom():

@@ -459,6 +459,12 @@ def loaded(window: Window) -> bool:
     return web is not None and not web.page().isLoading()
 
 
+def takes_keys(window: Window) -> bool:
+    """Whether the page that is shown takes what is typed: on a busy computer that is some time
+    after it has loaded. See tests.code_server.PAGE."""
+    return loaded(window) and _ask_pages(window, "drawn") == [True]
+
+
 def page_process(window: Window) -> int:
     """The pid of the process that runs the page that is shown; 0 while there is none."""
     web = _web(window)

@@ -102,16 +102,6 @@ class RealSsh:
     def box(self, host: str, known: bool = True) -> None:
         """Lets Horda in to a box, whose key ssh knows unless not `known`."""
         on_box = {"PATH": f"{os.environ['PATH_ON_BOX']}:/usr/bin", "FAKE_BOX": host}
-        # The Gateway for what horda asks, and a shell for the ways that don't go through it yet.
-        door = self._folder / f"{host}-door"
-        door.write_text(
-            "#!/bin/bash\n"
-            'case "$SSH_ORIGINAL_COMMAND" in\n'
-            f"  report|start\\ *|shutdown\\ *|run\\ *) exec {self._boxes.gateway(host)} ;;\n"
-            "esac\n"
-            'exec sh -c "$SSH_ORIGINAL_COMMAND"\n'
-        )
-        door.chmod(0o755)
         # It logs in to a VM with the one key that all let in, and at the port of that VM's sshd,
         # which it finds by the UUID in the name of the connection's socket.
         gateway = self._boxes.gateway(host).parent
@@ -126,7 +116,9 @@ class RealSsh:
             f'exec {_real("ssh")} -p "$(< {self._folder}/port-${{BASH_REMATCH[1]}})" "$@"\n'
         )
         environment = on_box | {"FAKE_BOXES": os.environ["FAKE_BOXES"]}
-        key = self._listen(host, host, environment, more=f"ForceCommand {door}\n")
+        key = self._listen(
+            host, host, environment, more=f"ForceCommand {gateway / 'horda-gateway'}\n"
+        )
         if known:
             self._know(host, key)
 

@@ -7,7 +7,7 @@ and ends:
     start <uuid>            starts a VM
     shutdown <uuid>         asks a VM to shut down
     run <uuid> <command>    runs a command in a VM, with a terminal if the login has one
-    port <uuid> <port>      passes bytes to and from a port of the VM's own 127.0.0.1
+    port <uuid> <port>      passes bytes to and from a port of the VM's own localhost
 
 What it says itself is JSON, an object to a line, on stdout: `{"ok": true}`, a report, or
 `{"error": "<CODE>", "message": "<for the user>"}` and an exit status of 1. The first line of a
@@ -434,7 +434,8 @@ def port(uuid: str, number: int, config: Config) -> int:
     # A port is no session for the VM's sshd, so it takes no place.
     ssh = connect(uuid, 0, config)
     say({"ok": True})
-    return follow([*ssh, "-W", f"127.0.0.1:{number}", "--", "vm"])
+    # By its name, as an app may listen at ::1 alone: the VM's sshd tries each address that it has.
+    return follow([*ssh, "-W", f"localhost:{number}", "--", "vm"])
 
 
 def _place(uuid: str) -> tuple[IO[str], int]:
