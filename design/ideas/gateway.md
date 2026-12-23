@@ -108,8 +108,8 @@ The Client's port is the test of whether the protocol has all it needs, so it co
 or split.
 
 1. **The Client moves onto the Gateway,** all of it, tried on `bin/vms`' `gateway`. On the branch
-   `gateway-client`: the Client then needs the Gateway on every box, and the owner's own gets it last,
-   so on master their everyday Horda would stop. In steps, each of which works on the testbed:
+   `gateway-client`: once it is merged, Horda from master shows no box without the Gateway. In steps,
+   each of which works on the testbed:
    1. the Client's own key, and adding a box with its fingerprint: done;
    2. the boxes and their VMs, start and shutdown: done;
    3. what runs in a VM: the search, terminals, Files, worktrees: done;
@@ -124,15 +124,14 @@ or split.
    The Gateway is then **feature complete.**
 2. **An agent reviews the Gateway here** and tries to break it on the testbed: done. What it found is
    the second commit of the new repository.
-3. **The Gateway gets its own repository,** on GitHub: done, private until the owner opens it. CI here
-   can't fetch the submodule before that, so it comes before this branch is pushed. **The owner reads
-   the Gateway there in full:** open.
+3. **The Gateway gets its own repository,** on GitHub: done, and public. **The owner reads the Gateway
+   there in full:** open.
    A testbed of the Gateway's own, with a dummy Client that is easier to drive than Horda, is the
    owner's idea for that repository (2026-12-23). Its `tests/bin/client` is that Client; the box is still
    `bin/vms`' `gateway` here.
-4. **The owner puts it on their own box,** and the branch is merged. The Gateway is **stable** only
-   once it has run there for a while: a real network, many VMs and long use may still ask for a
-   change.
+4. **The branch is merged by a PR,** and the work goes on in master (owner, 2026-12-23).
+5. **The owner puts the Gateway on their own box.** It is **stable** only once it has run there for a
+   while: a real network, many VMs and long use may still ask for a change.
 
 ## For v2
 
