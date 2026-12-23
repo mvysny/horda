@@ -106,6 +106,12 @@ echo "The Gateway is set up. Put this line into ~/.ssh/authorized_keys of $login
 echo
 cat "$STATE/id_ed25519.pub"
 echo
-echo "When Horda asks about this box's key, it has to be one of these:"
+echo "When Horda asks about this box's key, it has to be this one:"
 echo
-for each in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f "$each"; done
+# The first kind that sshd has here, in the order in which Horda picks the one it shows.
+for kind in ed25519 ecdsa rsa; do
+    if [ -e "/etc/ssh/ssh_host_${kind}_key.pub" ]; then
+        ssh-keygen -l -f "/etc/ssh/ssh_host_${kind}_key.pub"
+        break
+    fi
+done

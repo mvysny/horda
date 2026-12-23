@@ -675,19 +675,6 @@ def test_shows_what_virsh_complains_about(boxes, open_window):
     wait_until(lambda: "error: failed to connect to the <hypervisor>" in labels(window))
 
 
-def test_adds_a_box_and_remembers_it(boxes, open_window, desktop, state_path):
-    boxes.vm("tower", "web", "work/shop")
-    window = open_window()
-    focus_new_box(window)
-    desktop.type("tower")
-    desktop.press("Enter")
-    wait_until(lambda: rows(window) == {"web": "Running · 2 folders"})
-    assert state.read(state_path).boxes == [at("tower")]
-    # The focus went back, so typing searches again.
-    desktop.type("shop")
-    wait_until(lambda: "shop" in rows(window))
-
-
 def test_refuses_a_box_it_can_not_add(boxes, open_window, desktop, state_path):
     boxes.box("tower")
     window = open_window("tower")

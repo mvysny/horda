@@ -313,7 +313,7 @@ or split.
 1. **The Client moves onto the Gateway,** all of it, tried on `bin/vms`' `gateway`. On the branch
    `gateway-client`: the Client then needs the Gateway on every box, and the owner's own gets it last,
    so on master their everyday Horda would stop. In steps, each of which works on the testbed:
-   1. the Client's own key, and adding a box with its fingerprint;
+   1. the Client's own key, and adding a box with its fingerprint: done;
    2. the boxes and their VMs, start and shutdown;
    3. what runs in a VM: the search, terminals, Files, worktrees;
    4. ports: code-server and the apps' pages;

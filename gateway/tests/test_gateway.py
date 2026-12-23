@@ -6,9 +6,7 @@ import getpass
 import json
 import os
 import pty
-import shutil
 import socket
-import subprocess
 import tempfile
 import threading
 import time
@@ -16,160 +14,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-
-HERE = Path(__file__).parent
-WEB = "11111111-2222-3333-4444-555555555555"
-PHONE = "66666666-7777-8888-9999-000000000000"
-NOBODY = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-
-# To connect to it is to connect to this computer, and unlike 127.0.0.1, which the Gateway rightly
-# doesn't take from a lease, it could be another machine's.
-HERE_TOO = "0.0.0.0"
-
-SSHD = """
-ListenAddress 127.0.0.1
-Port {port}
-HostKey {folder}/hostkey
-AuthorizedKeysFile {folder}/authorized
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-UsePAM no
-PidFile none
-StrictModes no
-PerSourcePenalties no
-LogLevel VERBOSE
-"""
-
-
-def _domain(bridge: str | None, port: str) -> str:
-    source = "<source network='default'/>" if bridge is None else f"<source bridge='{bridge}'/>"
-    interface = f"<interface>{source}<target dev='{port}'/></interface>"
-    return f"<domain><devices>{interface}</devices></domain>"
-
-
-def _binding(owner: str, ip: str | None, name: str = "clean-traffic") -> str:
-    parameter = "" if ip is None else f"<parameter name='IP' value='{ip}'/>"
-    return (
-        f"<filterbinding><owner><name>{owner}</name></owner>"
-        f"<filterref filter='{name}'>{parameter}</filterref></filterbinding>"
-    )
-
-
-class Box:
-    """A box with the VMs `web`, which runs and is this computer's sshd, and `phone`, also on."""
-
-    def __init__(self, folder: Path) -> None:
-        self.folder = folder
-        self.bin = folder / "bin"
-        self.state = folder / "state"
-        self.config = folder / "config.toml"
-        (self.state / "masters").mkdir(parents=True)
-        self.bin.mkdir()
-        shutil.copy(HERE / "bin" / "virsh", self.bin)
-        self.vms = {
-            uuid: {
-                "name": name,
-                "state": "running",
-                "port": port,
-                "xml": _domain("virbr0", port),
-                "lease": lease,
-            }
-            for uuid, name, port, lease in (
-                (WEB, "web", "vnet0", HERE_TOO),
-                (PHONE, "phone", "vnet1", "127.0.0.9"),
-            )
-        }
-        self.bindings = {
-            "vnet0": _binding("web", HERE_TOO),
-            "vnet1": _binding("phone", "127.0.0.9"),
-        }
-        self.links = [
-            {"ifname": "virbr0"},
-            {"ifname": "vnet0", "master": "virbr0"},
-            {"ifname": "vnet1", "master": "virbr0"},
-        ]
-        self.broken = self.stuck = ""
-        self.config.write_text(f'login = "{getpass.getuser()}"\n')
-        text = (HERE.parent / "horda-gateway").read_text()
-        for name, value in (
-            ("CONFIG", self.config),
-            ("STATE", self.state),
-            ("PATH", f"{self.bin}:/usr/bin:/usr/sbin"),
-        ):
-            start = text.index(f"\n{name} = ") + 1
-            text = f'{text[:start]}{name} = "{value}"{text[text.index(chr(10), start) :]}'
-        self.program = folder / "horda-gateway"
-        self.program.write_text(text)
-        self.program.chmod(0o755)
-        self._start_sshd()
-        self.save()
-
-    def _start_sshd(self) -> None:
-        for name in ("hostkey", "state/id_ed25519"):
-            key = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(self.folder / name)]
-            subprocess.run(key, check=True)
-        shutil.copy(self.state / "id_ed25519.pub", self.folder / "authorized")
-        with socket.socket() as free:
-            free.bind(("127.0.0.1", 0))
-            port = free.getsockname()[1]
-        (self.folder / "sshd_config").write_text(SSHD.format(port=port, folder=self.folder))
-        ssh = self.bin / "ssh"
-        ssh.write_text(
-            f'#!/bin/sh\necho "$@" >> {self.bin}/ssh-asked\nexec /usr/bin/ssh -p {port} "$@"\n'
-        )
-        ssh.chmod(0o755)
-        sshd = shutil.which("sshd", path="/usr/sbin:/usr/bin")
-        assert sshd is not None
-        self.log = self.folder / "sshd.log"
-        command = [sshd, "-D", "-E", str(self.log), "-f", str(self.folder / "sshd_config")]
-        self.sshd = subprocess.Popen(command)
-        for _ in range(100):
-            with socket.socket() as probe:
-                if probe.connect_ex(("127.0.0.1", port)) == 0:
-                    return
-            time.sleep(0.05)
-        raise AssertionError(self.log.read_text())
-
-    def save(self) -> None:
-        """Lets the stand-ins see what a test changed."""
-        box = {name: getattr(self, name) for name in ("vms", "bindings", "broken", "stuck")}
-        (self.bin / "box.json").write_text(json.dumps(box))
-        ip = self.bin / "ip"
-        ip.write_text(f"#!/bin/sh\necho '{json.dumps(self.links)}'\n")
-        ip.chmod(0o755)
-
-    def popen(self, request: str, **options: object) -> "subprocess.Popen[bytes]":
-        environment = {**os.environ, "SSH_ORIGINAL_COMMAND": request}
-        pipes = {name: subprocess.PIPE for name in ("stdin", "stdout", "stderr")}
-        options = {"env": environment, **pipes, **options}
-        return subprocess.Popen([self.program], **options)  # type: ignore[call-overload, no-any-return]
-
-    def ask(self, request: str, given: bytes = b"") -> tuple[int, dict[str, object], bytes]:
-        """The status, the Gateway's own line and what came after it."""
-        asked = self.popen(request)
-        output, errors = asked.communicate(given, timeout=30)
-        assert errors == b""
-        line, _, rest = output.partition(b"\n")
-        return asked.returncode, json.loads(line), rest
-
-    def refusal(self, request: str) -> tuple[str, str]:
-        status, line, rest = self.ask(request)
-        assert (status, rest, set(line)) == (1, b"", {"error", "message"})
-        return str(line["error"]), str(line["message"])
-
-    def asked(self) -> list[str]:
-        """What virsh was asked for, but for the marks between."""
-        file = self.bin / "asked"
-        lines = file.read_text().splitlines() if file.exists() else []
-        return [line for line in lines if not line.startswith("echo")]
-
-    def close(self) -> None:
-        for path in (self.state / "masters").iterdir():
-            if path.is_socket():
-                end = ["/usr/bin/ssh", "-S", str(path), "-O", "exit", "vm"]
-                subprocess.run(end, capture_output=True)
-        self.sshd.terminate()
-        self.sshd.wait()
+from box import HERE_TOO, NOBODY, PHONE, WEB, Box, binding, domain
 
 
 @pytest.fixture
@@ -452,15 +297,15 @@ def _no_filter(box: Box) -> None:
 
 
 def _other_filter(box: Box) -> None:
-    box.bindings["vnet1"] = _binding("phone", "127.0.0.9", "no-mac-spoofing")
+    box.bindings["vnet1"] = binding("phone", "127.0.0.9", "no-mac-spoofing")
 
 
 def _no_ip(box: Box) -> None:
-    box.bindings["vnet1"] = _binding("phone", None)
+    box.bindings["vnet1"] = binding("phone", None)
 
 
 def _same_ip(box: Box) -> None:
-    box.bindings["vnet1"] = _binding("phone", HERE_TOO)
+    box.bindings["vnet1"] = binding("phone", HERE_TOO)
 
 
 def _nic(box: Box) -> None:
@@ -468,7 +313,7 @@ def _nic(box: Box) -> None:
 
 
 def _no_bridge(box: Box) -> None:
-    box.vms[WEB]["xml"] = _domain(None, "vnet0")
+    box.vms[WEB]["xml"] = domain(None, "vnet0")
 
 
 def _unlisted(box: Box) -> None:
@@ -481,7 +326,7 @@ def _no_network(box: Box) -> None:
 
 def _strange_port(box: Box) -> None:
     box.links.append({"ifname": "a;start", "master": "virbr0"})
-    box.bindings["a;start"] = _binding("phone", "127.0.0.8")
+    box.bindings["a;start"] = binding("phone", "127.0.0.8")
 
 
 UNCLEAN = [
