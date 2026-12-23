@@ -119,6 +119,9 @@ To bring such a flake back, hold the CPU back, `tests/in-container --cpus 0.7`: 
 that way, as CI did once in some runs, and none since, even on half a CPU. What then still failed had
 only waited too briefly, so `wait_until` waits 20 seconds by default.
 
+A window just opened has the keyboard only up to 120 ms after Qt's `isActiveWindow` says so
+(2026-12-23): `open_window` waits for `has_keys`, which looks at the focus window.
+
 Not solved: after Alt+T's menu closes, the window sometimes never gets the keyboard back, not in 20
 seconds either, which is what most of the list below saw. It is Qt's: in `WAYLAND_DEBUG=client`'s log
 mutter gives the keyboard back to the window, `wl_keyboard.enter`, 12 ms after the menu's popup is

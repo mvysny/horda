@@ -77,7 +77,7 @@ def run(steps: list[tuple[str, str]], desktop: Desktop, folder: Path) -> None:
     from horda import state
     from horda.boxes import at
     from horda.ui.window import Window
-    from tests.window import close, save_png, text
+    from tests.window import close, has_keys, save_png, text
 
     # Only now that the compositor is up: Qt connects to it as the QApplication is made.
     app = QApplication(["horda-testbed"])
@@ -86,7 +86,7 @@ def run(steps: list[tuple[str, str]], desktop: Desktop, folder: Path) -> None:
     state.update(state_path, lambda saved: replace(saved, boxes=[at("tower")]))
     window = Window(state_path)
     window.show()
-    wait_until(window.isActiveWindow)
+    wait_until(lambda: has_keys(window))
     try:
         for name, value in steps:
             if name == "wait":

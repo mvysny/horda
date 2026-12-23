@@ -44,7 +44,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from horda.ui.projects_tab import SIDE_BY_SIDE  # noqa: E402
 from horda.ui.window import Window  # noqa: E402
-from tests.window import close  # noqa: E402
+from tests.window import close, has_keys  # noqa: E402
 
 # Once for all the tests, as Qt allows only one. Without the GPU, which the container has none
 # of; Chromium takes the switch only now, see horda.gpu.
@@ -124,7 +124,8 @@ def open_window(state_path: Path, boxes: Boxes) -> Iterator[Callable[..., Window
         if not wide:
             window.resize(SIDE_BY_SIDE - 100, window.height())
         window.show()
-        wait_until(window.isActiveWindow)
+        # Not isActiveWindow, which says so up to 120 ms before mutter gives the window the keys.
+        wait_until(lambda: has_keys(window))
         return window
 
     yield open_with
