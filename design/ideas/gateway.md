@@ -32,6 +32,8 @@ in talking it over (owner, 2026-12-23).
 - **This computer is a box like any other,** over ssh to `localhost`. A unix socket is for v2.
 - **One user.** All VMs of a box are the user's own, and a key that the box accepts opens every one.
 - **The box may read the traffic to its VMs:** it has their disks and memory anyway.
+- **Any port of a VM's own `127.0.0.1` may be asked for,** with no list of allowed ones.
+- **Safe first, quick later,** where the two pull apart.
 - **A repository of its own, later.** It starts in this one, in `gateway/`: see "Where it lives".
 - **Horda runs in two ways, both supported:** from its checkout in a development VM, where an agent
   drives it to see a change work, and as a Flatpak for use (`flatpak.md`).
@@ -58,7 +60,7 @@ in talking it over (owner, 2026-12-23).
 
 ## On the box
 
-sshd starts it for each request; nothing of it runs in between.
+sshd starts it for each request; in between, at most its connections to the VMs stay (`Q_shared`).
 
 ```
 Match User horda
@@ -141,15 +143,18 @@ command and a subsystem, and `Match` takes `MaxSessions` too.
 
 ## Open questions
 
-- `Q_ports`: how does a page reach code-server? Today Horda's ssh ends in the VM, so ssh forwards a
-  port here to one there (`horda/tunnel.py`). Now it ends on the box, with forwarding off. So Horda
-  would listen itself and send one `port` for each connection of the page's, each a session on the
-  box and a login or a session in the VM. How many does a real code-server's page open, and is it
-  quick enough? Not ssh's own forwarding to a socket that the gateway makes: that would also reach
-  libvirt's socket, which `horda` may use.
-- `Q_shared`: does the gateway keep one connection to each VM for all requests, as Horda does now? A
-  new terminal took over a second without (`D_shared_connections`). It would outlive a request, so
-  who ends it, and when is the network checked again?
+- `Q_ports`: how quick is a page through `port`? Safe comes first and quick later (owner), so this
+  no longer decides whether the gateway is built. Today Horda's ssh ends in the VM and forwards a
+  port here to one there (`horda/tunnel.py`). Now it ends on the box, with forwarding off, so Horda
+  listens itself and sends one `port` for each connection of the page's. Not ssh's own forwarding
+  to a socket that the gateway makes: that would also reach libvirt's socket, which `horda` may use.
+- `Q_shared`: what keeps one connection to each VM, for all requests to share? A new terminal took
+  over a second without (`D_shared_connections`). A process that goes on running is fine (owner).
+  Leaning to ssh's own: the first request's ssh stays as the master, `ControlMaster=auto` with a
+  `ControlPersist` of some minutes, and ends by itself when nobody has used it for that long. The
+  network is checked when it connects, as now. A service of ours would hold the state of all
+  requests and pass their bytes on, so it is more to review; it is next if ssh's master doesn't
+  outlive its request well, and may come with v2's unix socket. sshd stays the way in either way.
 - `Q_sessions`: `run` and `port` are sessions, and sshd lets 10 share a connection (`MaxSessions`);
   `-W` didn't count. Beyond that ssh connects by itself, which works but costs a handshake
   (`R_ssh_master`). Raise it in the `Match` block?
@@ -166,7 +171,7 @@ command and a subsystem, and `Match` takes `MaxSessions` too.
 ## Next
 
 1. The `Match User` form, `Q_ports` and `Q_shared`, with a trial program on the VMs of `bin/vms`:
-   they decide whether tabs stay as quick as they are.
+   does the account hold, does a connection to a VM outlive its request, and how quick is a page?
 2. `gateway/`, with its setup and its tests.
 3. Horda over it: the commands leave `boxes.py`, and `localhost` takes the place of `virsh` here.
 4. The README's setup, and the Flatpak without the agent and `~/.ssh`.

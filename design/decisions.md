@@ -76,9 +76,9 @@ find the project, so the launcher would be needed anyway.
 Horda is the one program on the host that reaches every VM, so it is what an attacker in a VM
 would most like to change, and an update is the way a change would come in. So what runs has to be
 what can be reviewed: Horda's Python, installed as its source, and each update a diff,
-`git log -p`, that the user can read before running it, or have an agent read. An agent reads a codebase of any size, much larger than a person
-would, so the review doesn't need Horda to stay small. The owner's call, 2026-12-20: Horda's mission
-is a solid environment for programming with agents, open source, and features come before
+`git log -p`, that the user can read before running it, or have an agent read. An agent reads a
+codebase of any size, much larger than a person would, so the review doesn't need Horda to stay
+small. The owner's call, 2026-12-20: Horda's mission is a solid environment for programming with agents, open source, and features come before
 smallness.
 
 Why not stay small enough for a person to read in an evening: that suits a program made for
