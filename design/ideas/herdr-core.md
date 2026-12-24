@@ -6,14 +6,18 @@ Mobile, with the security of the owner's post, https://mvysny.github.io/the-worl
 such software runs in a VM, a sandbox, "or under heavily restricted single-purpose user *only*".
 
 Read, not run: everything here is from docs, source and issues of 2026-12-24, herdr-core at b7a5ad1
-(0.1.23), herdr-app at 3178841. Nothing was installed.
+(0.1.23), herdr-app at 3178841. Nothing was installed. Paused there, to be thought through without a
+rush (owner, 2026-12-24).
 
 ## In short
 
 - They are three ideas, and each can be had without the others: herdr-core in place of tmux, one
   core that joins the VMs' cores (the hub), and a client on the phone.
+- **Why at all (owner): a standard piece grows by itself.** Others write clients for herdr-core,
+  and Horda gets them without writing any; Hirte, below, is one already. Nobody writes one for
+  Horda's tmux sessions.
 - **The phone is the prize, tmux's lines are not:** about 1 % of Horda would go.
-- **The hub must not run on the box itself,** as its API is a shell there. In a VM of its own it is
+- **The hub must not run as the box's user `horda`,** as its API is a shell. In a VM of its own it is
   one more Client of the Gateway, which, by the source, needs no change for it.
 - **Herdr Mobile can't use a hub today** (the bugs below). A door for each VM might do without one.
 - First step: the experiment at the end, which changes nothing in Horda.
@@ -30,6 +34,11 @@ what the Herdr desktop app stands on, and not the Herdr of `R_herdr`, a TUI with
   as `D_program_status` has it.
 - `hc machine add` joins another machine's core: its terminals are in the same list, as `web/t3`,
   and calls for them are passed on. The way there is ssh, or any command given with `--via`.
+- **A client needs no other API for them.** `terminal.attach web/t3` is as `t3`, and their news comes
+  in the same `events.subscribe`; only another core is told of a core's own terminals alone, against
+  echoes (`here_only` in `events.rs`). What a client does have to ask each machine for is the layout:
+  the spaces and tabs are a document on every machine, `doc.get` with `on`, in the desktop app's own
+  format, which isn't promised to stay (herdr-app#43).
 - **No port forwarding over ssh.** Its `stream.open` does TCP, but only between members of a "Herdr
   Network", its own mesh over iroh with relays at herdr.dev. So code-server, the apps' pages and
   Files stay with Horda and the Gateway's `port` and `run`, as the owner thought.
@@ -74,13 +83,28 @@ Keeping both, tmux and herdr-core, would add lines instead.
 
 ## 2. The hub: one core that joins the VMs' cores
 
-**Never on the box as it is.** herdr-core has no rights to give out: "Anyone who can connect to its
-API can run commands, read and change files" as its user, on its own machine as on every one it
-joined. A phone that may see the terminals would have a shell on the box, just what
-`D_script_of_sshd` of the Gateway took away from Horda itself. As the user `horda` it would be worse
-still: that one is in the group `libvirt`, as good as root.
+herdr-core has no rights to give out: "Anyone who can connect to its API can run commands, read and
+change files" as its user, on its own machine as on every one it joined. A `ForceCommand` that allows
+`herdr-core connect` alone holds nothing back, as `terminal.run` is one of the calls that go through
+it. So the question is whose shell the phone gets, and where:
 
-**In a small VM of its own** it fits. The hub is then a Client of the Gateway, as Horda on a laptop
+- **As the user `horda` on the box: no.** `horda` is in the group `libvirt`, as good as root, since
+  it may give a VM any of the host's disks; and it owns the box's key, which every VM lets in. That
+  is bearable only because the Gateway is all that a login as `horda` can run, with its five
+  requests (`D_script_of_sshd`, `D_forced_user`, both the Gateway's). herdr-core beside it, for the
+  same user, would be a way around that wall: a stolen phone, a bug in a closed app or a bad update
+  of `hc` would have the box, and with it every VM.
+- **As another user on the box, without `libvirt`:** much better, and what the post allows. Its key
+  for the Gateway opens the VMs, as the hub's does anywhere. What is left is a shell on the box,
+  one hole in the kernel or in a setuid program away from root, and a big, young program that reads
+  on the box what the VMs send, where the Gateway only passes it on. systemd could take most of the
+  rest of the box away from it.
+- **In a VM of its own:** the same, but the shell is in a VM that holds nothing. It costs some memory
+  and one more system to keep up to date.
+- A filter before the core's socket, which lets through only calls for joined terminals, would do
+  for any of the three. It would be ours to write and to keep in step with their API.
+
+**The VM is the one to begin with.** The hub is then a Client of the Gateway, as Horda on a laptop
 is, with a key of its own in the box's list:
 
 ```
@@ -116,7 +140,10 @@ until the reply to its `hello` (`dial` in their `machines.rs`). So the Gateway s
   (distrobox, `--via`) don't appear": the one the owner meant.** The phone shows the terminals of
   the core that it logs in to, and not those of the machines joined to it with `--via`, though that
   core lists them and the desktop app shows them. For another machine the phone wants an ssh login of
-  its own. Three people have it. Nothing says that a fix is planned: the label "bug" is the
+  its own. The API isn't why: by #6514's recording the phone subscribes to everything, so the hub
+  should send it `web/t3` too. Two guesses at a closed app: it leaves out what has a machine in its
+  address, so as not to show twice what it also reaches itself; or it doesn't ask for the layout of
+  the joined machines. Either would be mended in the app alone. Three people have it. Nothing says that a fix is planned: the label "bug" is the
   reporter's own, nobody is assigned, and no maintainer has answered.
 - **herdr-app#870, open: no jump hosts (`ProxyJump`),** so it can't get to a VM behind the box by
   itself either. #1133, the same for iOS, was closed in its favour by a maintainer.
@@ -140,7 +167,8 @@ alone, and that is what a VM is for.
 
 - **Hirte**, for the iPhone, Apache-2.0, in Swift: over ssh, with the key in the Secure Enclave. Its
   source knows addresses such as `machine/t7`, so it may show a hub's VMs already. Small: 10 stars,
-  last pushed 2026-11-10.
+  last pushed 2026-11-10. Open, so what is missing for a hub could be sent to it, as it can't be to
+  Herdr Mobile.
 - **Ovis**, MIT, a web app with apps for Android and the iPhone: runs beside the core, a chat for
   Claude Code, approvals with a tap, push. It has accounts, a relay and usage counts, the last on
   by default; it does without the first two. Much to trust, so on the hub if anywhere.
@@ -161,6 +189,8 @@ alone, and that is what a VM is for.
   all on to the VMs' cores. The core does that already, and the desktop app uses it; only the phone
   is missing. VMs on a bridge to the LAN, for the phone to reach directly: hardly, as each would be
   one more machine of the LAN, with the phone's key to hand out to every one.
+- `Q_hub_place`: a VM of its own, or a user of its own on the box that systemd ties down? Never the
+  user `horda`.
 - `Q_door_place`: in the Gateway, which would then know of phones, or on a VM of its own, which
   keeps the Gateway as it is?
 - `Q_phone_network`: how the phone gets to the box or the hub at all, from outside: a VPN, or a port
