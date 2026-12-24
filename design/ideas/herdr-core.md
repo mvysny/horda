@@ -116,7 +116,7 @@ until the reply to its `hello` (`dial` in their `machines.rs`). So the Gateway s
   (distrobox, `--via`) don't appear": the one the owner meant.** The phone shows the terminals of
   the core that it logs in to, and not those of the machines joined to it with `--via`, though that
   core lists them and the desktop app shows them. For another machine the phone wants an ssh login of
-  its own. Labelled a bug; four people have it, no answer from the maintainers.
+  its own. Labelled a bug; three people have it, no answer from the maintainers.
 - **herdr-app#870, open: no jump hosts (`ProxyJump`),** so it can't get to a VM behind the box by
   itself either. #1133, the same for iOS, was closed in its favour by a maintainer.
 - herdr-app#886, open: iOS refuses a second user at an address it has. A maintainer, 2026-11-12:
