@@ -17,10 +17,28 @@ rush (owner, 2026-12-24).
   and Horda gets them without writing any; Hirte, below, is one already. Nobody writes one for
   Horda's tmux sessions.
 - **The phone is the prize, tmux's lines are not:** about 1 % of Horda would go.
-- **The hub must not run as the box's user `horda`,** as its API is a shell. In a VM of its own it is
-  one more Client of the Gateway, which, by the source, needs no change for it.
+- **The hub must not run as the box's user `horda`,** as its API is a shell. As a user of its own,
+  shut in, it is one more Client of the Gateway, which, by the source, needs no change for it.
 - **Herdr Mobile can't use a hub today** (the bugs below). A door for each VM might do without one.
 - First step: the experiment at the end, which changes nothing in Horda.
+
+## What may be lost, and what may not
+
+One user owns the box, all its VMs and every device with a key, and guards those devices (owner,
+2026-12-24). So a lost phone or laptop decides nothing here, and a key that opens only some VMs can
+wait. What counts is software that the user trusted and shouldn't have: nobody can read all of it any
+more, now that agents rewrite a program in a day, so a client is trusted a little and shut in.
+
+| | A bad client, or a bad `hc` | A bad VM |
+|---|---|---|
+| the user's computer, with photos and the like | never | never |
+| the box | never | never |
+| the other VMs | may be lost: the client reaches them all, and choosing a solid one is the user's part | not, but for a hole in `hc`, which joins them |
+| what a VM's logins open, such as a repository | as much as the VM holds | as much as the VM holds |
+
+The last line is not Horda's to keep: open sources can't leak, but whoever has a VM that may push or
+release can change them for everybody who uses them. So a VM holds no such login, as the owner's
+post has it, or one that can only open a pull request.
 
 ## What herdr-core is
 
@@ -104,12 +122,19 @@ it. So the question is whose shell the phone gets, and where:
 - A filter before the core's socket, which lets through only calls for joined terminals, would do
   for any of the three. It would be ours to write and to keep in step with their API.
 
-**The VM is the one to begin with.** The hub is then a Client of the Gateway, as Horda on a laptop
-is, with a key of its own in the box's list:
+**A user of its own on the box** (owner, 2026-12-24), which the Gateway's `setup` could make beside
+`horda`, if asked to; that is a change in the Gateway's repository. Making the user is the small part.
+"The box: never" also asks that what the core starts is shut in (`Q_hub_shut_in`), that a login as
+this user runs `herdr-core connect` whatever the client asked for, and that it can't start a core
+outside of its sandbox, as `hc` does by itself when none runs. The experiment may still use a VM, as
+that needs none of this.
+
+Either way the hub is a Client of the Gateway, as Horda on a laptop is, with a key of its own in the
+box's list:
 
 ```
-phone ──ssh──▶ VM `hub`: herdr-core ──ssh, Gateway's `run <uuid>`──▶ VM `web`: herdr-core
-laptop, Horda ─────────────────ssh, Gateway─────────────────────────▶ VM `web`: the same terminals
+phone ──ssh──▶ hub: herdr-core ──ssh, Gateway's `run <uuid>`──▶ VM `web`: herdr-core
+laptop, Horda ──────────────ssh, Gateway─────────────────────────▶ VM `web`: the same terminals
 ```
 
 On the hub, once for each VM:
@@ -190,11 +215,11 @@ alone, and that is what a VM is for.
   all on to the VMs' cores. The core does that already, and the desktop app uses it; only the phone
   is missing. VMs on a bridge to the LAN, for the phone to reach directly: hardly, as each would be
   one more machine of the LAN, with the phone's key to hand out to every one.
-- One user owns the box, all its VMs and every device with a key, and guards those devices (owner,
-  2026-12-24). So a lost phone or laptop decides nothing here, and a key that opens only some VMs can
-  wait. What counts is software that the user trusted and shouldn't have.
-- `Q_hub_place`: a VM of its own, or a user of its own on the box that systemd ties down? Never the
-  user `horda`.
+- `Q_hub_shut_in`: how is the hub's user on the box shut in, so that a shell of its own is worth
+  nothing there? A service that systemd ties down, or a container of rootless podman with nothing of
+  the box's in it but the key for the Gateway.
+- `Q_hub_install`: where does `hc` on the box come from, which version, and who updates it? The setup
+  downloads nothing today.
 - `Q_door_place`: in the Gateway, which would then know of phones, or on a VM of its own, which
   keeps the Gateway as it is?
 - `Q_phone_network`: how the phone gets to the box or the hub at all, from outside: a VPN, or a port
