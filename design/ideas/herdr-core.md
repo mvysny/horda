@@ -24,27 +24,16 @@ rush (owner, 2026-12-24).
 
 ## What may be lost, and what may not
 
-One user owns the box, all its VMs and every device with a key, and guards those devices (owner,
-2026-12-24). So a lost phone or laptop decides nothing here, and a key that opens only some VMs can
-wait. What counts is software that the user trusted and shouldn't have: nobody can read all of it any
-more, now that agents rewrite a program in a day, so a client is trusted a little and shut in.
+The Gateway's own docs have this now: "What may be lost, and to whom" in its `design/architecture.md`,
+`D_one_user`, and in its README what to keep out of a VM. For the hub it means that a bad client or a
+bad `hc` may cost the VMs, but never the box, nor the user's own computer; and that a hole in `hc`,
+which joins the VMs, is the one way from a bad VM to the others.
 
-| | A bad client, or a bad `hc` | A bad VM |
-|---|---|---|
-| the user's computer, with photos and the like | never | never |
-| the box | never | never |
-| the other VMs | may be lost: the client reaches them all, and choosing a solid one is the user's part | not, but for a hole in `hc`, which joins them |
-| what a VM's logins open, such as a repository | as much as the VM holds | as much as the VM holds |
-
-The last line is not Horda's to keep. Open sources can't leak, but **the account of a developer who
-publishes them is precious** (owner, 2026-12-24): whoever has it can change them for everybody who
-uses them. So a VM holds no login that may push or release, as the owner's post has it, or at most
-one that can only open a pull request.
-
-An established project means no harm; a stolen account or a poisoned update of it is the likelier
-way in. So `hc` stays at a version that the user picked, and a new one waits a couple of weeks, as
-others often notice by then. That is what open source still gives: others may look, also where the
-user doesn't.
+Nobody can read all the software they run any more, now that agents rewrite a program in a day, so a
+client is trusted a little and shut in. An established project means no harm; a stolen account or a
+poisoned update of it is the likelier way in. So `hc` stays at a version that the user picked, and a
+new one waits a couple of weeks, as others often notice by then. That is what open source still
+gives: others may look, also where the user doesn't.
 
 ## What herdr-core is
 
