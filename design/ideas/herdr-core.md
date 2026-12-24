@@ -92,8 +92,8 @@ it. So the question is whose shell the phone gets, and where:
   it may give a VM any of the host's disks; and it owns the box's key, which every VM lets in. That
   is bearable only because the Gateway is all that a login as `horda` can run, with its five
   requests (`D_script_of_sshd`, `D_forced_user`, both the Gateway's). herdr-core beside it, for the
-  same user, would be a way around that wall: a stolen phone, a bug in a closed app or a bad update
-  of `hc` would have the box, and with it every VM.
+  same user, would be a way around that wall: a bug in a closed app, a bad update of `hc` or
+  a VM that finds a hole in it would have the box, and with it every VM.
 - **As another user on the box, without `libvirt`:** much better, and what the post allows. Its key
   for the Gateway opens the VMs, as the hub's does anywhere. What is left is a shell on the box,
   one hole in the kernel or in a setuid program away from root, and a big, young program that reads
@@ -190,6 +190,9 @@ alone, and that is what a VM is for.
   all on to the VMs' cores. The core does that already, and the desktop app uses it; only the phone
   is missing. VMs on a bridge to the LAN, for the phone to reach directly: hardly, as each would be
   one more machine of the LAN, with the phone's key to hand out to every one.
+- One user owns the box, all its VMs and every device with a key, and guards those devices (owner,
+  2026-12-24). So a lost phone or laptop decides nothing here, and a key that opens only some VMs can
+  wait. What counts is software that the user trusted and shouldn't have.
 - `Q_hub_place`: a VM of its own, or a user of its own on the box that systemd ties down? Never the
   user `horda`.
 - `Q_door_place`: in the Gateway, which would then know of phones, or on a VM of its own, which
