@@ -116,7 +116,8 @@ until the reply to its `hello` (`dial` in their `machines.rs`). So the Gateway s
   (distrobox, `--via`) don't appear": the one the owner meant.** The phone shows the terminals of
   the core that it logs in to, and not those of the machines joined to it with `--via`, though that
   core lists them and the desktop app shows them. For another machine the phone wants an ssh login of
-  its own. Labelled a bug; three people have it, no answer from the maintainers.
+  its own. Three people have it. Nothing says that a fix is planned: the label "bug" is the
+  reporter's own, nobody is assigned, and no maintainer has answered.
 - **herdr-app#870, open: no jump hosts (`ProxyJump`),** so it can't get to a VM behind the box by
   itself either. #1133, the same for iOS, was closed in its favour by a maintainer.
 - herdr-app#886, open: iOS refuses a second user at an address it has. A maintainer, 2026-11-12:
@@ -156,6 +157,10 @@ alone, and that is what a VM is for.
 - `Q_trust`: who reads `hc`'s updates, and is a build from its source, pinned by its commit, bearable
   in each VM? It needs Rust and Zig 0.16.
 - `Q_hub_or_doors`: doors work around #1702, a hub waits for it. Hirte may make the hub useful first.
+  The owner, 2026-12-24: no rush, so rather wait for clients that talk to the hub alone, which passes
+  all on to the VMs' cores. The core does that already, and the desktop app uses it; only the phone
+  is missing. VMs on a bridge to the LAN, for the phone to reach directly: hardly, as each would be
+  one more machine of the LAN, with the phone's key to hand out to every one.
 - `Q_door_place`: in the Gateway, which would then know of phones, or on a VM of its own, which
   keeps the Gateway as it is?
 - `Q_phone_network`: how the phone gets to the box or the hub at all, from outside: a VPN, or a port
