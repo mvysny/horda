@@ -139,12 +139,13 @@ until the reply to its `hello` (`dial` in their `machines.rs`). So the Gateway s
 - **herdr-app#1702, open, "Mobile: machines the host's herdr-core reaches over a custom command
   (distrobox, `--via`) don't appear": the one the owner meant.** The phone shows the terminals of
   the core that it logs in to, and not those of the machines joined to it with `--via`, though that
-  core lists them and the desktop app shows them. For another machine the phone wants an ssh login of
-  its own. The API isn't why: by #6514's recording the phone subscribes to everything, so the hub
+  core lists them and the desktop app shows them. For another machine the phone wants an ssh login
+  of its own. The API isn't why: by #6514's recording the phone subscribes to everything, so the hub
   should send it `web/t3` too. Two guesses at a closed app: it leaves out what has a machine in its
   address, so as not to show twice what it also reaches itself; or it doesn't ask for the layout of
-  the joined machines. Either would be mended in the app alone. Three people have it. Nothing says that a fix is planned: the label "bug" is the
-  reporter's own, nobody is assigned, and no maintainer has answered.
+  the joined machines. Either would be mended in the app alone. Three people have it. Nothing says
+  that a fix is planned: the label "bug" is the reporter's own, nobody is assigned, and no
+  maintainer has answered.
 - **herdr-app#870, open: no jump hosts (`ProxyJump`),** so it can't get to a VM behind the box by
   itself either. #1133, the same for iOS, was closed in its favour by a maintainer.
 - herdr-app#886, open: iOS refuses a second user at an address it has. A maintainer, 2026-11-12:
