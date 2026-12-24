@@ -36,9 +36,15 @@ more, now that agents rewrite a program in a day, so a client is trusted a littl
 | the other VMs | may be lost: the client reaches them all, and choosing a solid one is the user's part | not, but for a hole in `hc`, which joins them |
 | what a VM's logins open, such as a repository | as much as the VM holds | as much as the VM holds |
 
-The last line is not Horda's to keep: open sources can't leak, but whoever has a VM that may push or
-release can change them for everybody who uses them. So a VM holds no such login, as the owner's
-post has it, or one that can only open a pull request.
+The last line is not Horda's to keep. Open sources can't leak, but **the account of a developer who
+publishes them is precious** (owner, 2026-12-24): whoever has it can change them for everybody who
+uses them. So a VM holds no login that may push or release, as the owner's post has it, or at most
+one that can only open a pull request.
+
+An established project means no harm; a stolen account or a poisoned update of it is the likelier
+way in. So `hc` stays at a version that the user picked, and a new one waits a couple of weeks, as
+others often notice by then. That is what open source still gives: others may look, also where the
+user doesn't.
 
 ## What herdr-core is
 
