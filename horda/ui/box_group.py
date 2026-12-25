@@ -25,7 +25,8 @@ class BoxGroup(Group):
     is, its VMs, and why there is no report, if there isn't.
 
     `on_folders` is called when a VM's folders changed, or `vms`, `problems` or `looking`;
-    `on_sessions` gets a VM's tmux sessions, `on_terminal` a VM for a terminal, see VMRow;
+    `on_sessions` gets a VM's tmux sessions, `on_terminal` a VM for a terminal and `on_orca` one
+    for its Orca, see VMRow;
     `on_remove` is called when the user wants the box gone.
     """
 
@@ -37,6 +38,7 @@ class BoxGroup(Group):
         on_folders: Callable[[], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM], None],
+        on_orca: Callable[[VM], None],
         on_remove: Callable[["BoxGroup"], None],
     ) -> None:
         super().__init__(box.name)
@@ -46,6 +48,7 @@ class BoxGroup(Group):
         self._on_folders = on_folders
         self._on_sessions = on_sessions
         self._on_terminal = on_terminal
+        self._on_orca = on_orca
         self._rows: dict[str, VMRow] = {}
         self._shown: list[str] = []
         self._last: Report | None = None
@@ -106,6 +109,12 @@ class BoxGroup(Group):
         for row in self._rows.values():
             row.refresh()
 
+    def look_for_orca(self, vm: str) -> None:
+        """Asks the VM of this id, if it is the box's, whether it has Orca by now."""
+        for row in self._rows.values():
+            if row.vm.id == vm:
+                row.look_for_orca()
+
     def _more(self, remove: Callable[[], None]) -> MenuButton:
         """A ⋮ with what else there is to do with the box: forget it, the one thing so far."""
         menu = QMenu(self)
@@ -157,6 +166,7 @@ class BoxGroup(Group):
                     self._on_folders,
                     self._on_sessions,
                     self._on_terminal,
+                    self._on_orca,
                 )
         uuids = [vm.uuid for vm in vms]
         if uuids == self._shown:

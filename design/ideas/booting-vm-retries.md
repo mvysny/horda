@@ -22,5 +22,5 @@ gave its prompt after 46 seconds, and the tab met no shut-out.
 - `Q_young`: until when is a VM "still starting": since the box first reported it running, or since
   its lease appeared? A VM that runs for hours and then resets connections is something else.
 - `Q_where`: the row, the terminal tab and code-server each try again on their own schedule
-  (`vm_row.RETRY_SECONDS`, `terminal_tab.BOOT_RETRY_SECONDS`, `code_server.RETRY_SECONDS`); which of them meet a
+  (`vm_row.RETRY_SECONDS`, `terminal_tab.BOOT_RETRY_SECONDS`, `server.RETRY_SECONDS`); which of them meet a
   booting VM, and does one schedule serve all three?

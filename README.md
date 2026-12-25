@@ -38,7 +38,8 @@ Other tools do a part of this:
   other machines over ssh and keep the agents running there. The smaller two start no VM and run the
   agents as you, with nothing between them and the rest of the machine. Orca is a whole IDE that
   installs a server of its own on every machine it reaches, and can start a sandbox per worktree at a
-  cloud provider or in Docker. Their editors are their own, not VS Code.
+  cloud provider or in Docker. Their editors are their own, not VS Code. Orca runs inside a VM too,
+  and Horda then shows it in a tab, see [Orca](#orca).
 - **Sandboxes for agents,** such as vmforai and sadbox, keep each project in a VM of its own, which
   they make on your computer; sadbox also decides what the VM may reach on the network. vmforai
   works in a terminal and sadbox in a browser tab, and neither has VS Code.
@@ -96,7 +97,8 @@ Horda logs in with a key of its own. It reads neither `~/.ssh` nor ssh's agent, 
   have it,
 - if you want their tabs, [lazygit](https://github.com/jesseduffield/lazygit) and
   [Claude Code](https://claude.com/claude-code), where the login shell finds them; and `git`, for
-  the worktrees.
+  the worktrees,
+- [Orca](https://github.com/stablyai/orca), if you want to try it: see [Orca](#orca).
 
 A VM doesn't need fzf: it only lists its folders, and Horda searches the lists of all VMs at once.
 
@@ -121,6 +123,41 @@ Leave the rest as code-server wrote it:
 - `cert: false`: ssh encrypts already, and Horda refuses any other value.
 
 A toast says so if the port is 8080, or if other machines may reach the address.
+
+### Orca
+
+Orca is an IDE for agents, which can run in a VM as a server. Horda shows its page in a tab and pairs
+it by itself. You install it: click Terminal in the VM's row, and run these there, with the newest
+version from [its releases](https://github.com/stablyai/orca/releases) in place of 1.4.322. It needs
+`git` and `curl`, 1.5 GB of the VM's disk and, doing nothing, about 1 GB of its memory. On Ubuntu:
+
+```
+curl -fLO https://github.com/stablyai/orca/releases/download/v1.4.322/orca-ide_1.4.322_amd64.deb
+sudo apt install ./orca-ide_1.4.322_amd64.deb
+```
+
+On Fedora:
+
+```
+sudo dnf install https://github.com/stablyai/orca/releases/download/v1.4.322/orca-ide-1.4.322.x86_64.rpm
+```
+
+Then on both, so that it runs from now on, also after the VM starts again:
+
+```
+loginctl enable-linger
+orca-ide serve service install --port 6768 --bind 127.0.0.1
+```
+
+Back in Projects, the VM's row has an Orca button. `127.0.0.1` keeps other machines out, as Orca
+listens to all of them otherwise; a toast says so then. Orca's server for Linux alone, a tarball,
+won't do: it comes without the page. If you sign in to Orca's cloud there, phones can reach the VM
+through it, past the Gateway.
+
+To update Orca, `systemctl --user stop orca-serve`, install the newer package as above, and
+`systemctl --user start orca-serve`.
+
+### How many VMs
 
 How many VMs, and what goes into which, is up to you: one per customer, per kind of work, or per
 project. The less a VM holds, the less an accident in it can cost.
@@ -175,13 +212,14 @@ another folder too, such as `~/music`:
 flatpak override --user --filesystem=~/music io.github.mvysny.Horda
 ```
 
-There is no config file. Horda remembers the boxes you add, the port on your computer and the
-colour it gave each VM, how far the pages are zoomed, the terminals' theme and font, the folder of
-this computer that Files showed last, and the folders you opened last, in `state.json` in
-`~/.var/app/io.github.mvysny.Horda/.local/state/horda/`. Beside it are Horda's own key, `id_ed25519`,
-and the keys of the boxes that you accepted, `known_boxes`. Horda's key has no passphrase, so whoever
-reads that folder gets into all of your VMs. To end that, take the key out of each box's list, as the
-Gateway's README says. Which user a VM is logged in to is up to the Gateway's settings on its box.
+There is no config file. Horda remembers the boxes you add, the port on your computer and the colour
+it gave each VM, the port at which it paired a VM's Orca, how far the pages are zoomed, the
+terminals' theme and font, the folder of this computer that Files showed last, and the folders you
+opened last, in `state.json` in `~/.var/app/io.github.mvysny.Horda/.local/state/horda/`. Beside it
+are Horda's own key, `id_ed25519`, and the keys of the boxes that you accepted, `known_boxes`.
+Horda's key has no passphrase, so whoever reads that folder gets into all of your VMs. To end that,
+take the key out of each box's list, as the Gateway's README says. Which user a VM is logged in to
+is up to the Gateway's settings on its box.
 
 ## Use
 
@@ -254,13 +292,12 @@ Gateway's README says. Which user a VM is logged in to is up to the Gateway's se
   such as `shop`; then its code-server, `IDE`, and its terminals, each with the title its program
   set, such as `✳ Claude Code`; lazygit's shows a branch, and Claude Code's an asterisk. A new tab
   comes right after the one you opened it from. A terminal stays in the group it was opened in,
-  wherever its shell goes. The groups come in the
-  order you opened them, and a worktree's right after its project's, labelled with both names. Each
-  VM's own terminals, in its home folder, come last, in a group with the VM's name. The first nine
-  tabs after Projects show the digit that Alt takes to them, as `1:`. The tooltip names the VM and
-  the whole folder. The groups wrap onto more rows when they don't fit, so every tab stays in sight;
-  the window's buttons stay beside the first row. A click on a group's label shows its first tab,
-  and again its next.
+  wherever its shell goes. The groups come in the order you opened them, and a worktree's right
+  after its project's, labelled with both names. Each VM's own terminals, in its home folder, and
+  its Orca come last, in a group with the VM's name. The first nine tabs after Projects show the
+  digit that Alt takes to them, as `1:`. The tooltip names the VM and the whole folder. The groups
+  wrap onto more rows when they don't fit, so every tab stays in sight; the window's buttons stay
+  beside the first row. A click on a group's label shows its first tab, and again its next.
 - **Once Horda starts again,** every terminal in a running VM has its tab again, and the projects
   they were opened in their `IDE` too, which loads once you look at it. A project that had only its
   `IDE` open is in Recent.
@@ -285,6 +322,11 @@ Gateway's README says. Which user a VM is logged in to is up to the Gateway's se
   are in, each in a tab of its own, another with each C; the VM's login shell has to find them, as
   `~/.local/bin` is for Ubuntu's. Claude Code starts as it is, with the VM's own settings, and a
   terminal where you start it by hand gets its icon too, with tmux 3.9.
+- **Orca** opens from the Orca button in a VM's row, if the VM has it, see [Orca](#orca): one tab
+  for each VM, in the VM's own group, with all of the VM's projects. The first time, Horda pairs the
+  page with Orca. If Orca doesn't let it in any more, as after `orca-ide pair revoke`, R in the
+  action menu of its tab, Pair Orca Again, does it anew. Its terminals and agents are Orca's own:
+  Horda shows no bell of theirs. After a start of Horda, open it again with the button.
 - **A git worktree,** so that an agent works on a branch of its own, beside you or another agent:
   Open Worktree, W in the action menu, lists those of the project you are in. Type a name, or a
   part of it: Enter opens the first match in a group of its own, as a project, or makes a new
@@ -331,6 +373,7 @@ Gateway's README says. Which user a VM is logged in to is up to the Gateway's se
 | Tab, then Up and Down | the search | go to the matches, or to the recent folders, and through them; Enter opens one |
 | Delete | a recent folder | takes it off Recent, as its `×` does |
 | Alt+T, then T | a folder or a VM in Projects | opens a terminal in that folder, or in the VM's home folder, in its group |
+| Alt+T, then R | Orca | pairs its page with it again |
 | Alt+T, then I or C | a folder in Projects | opens its code-server, or Claude Code in it, and nothing else of it |
 | Escape | Projects | empties the search and goes back to the recent folders |
 | Tab, Enter, Backspace | Files | go to the other pane, into the folder or to the file's text, and to the folder above |

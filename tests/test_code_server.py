@@ -198,13 +198,13 @@ def test_a_copy_of_a_vm_on_another_box_has_another_port():
 )
 def test_finds_the_folder_of_its_own_page_only(address, folder):
     server = CodeServer(Way(WEB, KEYS), 20001)
-    server.settings = settings("bind-addr: 127.0.0.1:8080")
+    server.server.settings = settings("bind-addr: 127.0.0.1:8080")
     assert server.folder_at(address) == folder
 
 
 def test_opens_a_folder_whose_name_is_not_utf_8():
     server = CodeServer(Way(WEB, KEYS), 20001)
-    server.settings = settings("bind-addr: 127.0.0.1:8080")
+    server.server.settings = settings("bind-addr: 127.0.0.1:8080")
     query = server.query(Folder(WEB, os.fsdecode(b"\xff shop")))
     assert query == f"?folder={server.settings.home}/%FF%20shop"
 

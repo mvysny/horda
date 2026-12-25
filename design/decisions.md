@@ -50,11 +50,11 @@ the host only shows its page.
 Why not an agent app such as Orca (`R_orca`): it brings a chat, diffs and an editor of its own,
 where Horda shows the programs that the VM has (`D_purpose`), it releases daily, it puts a server of
 its own on every machine it reaches and takes a host's key the first time it sees it, and its docs
-don't say what a taken-over VM could do through it. Why not one of the smaller apps that keep agents
-in tmux over ssh, AgentMux (`R_agentmux`) or agent-session-manager-desktop
-(`R_agent_session_manager`): neither starts a VM, and their editors are their own, not VS Code, so
-the VM would need code-server anyway and something else would have to start it; the second also
-installs a helper of its own on the machine.
+don't say what a taken-over VM could do through it. Inside a VM, as a program that a tab shows, it
+is welcome: `D_orca`. Why not one of the smaller apps that keep agents in tmux over ssh, AgentMux
+(`R_agentmux`) or agent-session-manager-desktop (`R_agent_session_manager`): neither starts a VM,
+and their editors are their own, not VS Code, so the VM would need code-server anyway and something
+else would have to start it; the second also installs a helper of its own on the machine.
 
 Why not an IDE on the host that reaches into the VM, VS Code with Remote - SSH: Microsoft itself
 warns that a compromised remote could run code on the local machine through it
@@ -889,6 +889,54 @@ terminal where Claude Code was started by hand gets it too, while what the progr
 itself `claude-code`: a name from the VM chooses among Horda's own icons, and brings none, so a VM
 can at most give a tab Claude Code's icon, as a session named by hand gets lazygit's.
 
+## D_orca — Why does a VM's row open the page of its Orca, why does Horda make the link that pairs it, and why does the user install it?
+
+Orca (`R_orca_serve`) is an IDE for agents that runs as a server and shows itself in a browser, so in
+a VM it is what code-server is: a program that does what programming needs, and that a tab shows
+(`D_purpose`). `D_own_launcher` turned it down as the app on the host that reaches into every VM;
+here each VM has one of its own, which knows of no other. The owner's idea, 2026-12-25.
+
+**Why Horda makes the link.** Orca's page is paired by a link with a secret, and connects to the
+address in that link, whatever address it came from. The one that Orca prints names Orca's own port,
+where Horda leads another here (`D_app_ports`), so that page opens and can't connect. So Horda asks
+Orca over ssh for a link to Horda's port, and the user has nothing to copy. The page takes the
+secret, makes a key that it keeps in the VM's browser profile, and needs no link after that. The key
+goes with the page's address, so Horda remembers at which port each VM's page was paired
+(`horda.orca.Pairing`): a link at each opening would work, but leaves two more devices in Orca's list
+each time. Only the page knows whether Orca still lets it in, and Horda doesn't look inside: Pair
+Orca Again in Alt+T's menu makes a new link. That line is there in Orca's tab alone, and last, so
+that every other action keeps its place (`D_keys`).
+
+**What the link may do.** It is a shell in the VM, as code-server's password is
+(`D_code_server_password`): it comes over ssh, goes into Horda's own tab and is kept nowhere. Of what
+the VM answers, Horda takes only what follows the `#`, checked to be URL-encoded text; the address
+before it is Horda's. The page has no more reach than code-server's: Chromium's sandbox, no
+downloads, links as in `D_links`, but an app at the VM's `localhost` opens as from a terminal
+(`D_terminal_links`), as nothing passes it on.
+
+**Why a tab and not the normal browser,** where an app of the VM's opens: the browser keeps Ctrl+N,
+Ctrl+T and Ctrl+W, which Orca uses, and would get the link as an argument of `xdg-open`, which the
+other users of this computer can read. The owner's call, 2026-12-25.
+
+**Why the user installs it,** with the README's commands in a terminal of the VM: it keeps them in
+charge, as with code-server and tmux, and Horda would have to guess the package manager and pass on
+sudo's question (`D_vm_upkeep`). The owner's call, 2026-12-25. Those commands set `--bind 127.0.0.1`,
+as Orca listens to every machine otherwise; one that does gets the toast of `D_exposed_code_server`.
+A tab whose Orca doesn't run says the command that sets it up, and says apart that Orca is starting,
+which takes it up to half a minute.
+
+**Where it is.** The button is in the VM's row and not a line of Alt+T's menu, and the tab in the
+VM's own group, one for each VM: Orca shows all of its projects, and no address of its page opens
+one. The row has the button only if the VM's login shell finds Orca, as for lazygit (`D_lazygit`):
+asked as the VM first lists its folders, and again each time the user goes from a terminal of that VM
+to Projects, as that is where they install it. Why not at every look at Projects: that is a request
+to each VM without Orca. Its tab doesn't come back when Horda starts again, as no session in the VM
+tells of it.
+
+Orca's own terminals, agents and worktrees stay its own: no tabs, bells or statuses of Horda's come
+from them (`D_bell`, `D_program_status`), and its worktrees are in `~/orca/workspaces/`, not where
+Horda and Claude Code have theirs (`D_worktrees`).
+
 ## D_worktrees — Why does Horda make a worktree with git in `.claude/worktrees/`, and delete one only when asked to?
 
 An agent in a worktree of its own leaves the project's folder alone, so several work on one project
@@ -1256,7 +1304,8 @@ call, 2026-12-17.
 So each tab is in a group, for good: a folder's, its code-server first, then its terminals,
 lazygit's, Claude Code's (`D_claude`) and the files (`D_files_tab`) among them
 (`title_bar.TitleBar`, `tab_view.TabView`). Or
-a VM's own: its terminals in the home folder (`D_vm_upkeep`) and from the root. A tab stays in the
+a VM's own: its terminals in the home folder (`D_vm_upkeep`) and from the root, and its Orca
+(`D_orca`). A tab stays in the
 group it was opened in: a terminal opened from any tab of `shop` is in `shop`'s group, also when
 the shell it follows has gone to another project, and a `cd` later moves nothing. From Projects, a
 folder's row opens in that folder's group and a VM's in the VM's own; a window that code-server
@@ -1375,16 +1424,16 @@ Project", P in Alt+T's menu, closes every tab of the group so, and has no key of
 Alt+T opens a menu under the tab, the one way in to what opens a tab or acts on one: what can be
 done there, each with its key, as keys used once a week are forgotten. In it, T opens a terminal; I,
 for IDE, shows the code-server of a terminal's group, opening it if the group has none, or from
-Projects that of the folder whose row has the focus, as T and C open theirs there; G opens
-lazygit (`D_lazygit`), C Claude Code (`D_claude`), F the files (`D_files_tab`), W a worktree and D
-deletes one (`D_worktrees`), and `,` the preferences, as GNOME's apps have Ctrl+,. In the menu an
-action's last key alone does it, and with Alt held as well, so Alt+T twice opens a terminal; where
-none can open, as in Projects' search, Alt+T again only closes the menu. But W is the worktree's,
-whose letter it is, and closing the tab takes all of Ctrl+Alt+W there too; until 2026-12-18, W alone
-closed it, and whoever still presses it so gets a dialog that Escape closes. A held key's repeats
-pick nothing: Alt+T held a moment too long opens the menu alone. Alt+T takes Claude Code's extended
-thinking, bash's and fish's transpose words and code-server's Terminal menu: all are rare, and
-Horda's terminal stands in for code-server's.
+Projects that of the folder whose row has the focus, as T and C open theirs there; G opens lazygit
+(`D_lazygit`), C Claude Code (`D_claude`), F the files (`D_files_tab`), W a worktree and D deletes
+one (`D_worktrees`), and `,` the preferences, as GNOME's apps have Ctrl+,. In Orca's tab, R pairs
+its page again (`D_orca`). In the menu an action's last key alone does it, and with Alt held as
+well, so Alt+T twice opens a terminal; where none can open, as in Projects' search, Alt+T again only
+closes the menu. But W is the worktree's, whose letter it is, and closing the tab takes all of
+Ctrl+Alt+W there too; until 2026-12-18, W alone closed it, and whoever still presses it so gets a
+dialog that Escape closes. A held key's repeats pick nothing: Alt+T held a moment too long opens the
+menu alone. Alt+T takes Claude Code's extended thinking, bash's and fish's transpose words and
+code-server's Terminal menu: all are rare, and Horda's terminal stands in for code-server's.
 
 Why one key and then a letter, rather than Alt+T for a terminal, Alt+I for code-server and Alt+A
 for the menu, as until 2026-12-17: with two ways in, which one an action needed was a choice made

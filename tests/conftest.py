@@ -16,6 +16,7 @@ from tests.boxes import Boxes, make
 from tests.code_server import CodeServer
 from tests.desktop import Desktop, wait_until
 from tests.notifications import NotificationServer
+from tests.orca import Orca
 from tests.sshd import RealSsh
 
 # The user may have a tmux of their own running, which no test may touch: where it is, before the
@@ -139,6 +140,19 @@ def notification_server() -> Iterator[NotificationServer]:
     server = NotificationServer()
     yield server
     server.stop()
+
+
+@pytest.fixture
+def orca() -> Iterator[Callable[..., Orca]]:
+    servers = []
+
+    def serve(vm: Path, **how: str | bool) -> Orca:
+        servers.append(Orca(vm, **how))
+        return servers[-1]
+
+    yield serve
+    for server in servers:
+        server.stop()
 
 
 @pytest.fixture
