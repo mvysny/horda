@@ -14,6 +14,11 @@ cd "$(dirname "$0")"
 for tool in flatpak flatpak-builder; do
     command -v $tool >/dev/null || { echo "build.sh: there is no $tool here: install it first" >&2; exit 1; }
 done
+if [ -n "$pack" ]; then
+    last="pack the result into build/horda.flatpak, which takes several minutes and prints nothing"
+else
+    last="leave the result in build/repo, unpacked"
+fi
 say() { printf '\n==> %s\n' "$*"; }
 id=io.github.mvysny.Horda
 flathub=https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -26,7 +31,7 @@ Building Horda $version as a Flatpak. This will:
   2. add Flathub to your own Flatpak repositories, if it isn't there
   3. install or update the SDK and the BaseApps from it, some 4 GB the first time
   4. fetch the sources that flatpak/$id.yml names, and build them with this Horda
-  5. ${pack:+pack the result into build/horda.flatpak, which takes several minutes and prints nothing}${pack:-leave it in build/repo, unpacked}
+  5. $last
 It uploads nothing.
 EOF
 
