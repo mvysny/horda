@@ -537,10 +537,20 @@ def test_keys_typed_before_the_program_wait_for_it():
 
 
 def test_knows_a_tmux_that_reads_extended_keys_by_its_question_also_cut_in_two():
-    """tmux before 3.2 doesn't ask, and gets a plain ESC for Escape."""
-    asks = "printf '\\033[>c\\033[>'; sleep 0.2; printf 'q'"
-    for script, reads in ((asks, True), ("printf '\\033[>c\\033[c'", False)):
-        terminal, _ = started(["sh", "-c", f"{script}; echo asked; sleep 60"])
+    """tmux before 3.2 doesn't ask, and gets a plain ESC for Escape, also once a program in its
+    pane asks the same through it."""
+    tmux_3_2 = "printf 'x\\033[>c\\033[>'; sleep 0.2; printf 'q'"
+    tmux_3_8 = "printf '\\033['; sleep 0.2; printf 'c\\033[>c'; sleep 0.2; printf '\\033[>q'"
+    tmux_3_1 = "printf '\\033[c\\033[1337n\\033[H'"
+    passed_on = f"{tmux_3_1}; sleep 0.2; printf '\\033[>q'; sleep 0.2; printf '\\033[>c\\033[>q'"
+    for script, reads in (
+        (tmux_3_2, True),
+        (tmux_3_8, True),
+        (tmux_3_1, False),
+        (passed_on, False),
+    ):
+        # No echo, as in tmux: the terminal's answers would come back between the questions.
+        terminal, _ = started(["sh", "-c", f"stty -echo; {script}; echo asked; sleep 60"])
         wait_until(lambda terminal=terminal: "asked" in text(terminal))
         assert terminal.extended_keys == reads
         terminal.close()

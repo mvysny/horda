@@ -463,6 +463,8 @@ as they change by the week.
 - 3.8 also asks for the size in pixels, `CSI 14 t`, of a terminal whose pty has none, and with no answer holds every ESC 500 ms, without end. **[src, `tty_resize`; verified 2026-12-25, tmux 3.8]**
 - A key that comes while it holds an ESC it takes for Alt and that key: ESC, and J 100 ms later, reach the pane as `ESC j`. **[verified 2026-12-25, tmux 3.2a, 3.3a, 3.6 and 3.8]**
 - `CSI 27 ; 1 u`, Escape as an extended key, it takes at once, whatever `extended-keys` says, and gives the pane ESC; a J 100 ms later stays a J. **[verified 2026-12-25, same]** It reads such keys from 3.2 on, and asks for XTVERSION, `CSI > q`, as it attaches from 3.2 on as well; 3.1c does neither. **[src, `tty-keys.c` and `tty.c` at 3.1c, 3.2 and 3.8]**
+- Its questions start with `CSI > c`, `CSI > q` in 3.2a and 3.3a, with `CSI c` right before them in 3.6 and 3.8; 3.1c asks `CSI c`, `CSI 1337 n`. **[verified 2026-12-25, `new-session` in a pty]**
+- 3.1c passes on a `CSI > q` that a program in the pane wraps in tmux's passthrough, and hands the pane `CSI 27 ; 1 u` as it is, not as ESC. **[verified 2026-12-25, tmux 3.1c of Debian 11, in podman]**
 
 ## R_tmux_scrolling — How does a terminal that shows tmux scroll back?
 
