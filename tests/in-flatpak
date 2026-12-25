@@ -1,0 +1,63 @@
+#!/bin/bash
+# Runs the tests of this checkout on the libraries of the Flatpak that is installed: its Python, Qt,
+# page engine, qtermwidget and Python packages, in its sandbox, which gets this checkout and the
+# computer's programs on top. Horda's code is the checkout's.
+# Usage: tests/in-flatpak [PYTEST-ARGS...]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+id=io.github.mvysny.Horda
+work=$PWD/build/in-flatpak
+rm -rf "$work"; mkdir -p "$work/python"
+
+# The runtime's /usr, as links to its files, with the programs in it that the tests need and the
+# runtime lacks: at the paths where any Linux has them, so the tests know nothing of this.
+runtime=$(flatpak info --user --show-runtime "$id")
+usr=$work/usr
+cp -al "$(flatpak info --user --show-location "$runtime")/files" "$usr" 2>/dev/null ||
+    { rm -rf "$usr"; cp -a --reflink=auto "$(flatpak info --user --show-location "$runtime")/files" "$usr"; }
+# Each runs with this computer's own loader and libraries.
+host=/run/host
+loader=$(readlink -f /lib64/ld-linux-x86-64.so.2)
+libraries=$host$(dirname "$loader")
+for folder in "$(dirname "$loader")"/mutter-*; do [ ! -d "$folder" ] || libraries+=:$host$folder; done
+add() { # PATH-HERE [PATH-THERE] [ENVIRONMENT-AND-ARGUMENTS...]
+    local program=$1 there=$2 first=${3-}
+    [ -e "$program" ] || { echo "tests/in-flatpak: no $program here" >&2; exit 1; }
+    mkdir -p "$(dirname "$usr/$there")"
+    rm -f "$usr/$there"
+    cat >"$usr/$there" <<END
+#!/bin/bash
+${first}exec -a "\$0" $host$loader --argv0 "\$0" --library-path $libraries $host$(readlink -f "$program") ${4-} "\$@"
+END
+    chmod 755 "$usr/$there"
+}
+for tool in git tmux fish dbus-daemon sshd; do add "$(PATH=/usr/bin:/usr/sbin command -v $tool)" "bin/$tool"; done
+for folder in /usr/libexec/openssh /usr/lib/openssh; do
+    for tool in sftp-server sshd-session sshd-auth; do
+        [ ! -e $folder/$tool ] || add $folder/$tool "${folder#/usr/}/$tool"
+    done
+done
+share=$host/usr/share lib=$host$(dirname "$loader")
+plugin=$(ls "$(dirname "$loader")"/mutter-*/plugins/libdefault.so)
+add /usr/bin/mutter bin/mutter "export GSETTINGS_SCHEMA_DIR=$share/glib-2.0/schemas XDG_DATA_DIRS=$share \\
+    __EGL_VENDOR_LIBRARY_DIRS=$share/glvnd/egl_vendor.d GBM_BACKENDS_PATH=$lib/gbm LIBGL_DRIVERS_PATH=$lib/dri
+" "--mutter-plugin=$host$plugin"
+
+# pytest is Python alone: this computer's runs on the Flatpak's Python.
+python3 - "$work/python" <<'END'
+import importlib.util, shutil, sys
+from pathlib import Path
+for name in ("pytest", "_pytest", "py", "pluggy", "iniconfig", "packaging", "pygments"):
+    found = importlib.util.find_spec(name)
+    if found is None:
+        continue
+    source = Path(found.origin)
+    if source.name == "__init__.py":
+        shutil.copytree(source.parent, Path(sys.argv[1], name), ignore=shutil.ignore_patterns("__pycache__"))
+    else:
+        shutil.copy(source, sys.argv[1])
+END
+
+exec flatpak run --user --usr-path="$usr" --filesystem=host-os --filesystem="$PWD" \
+    --env=PYTHONPATH="$work/python" --env=PYTHONDONTWRITEBYTECODE=1 --env=QTWEBENGINE_DISABLE_SANDBOX=1 \
+    --cwd="$PWD" --command="${COMMAND:-python3}" "$id" ${COMMAND:+"$@"} ${COMMAND--m pytest -p no:cacheprovider --ignore=tests/test_desktop_entry.py "$@"}
