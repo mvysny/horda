@@ -28,7 +28,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QGridLayout, QRhiWidget, QVBoxLayout, QWidget
 
-from horda import desktop_entry, flatpak, process, state, tab_keys, worktrees
+from horda import desktop_entry, flatpak, orca, process, state, tab_keys, worktrees
 from horda.apps import Apps
 from horda.boxes import VM, State
 from horda.code_server import CodeServer, local_port
@@ -39,7 +39,9 @@ from horda.gateway import Keys
 from horda.gpu import Gpu
 from horda.notices import Notices
 from horda.opening import File
+from horda.orca import Pairing, Where
 from horda.sandbox import Problem
+from horda.server import Server
 from horda.shell import MOST_SESSIONS, Program, Session
 from horda.state import StateError
 from horda.tab_groups import Group, arranged
@@ -48,11 +50,13 @@ from horda.terminal import Status
 from horda.terminal_drawing import TerminalDrawing
 from horda.terminal_style import TerminalStyle
 from horda.ui.action_menu import Action, ActionMenu, Run
-from horda.ui.code_tab import CodeTab, browser_profile
+from horda.ui.code_tab import CodeTab
 from horda.ui.files_tab import FilesTab
+from horda.ui.orca_tab import OrcaTab
 from horda.ui.preferences import Preferences
 from horda.ui.projects_tab import ProjectsTab
 from horda.ui.rows import STYLE, heading, label
+from horda.ui.server_page import browser_profile
 from horda.ui.tab_view import Page, TabView
 from horda.ui.terminal_tab import TerminalTab
 from horda.ui.tint import symbolic
@@ -67,8 +71,8 @@ from horda.worktrees import Worktree
 ICON = Path(__file__).parent / "icon.svg"
 
 IDE_RANK, TERMINAL_RANK = range(2)
-"""The ranks of a group's pages: code-server first, then the terminals, lazygit's, Claude Code's
-and the files too, each where it was opened, see D_tab_groups."""
+"""The ranks of a group's pages: code-server first, then the terminals, lazygit's, Claude Code's,
+the files and Orca too, each where it was opened, see D_tab_groups."""
 
 ZOOM_IN = (Qt.Key.Key_Equal, Qt.Key.Key_Plus)
 ZOOM_OUT = (Qt.Key.Key_Minus,)
@@ -84,8 +88,8 @@ OUTDATED_SECONDS = 15
 
 
 class VmTab(Protocol):
-    """What the window needs of a tab of a VM, a CodeTab, a TerminalTab or a FilesTab: its VM, what
-    its tab says, as plain text, and its zoom."""
+    """What the window needs of a tab of a VM, a CodeTab, a TerminalTab, a FilesTab or an OrcaTab:
+    its VM, what its tab says, as plain text, and its zoom."""
 
     @property
     def vm(self) -> VM: ...
@@ -120,6 +124,10 @@ class Window(QWidget):
         self.resize(1280, 800)
         self._state_path = state_path
         self._servers: dict[str, CodeServer] = {}
+        self._orcas: dict[str, Server[Where]] = {}
+        """The way to each VM's Orca, by the VM's id."""
+        self._terminal_left: str | None = None
+        """The VM, by id, of the terminal that is shown, see `_left_terminal`."""
         self._profiles: dict[str, QWebEngineProfile] = {}
         self._apps: dict[str, Apps] = {}
         """The connection that each VM's terminals share, by the VM's id."""
@@ -140,8 +148,9 @@ class Window(QWidget):
         once a run."""
         self._said_unnoticed = False
         """Whether a toast said why a bell showed no notification: once a run."""
-        self._advised: set[str] = set()
-        """The VMs, by id, for which a toast said what to change in code-server's settings."""
+        self._advised: set[tuple[str, str]] = set()
+        """The VMs, by id, each with the program, code-server or Orca, for which a toast said what
+        to change in its settings."""
         # Ready for the pages from the start: Qt would make the window anew, hidden and shown
         # again, as the first web view comes into it, whose drawing needs another kind of surface.
         QRhiWidget(self).hide()
@@ -182,10 +191,12 @@ class Window(QWidget):
                 self._open_project,
                 self._found,
                 self._open_terminal_in,
+                self._open_orca,
                 self._show_preferences,
             )
             self._projects.regrouped.connect(self._tabs.regroup)
             self._tabs.emptied.connect(self._offer_to_delete)
+            self._tabs.shown.connect(self._left_terminal)
         except StateError as e:
             # Never start without the boxes: adding one would then overwrite the file.
             self._tabs.addWidget(
@@ -270,7 +281,7 @@ class Window(QWidget):
         return True
 
     def _over_page(self, at: QPoint) -> bool:
-        """Whether this point of the window is in a code tab's web page."""
+        """Whether this point of the window is in a web page, code-server's or Orca's."""
         widget = self.childAt(at)
         while widget is not None and not isinstance(widget, QWebEngineView):
             widget = widget.parentWidget()
@@ -330,6 +341,7 @@ class Window(QWidget):
             shiboken6.delete(profile)
         self._profiles.clear()
         self._servers.clear()
+        self._orcas.clear()
         event.accept()
 
     def changeEvent(self, event: QEvent) -> None:
@@ -438,7 +450,7 @@ class Window(QWidget):
             partial(self._profile_of, vm),
             lambda opened: self._open_after(tab, opened),
             lambda missing: self._unsandboxed(vm, missing),
-            lambda advice: self._advise(vm, advice),
+            lambda advice: self._advise(vm, "code-server", advice),
             self._zoom,
         )
         if problem is not None:
@@ -455,7 +467,7 @@ class Window(QWidget):
         return page
 
     def _profile_of(self, vm: VM) -> QWebEngineProfile:
-        """What the pages of the VM's code-server share, made once a tab asks for it."""
+        """What the pages of the VM's code-server and Orca share, made once a tab asks for it."""
         if vm.id not in self._profiles:
             data = self._state_path.parent / "web-qt"
             caches = QStandardPaths.StandardLocation.GenericCacheLocation
@@ -473,7 +485,7 @@ class Window(QWidget):
         self._open(folder)
 
     def _unsandboxed(self, vm: VM, missing: Problem) -> None:
-        """Says that the page of a code tab that opened runs without Chromium's whole sandbox, as
+        """Says that the page of a tab that opened runs without Chromium's whole sandbox, as
         its process lacks what horda.sandbox says: for every such tab, but in one toast at a
         time, as a few may open at once; and once a run if it is known of every page here."""
         if missing.known:
@@ -490,12 +502,55 @@ class Window(QWidget):
             0,
         )
 
-    def _advise(self, vm: VM, advice: str) -> None:
-        """Says what to change in the settings of the VM's code-server: once a run for each VM, as
-        each has a config.yaml to put right."""
-        if vm.id not in self._advised:
-            self._advised.add(vm.id)
+    def _advise(self, vm: VM, program: str, advice: str) -> None:
+        """Says what to change in the settings of the VM's code-server or Orca: once a run for each
+        VM, as each has its own to put right."""
+        if (vm.id, program) not in self._advised:
+            self._advised.add((vm.id, program))
             self._toasts.say(advice, 0)
+
+    def _open_orca(self, vm: VM) -> None:
+        """Shows the page of the VM's Orca, and opens it first, last in the VM's own group, if it
+        has no tab: one for each VM, as it shows all of its projects. See D_orca."""
+        for page in self._tabs.pages():
+            if isinstance(page.widget, OrcaTab) and page.widget.vm.id == vm.id:
+                self._tabs.select(page)
+                return
+        if vm.id not in self._orcas:
+            self._orcas[vm.id] = orca.server(self._way(vm))
+        tab = OrcaTab(
+            vm,
+            self._orcas[vm.id],
+            self._way(vm),
+            self._apps_of(vm),
+            Pairing(vm, self._state_path),
+            partial(self._profile_of, vm),
+            lambda missing: self._unsandboxed(vm, missing),
+            lambda advice: self._advise(vm, "Orca", advice),
+            self._zoom,
+        )
+        page = Page(
+            tab,
+            tab.tab_title,
+            tooltip=tab.tab_tooltip,
+            group=Group.of(vm.id, ""),
+            rank=TERMINAL_RANK,
+        )
+        self._tabs.add(page)
+        self._paint(vm)
+        self._tabs.select(page)
+
+    def _left_terminal(self) -> None:
+        """Another tab is shown. From a terminal to Projects, asks the terminal's VM whether it has
+        Orca by now, as the user installs it in a terminal: its row then has the button."""
+        left, self._terminal_left = self._terminal_left, None
+        shown = self._tabs.selected()
+        if shown is None:
+            return
+        if isinstance(shown.widget, TerminalTab):
+            self._terminal_left = shown.widget.vm.id
+        elif shown.widget is self._projects and left is not None:
+            self._projects.look_for_orca(left)
 
     def _paint(self, vm: VM) -> None:
         """Gives the VM's groups of tabs its colour, and its folders' pills in Projects."""
@@ -813,6 +868,9 @@ class Window(QWidget):
             Action("Go to Projects", self._show_projects if in_vm else None, tab_keys.PROJECTS),
             Action("Preferences", self._show_preferences, ","),
         ]
+        if isinstance(shown.widget, OrcaTab):
+            # Rare, and Orca's alone, so it takes no line, and no other's place, elsewhere.
+            actions.append(Action("Pair Orca Again", shown.widget.pair_again, "R"))
         self._menu = ActionMenu(actions, self._from_menu, self)
         self._menu.aboutToHide.connect(self._menu_closed)
         self._title_bar.pop_up(self._menu, shown)
@@ -1114,7 +1172,7 @@ class Window(QWidget):
 
 def _vm_tab(widget: QWidget) -> VmTab | None:
     """The page as a tab of a VM; None for the projects."""
-    return widget if isinstance(widget, CodeTab | TerminalTab | FilesTab) else None
+    return widget if isinstance(widget, CodeTab | TerminalTab | FilesTab | OrcaTab) else None
 
 
 def _place(widget: QWidget) -> tuple[VM, str, str | None] | None:
@@ -1127,6 +1185,8 @@ def _place(widget: QWidget) -> tuple[VM, str, str | None] | None:
         return widget.vm, widget.folder, widget.mark
     if isinstance(widget, FilesTab):
         return widget.vm, widget.folder, None
+    if isinstance(widget, OrcaTab):
+        return widget.vm, "", None
     return None
 
 

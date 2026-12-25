@@ -1,0 +1,17 @@
+#!/bin/bash
+# Stands in for Orca's command, in a VM's ~/.local/bin, where only its login shell looks. It knows
+# `pair --address <host>:<port> --json` alone, and answers as Orca 1.4.322 does, see R_orca_serve,
+# with a link for tests/orca.py's page. Each asking adds the address to the VM's file `orca-links`.
+# Without a server it says that there is none, and with a file `orca-refuses`, what that says.
+vm="$HOME/.."
+[ "$1 $2 $4 $#" = "pair --address --json 4" ] || exit 2
+fail() {
+  echo "{\"ok\": false, \"error\": {\"code\": \"runtime_unavailable\", \"message\": \"$1\"}}"
+  exit 1
+}
+[ -e "$HOME/.config/orca/orca-runtime.json" ] || fail "Could not read Orca runtime metadata"
+[ ! -e "$vm/orca-refuses" ] || fail "$(cat "$vm/orca-refuses")"
+echo "$3" >> "$vm/orca-links"
+code="${3/:/_}"
+echo "{\"ok\": true, \"result\": {\"available\": true, \"webClientUrl\":"
+echo "\"http://$3/web-index.html#pairing=orca%3A%2F%2Fpair%3Fcode%3D$code\"}}"

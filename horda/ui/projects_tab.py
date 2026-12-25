@@ -55,7 +55,8 @@ class ProjectsTab(QWidget):
     through the tab in the order it reads: Projects, then Boxes, then the preferences' button.
     `on_open` gets the folder the user picked, `on_sessions` a VM's tmux sessions, see VMRow, and
     `on_terminal` a VM and a folder in it for a terminal, from a VM's Terminal button: its home
-    folder, `""`; `on_preferences` is called by the preferences' button. Keeps the boxes the user
+    folder, `""`; `on_orca` a VM for its Orca, from its Orca button; `on_preferences`
+    is called by the preferences' button. Keeps the boxes the user
     adds, and the folders opened last, in the file at `state_path`; raises StateError if that file
     is unusable.
 
@@ -73,6 +74,7 @@ class ProjectsTab(QWidget):
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM, str], None],
+        on_orca: Callable[[VM], None],
         on_preferences: Callable[[], None],
     ) -> None:
         super().__init__()
@@ -84,6 +86,7 @@ class ProjectsTab(QWidget):
         self._on_open = on_open
         self._on_sessions = on_sessions
         self._on_terminal = on_terminal
+        self._on_orca = on_orca
         self._listings: dict[str, Listing] = {}
         """Each VM's folders, by the VM's id, once it listed them."""
 
@@ -197,6 +200,11 @@ class ProjectsTab(QWidget):
             return widget.vm, ""
         return None
 
+    def look_for_orca(self, vm: str) -> None:
+        """Asks the VM of this id whether it has Orca by now, so that its row gets the button."""
+        for group in self._groups:
+            group.look_for_orca(vm)
+
     def paint(self, vm: VM) -> None:
         """Gives the VM's folders its colour, which the user changed."""
         self._recent.paint(vm)
@@ -306,6 +314,7 @@ class ProjectsTab(QWidget):
             self._folders_changed,
             self._on_sessions,
             lambda vm: self._on_terminal(vm, ""),
+            self._on_orca,
             self._remove_box,
         )
         self._groups.append(group)

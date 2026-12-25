@@ -136,7 +136,7 @@ def test_a_box_that_refuses_hordas_key_is_not_asked_again_at_once(boxes, open_wi
 def test_nothing_else_comes_with_the_key_that_a_box_refused(
     boxes, open_window, desktop, code_server, monkeypatch
 ):
-    monkeypatch.setattr("horda.code_server.RETRY_SECONDS", 0.2)
+    monkeypatch.setattr("horda.server.RETRY_SECONDS", 0.2)
     window = shows_the_page(boxes, open_window, desktop, code_server, monkeypatch)
     (boxes.box("tower") / "refuses-horda").touch()
     end_the_connection(window)

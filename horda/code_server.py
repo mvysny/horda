@@ -9,21 +9,14 @@ import re
 import socket
 from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field
-from functools import partial
-from typing import TypeVar
 from urllib.parse import parse_qs, quote, urlsplit
 
 import yaml
-from PySide6.QtCore import QTimer
 
-from horda import process
 from horda.boxes import VM
 from horda.folders import Folder
+from horda.server import Server
 from horda.way import Way
-
-RETRY_SECONDS = 3
-
-T = TypeVar("T")
 
 CONFIG = "~/.config/code-server/config.yaml"
 SETTINGS_COMMAND = f"echo $HOME; cat {CONFIG}"
@@ -31,8 +24,6 @@ RESTART_COMMAND = "sudo systemctl restart code-server@$USER"
 """For the user, in a terminal of the VM: with it, code-server takes what config.yaml says now."""
 CROWDED_PORT = 8080
 """Where code-server listens unless the user changes it, and many web apps too."""
-# A real config.yaml has a few lines. YAML is read on the main loop, so not much more than that.
-MOST_SETTINGS = 65536
 
 
 @dataclass(frozen=True)
@@ -168,29 +159,18 @@ the path away before the app gets it, `/absproxy/<port>/` leaves it. See R_code_
 
 
 class CodeServer:
-    """The way to a VM's code-server: `port` leads to it, for as long as anybody listens.
-    Which app's page it passes on at an address, `app_at`; horda.apps opens it, see D_app_ports.
-
-    Connects again by itself. Horda doesn't start code-server; it is a service in the VM.
-    """
+    """A VM's code-server, at the port `port` of this computer, see `server`. Which app's page it
+    passes on at an address, `app_at`; horda.apps opens it, see D_app_ports."""
 
     def __init__(self, way: Way, port: int) -> None:
-        self.vm = way.vm
         self.port = port
-        self._way = way
-        self.settings: Settings | None = None
-        """There once `connected` was true."""
-        self.connected = False
-        self.problem: str | None = None
-        """Why there is no connection, if it was tried."""
-        self._listeners: list[Callable[[], None]] = []
-        self._attempt = 0
-        self._stop: Callable[[], None] | None = None
-        self._retry = QTimer(singleShot=True, interval=RETRY_SECONDS * 1000)
-        """Connects again once it fires."""
-        self._retry.timeout.connect(self._connect)
-        self._fresh = False
-        """Whether `settings` were read for this connection and nobody used them yet."""
+        self.server = Server(way, SETTINGS_COMMAND, parse_settings, lambda _: port)
+        """The way to it, and what config.yaml says."""
+
+    @property
+    def settings(self) -> Settings | None:
+        """There once the server was connected."""
+        return self.server.settings
 
     @property
     def origin(self) -> str:
@@ -235,101 +215,3 @@ class CodeServer:
         if url.fragment:
             rest += f"#{url.fragment}"
         return port, rest
-
-    def listen(self, on_change: Callable[[], None]) -> Callable[[], None]:
-        """Connects, and calls back when `connected` or `problem` changed. Returns what ends it."""
-        self._listeners.append(on_change)
-        if len(self._listeners) == 1:
-            self._connect()
-
-        def stop() -> None:
-            self._listeners.remove(on_change)
-            if not self._listeners:
-                self._disconnect()
-
-        return stop
-
-    def read_settings(self, on_read: Callable[[Settings], None]) -> None:
-        """Calls back with what config.yaml says now: the user may have changed it since Horda
-        connected. Only while connected, and not at all if the connection ends first.
-
-        If code-server listens elsewhere now, connects anew instead, and the listeners hear of it.
-        If the VM doesn't answer, what config.yaml said when Horda connected is used.
-        """
-        assert self.connected and self.settings is not None
-        if self._fresh:
-            self._fresh = False
-            on_read(self.settings)
-            return
-        on_answer = self._unless_stopped(partial(self._read_again, on_read))
-        self._way.ask(SETTINGS_COMMAND, on_answer, most=MOST_SETTINGS)
-
-    def _read_again(self, on_read: Callable[[Settings], None], answer: process.Answer) -> None:
-        assert self.settings is not None
-        try:
-            settings = self.settings if answer.error else parse_settings(answer.output)
-        except ValueError:
-            # Broken since then, maybe while the user edits it; code-server read it before that.
-            settings = self.settings
-        if (settings.host, settings.port) != (self.settings.host, self.settings.port):
-            # The port leads to where code-server was.
-            self._disconnect()
-            self._tell()
-            if self._listeners:
-                self._connect()
-            return
-        self.settings = settings
-        on_read(settings)
-
-    def _connect(self) -> None:
-        self._attempt += 1
-        on_answer = self._unless_stopped(self._got_settings)
-        self._way.ask(SETTINGS_COMMAND, on_answer, most=MOST_SETTINGS)
-
-    def _unless_stopped(self, callback: Callable[[T], None]) -> Callable[[T], None]:
-        """Drops the answer if nobody waits for this attempt any more."""
-        attempt = self._attempt
-
-        def call(answer: T) -> None:
-            if attempt == self._attempt:
-                callback(answer)
-
-        return call
-
-    def _got_settings(self, answer: process.Answer) -> None:
-        if answer.error is not None:
-            self._lost(answer.error)
-            return
-        try:
-            self.settings = parse_settings(answer.output)
-            self._stop = self._way.dig(
-                self.port, self.settings.host, self.settings.port,
-                self._unless_stopped(self._forwarded), self._unless_stopped(self._lost),
-            )  # fmt: skip
-        except ValueError as e:
-            self._lost(str(e))
-            return
-        self._fresh = True
-
-    def _forwarded(self, port: int) -> None:
-        self.connected, self.problem = True, None
-        self._tell()
-
-    def _lost(self, reason: str) -> None:
-        self._attempt += 1  # what this attempt still has on its way is dropped
-        self._stop = None
-        self.connected, self.problem = False, reason or "the connection ended"
-        self._retry.start()
-        self._tell()
-
-    def _disconnect(self) -> None:
-        self._attempt += 1
-        self.connected, self.problem = False, None
-        if self._stop is not None:
-            self._stop()
-            self._stop = None
-        self._retry.stop()
-
-    def _tell(self) -> None:
-        for on_change in list(self._listeners):
-            on_change()

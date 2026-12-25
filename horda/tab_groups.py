@@ -7,8 +7,8 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class Group:
     """The tabs of a folder in a VM: its code-server, lazygit, Claude Code and terminals. Or the
-    VM's own, with `folder` empty: its terminals in the home folder and from the root. See
-    D_tab_groups.
+    VM's own, with `folder` empty: its terminals in the home folder and from the root, and its
+    Orca. See D_tab_groups.
 
     `folder` is below the home folder, as the VM said it: plain text, never markup."""
 

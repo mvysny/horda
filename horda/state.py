@@ -31,6 +31,9 @@ class Saved:
     """The boxes the user added, in the order they were added."""
     ports: dict[str, int] = field(default_factory=dict)
     """The port on this computer that each VM got, by the VM's id."""
+    orca_pages: dict[str, int] = field(default_factory=dict)
+    """The port on this computer at which the page of each VM's Orca was paired, by the VM's id, see
+    horda.orca.Pairing."""
     colours: dict[str, str | None] = field(default_factory=dict)
     """The colour of each VM's tabs, by the VM's id: `#rrggbb`, or None if the user wants none."""
     zoom: float = 1.0
@@ -77,6 +80,7 @@ def read(path: Path) -> Saved:
         added = list(dict.fromkeys(boxes.at(_host(host)) for host in saved["boxes"]))
         # The first versions had none of these.
         given, painted = _boxed(saved.get("ports", {})), _boxed(saved.get("colours", {}))
+        orca_pages = saved.get("orca_pages", {})
         level, theme, font = saved.get("zoom", 1), saved.get("theme"), saved.get("font")
         # A folder's "digit", from the Horda whose Alt and a digit went to a folder, is left out.
         recent = [Opened(_on_a_box(each["vm"]), each["path"]) for each in saved.get("recent", [])]
@@ -85,7 +89,8 @@ def read(path: Path) -> Saved:
         first_tab = saved.get("first_tab", _DEFAULTS.first_tab)
         # Any, as each is checked to be a bool right below.
         flags: dict[str, Any] = {name: saved.get(name, getattr(_DEFAULTS, name)) for name in _FLAGS}
-        if not all(isinstance(vm, str) and type(port) is int for vm, port in given.items()):
+        ports = [*given.items(), *orca_pages.items()]
+        if not all(isinstance(vm, str) and type(port) is int for vm, port in ports):
             raise ValueError("a port is no number")
         for vm, colour in painted.items():
             if not isinstance(vm, str) or not (colour is None or COLOUR.fullmatch(colour)):
@@ -110,15 +115,16 @@ def read(path: Path) -> Saved:
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise StateError(f"Can't read {path}: {e!r}") from e
     return Saved(
-        added,
-        dict(given),
-        dict(painted),
-        float(level),
-        theme,
-        font,
-        opened,
-        files_here,
-        first_tab,
+        boxes=added,
+        ports=dict(given),
+        orca_pages=dict(orca_pages),
+        colours=dict(painted),
+        zoom=float(level),
+        theme=theme,
+        font=font,
+        recent=opened,
+        files_here=files_here,
+        first_tab=first_tab,
         **flags,
     )
 
