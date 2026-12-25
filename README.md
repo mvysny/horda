@@ -161,6 +161,13 @@ those two.
 Flatpak, until Flathub's Chromium changes. The page sees none of your files, and Chromium's own
 filters keep it off the network; what is missing is the barrier behind them.
 
+**On Ubuntu 26.10, Horda may vanish as a code tab opens,** with `Fatal glibc error: getaddrinfo.c` in
+the terminal it was started from. That is a bug of Ubuntu's kernel 7.3.0-23, of December 2026, which
+ends Firefox and Thunderbird the same way:
+[Launchpad 2193725](https://bugs.launchpad.net/ubuntu/+source/linux/+bug/2193725). Until Ubuntu fixes
+it, start the kernel before it, 7.3.0-15, from GRUB's Advanced options, or turn IPv6 off for your
+network connection.
+
 **Of your files,** Horda sees `~/Downloads`, which is where Files copies to and from. To give it
 another folder too, such as `~/music`:
 

@@ -14,7 +14,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QClipboard, QGuiApplication
 from PySide6.QtWidgets import QFontComboBox, QListWidget, QPushButton, QWidget
 
-from horda import state
+from horda import folders, state
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen
 from horda.colours import PALETTE
 from horda.recent import Opened
@@ -815,6 +815,17 @@ def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, des
     wait_until(lambda: f"\n{vm / 'home/work/api'}\n" in terminal(window))
     assert len(boxes.tmux_in(vm, "list-sessions").splitlines()) == 3
     assert len(tab_order(window)) == 5
+
+
+def test_every_session_has_a_tab_also_if_the_folders_can_not_be_listed(
+    boxes, open_window, monkeypatch
+):
+    vm = boxes.vm("tower", "web", "work/shop")
+    boxes.tmux_in(vm, "new-session", "-d", "-s", "mine", "-c", str(vm / "home/work/shop"))
+    monkeypatch.setattr(folders, "MOST_LISTED", 10)
+    window = open_window()
+    wait_until(lambda: "so Horda stopped it" in rows(window).get("web", ""))
+    wait_until(lambda: tab_order(window) == ["[Projects]", ">_ shop"])
 
 
 def test_code_server_comes_back_with_its_projects_terminals_and_loads_once_shown(

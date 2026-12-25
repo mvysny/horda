@@ -57,11 +57,13 @@ def test_lists_visible_folders_and_projects_in_either_shell(tmp_path, shell):
     for i, mark in enumerate(PROJECT_MARKS):
         (home / "kinds" / str(i)).mkdir(parents=True)
         (home / "kinds" / str(i) / mark).touch()
-    # Through a link out of the home, but not into /proc or /sys, and a link to a file is no folder.
+    # Through a link out of the home, but not into /proc, /sys or the whole system, and a link to a
+    # file is no folder.
     for name, target in (
         ("api", tmp_path / "data" / "api"),
         ("proc", Path("/proc")),
         ("sys", Path("/sys")),
+        ("root", Path("/")),
         ("file-link", home / "work" / "file"),
         ("nowhere", tmp_path / "nowhere"),
     ):
@@ -70,6 +72,8 @@ def test_lists_visible_folders_and_projects_in_either_shell(tmp_path, shell):
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
     output = subprocess.run(command, env=env, capture_output=True, check=True).stdout
     assert output.endswith(b"\0")
+    # Not only left out: whatever is in a repository can't flood the list.
+    assert b"work/shop/src" not in output
     listing = parse_listing(output)
     kinds = {b"kinds/%d" % i for i in range(len(PROJECT_MARKS))}
     assert set(listing.projects.split(b"\0")) == {

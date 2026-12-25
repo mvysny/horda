@@ -715,6 +715,14 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 - systemd-resolved's stub answers for `localhost`, `::1` first. **[verified 2026-12-23, systemd of Ubuntu 26.04]**
 - `ssh-keyscan` then ends with 1, as where nothing listens, and says the reason on stderr once for each kind of key; where nothing listens it says nothing. **[verified 2026-12-23, OpenSSH 10.2p1]**
 
+## R_flatpak_getaddrinfo — Why does a Flatpak abort in `getaddrinfo` on Ubuntu 26.10?
+
+- `Fatal glibc error: getaddrinfo.c:2534 (getaddrinfo): assertion failed: IN6_IS_ADDR_V4MAPPED (sin6->sin6_addr.s6_addr32)`, then SIGABRT, as Horda's Flatpak opens a code tab. The thread is Chromium's `ThreadPoolForeg`, in the app's own process, so all of Horda ends and not the page alone. **[verified 2026-12-25, Ubuntu 26.10, kernel 7.3.0-23]**
+- In the same second, the kernel's log has `apparmor="DENIED" operation="connect"` for that process and thread, with `sock_type="dgram"`, under the profiles `bwrap` and `unpriv_bwrap`. The addresses are a CDN's: the name looked up is one on the internet, not the VM's code-server. Which one is **[unverified]**. **[verified 2026-12-25, same]**
+- To sort a name's addresses, glibc connects one UDP socket to each in turn, and between them undoes that with `connect(AF_UNSPEC)`, whose error it ignores. Refused, the socket keeps its IPv6 address, and the next IPv4 address fails the assertion. So it takes a name with both kinds, and a computer with IPv6. **[docs: Launchpad 2193725 and 2193671]**
+- The kernel's fix for CVE-2026-139110, "apparmor: mediate AF_UNSPEC socket disconnects", refuses it also where the profile allows all of the network. Reported there: 7.3.0-15 works, 7.3.0-23 and 7.3.0-24 don't, nor does 7.0.0-57, proposed for 26.04; snaps are hit as well. No fix yet on 2026-12-25. **[docs: same]**
+- Reported to help: the older kernel, or no IPv6 on the connection. The two `bwrap` profiles in complain mode help too, but then AppArmor confines no Flatpak's `bwrap`. **[docs: Launchpad 2193725]**
+
 ## R_fzf_filter — Can fzf search without its screen?
 
 - `fzf --filter=<typed>` reads the lines, prints the matches, best first, and exits with 1 if there are none. **[verified 2026-12-13, fzf 0.75.0]**
@@ -729,12 +737,15 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 - It follows links to folders, also out of where it started, and `-type d` is true for them; a link to a file, or to nothing, is no folder. **[verified 2026-12-14, findutils 4.11.0]**
 - A link to a folder above it is a loop: it says `File system loop detected` on stderr, leaves the link out, lists the rest and ends with 1. **[verified 2026-12-14, same]**
 - `-fstype` is that of where a link leads, so `-fstype proc -o -fstype sysfs` with `-prune` keeps it out of `/proc` and `/sys`. A link to `/` lists the rest of the system. **[verified 2026-12-14, same]**
+- `-samefile /` is true for a link that leads to `/`, so with `-prune` it keeps out of the rest of the system. **[verified 2026-12-25, findutils 4.11.0]**
+- A link to `/` comes without anybody making it: flatpak-builder's app folder has `var/run`, a link to `/run`, and Fedora's `toolbox.conf` of tmpfiles.d makes `/run/host` a link to `../`. A home with one such build listed more than 100 MB in 21 seconds; without what is behind `/`, 270 KB in 0.2. **[verified 2026-12-25, same, Fedora 45]**
 
 ## R_find_prune — Can find stop at a folder that holds a given file?
 
 - Its tests look at the file it is at; the one that looks into a folder is `-empty`. `-prune` keeps it out of the folder it is at, so whether to go in has to be known from the folder alone. **[docs, find(1), findutils 4.10.0]**
 - So stopping at a folder that holds a `pom.xml` takes `-exec test -e {}/pom.xml \;` at every folder, a process each. **[docs, same]**
 - In a home of 33,122 folders, 79 of them the outermost to hold `.git` or a build tool's file, listing every folder takes 0.35 seconds, and printing those files too 0.46. Testing each folder and stopping at those 79 walks 1,055 folders in 1.5 seconds. **[verified 2026-12-14, findutils 4.10.0, warm cache]**
+- The time is the processes': with `-exec test -e '{}/.git' \;`, 1,000 folders without `.git` take 0.8 seconds, 10,000 take 8, where listing them alone takes 0.01 and 0.06. In a home of 3,481 folders and marks, nearly all inside repositories, stopping takes 0.1 seconds rather than 0.3, and prints 1.7 KB rather than 253. **[verified 2026-12-25, findutils 4.11.0, warm cache]**
 
 ## R_vscode_remote_ssh — What runs where with VS Code's Remote - SSH, and what may the remote do?
 

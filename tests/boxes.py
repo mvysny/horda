@@ -19,7 +19,7 @@ _BIN = Path(__file__).parent / "bin"
 # What the commands need. Nothing else is on the PATH: no real ssh, and no real virsh either.
 _TOOLS = (  # noqa: SIM905
     "sh bash base64 cp curl env cat cut dirname echo fzf find git grep head id mv ps python3"
-    " readlink rm rmdir sed sleep tail timeout tmux xargs"
+    " readlink rm rmdir sed sleep tail test timeout tmux xargs"
 ).split()
 
 

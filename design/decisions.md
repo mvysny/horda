@@ -1146,12 +1146,18 @@ waits in one that runs. The owner's call, 2026-12-20. Recent itself, with nothin
 newest first. The recent matches still come before all others, so one in a VM that is off comes
 before a folder of a running VM that wasn't opened lately.
 
-Why not have find stop at a project: find can't tell what a folder holds before it goes in, so that
-takes a `test` process at every folder: 1.5 seconds, where listing every folder and the marks took
-0.46 (`R_find_prune`). find prints the marks it meets instead, and Horda leaves out what is inside a
-project. Why not `.git` alone: a project that isn't a repository yet would drown in its own folders.
-Why not build files alone: every language has its own, and a repository is a project whatever its
-language.
+find doesn't go into a git repository at all. It can't tell what a folder holds before it goes in,
+so this takes a `test` process at every folder outside the repositories, some 0.8 milliseconds each:
+a home with ten thousand such folders takes 8 seconds rather than 0.1, one where nearly all is in
+repositories is even faster (`R_find_prune`). Horda once walked everything and left out afterwards
+what is inside a project, as that was faster; then one build's output in one checkout, with a link
+that led to `/`, listed more than Horda takes, and the VM had no folders at all. A slow search beats
+none: the owner's call, 2026-12-25. A project without `.git` is still walked, its build tool's files
+printed as find meets them, and what is inside it left out by Horda: asking for each of those files
+too isn't worth it for the few projects that aren't repositories.
+
+Why not `.git` alone: a project that isn't a repository yet would drown in its own folders. Why not
+build files alone: every language has its own, and a repository is a project whatever its language.
 
 The VM says which of its folders are projects, so a VM could call all of them projects and put them
 above another VM's matches. Naming its folders after what the user types does as much already, and
