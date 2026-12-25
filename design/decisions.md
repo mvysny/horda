@@ -131,7 +131,7 @@ of Horda, and Qt's is better on every count.
 
 What it costs. A Qt view can't sit in a GTK window (`R_qt_webengine`), so the whole window is Qt:
 the title bar, Alt+T's menu, Projects, the preferences and the terminals. VTE, GTK's alone, gave
-way to qtermwidget and Horda's own drawing (`D_qtermwidget`). GLib and Gio stayed for the rest, as
+way to qtermwidget (`D_qtermwidget`). GLib and Gio stayed for the rest, as
 Qt's event loop on Linux is GLib's, until Qt took their place too (`D_qt_not_glib`). Python stays,
 as both distributions package PySide6 with Qt WebEngine (`R_qt_webengine`, `D_python`). Qt has
 traps of its own, which AGENTS.md's invariants keep: an event filter for the whole app crashes
@@ -511,40 +511,43 @@ breaks, and Horda's tabs have no developer tools.
 ## D_terminal_escapes — Why may what a VM prints drive a terminal on the host, and what of it reaches the window?
 
 A terminal tab is what `ssh web` in GNOME's terminal is: the VM's programs need colours, a cursor
-that moves and whole screens of their own, such as an editor's, so what they print goes to the
-terminal as it is, qtermwidget or pyte (`D_qtermwidget`), which draws it (`R_qtermwidget`, `R_pyte`). What a terminal has a standard way to tell its surroundings may
-reach the window: the title that a program sets takes the place of its tab's title and ends its tooltip
-(`R_tmux`, `R_terminal_titles`), a bell that it rings marks the tab (`D_bell`), and so does what it
-says it does, OSC 7501 (`D_program_status`). Such things only tell; what would act on the host
-stays off. Neither terminal has a clipboard request, so one to
-set or read it (OSC 52) does nothing; neither shows pictures nor sends notifications; an address
-that the screen shows opens on the user's Shift+click alone, and a link that a program sets (OSC 8)
-only once the user read its address in a popup and clicked again (`D_terminal_links`); and neither
-answers a request for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a
-command. The folder that a shell reports (OSC 7) isn't used: it would end up in a command, see
+that moves and whole screens of their own, such as an editor's, so what they print goes to
+qtermwidget as it is, which draws it (`D_qtermwidget`). What a terminal has a standard way to tell
+its surroundings may reach the window: the title that a program sets takes the place of its tab's
+title and ends its tooltip (`R_tmux`, `R_terminal_titles`), a bell that it rings marks the tab
+(`D_bell`), and so does what it says it does, OSC 7501 (`D_program_status`). Such things only tell;
+what would act on the host stays off. qtermwidget has no clipboard request, so one to set or read it
+(OSC 52) does nothing; it shows no pictures and sends no notifications; an address that the screen
+shows opens on the user's Shift+click alone, and a link that a program sets (OSC 8) only once the
+user read its address in a popup and clicked again (`D_terminal_links`); and it doesn't answer a
+request for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a command.
+The folder that a shell reports (OSC 7) isn't used: it would end up in a command, see
 `D_terminal_folder`. Nor may a program make the screen any size it likes, which takes the host's
-memory: pyte ignores xterm's window operations, `CSI … t`, and Horda makes them nothing before
-qtermwidget reads them (`D_qtermwidget`).
+memory: Horda makes xterm's window operations, `CSI … t`, nothing before qtermwidget reads them
+(`D_qtermwidget`).
 
 The clipboard is no VM's, but what a VM's page put there may be in it: a paste can't end bracketed
-paste early, and run what follows as typed, in either terminal
-(`horda.ui.terminal_input.paste_text`).
+paste early, and run what follows as typed (`horda.ui.terminal_input.paste_text`).
 
 A title is the VM's words, as the name of a session made by hand is (`D_terminal_tmux`): shown as
-text, without controls or the marks that turn text around, and cut short (`Terminal.title`). A VM
-can title a tab like another of its own, but not like another VM's, whose colour it lacks, as with
-`D_projects`. Horda's own messages go into a banner, never into the terminal, where an error that
-quotes the VM would be read as escape sequences. Why not filter what the VM prints further: a
-filter has to read it as a terminal does, and it would still pass most of it on; `horda.terminal`
-takes out only what pyte would misread.
+text, without controls or the marks that turn text around, and cut short
+(`horda.terminal.plain_title`). A VM can title a tab like another of its own, but not like another
+VM's, whose colour it lacks, as with `D_projects`. Horda's own messages go into a banner, never into
+the terminal, where an error that quotes the VM would be read as escape sequences. Why not filter
+what the VM prints further: a filter has to read it as a terminal does, and it would still pass most
+of it on.
 
-## D_qtermwidget — Why does qtermwidget draw the terminals, reached through ctypes, and why does Horda's own drawing stay beside it?
+## D_qtermwidget — Why does qtermwidget draw the terminals, reached through ctypes, and not Horda itself, in Python?
 
-Horda's own terminal reads what tmux sends with pyte and paints it, both in Python: scrolling
-lazygit's diff quickly took a whole core and fell behind, where qtermwidget, LXQt's terminal widget,
-which does the same in C++, took an eighth of one and kept up (`R_qtermwidget`). qtermwidget is a Qt
-widget, as the window is, and both distributions package it (`R_qtermwidget`), so it draws the
-terminals unless the user turns it off in the preferences.
+qtermwidget, LXQt's terminal widget, is a Qt widget, as the window is; the Flatpak brings it, and
+both distributions package it (`R_qtermwidget`). Horda had a terminal of its own beside it, which
+read what tmux sends with pyte and painted it, both in Python, until 2026-12-25: `TerminalView`, last
+in 762ca2d. Scrolling lazygit's diff quickly, it took a whole core and fell behind, where
+qtermwidget took an eighth of one and kept up (`R_qtermwidget`). It stayed for when qtermwidget
+isn't there or draws something wrong, but the Flatpak pins qtermwidget by its commit, every feature
+of a terminal had to be written twice, and the tests ran in the terminal that nobody used. The
+owner's call. Where qtermwidget doesn't load, as in a checkout without its package, there are no
+terminals, and a toast and the preferences say why.
 
 Why through ctypes: neither distribution packages Python bindings for it, and the methods Horda
 needs are no slots, which Qt would call by name (`R_qtermwidget`). Bindings of Horda's own, made with
@@ -554,8 +557,7 @@ would have to be built again for every PySide that the distribution ships. ctype
 library's own symbols, which stay as long as its soname, with pointers and numbers alone; the
 widget is made by qtermwidget's own factory, so no size of it is needed (`horda.ui.qtermwidget`).
 What it costs: each call's arguments come from the header, read by hand, as a symbol says nothing of
-`this` (`R_qtermwidget`); a library that doesn't load, as after a new soname, leaves Horda's own
-drawing.
+`this` (`R_qtermwidget`); and a new soname leaves a checkout without terminals until Horda knows it.
 
 Why the program runs in a pty of Horda's, with qtermwidget's pty in between, rather than
 qtermwidget running ssh: the tab keeps what `Program` does for it, the keys typed ahead, the exit
@@ -570,38 +572,36 @@ Horda's own, it isn't in Fedora, and a bundle copied in can't be read before it 
 in each VM, as a web tab like code-server's, every VM would need ttyd and one more forward, and
 connecting again (`D_terminal_tmux`) would be built anew around a page.
 
-What the VM prints reaches no more of the host than in pyte, with what Horda does about qtermwidget:
-it acts on nothing outside its widget, and the address of every link or address clicked it hands on
-to Horda, which acts on it as in its own terminal, telling the two apart by the hot spot's class;
-where it can't, the links that programs set are off (`D_terminal_escapes`, `D_terminal_links`).
-But it takes a size for its screen from what a program prints, any up to 40959 by 40959, which takes
-gigabytes before it shrinks back (`R_qtermwidget`): Horda makes xterm's window operations nothing in
-the bytes it passes on, keeping each byte, as taking one out would join what is around it into a
-sequence of its own (`horda.terminal.WindowOpsFilter`). Horda pastes, as before 2.5.0 qtermwidget's
-own paste lets the text end bracketed paste early, and takes no drops, which it would type without
-the marks. The wheel and a middle click reach it only as TerminalView would take them, where it
-would type arrows into the shell. The modes that these depend on Horda reads from the bytes too, as
-no symbol of qtermwidget's gives them (`horda.terminal.ModeReader`).
+What the VM prints reaches nothing of the host, with what Horda does about qtermwidget: it acts on
+nothing outside its widget, and the address of every link or address clicked it hands on to Horda,
+which tells the two apart by the hot spot's class; where it can't, the links that programs set are
+off (`D_terminal_escapes`, `D_terminal_links`). But it takes a size for its screen from what a
+program prints, any up to 40959 by 40959, which takes gigabytes before it shrinks back
+(`R_qtermwidget`): Horda makes xterm's window operations nothing in the bytes it passes on, keeping
+each byte, as taking one out would join what is around it into a sequence of its own
+(`horda.terminal.WindowOpsFilter`). Horda pastes, as before 2.5.0 qtermwidget's own paste lets the
+text end bracketed paste early, and takes no drops, which it would type without the marks. The wheel
+reaches it only where the program takes the mouse, as it would type arrows into the shell elsewhere,
+and a middle click pastes as Horda does. The modes that these depend on Horda reads from the bytes
+too, as no symbol of qtermwidget's gives them (`horda.terminal.ModeReader`).
 
 What it costs all the same: the VM's bytes are parsed in C++, in Horda's own process, as VTE's were
 in GTK's Horda and are in GNOME's terminal, with no sandbox around it, as Chromium has around a
-page. A memory bug in qtermwidget's parser would let a VM run code on the host, so the promise
-leans on code that fewer people use and test than VTE. Horda's own drawing, pyte's, Python all
-through, is the switch in the preferences for whoever would rather not.
+page. A memory bug in qtermwidget's parser would let a VM run code in that process, so the promise
+leans on code that fewer people use and test than VTE. As Chromium's network service does, which
+runs there too (`R_qt_webengine_sandbox`), so a terminal in Python kept C++ from the VM only for who
+opened no page. The Flatpak keeps such code from the user's files but `~/Downloads`, not from
+Horda's key, and so not from the boxes and the other VMs.
 
-A theme's selection colours show only in Horda's own drawing, and its cursor's not in Ubuntu 26.04's
-qtermwidget, as qtermwidget takes none there (`R_qtermwidget`).
-
-Why Horda's own stays: for when qtermwidget isn't installed, doesn't load, or draws something
-wrong; the preferences say why it isn't there, and a toast once a run when it should have drawn a
-terminal. The tests of the terminals' cells and pixels are written for Horda's own.
+A theme's colours for selected text don't show, as qtermwidget swaps the cell's own two, nor does its
+cursor's in Ubuntu 26.04's qtermwidget (`R_qtermwidget`).
 
 ## D_terminal_links — Why does a Shift+click open a web address that a terminal shows, found by how it looks, why does a link that a program set spell its address out before it opens, and why does one at the VM's `localhost` open at a port forwarded to it?
 
 Programs in the VM print addresses for the user to open: a pull request's, a page of docs, a login,
 a web app being written. A terminal saves copying them out by hand, so Horda's opens one in the
-normal browser as Alacritty does (`R_alacritty`): while Shift is held, the address under the
-pointer is underlined and the pointer is a hand, and a click let go where it was pressed opens it.
+normal browser as Alacritty does (`R_alacritty`): while Shift is held, the pointer is a hand over an
+address, which qtermwidget underlines, and a click let go where it was pressed opens it.
 Why Shift: tmux takes the mouse in every terminal of Horda's (`D_terminal_tmux`), and Shift takes
 it back, for a selection, as in Alacritty; a drag with Shift still selects, also from an address.
 Off an address the pointer says what a click does, as Alacritty's: an arrow while it goes to tmux,
@@ -619,12 +619,10 @@ goes to the program that opens it as an argument, never through a shell (`R_qt_o
 time limit, as a page has: the click on the very text is the user's, in Horda's own widget, and a
 program in the VM can't click.
 
-What text puts around an address is left out, as Alacritty leaves it out: a full stop or a comma
-after it, a closing bracket that nothing in it opened, quotes; and the lines of a program's boxes.
-An address that reaches the right edge goes on at the start of the next line, as a long one that
-wrapped: pyte keeps no word of where a line wrapped (`R_pyte`), so an address that a program wraps
-itself, after a margin, stops at the edge, and one that ends right at the edge takes in the first
-word of the next line, unless that starts with a space or a box's line.
+qtermwidget finds the addresses, and leaves out what text puts around one: a full stop or a comma
+after it, quotes, and a bracket at its end, also one that belongs to it. A long one goes on in the
+next line where the terminal wrapped it, not where a program did, after a margin of its own
+(`R_qtermwidget`).
 
 A program may also put a link behind any text of its own, OSC 8: Claude Code shows a markdown link
 as its words alone, `PR #11` (`R_claude_code_links`). Such a link is underlined under the pointer
@@ -650,14 +648,12 @@ look like another; an address too long to read (`horda.links.judge`).
 tmux passes such a link on only to a terminal that says it has them, so Horda says so for its own
 client alone, `tmux -T hyperlinks attach-session`: the server's options stay as they are, and the
 user's own terminals on that tmux with them. A tmux before 3.2 refuses `-T` and wouldn't attach at
-all, so the attach says it only once `tmux -T hyperlinks -V` ended with 0 (`R_tmux`). pyte drops
-the links (`R_pyte`), so Horda's own terminal takes them out before pyte reads them and keeps each
-in the cells drawn while it is set, which carry it as they carry their colours
-(`horda.terminal._Screen`). qtermwidget hands on a link's address as an address's, and Horda tells
-them apart by the hot spot's class (`R_qtermwidget`); where it can't, the links are off, and their
-text alone shows, as in qtermwidget 2.3.0, which has none. Whether a link's text is its very
-address, qtermwidget doesn't say: Horda lays its text out again, cell by cell, as it measures the
-characters, and where that isn't sure, the Shift+click asks too (`horda.ui.qtermwidget.screen_rows`).
+all, so the attach says it only once `tmux -T hyperlinks -V` ended with 0 (`R_tmux`). qtermwidget
+hands on a link's address as an address's, and Horda tells them apart by the hot spot's class
+(`R_qtermwidget`); where it can't, the links are off, and their text alone shows, as in qtermwidget
+2.3.0, which has none. Whether a link's text is its very address, qtermwidget doesn't say: Horda
+lays its text out again, cell by cell, as it measures the characters, and where that isn't sure, the
+Shift+click asks too (`horda.ui.qtermwidget.screen_rows`).
 
 An address at `localhost`, a loopback address or `0.0.0.0` is the VM's own, as a web app's server
 prints it, or a link's that a program set, and the normal browser would reach this computer
@@ -693,9 +689,9 @@ Shift is held, and a click says that there is no such file. Why not ask the VM f
 comes: that is an ssh for every word that it passes. A bare `Makefile` is no path: every word would
 be one. That relative paths open at all is the owner's call, 2026-12-22.
 
-qtermwidget looks for addresses, not for paths, so in its terminals Horda finds them in the text
-itself, laid out cell by cell as for the links (`horda.ui.qtermwidget.screen_rows`), and the pointer
-alone shows one: the underline is qtermwidget's to draw.
+qtermwidget looks for addresses, not for paths, so Horda finds them in the text itself, laid out
+cell by cell as for the links (`horda.ui.qtermwidget.screen_rows`), and the pointer alone shows one:
+the underline is qtermwidget's to draw.
 
 **Why through code-server's sockets.** Each of its windows has one that takes the file as JSON,
 which is how `code-server <file>` works in a terminal, and code-server says which window shows a
@@ -728,11 +724,11 @@ page says what went wrong, and Ctrl+O is still there.
 
 What a terminal shows often stands in columns: code that an agent printed indented, a table, line
 numbers beside a file. A rectangle takes one column without what stands beside it, so a drag with
-Ctrl as well as Shift selects one in both terminals: VTE and Alacritty select a rectangle with Ctrl,
-and Shift takes the mouse back from tmux for any selection (`D_terminal_links`). Why not
-qtermwidget's own keys, Ctrl+Alt+Shift: nobody would find them, the owner's call, 2026-12-21; and no
-setting changes them, while its Ctrl and Shift copy the lines run together as one
-(`R_qtermwidget`). So Horda adds Alt to such a press, and qtermwidget draws its own rectangle.
+Ctrl as well as Shift selects one: VTE and Alacritty select a rectangle with Ctrl, and Shift takes
+the mouse back from tmux for any selection (`D_terminal_links`). Why not qtermwidget's own keys,
+Ctrl+Alt+Shift: nobody would find them, the owner's call, 2026-12-21; and no setting changes them,
+while its Ctrl and Shift copy the lines run together as one (`R_qtermwidget`). So Horda adds Alt to
+such a press, and qtermwidget draws its own rectangle.
 
 The copy keeps what is within the rectangle and loses its margins: a drag is never exact, so the
 left edge lands somewhere in the indent, the right edge past the lines' ends, the top and the bottom
@@ -794,8 +790,7 @@ would read what the VM prints, on the host, as a terminal does, which `D_termina
 out. Why not let the terminal keep what scrolled off, as qtermwidget could, with tmux drawing on
 the normal screen (`smcup@:rmcup@`): tmux redraws the screen rather than passing the output on, so
 the history gets none of a fast output, and the whole screen once more at every attach
-(`R_tmux_scrolling`); Horda's own drawing would need a history of its own besides. So
-qtermwidget's history is off.
+(`R_tmux_scrolling`). So qtermwidget's history is off.
 
 ## D_terminal_folder — Why does a new terminal look in the VM for its folder rather than hear it from the shell?
 
@@ -859,7 +854,7 @@ in sight (`R_tmux`). Why not `lazygit -p` and the folder: it refuses a folder in
 where lazygit run from that folder finds it (`R_lazygit`).
 
 lazygit's copying to the clipboard and its opening of links in a browser don't reach the host:
-neither terminal takes the one (`R_qtermwidget`, `R_pyte`) and the VM has no screen for a browser.
+qtermwidget doesn't take the one (`R_qtermwidget`) and the VM has no screen for a browser.
 They stay off, as every terminal's do (`D_terminal_escapes`).
 
 ## D_claude — Why does Alt+T C open Claude Code in a tab as lazygit's is, another each time, with nothing of Claude Code's own but its name and an icon?
@@ -1161,8 +1156,8 @@ Herdr dropped Claude Code's.
 
 The program in the tab is tmux, which passes on what the program in its pane says from 3.9 on: it
 asks the terminal whether it knows OSC 7501 as it attaches, and once answered, sends the pane's
-status, also one said while no Horda was attached, as after a suspend. Both terminals read it out
-of the bytes, `horda.terminal.StatusReader`, and answer the question with fixed bytes, the only
+status, also one said while no Horda was attached, as after a suspend. Horda reads it out
+of the bytes, `horda.terminal.StatusReader`, and answers the question with fixed bytes, the only
 thing sent back; a report is checked as the spec says, its message plain text in one line, as a
 title is. A tmux of 3.9 asks that before `CSI c` and before it draws; when either comes without the
 question (`R_tmux_escape`), the tmux is older, and a toast says so for the first such terminal of a

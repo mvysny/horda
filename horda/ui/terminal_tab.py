@@ -7,9 +7,8 @@ from collections.abc import Callable
 from dataclasses import replace
 from functools import cache
 from pathlib import Path
-from typing import Protocol
 
-from PySide6.QtCore import QTimer, Signal, SignalInstance
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
@@ -21,7 +20,6 @@ from horda.themes import Theme
 from horda.ui.ask_to_end import ask_to_end
 from horda.ui.banner import Banner
 from horda.ui.qterm_view import QTermView
-from horda.ui.terminal_view import TerminalView
 from horda.ui.tint import symbolic
 from horda.way import Way
 
@@ -67,48 +65,6 @@ def claude_icon() -> QIcon:
     return symbolic(QIcon(str(CLAUDE)).pixmap(32, 32))
 
 
-class TerminalWidget(Protocol):
-    """What a TerminalTab needs of the widget that draws its terminal, a QTermView or a
-    TerminalView, see D_qtermwidget: mypy checks that each has all of it, as each does it its own
-    way. Each signal and method is as TerminalView's."""
-
-    @property
-    def exited(self) -> SignalInstance: ...
-    @property
-    def rang(self) -> SignalInstance: ...
-    @property
-    def titled(self) -> SignalInstance: ...
-    @property
-    def followed(self) -> SignalInstance: ...
-    @property
-    def pointed(self) -> SignalInstance: ...
-    @property
-    def dropped(self) -> SignalInstance: ...
-    @property
-    def reported(self) -> SignalInstance: ...
-    @property
-    def outdated(self) -> SignalInstance: ...
-    @property
-    def running(self) -> bool: ...
-    @property
-    def title(self) -> str: ...
-    @property
-    def status(self) -> Status | None: ...
-    @property
-    def at_line_start(self) -> bool: ...
-    def text(self) -> str: ...
-    def start(self, argv: list[str]) -> None: ...
-    def hold_keys(self) -> None: ...
-    def drop_keys(self) -> None: ...
-    def feed(self, data: bytes) -> None: ...
-    def reset(self) -> None: ...
-    def hang_up(self) -> None: ...
-    def stop(self) -> None: ...
-    def set_theme(self, theme: Theme) -> None: ...
-    def set_font(self, description: str) -> None: ...
-    def zoom(self, level: float) -> None: ...
-
-
 class TerminalTab(QWidget):
     """A tmux session in the VM, as `ssh -t web tmux attach` in a terminal shows it: a new one,
     whose login shell starts in `folder`, or where the shell of the terminal marked `follow` is; or
@@ -138,8 +94,7 @@ class TerminalTab(QWidget):
     file in the VM goes to `opens` on Shift+click, as an opening.File from the root, once the VM
     said that the file is there, see D_open_paths.
 
-    With `qtermwidget`, qtermwidget draws the terminal, a QTermView; else, or if it can't draw here,
-    Horda's own, a TerminalView, and `fallback` says why. See D_qtermwidget.
+    Raises RuntimeError if qtermwidget can't draw the terminal here, see D_qtermwidget.
     """
 
     ended = Signal()
@@ -161,7 +116,6 @@ class TerminalTab(QWidget):
         program: shell.Program | None = None,
         *,
         group: str = "",
-        qtermwidget: bool,
     ) -> None:
         super().__init__()
         self.vm = vm
@@ -202,17 +156,7 @@ class TerminalTab(QWidget):
         """The tab or the window was closed."""
 
         self._banner = Banner()
-        self.fallback: str | None = None
-        """Why qtermwidget doesn't draw the terminal, though it should; None if it does, or
-        shouldn't."""
-        view: QTermView | TerminalView
-        try:
-            view = QTermView() if qtermwidget else TerminalView()
-        except RuntimeError as e:
-            logging.getLogger(__name__).warning("qtermwidget can't draw the terminal: %s", e)
-            self.fallback = str(e)
-            view = TerminalView()
-        self._terminal: TerminalWidget = view
+        self._terminal = QTermView()
         self._terminal.exited.connect(self._ended)
         self._terminal.rang.connect(self.rang)
         self._terminal.titled.connect(self.titled)
@@ -225,9 +169,9 @@ class TerminalTab(QWidget):
         whole.setContentsMargins(0, 0, 0, 0)
         whole.setSpacing(0)
         whole.addWidget(self._banner)
-        whole.addWidget(view, 1)
+        whole.addWidget(self._terminal, 1)
         # Also when coming back from another tab.
-        self.setFocusProxy(view)
+        self.setFocusProxy(self._terminal)
 
         self._let_apps_go = apps.hold()
         self._unwatch = wake.watch(self._woken)

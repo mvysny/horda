@@ -75,16 +75,8 @@ modules:
       - |
         site=$(python3 -c 'import sys; print("/app/lib/python%d.%d/site-packages" % sys.version_info[:2])')
         mkdir -p "$site"
-        cp -r pyte/pyte wcwidth/wcwidth jeepney/jeepney pyyaml/lib/yaml "$site"
+        cp -r jeepney/jeepney pyyaml/lib/yaml "$site"
     sources:
-      - type: archive
-        url: https://files.pythonhosted.org/packages/ab/ab/b599762933eba04de7dc5b31ae083112a6c9a9db15b01d3109ad797559d9/pyte-0.8.2.tar.gz
-        sha256: 5af970e843fa96a97149d64e170c984721f20e52227a2f57f0a54207f08f083f
-        dest: pyte
-      - type: archive
-        url: https://files.pythonhosted.org/packages/26/a7/47de4acf6d05145685a9c8ac9de666af935a1cf491197e8add76d4c4f21d/wcwidth-0.9.6.tar.gz
-        sha256: 17ed780897b9dcc95eb71324425b2bc0500a6f4d4f2461db6ac4fd212daa3f3c
-        dest: wcwidth
       - type: archive
         url: https://files.pythonhosted.org/packages/7b/6f/357efd7602486741aa73ffc0617fb310a29b588ed0fd69c2399acbb85b0c/jeepney-0.9.0.tar.gz
         sha256: cf0e9e845622b81e4a28df94c40345400256ec608d0e55bb8a3feaa9163f5732

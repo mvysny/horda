@@ -16,10 +16,10 @@ by its heading.
 - **Ubuntu packages no ruff:** there `tests/check` skips the lint and the format check, and says so;
   CI's Fedora job runs them.
 - **The versions differ from CI's:** Ubuntu 26.04 has Qt 6.10, Fedora 45 Qt 6.12, and older mypy,
-  mutter, tmux, pytest and pyte. What passes here may fail there, and the other way. The owner
+  mutter, tmux and pytest. What passes here may fail there, and the other way. The owner
   accepts that: CI runs the gate on Fedora and on Ubuntu, each from its own packages. Found so far:
   Qt 6.10's `QToolButton` waits while its menu is open, also when a key opened it, which hung a test
-  (`R_qt_menus`, `rows.MenuButton`); Ubuntu's pyte has no types, which `pyproject.toml` allows for.
+  (`R_qt_menus`, `rows.MenuButton`).
 - **Natively, the tests share the computer with its user:** see the next section before running
   them on a computer that someone works on.
 - **Natively, a login bash that a test starts reads this computer's `/etc/profile`,** and its

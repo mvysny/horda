@@ -53,8 +53,8 @@ What npm counts for each, with `npm install --dry-run` on 2026-12-20:
   in: `Notification`, `powerMonitor`'s resume, `app.requestSingleInstanceLock`,
   `shell.openExternal`, and a hidden title bar that keeps the traffic lights.
   Its keys come as the DOM's: ⌘ is `metaKey` and Control `ctrlKey`, with no swap to undo.
-- **xterm.js with node-pty,** VS Code's own terminal, the same on both systems: no pyte, no
-  qtermwidget, no `TerminalView`. The terminal is where Python with Qt is weakest on a Mac.
+- **xterm.js with node-pty,** VS Code's own terminal, the same on both systems: no
+  qtermwidget, which a Mac lacks. The terminal is where Python with Qt is weakest on a Mac.
 - **A newer Chromium, and fixes far more often,** though not the newest Chromium: see below.
 - **A thicker wall around the page,** though not a better sandbox. The page's process gets
   Chromium's own sandbox in both, and on Ubuntu AppArmor's rule on user namespaces hits an
@@ -68,8 +68,7 @@ What npm counts for each, with `npm install --dry-run` on 2026-12-20:
   through the GPU's code, a common step in attacks on Chrome, lands there rather than in the
   process that holds the ssh connections.
 - **Horda's own window in a sandboxed renderer too:** xterm.js parses a VM's bytes there, where
-  qtermwidget parses them in C++ in Horda's own process (`D_qtermwidget`). Against pyte, Python
-  and so memory-safe, the gain is small.
+  qtermwidget parses them in C++ in Horda's own process (`D_qtermwidget`).
 
 ## Chromium in Electron (2026-12-20)
 

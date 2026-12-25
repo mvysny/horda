@@ -1,6 +1,4 @@
-"""A terminal in the window that qtermwidget draws, in C++: as horda.ui.terminal_view's, but with
-an eighth of the processor, which lazygit's diff needs while it scrolls (R_qtermwidget,
-D_qtermwidget)."""
+"""A terminal in the window, which qtermwidget draws, see D_qtermwidget."""
 
 import fcntl
 import hashlib
@@ -28,6 +26,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QClipboard,
+    QEnterEvent,
     QFont,
     QFontMetrics,
     QFontMetricsF,
@@ -59,19 +58,7 @@ from horda.themes import Theme
 from horda.ui.link_popup import LinkPopup
 from horda.ui.qtermwidget import HotSpot, QTermWidget
 from horda.ui.terminal_font import describe_font, qt_font
-from horda.ui.terminal_input import ALT, CTRL, ESCAPE, SHIFT, WheelClicks, key_bytes, paste_text
-
-_SHIFTED = {
-    Qt.Key.Key_Up,
-    Qt.Key.Key_Down,
-    Qt.Key.Key_Left,
-    Qt.Key.Key_Right,
-    Qt.Key.Key_PageUp,
-    Qt.Key.Key_PageDown,
-    Qt.Key.Key_Home,
-    Qt.Key.Key_End,
-}
-_FIRST_F_KEYS = {Qt.Key.Key_F1, Qt.Key.Key_F2, Qt.Key.Key_F3, Qt.Key.Key_F4}
+from horda.ui.terminal_input import ALT, CTRL, SHIFT, WheelClicks, own_key, paste_text
 
 MARGIN = 1
 """How far qtermwidget's cells are from its display's edges, in pixels."""
@@ -150,26 +137,6 @@ class _Blocks(QWidget):
         painter.end()
 
 
-def own_key(event: QKeyEvent, extended_keys: bool) -> bytes | None:
-    """What Horda sends for a key that qtermwidget's `default.keytab` sends other than xterm and
-    VTE do, or other in one version than in another (R_qtermwidget), as TerminalView sends it:
-    Backspace, `^?`, and `^H` with Ctrl; Ctrl+Space, NUL; Shift+Return, Return; F1 to F4 with
-    modifiers; Shift with the arrows, the page keys, Home and End, also off the alternate screen,
-    where qtermwidget would scroll a history that tmux keeps instead (D_terminal_tmux); and
-    Escape, also as Ctrl+[, to a program that reads `extended_keys`, see key_bytes. None for the
-    others, which qtermwidget sends."""
-    key, held = event.key(), event.modifiers() & (SHIFT | ALT | CTRL)
-    ours = (
-        key == Qt.Key.Key_Backspace
-        or (key == Qt.Key.Key_Space and held & CTRL)
-        or (key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and held & SHIFT)
-        or (key in _FIRST_F_KEYS and held)
-        or (key in _SHIFTED and held & SHIFT)
-    )
-    sent = key_bytes(event, application_cursor=False, extended_keys=extended_keys)
-    return sent if ours or (extended_keys and sent == ESCAPE) else None
-
-
 RESET = (
     b"\x1b[0m\x1b7\x1b[r\x1b8\x1b[?25h\x1b[?1l\x1b>"
     b"\x1b[?9l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1005l\x1b[?1006l\x1b[?1015l"
@@ -208,29 +175,39 @@ def colour_scheme(theme: Theme) -> Path:
 
 def cursor_colour(theme: Theme) -> bytes:
     """What gives qtermwidget the theme's cursor colour, which a Konsole colour scheme can't:
-    OSC 12. Without a colour, for a theme that names none, the cursor has that of the text again,
-    as in TerminalView. qtermwidget 2.3.0 takes no notice (R_qtermwidget)."""
+    OSC 12. Without a colour, for a theme that names none, the cursor has that of the text again.
+    qtermwidget 2.3.0 takes no notice (R_qtermwidget)."""
     return b"\x1b]12;%s\x07" % (theme.cursor or "").encode()
 
 
 class QTermView(QWidget):
-    """A program in a terminal that qtermwidget draws: what TerminalView is, to TerminalTab, but
-    for the screen's cells, which qtermwidget keeps.
+    """A program in a terminal that qtermwidget draws, in the theme's colours and a monospace font,
+    the size of the widget. The program is started by `start`; `exited` tells of its end, with its
+    status as waitpid() gives it, `rang` that it rang the bell, and `titled` of the title that it
+    set. What it prints is the VM's, see horda.terminal.
 
-    The program runs in a pty of Horda's own, a `Program`, as in TerminalView; qtermwidget's pty
-    runs nothing. What the program prints goes into qtermwidget's pty, and the keys and answers
-    that qtermwidget writes there come out to the program: so Horda sees every byte, reads the
-    title and what the program says it does out of them itself, makes xterm's window operations
-    nothing, reads the modes that a paste, the wheel and a middle click depend on, and lets the
-    program wait while qtermwidget can't take more. A link that a program sets, OSC 8, asks
-    first, as in TerminalView, see `_released`; where qtermwidget can't say which hot spot is one,
-    it has none (D_terminal_links). The path of a file, which qtermwidget doesn't look for, Horda
-    finds in the text itself, see `_path_at`; the pointer alone shows it, as it is qtermwidget that
-    underlines (D_open_paths). Horda pastes, not qtermwidget, and nothing dropped is typed
-    (D_qtermwidget). A drag with Ctrl as well as Shift selects a rectangle, as in TerminalView: the
-    rectangle is qtermwidget's, its text Horda's, see `_rectangle_text` (D_rectangle_copy). The
-    program ends with qtermwidget's widget, however that goes. Raises RuntimeError if qtermwidget
-    can't draw here.
+    The program runs in a pty of Horda's own, a `Program`; qtermwidget's pty runs nothing. What the
+    program prints goes into qtermwidget's pty, and the keys and answers that qtermwidget writes
+    there come out to the program: so Horda sees every byte, reads the title and what the program
+    says it does out of them itself, makes xterm's window operations nothing, reads the modes that a
+    paste, the wheel and a middle click depend on, and lets the program wait while qtermwidget
+    can't take more. The program ends with qtermwidget's widget, however that goes.
+
+    The mouse goes to the program when it asks for it, as tmux does; with Shift held, it selects
+    instead, which Ctrl+Shift+C copies, and Ctrl+Shift+V pastes: Horda pastes, not qtermwidget, and
+    nothing dropped is typed (D_qtermwidget). A drag with Ctrl as well as Shift selects a
+    rectangle, qtermwidget's, whose text is Horda's, see `_rectangle_text` (D_rectangle_copy).
+    There is no scrollback of its own: tmux keeps what scrolled off, see D_terminal_tmux.
+
+    A click with Shift on a web address that the screen shows gives it to `followed`. One on a link
+    that a program set behind its text, OSC 8, with no key held, spells its address out in a
+    LinkPopup first, whose Open button gives it to `followed`, see `_released`; where qtermwidget
+    can't say which hot spot is one, it has none (D_terminal_links). The path of a file, which
+    qtermwidget doesn't look for, Horda finds in the text itself, see `_path_at`, and what it may
+    read as goes to `pointed`; the pointer alone shows it, as it is qtermwidget that underlines
+    (D_open_paths).
+
+    Raises RuntimeError if qtermwidget can't draw here, saying why as the user reads it.
     """
 
     exited = Signal(int)
@@ -238,7 +215,7 @@ class QTermView(QWidget):
     titled = Signal(str)
     followed = Signal(str)
     pointed = Signal(object)
-    """See TerminalView."""
+    """The texts that a path clicked may read as, a tuple, see links.path_at."""
     dropped = Signal()
     """The program reads nothing, and keys typed to it were dropped, see horda.terminal.Program."""
     reported = Signal(object)
@@ -333,12 +310,14 @@ class QTermView(QWidget):
 
     @property
     def title(self) -> str:
-        """See Terminal.title."""
+        """What the program last set as the terminal's title, `OSC 0` or `OSC 2`, as one line of
+        plain text: the VM's words, see D_terminal_escapes. Empty if none, and once the program
+        ended or the terminal was reset."""
         return self._title
 
     @property
     def status(self) -> Status | None:
-        """See Terminal.status."""
+        """What the program in tmux's pane said it does, see StatusReader."""
         return self._statuses.status
 
     @property
@@ -401,7 +380,9 @@ class QTermView(QWidget):
         self._draw(data)
 
     def reset(self) -> None:
-        """See Terminal.reset."""
+        """Turns off what the program switched on, as a lost connection leaves it, see RESET: a
+        hidden cursor, the mouse sent to tmux, the title. What the screen shows stays, as VTE's
+        reset keeps it."""
         self._window_ops = WindowOpsFilter()  # what the lost connection cut off never went on
         self._draw(RESET + cursor_colour(self._theme), line=False)
         self._titles = TitleReader()
@@ -453,27 +434,26 @@ class QTermView(QWidget):
             QGuiApplication.clipboard().setText(text, QClipboard.Mode.Clipboard)
 
     def paste(self, mode: QClipboard.Mode = QClipboard.Mode.Clipboard) -> None:
-        """The clipboard, typed after the keys before it, as TerminalView pastes it: qtermwidget's
-        own paste, before 2.5.0, lets the text end bracketed paste early (R_qtermwidget)."""
+        """The clipboard, typed after the keys before it, see paste_text: qtermwidget's own paste,
+        before 2.5.0, lets the text end bracketed paste early (R_qtermwidget)."""
         text = QGuiApplication.clipboard().text(mode)
         if text:
             self._native.send(paste_text(text, self._modes.bracketed_paste))
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        """Of qtermwidget's display: Ctrl+Shift+C and Ctrl+Shift+V copy and paste, as in
-        TerminalView, where qtermwidget would send ^C and ^V; the keys of `own_key` go to the
-        program as Horda sends them, through qtermwidget, which writes its pty when it can, so
-        that they come after the keys typed before. As in TerminalView, the wheel goes to a program
-        that takes the mouse, a touchpad's as whole clicks, where qtermwidget makes each of its
-        events one, and else nowhere, where qtermwidget would type arrows into the shell; a middle
-        click that doesn't go to the program pastes what is selected, Horda's way. The left
-        button's press keeps its keys and the hot spot under it, before qtermwidget activates
-        that, and its release follows the address, see `_link`. A press that selects, with Ctrl
-        held, gets Alt as well, with which qtermwidget selects a rectangle, and its release ends
-        that, see `_end_rectangle`; qtermwidget's own Ctrl alone would copy the lines as one
-        (R_qtermwidget). A key, a press, the focus gone or a resize closes the popup; the key
-        Escape does nothing else. The pointer is TerminalView's, see `_point`. On a display of
-        another scale, the font is made to fit again."""
+        """Of qtermwidget's display: Ctrl+Shift+C and Ctrl+Shift+V copy and paste, where qtermwidget
+        would send ^C and ^V; the keys of `own_key` go to the program as Horda sends them, through
+        qtermwidget, which writes its pty when it can, so that they come after the keys typed
+        before. The wheel goes to a program that takes the mouse, a touchpad's as whole clicks,
+        where qtermwidget makes each of its events one, and else nowhere, where qtermwidget would
+        type arrows into the shell; a middle click that doesn't go to the program pastes what is
+        selected, Horda's way. The left button's press keeps its keys and the hot spot under it,
+        before qtermwidget activates that, and its release follows the address, see `_link`. A press
+        that selects, with Ctrl held, gets Alt as well, with which qtermwidget selects a rectangle,
+        and its release ends that, see `_end_rectangle`; qtermwidget's own Ctrl alone would copy the
+        lines as one (R_qtermwidget). A key, a press, the focus gone or a resize closes the popup;
+        the key Escape does nothing else. For the pointer, see `_point`. On a display of another
+        scale, the font is made to fit again."""
         if self._passing:
             return False
         if (
@@ -540,7 +520,7 @@ class QTermView(QWidget):
         super().hideEvent(event)
 
     def _mouse_to_program(self, event: QMouseEvent | QWheelEvent) -> bool:
-        """Whether the program takes the mouse, and Shift isn't held, as in TerminalView."""
+        """Whether the program takes the mouse, and Shift isn't held."""
         return self._modes.mouse and not event.modifiers() & SHIFT
 
     def _watch_pointer(self, event: QEvent) -> None:
@@ -557,6 +537,9 @@ class QTermView(QWidget):
         ):
             self._pointer = event.position().toPoint()
             self._point(event.modifiers())
+        elif isinstance(event, QEnterEvent):  # also as a popup under it closes, with no move
+            self._pointer = event.position().toPoint()
+            self._point(QGuiApplication.queryKeyboardModifiers())
         elif kind == QEvent.Type.Leave:
             self._pointer = None
             self._point(Qt.KeyboardModifier.NoModifier)
@@ -564,10 +547,10 @@ class QTermView(QWidget):
             self._point(QGuiApplication.queryKeyboardModifiers())
 
     def _point(self, held: Qt.KeyboardModifier) -> None:
-        """The pointer, as TerminalView shows it: a hand while no button is down over a link that
-        a program set, or an address or a path while Shift is held, where a click acts on it; an
-        arrow where a click goes to the program, as it takes the mouse and Shift isn't held; else an
-        I-beam, where a drag selects. qtermwidget shows no hand, and an arrow or an I-beam as the
+        """Shows the pointer that says what a click does: a hand while no button is down over a link
+        that a program set, or an address or a path while Shift is held, where a click acts on it;
+        an arrow where a click goes to the program, as it takes the mouse and Shift isn't held; else
+        an I-beam, where a drag selects. qtermwidget shows no hand, and an arrow or an I-beam as the
         program takes the mouse or lets it go, which this sets again (R_qtermwidget)."""
         at = self._pointer
         kind = None
@@ -589,7 +572,7 @@ class QTermView(QWidget):
             self._display.setCursor(shape)
 
     def _wheel(self, event: QWheelEvent) -> None:
-        """As TerminalView's wheelEvent, see WheelClicks."""
+        """To the program, as whole clicks of the wheel, see WheelClicks."""
         clicks = self._wheel_clicks(event, QFontMetricsF(self._scaled()).height())
         for _ in range(abs(clicks)):
             click = QWheelEvent(
@@ -717,7 +700,7 @@ class QTermView(QWidget):
     def _link(self, url: QUrl, from_menu: bool) -> None:
         """qtermwidget hands on every link and address clicked, as it handles the press, and the
         press goes on to the program that takes the mouse as well; Horda acts on it at the
-        release, if that comes on the same hot spot, as in TerminalView: a press may become a drag
+        release, if that comes on the same hot spot: a press may become a drag
         (D_terminal_links). A qtermwidget that can't say which hot spot is under the pointer, and
         has no links that programs set, follows an address clicked with Shift at the press."""
         if from_menu or self._pressed is None or not shiboken6.isValid(self):

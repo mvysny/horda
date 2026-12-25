@@ -9,10 +9,10 @@ from horda.opening import NO_FILE, File, find_command, parse_found, readings
 from horda.ui.window import Window
 from tests.boxes import Boxes
 from tests.desktop import Desktop, wait_until
-from tests.test_qterm_view import click as click_here
 from tests.test_terminal_tab import HAND, close_shown, enter, open_shop, pause, shift_click
 from tests.window import (
     labels,
+    needs_links_of_programs,
     new_terminal,
     open_folder,
     page,
@@ -268,6 +268,7 @@ def test_says_what_the_vm_lacks_to_open_a_file(boxes, open_window, desktop, code
     assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
 
 
+@needs_links_of_programs
 def test_a_link_that_a_program_set_to_a_file_opens_it_in_the_ide_tab(
     boxes, open_window, desktop, code_server, picture
 ):
@@ -286,27 +287,27 @@ def test_a_link_that_a_program_set_to_a_file_opens_it_in_the_ide_tab(
     assert not (boxes.root / "opened").exists()
 
 
-def test_a_path_in_qtermwidget_opens_as_in_hordas_own_terminal(
+def test_shift_shows_a_path_and_a_click_alone_is_the_programs(
     boxes, open_window, desktop, code_server, picture
 ):
     vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
-    window = open_window(qtermwidget=True)
+    window = open_window()
     open_shop(window, desktop)
     new_terminal(window, desktop)
     show(window, desktop, vm, picture, f"file://{picture.parent}/./pic.png")
     shell = point_at_text(window, desktop, f"{picture.parent}/pic.png")
     with desktop.holding("Shift"):
         wait_until(lambda: pointer(shell) == HAND)
-    click_here(desktop)  # tmux's
+    desktop.button(True)  # tmux's
+    desktop.button(False)
     pause(0.5)
     assert tab_order(window) == ["Projects", "shop", "[>_ shop]"]
-    click_here(desktop, shift=True)
+    shift_click(desktop, shell)
     wait_until(lambda: page(window) == f"/home/work/shop:<{picture}>")
     # An address that qtermwidget finds itself is the VM's file too, never this computer's.
     desktop.press("Alt+2")
     wait_until(lambda: prompted(window))
-    point_at_text(window, desktop, "/./pic.png")
-    click_here(desktop, shift=True)
+    shift_click_at(window, desktop, "/./pic.png")
     wait_until(lambda: page(window).count("pic.png>") == 2)
     assert not (boxes.root / "opened").exists()

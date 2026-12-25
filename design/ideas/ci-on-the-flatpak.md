@@ -10,12 +10,12 @@ with its own packages. Horda is installed as a Flatpak, which has other ones, an
 | Ubuntu 26.04 | not looked up | 6.10 | CI |
 
 So a call that came with Qt 6.12, or with Python 3.14, passes on Fedora and breaks at the user.
-Ubuntu's job catches some of that by being older. Without it, which `Q_ubuntu` in
-`drop-hordas-own-terminal.md` asks about, nothing would.
+Ubuntu's job catches some of that by being older. Without it, which `Q_ubuntu` asks about, nothing
+would.
 
 ## Two things to test
 
-1. **Horda on the Flatpak's libraries:** its Python, PySide, page engine, qtermwidget, pyte. The
+1. **Horda on the Flatpak's libraries:** its Python, PySide, page engine and qtermwidget. The
    whole suite can run on them, see "The trial".
 2. **The installed package in its sandbox:** its permissions, Flatpak's portal, which makes the
    page's sandbox, the entry and the icon, `bin/horda`. The suite can't: it makes Horda's window in
@@ -94,7 +94,11 @@ What failed:
   build Flatpaks with `--privileged`. The wrappers' paths are Fedora's; Ubuntu's differ.
 - `Q_when`: the build takes under 8 minutes, and some 4 GB to fetch the first time; the gate takes
   11 today. Every push, or only master and before a release? What can GitHub's cache keep?
-- `Q_libraries_alone`: must the suite wait for the build? Only qtermwidget, fzf and four Python
+- `Q_libraries_alone`: must the suite wait for the build? Only qtermwidget, fzf and two Python
   packages are ours, and change rarely; kept from an earlier build, with the checkout's `horda/` over
   them, the job would only run the tests.
+- `Q_ubuntu`: does Ubuntu go as a place to develop Horda, now that the owner does it on Fedora: its
+  CI job, `tests/in-container ubuntu`, its part of `DEVELOPING.md`, and what the code does for
+  qtermwidget 2.3.0, which has no links that programs set and no colour for its cursor? Not before
+  `check-flatpak` runs. Ubuntu in the VMs and on the boxes stays, and so does the Flatpak there.
 - `Q_local`: does a developer get it too, as `tests/in-container flatpak`?
