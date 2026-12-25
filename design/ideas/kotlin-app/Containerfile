@@ -1,0 +1,24 @@
+# The prototype, with QtJambi built against Fedora's Qt. BASE is the image of tests/in-container
+# fedora: it has Qt WebEngine, qtermwidget, mutter and PySide. try.sh builds and runs this.
+ARG BASE
+FROM ${BASE} AS qtjambi
+RUN dnf install -y --setopt=install_weak_deps=False java-25-openjdk-devel ant ant-openjdk25 \
+        binutils gcc-c++ git-core cmake ninja-build qt6-qtbase-devel qt6-qtbase-private-devel \
+        qt6-qtdeclarative-devel qt6-qtwebchannel-devel qt6-qtpositioning-devel \
+        qt6-qtwebengine-devel qt6-qtshadertools-devel && dnf clean all
+RUN git clone --depth 1 -b v6.12.1 https://github.com/OmixVisualization/qtjambi.git /build && \
+    [ "$(git -C /build rev-parse HEAD)" = 2c8512f4db5bf6287183d7af1010ef538170d41b ]
+COPY build-qtjambi.sh /
+RUN bash /build-qtjambi.sh
+
+FROM ${BASE}
+RUN dnf install -y --setopt=install_weak_deps=False java-25-openjdk-devel maven maven-openjdk25 && \
+    dnf clean all
+COPY --from=qtjambi /qtjambi /qtjambi
+WORKDIR /prototype
+COPY pom.xml .
+COPY src src
+RUN mvn -q -B compile dependency:copy-dependencies -DincludeGroupIds=org.jetbrains.kotlin \
+        -DoutputDirectory=target/lib
+COPY drive.py .
+CMD ["python3", "drive.py"]

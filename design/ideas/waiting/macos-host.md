@@ -50,9 +50,8 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
     would do (owner, 2026-12-20), but JCEF draws a page either off-screen, copying every frame,
     or as a native view over Swing, which smells of trouble; and its Chromium lags behind
     Fedora's Qt WebEngine. See `Q_language`'s notes on the JVM.
-  - Kotlin/JVM with QtJambi, Qt's own widgets and Qt WebEngine from the JVM: not known when this was
-    decided, found on 2026-12-25, and a prototype ran. None of JCEF's troubles, but one maintainer.
-    See `Q_language`'s notes on QtJambi.
+  - Kotlin/JVM with QtJambi, Qt itself from the JVM: not known when this was decided. An idea of its
+    own since 2026-12-25, `design/ideas/kotlin-app.md`.
   - C++ with Qt: the same stack as today minus Python. It removes no blocker and adds a compiler,
     a build step and crashes (`D_python`).
 - **Replace GLib with Qt, whichever contender wins** (owner, 2026-12-20): done on Linux,
@@ -293,36 +292,6 @@ A Mac needs `pyside` and `fzf` from Homebrew, and pyte and PyYAML from elsewhere
     - JediTerm parses in JIT-compiled Java, surely faster than pyte, but JetBrains has left it.
       Its terminal draws through the IDE's editor since 2025.2, and since 2026-10 libghostty
       parses and keeps the terminal's state, with JediTerm only a fallback.
-  - QtJambi, Qt's binding for Java, looked into on 2026-12-25, for a Horda in Kotlin rather than for
-    a Mac:
-    - It wraps Qt itself, Qt WebEngine's widgets included, so the window, the page engine and
-      Wayland would be the ones that Horda has now: no CEF, no Swing, no XWayland. What Chromium
-      runs in Horda's own process would stay there too.
-    - LGPL 2.1 or GPL 3, for Java 11 and later, on Maven Central as `io.qtjambi`, with native files
-      for Linux on x86-64 and arm64. 6.12.1 came out on 2026-12-05. Each release is for one minor
-      version of Qt, and comes for the latest Qt and the LTS ones.
-    - One maintainer: GitHub names a single contributor. Fedora has no package of it.
-    - Its files on Maven Central don't load with Fedora 45's Qt, though both are 6.12.1: they want
-      the symbol version `Qt_6_PRIVATE_API`, and Fedora's Qt has `Qt_6.12_PRIVATE_API`. QtJambi's
-      docs say to build it from source for a distribution's Qt; a Flatpak would build it anyway.
-      That took 31 minutes on 4 CPUs, with all but the modules needed left out. Its new CMake build
-      doesn't find Fedora's Qt and says itself that it is unverified on Linux;
-      `-Dqtjambi.buildsystem=qmake` works, with `qt6-qtshadertools-devel` installed and the module
-      `qml` kept, which Qt WebEngine's needs. **[verified 2026-12-25]**
-    - A prototype in Kotlin 2.5.0, built so, showed Wikipedia and vscode.dev in two web views over
-      two qtermwidgets in one window, natively on Wayland. It has nothing for qtermwidget, but Java's
-      FFM API calls the mangled symbols that Horda calls through ctypes, and `QNativePointer` wraps a
-      C++ pointer and gives it, as shiboken does: about 80 lines, no C++. Real keys, the text read
-      back, a font, qtermwidget's own signals and its pty, written as Horda writes it, all worked.
-      **[verified 2026-12-25, Fedora 45 container, Java 25, mutter 51.2 headless, no GPU, Chromium's
-      sandbox off, as it ran as root]**
-    - An exception in a slot is logged with its stack trace, and the app runs on. An event filter for
-      the whole application, which crashes PySide once a web view takes the focus (`R_qt_webengine`),
-      took a focused page and its keys without a crash. **[verified, same]**
-    - The app's own process took 785 MB with that window, 605 MB in PySide; it showed after about 2 s,
-      where PySide took 0.5 s, not counting Python's own start. QtJambi unpacks its native files at
-      each start, unless `io.qt.deploymentdir` keeps them. **[verified, same, one run each]**
-    - Not tried: the GPU, the sandbox, hot spots in qtermwidget, a tab's worth of real use.
   - Recommendation: stay on Python with Qt. With GLib gone (`D_qt_not_glib`), next is the Mac
     spike. Reconsider Electron only if a terminal drawn with pyte turns out not good enough on a
     Mac. The wall around the page doesn't settle it either: Electron's is thicker, and with four

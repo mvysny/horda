@@ -1,0 +1,24 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>horda</groupId><artifactId>kotlin-prototype</artifactId><version>1</version>
+  <!-- Maven Central's QtJambi is compiled against; what runs is the one in /qtjambi, built against
+       Fedora's Qt, as Maven Central's native files don't load with it. -->
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <kotlin.version>2.5.0</kotlin.version>
+    <qtjambi.version>6.12.1</qtjambi.version>
+    <kotlin.compiler.jvmTarget>25</kotlin.compiler.jvmTarget>
+  </properties>
+  <dependencies>
+    <dependency><groupId>org.jetbrains.kotlin</groupId><artifactId>kotlin-stdlib</artifactId><version>${kotlin.version}</version></dependency>
+    <dependency><groupId>io.qtjambi</groupId><artifactId>qtjambi</artifactId><version>${qtjambi.version}</version></dependency>
+    <dependency><groupId>io.qtjambi</groupId><artifactId>qtjambi-webenginewidgets</artifactId><version>${qtjambi.version}</version></dependency>
+  </dependencies>
+  <build>
+    <sourceDirectory>src/main/kotlin</sourceDirectory>
+    <plugins><plugin>
+      <groupId>org.jetbrains.kotlin</groupId><artifactId>kotlin-maven-plugin</artifactId><version>${kotlin.version}</version>
+      <executions><execution><goals><goal>compile</goal></goals></execution></executions>
+    </plugin></plugins>
+  </build>
+</project>
