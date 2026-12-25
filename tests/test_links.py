@@ -1,162 +1,11 @@
-"""The web addresses that a terminal shows, and those of an app in the VM itself."""
+"""The addresses of an app in the VM itself, what is funny about a link, and the paths of files
+that a terminal shows."""
 
 from collections.abc import Sequence
 
 import pytest
 
-from horda.links import (
-    MOST_ADDRESS,
-    Link,
-    judge,
-    link_at,
-    local_app,
-    path_at,
-    set_link_at,
-)
-
-
-def find(lines: Sequence[Sequence[str]], column: int, line: int, columns: int = 40) -> Link | None:
-    """In a screen of these lines, each a text or its cells, filled with spaces to `columns`."""
-    rows = [list(cells) + [" "] * (columns - len(cells)) for cells in lines]
-    return link_at(lambda at: rows[at], len(rows), column, line)
-
-
-def address(text: str, column: int) -> str | None:
-    found = find([text], column, 0, columns=max(40, len(text)))
-    return None if found is None else found.address
-
-
-@pytest.mark.parametrize(
-    ("text", "shown"),
-    [
-        ("see https://example.com/docs?a=1&b=2.", "https://example.com/docs?a=1&b=2"),
-        ("at http://example.com/a, or", "http://example.com/a"),
-        ("is it https://example.com/a?!", "https://example.com/a"),
-        (
-            "(see https://en.wikipedia.org/wiki/Cod_(fish)).",
-            "https://en.wikipedia.org/wiki/Cod_(fish)",
-        ),
-        ("[the docs](https://example.com/docs)", "https://example.com/docs"),
-        ("[https://example.com/a]", "https://example.com/a"),
-        ("<https://example.com/a>", "https://example.com/a"),
-        ('"https://example.com/a"', "https://example.com/a"),
-        ("'https://example.com/a'", "https://example.com/a"),
-        ("`https://example.com/a`", "https://example.com/a"),
-        ("│https://example.com/a│", "https://example.com/a"),
-        ("go https://example.com/a{b}", "https://example.com/a"),
-        ("https://example.com:8080/a#top", "https://example.com:8080/a#top"),
-        ("https://[::1]:8080/", "https://[::1]:8080/"),
-    ],
-)
-def test_finds_the_address_without_what_text_puts_around_it(text, shown):
-    assert address(text, text.index("://") + 3) == shown
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "ftp://example.com/a",
-        "file:///etc/passwd",
-        "javascript:alert(1)",
-        "mailto:dev@example.com",
-        "ssh://example.com/a",
-        "HTTP://example.com/a",
-        "https://.",
-        "http://example.com:99999/",
-        "http://example.com:port/",
-        "http://[::1/",
-    ],
-)
-def test_only_a_web_address_with_a_host_is_a_link(text):
-    assert address(text, text.index(":") + 3) is None
-
-
-def test_only_where_the_address_is():
-    text = "see https://example.com/a here"
-    assert address(text, 0) is None
-    assert address(text, 3) is None
-    assert address(text, 4) == "https://example.com/a"
-    assert address(text, 24) == "https://example.com/a"
-    assert address(text, 25) is None
-
-
-def test_knows_its_cells():
-    found = find(["  https://example.com/a  "], 5, 0)
-    assert found is not None
-    assert found.spans == ((0, 2, 23),)
-    assert found.covers(2, 0) and found.covers(22, 0)
-    assert not found.covers(1, 0) and not found.covers(23, 0) and not found.covers(5, 1)
-
-
-def test_an_address_that_reaches_the_edge_goes_on_in_the_next_line():
-    lines = ["go to https://exampl", "e.com/a/b then", "more"]
-    for column, line in ((10, 0), (0, 1), (8, 1)):
-        found = find(lines, column, line, columns=20)
-        assert found is not None
-        assert found.address == "https://example.com/a/b"
-        assert found.spans == ((0, 6, 20), (1, 0, 9))
-    assert find(lines, 0, 2, columns=20) is None
-
-
-def test_an_address_that_ends_before_the_edge_ends_there():
-    found = find(["see https://x.org/a", "b"], 5, 0, columns=20)
-    assert found is not None
-    assert found.address == "https://x.org/a"
-    # At the edge, but the next line starts with a space.
-    found = find(["see https://x.org/ab", " more"], 5, 0, columns=20)
-    assert found is not None
-    assert found.address == "https://x.org/ab"
-
-
-def test_a_frame_at_the_edge_joins_no_lines():
-    found = find(["│ https://x.org/abc│", "│ more              "], 5, 0, columns=20)
-    assert found is not None
-    assert found.address == "https://x.org/abc"
-
-
-def test_a_wide_character_takes_two_cells():
-    # As pyte keeps it: the character, and an empty cell for its right half.
-    cells = ["漢", "", " ", *"https://x.org/", "字", "", " ", "x"]
-    found = find([cells], 3, 0)
-    assert found is not None
-    assert found.address == "https://x.org/字"
-    assert found.spans == ((0, 3, 19),)
-    # Its right half is the character's.
-    assert find([cells], 18, 0) == found
-    assert find([cells], 1, 0) is None
-
-
-PR = "https://example.com/pull/11"
-
-
-def find_set(
-    lines: Sequence[str], spans: Sequence[tuple[int, int, int]], column: int, line: int
-) -> Link | None:
-    """In a screen of these lines, 10 columns wide, with a link to PR on the cells of `spans`."""
-    rows = [list(text.ljust(10)) for text in lines]
-    on = {(x, y) for y, start, end in spans for x in range(start, end)}
-    return set_link_at(
-        lambda at: rows[at],
-        lambda x, y: PR if (x, y) in on else None,
-        len(rows),
-        column,
-        line,
-    )
-
-
-def test_a_link_that_a_program_set_has_all_the_cells_with_its_address():
-    found = find_set(["see PR #11", "now"], [(0, 4, 10)], 6, 0)
-    assert found == Link(PR, ((0, 4, 10),), from_program=True, shown=False)
-    assert find_set(["see PR #11", "now"], [(0, 4, 10)], 3, 0) is None
-    # Wrapped: from the end of a line on at the start of the next, as far as it goes.
-    lines = ["see https:", "//example.", "com/pull/1", "1 now"]
-    spans = [(0, 4, 10), (1, 0, 10), (2, 0, 10), (3, 0, 1)]
-    for column, line in ((4, 0), (5, 1), (0, 3)):
-        found = find_set(lines, spans, column, line)
-        assert found == Link(PR, tuple(spans), from_program=True, shown=True)
-    # Cells apart are links of their own, also with the same address.
-    found = find_set(["PR and PR"], [(0, 0, 2), (0, 7, 9)], 8, 0)
-    assert found is not None and found.spans == ((0, 7, 9),)
+from horda.links import MOST_ADDRESS, judge, local_app, path_at
 
 
 @pytest.mark.parametrize(
@@ -304,8 +153,12 @@ def test_a_path_may_go_on_in_the_next_line_after_a_margin():
     assert not paths(lines, 37, 0) and not paths(lines, 4, 1)
 
 
-def test_a_link_that_a_program_set_to_a_file_names_its_path():
-    row = list("the picture")
-    found = set_link_at(lambda _: row, lambda x, y: "file:///tmp/a.png" if x > 3 else None, 1, 5, 0)
+def test_a_wide_character_takes_two_cells():
+    # As screen_rows has it: the character, and an empty cell for its right half.
+    cells = ["漢", "", " ", *"/srv/", "字", "", " ", "x"]
+    found = path_at(lambda _: cells, 1, 3, 0)
     assert found is not None
-    assert found.paths == ("file:///tmp/a.png",)
+    assert (found.paths, found.spans) == (("/srv/字",), ((0, 3, 10),))
+    # Its right half is the character's.
+    assert path_at(lambda _: cells, 1, 9, 0) == found
+    assert path_at(lambda _: cells, 1, 1, 0) is None

@@ -1,7 +1,11 @@
-"""Terminals that qtermwidget draws, in the whole window: what a terminal tab does, with
-qtermwidget's widget in place of Horda's own. See D_qtermwidget and horda.ui.qterm_view."""
+"""What a terminal is, a QTermView, without a tab around it: qtermwidget, and what Horda does about
+it, see D_qtermwidget and horda.ui.qterm_view. Terminals in the whole window are
+test_terminal_tab.py's."""
 
-import ctypes
+import shlex
+import shutil
+import subprocess
+import tempfile
 import time
 import unicodedata
 from collections.abc import Callable, Iterator
@@ -10,271 +14,57 @@ from pathlib import Path
 import pytest
 import shiboken6
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
-from PySide6.QtGui import QClipboard, QGuiApplication, QMouseEvent, QWheelEvent
+from PySide6.QtGui import QClipboard, QGuiApplication, QKeyEvent, QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QWidget
 
-from horda import themes
+from horda import shell, themes
+from horda.terminal import Status
 from horda.ui.qterm_view import QTermView
-from horda.ui.qtermwidget import LIBRARY, screen_rows
-from horda.ui.window import Window
-from tests.desktop import Desktop, wait_until
-from tests.test_terminal_tab import (
-    ARROW,
-    BLOCK,
-    HAND,
-    SET_LINKS,
-    TEXT,
-    asks_before_a_link_opens,
-    copied_rectangle,
-    drag_rectangle,
-    escape_comes_at_once,
-    popup,
-    report,
-    ring,
-    shift_click,
-    slow_escape,
+from horda.ui.qtermwidget import screen_rows
+from horda.ui.terminal_input import own_key
+from tests.boxes import tmux_passes_status
+from tests.desktop import wait_until
+from tests.window import needs_links_of_programs
+
+SHIFT = Qt.KeyboardModifier.ShiftModifier
+CTRL = Qt.KeyboardModifier.ControlModifier
+ALT = Qt.KeyboardModifier.AltModifier
+
+
+@pytest.mark.parametrize(
+    ("key", "held", "sent"),
+    [
+        (Qt.Key.Key_Backspace, None, b"\x7f"),
+        (Qt.Key.Key_Backspace, CTRL, b"\x08"),
+        (Qt.Key.Key_Backspace, ALT, b"\x1b\x7f"),
+        (Qt.Key.Key_Space, CTRL, b"\x00"),
+        (Qt.Key.Key_Space, None, None),
+        (Qt.Key.Key_Return, SHIFT, b"\r"),
+        (Qt.Key.Key_Return, None, None),
+        (Qt.Key.Key_F1, None, None),
+        (Qt.Key.Key_F1, CTRL, b"\x1b[1;5P"),
+        (Qt.Key.Key_F4, SHIFT | ALT, b"\x1b[1;4S"),
+        (Qt.Key.Key_Up, None, None),
+        (Qt.Key.Key_Up, CTRL, None),
+        (Qt.Key.Key_Up, SHIFT, b"\x1b[1;2A"),
+        (Qt.Key.Key_End, SHIFT | CTRL, b"\x1b[1;6F"),
+        (Qt.Key.Key_PageUp, SHIFT, b"\x1b[5;2~"),
+        (Qt.Key.Key_A, CTRL, None),
+        (Qt.Key.Key_Escape, ALT, None),
+    ],
 )
-from tests.window import (
-    cell_size,
-    new_terminal,
-    open_folder,
-    open_menu,
-    page,
-    point_at_text,
-    pointer,
-    prompted,
-    ringing,
-    shown_terminal,
-    tab,
-    tab_order,
-    terminal,
-    tip,
-)
+def test_sends_as_xterm_does_the_keys_that_qtermwidget_does_not(key, held, sent):
+    """None: qtermwidget sends it."""
+    pressed = QKeyEvent(QEvent.Type.KeyPress, key, held or Qt.KeyboardModifier.NoModifier)
+    assert own_key(pressed, extended_keys=True) == sent
 
 
-def open_shell(window: Window, desktop: Desktop) -> QTermView:
-    """Opens shop, and a terminal from it, which qtermwidget draws; waits for the prompt."""
-    open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:")
-    new_terminal(window, desktop)
-    wait_until(lambda: prompted(window))
-    shown = shown_terminal(window)
-    assert isinstance(shown, QTermView)
-    return shown
-
-
-def enter(desktop: Desktop, command: str) -> None:
-    desktop.type(command)
-    desktop.press("Enter")
-
-
-def test_types_prints_copies_and_pastes_and_its_end_closes_the_tab(
-    boxes, open_window, desktop, code_server
-):
-    code_server(boxes.vm("tower", "web", "work/shop"))
-    window = open_window(qtermwidget=True)
-    shown = open_shell(window, desktop)
-    # Backspace takes a character back, as ^? does: qtermwidget's own keys would send ^H.
-    desktop.type("echo hellx")
-    desktop.press("Backspace")
-    enter(desktop, "o")
-    wait_until(lambda: "\nhello\n" in terminal(window))
-    shown.select_all()
-    desktop.press("Ctrl+Shift+c")
-    clipboard = QGuiApplication.clipboard()
-    wait_until(lambda: "hello" in clipboard.text())
-    clipboard.setText("echo pasted")
-    desktop.press("Ctrl+Shift+v")
-    wait_until(lambda: terminal(window).rstrip().endswith("echo pasted"))
-    desktop.press("Enter")
-    wait_until(lambda: "\npasted\n" in terminal(window))
-    enter(desktop, "exit")
-    wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
-
-
-def test_a_drag_with_ctrl_and_shift_copies_a_rectangle_without_its_margins(
-    boxes, open_window, desktop, code_server
-):
-    """As in Horda's own terminal, where qtermwidget's own rectangle takes Ctrl+Alt+Shift, and
-    Ctrl+Shift copies its lines as one; and its copy would keep the spaces at the lines' ends
-    (R_qtermwidget). See D_rectangle_copy."""
-    vm = boxes.vm("tower", "web", "work/shop")
-    (vm / "home/work/shop/block.txt").write_text(BLOCK)
-    code_server(vm)
-    window = open_window(qtermwidget=True)
-    open_shell(window, desktop)
-    enter(desktop, "cat block.txt")
-    wait_until(lambda: "\na4    make test\n" in terminal(window))
-    drag_rectangle(window, desktop)
-    copied_rectangle(desktop)
-
-
-def test_the_title_goes_in_the_tab_as_text_and_a_bell_marks_it(
-    boxes, open_window, desktop, code_server
-):
-    vm = boxes.vm("tower", "web", "work/shop")
-    code_server(vm)
-    window = open_window(qtermwidget=True)
-    open_shell(window, desktop)
-    shown = tab(window, ">_ shop")
-    assert shown.text == "shop"
-    # Short enough to fit whole in any font the tests' window may have, see design/testing.md.
-    enter(desktop, "printf '\\033]2;Fix <b>cart</b>\\007'")
-    wait_until(lambda: shown.text == "Fix <b>cart</b>")
-    desktop.press("Alt+1")
-    wait_until(lambda: tab_order(window)[1] == "[shop]")
-    ring(boxes, vm)
-    wait_until(lambda: ringing(window) == [">_ shop"])
-    desktop.press("Alt+2")
-    wait_until(lambda: ringing(window) == [])
-    wait_until(lambda: "\n42" in terminal(window))
-
-
-def test_the_tab_shows_what_the_program_says_it_does_and_qtermwidget_draws_none_of_it(
-    boxes, open_window, desktop, code_server
-):
-    """OSC 7501, which Horda reads out of the bytes, as qtermwidget keeps nothing of it."""
-    vm = boxes.vm("tower", "web", "work/shop")
-    code_server(vm)
-    window = open_window(qtermwidget=True)
-    open_shell(window, desktop)
-    shown = tab(window, ">_ shop")
-    report(boxes, vm, "state=blocked:kind=question:msg=WWVzPw", 1)
-    wait_until(lambda: shown.status == "blocked")
-    assert tip(shown).splitlines()[-1] == "Waiting for your answer: Yes?"
-    wait_until(lambda: "\nreported:1\n" in terminal(window))
-    report(boxes, vm, "state=clear", 2)
-    wait_until(lambda: shown.status == "")
-
-
-def started(vm: Path) -> list[str]:
-    said = vm / "lazygit"
-    return said.read_text().split() if said.exists() else []
-
-
-def test_the_pointer_says_what_a_click_does_and_a_shift_click_opens_a_link(
-    boxes, open_window, desktop, code_server
-):
-    # As in TerminalView: an arrow while tmux takes the mouse, an I-beam with Shift held, and a
-    # hand over a link, which a click then opens; qtermwidget shows no hand of its own. See
-    # D_terminal_links.
-    vm = boxes.vm("tower", "web", "work/shop")
-    (vm / "home/work/shop/links.txt").write_text("Docs at https://example.com/docs\n")
-    code_server(vm)
-    window = open_window(qtermwidget=True)
-    open_shell(window, desktop)
-    enter(desktop, "cat links.txt")
-    wait_until(lambda: "\nDocs at" in terminal(window))
-    shell = point_at_text(window, desktop, "example.com")
-    wait_until(lambda: pointer(shell) == ARROW)
-    shift_click(desktop, shell)
-    opened = boxes.root / "opened"
-    wait_until(opened.exists)
-    assert opened.read_text() == "open https://example.com/docs\n"
-    wait_until(lambda: pointer(shell) == ARROW)
-    desktop.move(-15 * cell_size(shell)[0], 0, 1)  # onto "Docs at"
-    with desktop.holding("Shift"):
-        wait_until(lambda: pointer(shell) == TEXT)
-    wait_until(lambda: pointer(shell) == ARROW)
-
-
-def test_lazygit_runs_in_it_and_q_closes_it(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop", lazygit=True)
-    code_server(vm)
-    window = open_window(qtermwidget=True)
-    open_folder(window, desktop, "shop")
-    wait_until(lambda: page(window) == "/home/work/shop:")
-    open_menu(window, desktop)
-    desktop.press("g")
-    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[⎇ shop]"])
-    wait_until(lambda: "lazygit in shop" in terminal(window))
-    assert isinstance(shown_terminal(window), QTermView)
-    assert started(vm)
-    desktop.press("q")
-    wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
-
-
-def test_tmux_never_holds_escape_back(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
-    slow_escape(vm)
-    code_server(vm)
-    window = open_window(qtermwidget=True)
-    open_shell(window, desktop)
-    escape_comes_at_once(window, desktop)
-
-
-def pause(seconds: float) -> None:
-    later = time.monotonic() + seconds
-    wait_until(lambda: time.monotonic() > later)
-
-
-def click(desktop: Desktop, shift: bool = False) -> None:
-    """A click where the pointer is; with Shift held from a moment before, as from a hand: the
-    compositor may send a click before a key sent earlier (R_headless_keys)."""
-    if not shift:
-        desktop.button(True)
-        desktop.button(False)
-        return
-    with desktop.holding("Shift"):
-        pause(0.3)
-        desktop.button(True)
-        desktop.button(False)
-
-
-def test_shift_click_opens_a_link_in_the_normal_browser(boxes, open_window, desktop, code_server):
-    # As in Horda's own terminal, on the release: Shift as the press had it, which on Wayland Qt
-    # may not know of otherwise (R_headless_keys). See D_terminal_links.
-    vm = boxes.vm("tower", "web", "work/shop")
-    (vm / "home/work/shop/links.txt").write_text("Docs at https://example.com/docs?a=1&b=2.\n")
-    code_server(vm)
-    window = open_window(qtermwidget=True)
-    open_shell(window, desktop)
-    enter(desktop, "cat links.txt")
-    wait_until(lambda: "\nDocs at" in terminal(window))
-    shell = point_at_text(window, desktop, "example.com")
-    opened = boxes.root / "opened"
-    click(desktop)  # tmux's
-    pause(0.5)
-    assert not opened.exists()
-    click(desktop, shift=True)
-    wait_until(opened.exists)
-    assert opened.read_text() == "open https://example.com/docs?a=1&b=2\n"
-    # A drag from it selects, and opens nothing: from the l of example.com, 3 letters back.
-    opened.unlink()
-    with desktop.holding("Shift"):
-        pause(0.3)
-        desktop.button(True)
-        desktop.move(-3 * shell.cell_width, 0, 3)
-        desktop.button(False)
-    pause(0.5)
-    assert not opened.exists()
-
-
-def test_a_link_that_a_program_set_spells_its_address_out_before_it_opens(
-    boxes, open_window, desktop, code_server
-):
-    """As in Horda's own terminal. qtermwidget 2.3.0, Ubuntu's, has no links that programs set:
-    it shows their text alone, and a click on it asks nothing (R_qtermwidget)."""
-    vm = boxes.vm("tower", "web", "work/shop")
-    (vm / "home/work/shop/set-links.txt").write_text(SET_LINKS)
-    code_server(vm)
-    window = open_window(qtermwidget=True)
-    open_shell(window, desktop)
-    opened = boxes.root / "opened"
-    if hasattr(ctypes.CDLL(LIBRARY), "_ZTIN7Konsole15HyperlinkFilter7HotSpotE"):
-        asks_before_a_link_opens(window, desktop, opened, lambda shift: click(desktop, shift))
-        # A hand over a link, with no key held, where a click goes to tmux elsewhere.
-        shell = point_at_text(window, desktop, "PR #11")
-        wait_until(lambda: pointer(shell) == HAND)
-        return
-    enter(desktop, "cat set-links.txt")
-    wait_until(lambda: "\nsee PR #11 now\nand the docs below\nor https" in terminal(window))
-    shell = point_at_text(window, desktop, "PR #11")
-    wait_until(lambda: pointer(shell) == ARROW)
-    click(desktop)
-    click(desktop, shift=True)
-    pause(0.5)
-    assert not popup(window).isVisible() and not opened.exists()
+def test_escape_is_an_extended_key_where_the_program_reads_them():
+    escape = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)
+    bracket = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_BracketLeft, CTRL, "\x1b")
+    for pressed in (escape, bracket):
+        assert own_key(pressed, extended_keys=True) == b"\x1b[27;1u"
+        assert own_key(pressed, extended_keys=False) is None
 
 
 def width(character: str) -> int:
@@ -438,18 +228,129 @@ def test_its_program_ends_with_qtermwidget_also_without_a_stop(run):
     wait_until(lambda: time.monotonic() > later)
 
 
+Tmux = Callable[..., str]
+
+
+@pytest.fixture
+def tmux(monkeypatch: pytest.MonkeyPatch) -> Iterator[Tmux]:
+    """A tmux server of the test's own, with no config, ended after it; its folder short, as a
+    socket's path can't be long."""
+    folder = Path(tempfile.mkdtemp(prefix="horda-tmux-"))
+    monkeypatch.setenv("TMUX_TMPDIR", str(folder))
+    monkeypatch.setenv("HOME", str(folder))
+    monkeypatch.setenv("SHELL", "/bin/sh")
+    monkeypatch.setenv("ENV", "")
+
+    def run_tmux(*args: str) -> str:
+        return subprocess.run(["tmux", *args], check=True, capture_output=True, text=True).stdout
+
+    yield run_tmux
+    subprocess.run(["tmux", "kill-server"], capture_output=True)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+@pytest.fixture
+def attached(run: Callable[[str], QTermView], tmux: Tmux) -> QTermView:
+    """A terminal that shows the session `t`, attached as Horda attaches. Its shell starts in `/`,
+    so that its prompt is one line, wherever the tests run: the path of a worktree wraps it."""
+    tmux("-f", "/dev/null", "new-session", "-d", "-s", "t", "-c", "/")
+    options = ["set", "status", "off", ";", "set", "mouse", "on", ";", "set", "set-titles", "on"]
+    options += [";", "set", "set-titles-string", shell.TITLE]
+    view = run(shlex.join(["exec", "tmux", "attach", "-t", "t", ";", *options]))
+    wait_until(lambda: bool(view.text().strip()))
+    return view
+
+
+def enter(tmux: Tmux, command: str) -> None:
+    tmux("send-keys", "-t", "t", "-l", command)
+    tmux("send-keys", "-t", "t", "Enter")
+
+
+def as_tmux_has_it(view: QTermView, tmux: Tmux, holds: str) -> None:
+    """Waits until the pane holds `holds`, and the terminal shows its text as tmux has it."""
+
+    def pane() -> str:
+        lines = tmux("capture-pane", "-p", "-t", "t").splitlines()
+        return "\n".join(line.rstrip() for line in lines).rstrip("\n")
+
+    wait_until(lambda: holds in pane() and view.text() == pane(), instead=view.text)
+
+
+def test_shows_what_tmux_shows_also_scrolled_and_after_a_resize(attached, tmux):
+    enter(tmux, "printf 'a\\344\\270\\255\\346\\226\\207b \\342\\217\\272 ok\\n'")
+    as_tmux_has_it(attached, tmux, "\na中文b ⏺ ok\n")
+    enter(tmux, "clear; seq 1 3000")
+    as_tmux_has_it(attached, tmux, "\n3000\n")
+    # A region scrolled, which tmux does with SU and SD.
+    enter(tmux, "clear; seq 1 11; printf '\\033[3;9r\\033[2S\\033[1T\\033[r'; echo scrolled")
+    as_tmux_has_it(attached, tmux, "scrolled")
+    columns, lines = attached.screen_size
+    attached.resize(attached.width() - 100, attached.height() - 100)
+    wait_until(lambda: attached.screen_size[0] < columns and attached.screen_size[1] < lines)
+    size = "{} {}".format(*attached.screen_size)
+    asked = ("display", "-p", "-t", "t", "#{window_width} #{window_height}")
+    wait_until(lambda: tmux(*asked).strip() == size)
+    enter(tmux, "clear; seq 1 30")
+    as_tmux_has_it(attached, tmux, "\n30\n")
+
+
+def test_tmux_passes_on_the_panes_title_but_never_the_host_name(attached, tmux):
+    enter(tmux, "printf '\\033]2;%s\\007' 'Fix the cart'")
+    wait_until(lambda: attached.title == "Fix the cart")
+    # Every pane's title until a program sets one.
+    host = tmux("display", "-p", "-t", "t", "#{host}").strip()
+    tmux("select-pane", "-t", "t", "-T", host)
+    wait_until(lambda: attached.title == "")
+    enter(tmux, "printf '\\033]2;%s\\007' 'Tests pass'")
+    wait_until(lambda: attached.title == "Tests pass")
+    # The program's, which tmux is here: gone with it.
+    tmux("kill-server")
+    wait_until(lambda: not attached.running)
+    assert attached.title == ""
+
+
+def test_hears_through_tmux_what_the_panes_program_says_it_does(attached, tmux):
+    """tmux 3.9 asks the terminal whether it knows OSC 7501, and then passes on what the program
+    in the pane says. One before passes on only what it is given wrapped for it, with
+    `allow-passthrough on`. See R_program_status."""
+    if tmux_passes_status():
+        enter(tmux, "printf '\\033]7501;%s\\033\\\\' state=working:app=make")
+    else:
+        tmux("set", "-g", "allow-passthrough", "on")
+        wrapped = "printf '\\033Ptmux;\\033\\033]7501;%s\\033\\033\\\\\\033\\\\'"
+        enter(tmux, f"{wrapped} state=working:app=make")
+    wait_until(lambda: attached.status == Status("working", app="make"))
+    tmux("kill-server")
+    wait_until(lambda: not attached.running)
+    assert attached.status is None
+
+
+def colours_of(view: QTermView, line: int) -> set[str]:
+    """The colours, `#rrggbb`, that the line shows."""
+    height = view.cell_height
+    image = view.grab(QRect(0, line * height, view.width(), height)).toImage()
+    places = ((x, y) for x in range(image.width()) for y in range(image.height()))
+    return {image.pixelColor(x, y).name() for x, y in places}
+
+
+def test_the_text_has_the_colours_of_the_theme(run):
+    """In whole blocks, as a letter's edges are blended with what is behind it."""
+    blocks = "".join(f"\\033[{30 + i}m█\\033[{90 + i}m█" for i in range(8))
+    view = run(f"stty -echo; printf '\\n\\n{blocks}\\033[0m█\\n'; sleep 60")
+    for name in ("catppuccin_latte", "dracula"):
+        theme = themes.read(name)
+        view.set_theme(theme)
+        meant = {colour.lower() for colour in (*theme.palette, theme.foreground, theme.background)}
+        wait_until(lambda meant=meant: meant <= colours_of(view, 2))
+
+
 def cursor_of(view: QTermView, *colours: str) -> str:
     """The one of these colours, `#rrggbb`, that the first line shows; nothing if none does."""
-    image = view.grab(QRect(0, 0, view.width(), view.cell_height)).toImage()
-    places = ((x, y) for x in range(image.width()) for y in range(image.height()))
-    seen = {image.pixelColor(x, y).name() for x, y in places}
+    seen = colours_of(view, 0)
     return next((colour for colour in colours if colour in seen), "")
 
 
-@pytest.mark.skipif(
-    not hasattr(ctypes.CDLL(LIBRARY), "_ZTIN7Konsole15HyperlinkFilter7HotSpotE"),
-    reason="qtermwidget 2.3.0, Ubuntu's, takes no colour for its cursor (R_qtermwidget)",
-)
+@needs_links_of_programs  # and a qtermwidget that has them takes a colour for its cursor
 def test_the_cursor_has_the_colour_of_the_theme(run):
     # Nothing printed on the first line, so that the cursor alone has a colour there.
     view = run(

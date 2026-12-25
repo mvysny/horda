@@ -16,9 +16,8 @@ connection and the window, and is a tab again when Horda starts. The folders you
 first, also those in a VM that is off.
 
 The window is Qt 6, and code-server's pages are drawn by Qt WebEngine, which is Chromium, the engine
-VS Code is made for. The terminals are drawn by qtermwidget, LXQt's terminal widget, or, if you
-turn it off in the preferences or it isn't there, by Horda's own, with pyte. The preferences pick
-their font, and their colours among alacritty-theme's themes.
+VS Code is made for. The terminals are drawn by qtermwidget, LXQt's terminal widget. The preferences
+pick their font, and their colours among alacritty-theme's themes.
 
 ## Why yet another agentic IDE?
 

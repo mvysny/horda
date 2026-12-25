@@ -105,8 +105,8 @@ has a key of its own.
 - Building it from the checkout keeps today's order, read and then run.
 - The promise "Reviewable before it runs" and `D_reviewable` allow such a build (owner, 2026-12-23).
   The Flatpak is then the way to use Horda, and the checkout the way to develop it, in a VM; both
-  stay supported. The pure Python packages, pyte, wcwidth and jeepney,
-  and PyYAML come from their release archives by hash, against "nothing from PyPI" in letter if not
+  stay supported. The pure Python packages, jeepney
+  and PyYAML, come from their release archives by hash, against "nothing from PyPI" in letter if not
   in spirit. fzf is built from its source, with each of its Go modules by hash.
 
 ## Chromium is ours to ship
@@ -174,7 +174,7 @@ that manifest by hand, from the needs listed here and not from the one that an a
   ended at once, with 0 (Flatpak 1.16.6).
 - `horda/desktop_entry.py`: done. The package brings the entry and the icon, so none is written, and
   the app id is the package's, `io.github.mvysny.Horda` (`horda/flatpak.py`).
-- The bundle: qtermwidget, fzf, pyte, wcwidth, jeepney and PyYAML; Python, OpenSSH and Qt are there.
+- The bundle: qtermwidget, fzf, jeepney and PyYAML; Python, OpenSSH and Qt are there.
 - Terminals run ssh alone, so nothing needs a shell on the host, and the permission to start
   programs there, `org.freedesktop.Flatpak`, stays out: it would undo the sandbox.
 

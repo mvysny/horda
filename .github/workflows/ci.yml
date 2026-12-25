@@ -23,7 +23,7 @@ jobs:
     - name: Install Fedora's packages
       run: >
         dnf -y install --setopt=install_weak_deps=False
-        python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte qtermwidget openssh-clients fzf
+        python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml qtermwidget openssh-clients fzf
         python3-jeepney
         openssh-server python3-pytest python3-mypy ruff mutter dbus-daemon
         curl git-core findutils diffutils fish procps-ng tmux adwaita-mono-fonts dejavu-sans-mono-fonts
@@ -59,7 +59,7 @@ jobs:
     - name: Install Ubuntu's packages
       run: >
         apt-get update && apt-get install -y --no-install-recommends
-        python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml python3-pyte libqtermwidget6-2
+        python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml libqtermwidget6-2
         python3-jeepney
         openssh-client fzf openssh-server python3-pytest mypy mutter dbus-daemon
         ca-certificates curl git findutils diffutils fish procps tmux fonts-dejavu-mono adwaita-icon-theme

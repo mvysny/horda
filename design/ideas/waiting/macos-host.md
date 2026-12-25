@@ -7,6 +7,10 @@ one with it, such as `git show f1d7dea:horda/mac.py`: `horda/host.py`, `horda/li
 with both systems' keys, and its tests; `tests_mac/` with its job in `.github/workflows/ci.yml`; and
 the README's "On a Mac", with how to install it. Below, these are named as they were then.
 
+A terminal drawn in Python, `TerminalView` with pyte, which a Mac would need as it has no
+qtermwidget for Qt 6, went on 2026-12-25 (`D_qtermwidget`): it is last in 762ca2d,
+`horda/ui/terminal_view.py` and `horda/terminal.py`.
+
 For CI, a Mac came to be a trouble of its own: GitHub had none to spare for 7 of 23 runs in December
 2026, cancelled the job after 15 minutes, and the whole run counted as failed. It belongs in a
 workflow apart from the gate.
