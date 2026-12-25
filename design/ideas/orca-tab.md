@@ -4,8 +4,13 @@ The owner's idea, 2026-12-25: help the user to try Orca. Horda installs it in th
 way, does the pairing, and from then on the VM has an "Orca" button. The page comes through the
 Gateway's port forwarding.
 
-Tried on 2026-12-25 with Orca 1.4.322 in a container, its page in Qt WebEngine: `R_orca_serve` has
-what it does. Not tried: a real VM, the systemd service, Fedora's `.rpm`, the Flatpak's Chromium.
+Tried on 2026-12-25 with Orca 1.4.322 in VMs of Ubuntu and Fedora, its page in Qt WebEngine and in
+Horda's Flatpak: `R_orca_serve` has what it does. Not tried: the way through a real Gateway, for
+which ssh's `-L` stood in, and updating Orca.
+
+**Decided (owner, 2026-12-25):** Orca opens in a tab of Horda's, not in the normal browser. The README
+lists the commands that install it, and the user runs them in a terminal that Horda opens in the VM,
+which keeps the user in charge. Horda installs nothing.
 
 ## In short
 
@@ -16,10 +21,10 @@ what it does. Not tried: a real VM, the systemd service, Fedora's `.rpm`, the Fl
   here that the user can't easily do by hand.
 - **The Gateway needs no change:** `port <uuid> 6768` is all.
 - **There is no official script,** only packages. The one that has the page is the whole desktop
-  app: 266 MB to download, 1.2 GB installed, and up to 1.5 GB of memory with nothing going on. The
+  app: 266 MB to download, over 1 GB installed, and about 1 GB of memory with nothing going on. The
   small server, 72 MB, comes without the page.
-- First step: the button for an Orca that is there already, with the install as commands in the
-  README. Then the install.
+- **The commands work as they are below,** on both distributions, and Orca is there again after the
+  VM restarts.
 
 ## Does it belong in Horda?
 
@@ -36,8 +41,8 @@ What changes is the README's "Why yet another agentic IDE?", which names Orca as
 - **The link is a shell in the VM,** as code-server's password is. Horda gets it on ssh's stdout and
   loads it in its own tab. In the normal browser it would go through `xdg-open`'s arguments, which
   other users of this computer can read.
-- **Orca listens to the whole network by default.** Set up by Horda, it gets `--bind 127.0.0.1`. One
-  that the user set up otherwise gets the toast that code-server gets (`D_exposed_code_server`).
+- **Orca listens to the whole network by default.** The README's command gives it `--bind 127.0.0.1`. One
+  that is set up otherwise gets the toast that code-server gets (`D_exposed_code_server`).
 - **Orca Cloud is a way into the VM past the Gateway,** once the user signs in there from the VM.
   The user's to decide; the README should say it.
 - **It releases about daily, from one company's GitHub,** and the packages come from no repository.
@@ -57,40 +62,46 @@ What changes is the README's "Why yet another agentic IDE?", which names Orca as
 4. **The tab** is a code tab without code-server: the banner, the wait, a page for each connection,
    the sandbox check, the links. Those come out of `CodeTab` into a widget that both use; the login
    stays in the one and the pairing in the other.
-5. **No server running:** the tab says so and offers to set up the service.
+5. **No server yet:** it takes up to half a minute after the VM starts, and `pair` can't tell that from
+   none at all. So the tab asks again every few seconds, and says that Orca is starting while
+   `systemctl --user is-active orca-serve` says so, otherwise that it doesn't run.
 
-## The install
+The page connects again by itself after a cut, so the tab can keep it, as `D_page_stays` has it.
 
-"Set up Orca…" opens a terminal in the VM (`D_vm_upkeep`), where the user sees each command and
-types sudo's password:
+## What the README would say
+
+Under the setup of a VM, beside lazygit and Claude Code:
+
+> if you want its tab, [Orca](https://github.com/stablyai/orca), an IDE for agents, with 1.5 GB of disk
+> and 1 GB of memory to spare, and `git`. Click Terminal in the VM's row and run, with the newest
+> version from [its releases](https://github.com/stablyai/orca/releases) in place of 1.4.322:
 
 ```
-curl -fLO https://github.com/stablyai/orca/releases/download/v<version>/orca-ide_<version>_amd64.deb
-sudo apt install ./orca-ide_<version>_amd64.deb      # Fedora: sudo dnf install <the .rpm's address>
+# Ubuntu
+curl -fLO https://github.com/stablyai/orca/releases/download/v1.4.322/orca-ide_1.4.322_amd64.deb
+sudo apt install ./orca-ide_1.4.322_amd64.deb
+# Fedora
+sudo dnf install https://github.com/stablyai/orca/releases/download/v1.4.322/orca-ide-1.4.322.x86_64.rpm
+
+# both: runs Orca from now on, also after the VM restarts
 loginctl enable-linger
 orca-ide serve service install --port 6768 --bind 127.0.0.1
 ```
 
-- **"Nothing of Horda's is installed in a VM" holds:** Orca is the user's tool. But Horda would for
-  the first time install something at all; code-server, tmux and Claude Code are the user's to
-  install. `D_vm_upkeep` leaves updates to the user because Horda would have to guess the package
-  manager, and that is so here too: `.deb` or `.rpm`, amd64 or arm64.
-- **Updates** are the same commands again, by hand, about daily if one likes. Only the AppImage
-  updates itself, and needs no root; whether it does so as a server with only a browser paired
-  wasn't tried.
+> `127.0.0.1` keeps other machines out; Orca would listen to all of them otherwise. Horda logs you in.
+> Signing in to Orca Cloud there opens a way into the VM that doesn't go through the Gateway.
+
+To update: `systemctl --user stop orca-serve`, the first command or two again with a newer version,
+and `systemctl --user start orca-serve`. From Orca's docs, not tried.
+
+"Nothing of Horda's is installed in a VM" holds, as Orca is the user's tool, installed by the user.
+The README text goes in with the tab: without it, the user can't get at the page (the link, above).
 
 ## Open
 
-- `Q_install`: is the README enough, or does Horda run the commands? I lean towards the README
-  first: the button is most of the gain, and works for either.
-- `Q_version`: a version that Horda names is stale the next day; the newest is unread by anybody.
-  herdr-core.md would pin one and wait two weeks. For trying Orca out, the newest seems fine.
 - `Q_paired`: how does Horda know that the page is still paired, without looking into it? Pairing at
   each opening works, but leaves two more devices in Orca's list each time. I lean towards Horda
   remembering the port at which it paired each VM, and "Pair again" in the tab's menu.
-- `Q_tab_or_browser`: a tab of Horda's, or the normal browser as for an app (`Apps.open`)? The
-  browser is far less code, but keeps Ctrl+N, Ctrl+T and Ctrl+W, which Orca uses, and gets the link
-  through `xdg-open`. I lean towards the tab.
 - `Q_place`: Orca shows all of a VM's projects, and Horda's tabs come in groups by folder
   (`D_tab_groups`). The group of the VM's home folder, as for its terminal? A folder's row could
   give Orca the project first with `orca-ide repo add`, but nothing opens the page at it.
@@ -109,6 +120,6 @@ not tried).
 
 ## Next
 
-The experiment on a real VM, `horda-ubuntu` and `horda-fedora` of `tests/vms/vms`: the four
-commands, a log out, a restart of the VM, `pair` over the Gateway, and the page in the Flatpak. It
-changes nothing in Horda.
+Build it: the widget out of `CodeTab`, the tab, the button in the VM's row, and the README. In the
+tests a stand-in plays `orca-ide` and its page, as `tests/code_server.py` does for code-server. Then
+once by hand with the real Orca behind a real Gateway, in a box of `tests/vms/box`.
