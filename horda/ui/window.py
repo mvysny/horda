@@ -47,7 +47,6 @@ from horda.state import StateError
 from horda.tab_groups import Group, arranged
 from horda.tab_keys import CTRL, HELD, SHIFT, Do, Press, TabKeys
 from horda.terminal import Status
-from horda.terminal_drawing import TerminalDrawing
 from horda.terminal_style import TerminalStyle
 from horda.ui.action_menu import Action, ActionMenu, Run
 from horda.ui.code_tab import CodeTab
@@ -141,8 +140,6 @@ class Window(QWidget):
         """Whether the window takes its keys, and has the bells' notifications: not if the state
         is unusable, nor once the window closed."""
         self._rescaling = False
-        self._said_fallback = False
-        """Whether a toast said why qtermwidget doesn't draw the terminals: once a run."""
         self._said_outdated = False
         """Whether a toast said that a VM's tmux passes on nothing of what a program says it does:
         once a run."""
@@ -180,7 +177,6 @@ class Window(QWidget):
             self._ssh_keys = Keys(state_path.parent)
             self._gpu = Gpu(state_path)
             self._tab_keys = TabKeys(state_path)
-            self._drawing = TerminalDrawing(state_path)
             self._first_tab = FirstTab(state_path)
             app_id = QGuiApplication.desktopFileName()
             self._notices = Notices(state_path, app_id, self._say_unnoticed)
@@ -599,17 +595,30 @@ class Window(QWidget):
         if place is None:
             return
         vm, folder, follow = place
-        terminal = TerminalTab(
-            vm,
-            folder,
-            self._way(vm),
-            self._apps_of(vm),
-            follow=follow,
-            program=program,
-            group=shown.group.folder,
-            qtermwidget=self._drawing.qtermwidget,
+        made = self._make_terminal(
+            vm, folder, follow=follow, program=program, group=shown.group.folder
         )
-        self._tabs.select(self._add_terminal(terminal, shown.group, after=shown))
+        if made is not None:
+            self._tabs.select(self._add_terminal(made, shown.group, after=shown))
+
+    def _make_terminal(
+        self,
+        vm: VM,
+        folder: str,
+        *,
+        follow: str | None = None,
+        listed: Session | None = None,
+        program: Program | None = None,
+        group: str = "",
+    ) -> TerminalTab | None:
+        """A terminal's tab, see TerminalTab, for `_add_terminal`. None if qtermwidget can't draw it
+        here, and a toast says why."""
+        way, apps = self._way(vm), self._apps_of(vm)
+        try:
+            return TerminalTab(vm, folder, way, apps, follow, listed, program, group=group)
+        except RuntimeError as e:
+            self._toasts.say(f"No terminal in {vm.label}: {e}", 0)
+            return None
 
     def _remember(self, vm: VM, folder: str) -> None:
         """A folder opened from its row in Projects is a recent one, however it was opened; a VM's
@@ -623,18 +632,10 @@ class Window(QWidget):
         if vm.state is State.OTHER:
             self._toasts.say(f"No terminal in {vm.label}: it is {vm.state.value}")
             return
-        way, apps = self._way(vm), self._apps_of(vm)
         group = Group.of(vm.id, folder)
-        terminal = TerminalTab(
-            vm,
-            folder,
-            way,
-            apps,
-            program=program,
-            group=group.folder,
-            qtermwidget=self._drawing.qtermwidget,
-        )
-        self._tabs.select(self._add_terminal(terminal, group))
+        made = self._make_terminal(vm, folder, program=program, group=group.folder)
+        if made is not None:
+            self._tabs.select(self._add_terminal(made, group))
 
     def _open_lazygit(self) -> None:
         """Alt+T's G alone: no key of its own, see D_lazygit."""
@@ -883,7 +884,6 @@ class Window(QWidget):
             self._style,
             self._gpu,
             self._tab_keys,
-            self._drawing,
             self._notices,
             self._first_tab,
             self,
@@ -894,29 +894,26 @@ class Window(QWidget):
         """A tab for each session that has none yet, in the background, the oldest first: in the
         group it was opened in, or else in the group of the folder it started in. A folder's group
         that comes back so gets its code-server's tab too, if projects open with it, see
-        D_tab_groups. And if the VM didn't say which sessions it has, why."""
+        D_tab_groups, also where no terminal can be made. And if the VM didn't say which sessions
+        it has, why."""
         there = {page.group for page in self._tabs.pages()}
-        back: set[Group] = set()
+        back: list[Group] = []
         terminals = [page.widget for page in self._tabs.pages()]
         shown = [tab for tab in terminals if isinstance(tab, TerminalTab) and tab.vm.id == vm.id]
+        drawn = True
         for session in sessions[:MOST_SESSIONS]:
             if not any(tab.shows(session) for tab in shown):
-                way, apps = self._way(vm), self._apps_of(vm)
-                terminal = TerminalTab(
-                    vm,
-                    session.folder,
-                    way,
-                    apps,
-                    listed=session,
-                    qtermwidget=self._drawing.qtermwidget,
-                )
                 if session.group is None:
                     group = Group.of(vm.id, session.folder)
                 else:
                     group = Group.of(vm.id, session.group)
-                    if not group.own and group not in there:
-                        back.add(group)
-                self._add_terminal(terminal, group)
+                    if not group.own and group not in there and group not in back:
+                        back.append(group)
+                if drawn:  # or else the next one wouldn't be either, and one toast is enough
+                    terminal = self._make_terminal(vm, session.folder, listed=session)
+                    drawn = terminal is not None
+                    if terminal is not None:
+                        self._add_terminal(terminal, group)
         if self._first_tab.kind is Kind.IDE:
             for group in back:
                 self._add_code(Folder(vm, group.folder))
@@ -951,10 +948,6 @@ class Window(QWidget):
         a toast, once a run (D_program_status).
         It closes once its session ended, and before that, ends the session, see
         TerminalTab.end."""
-        if terminal.fallback is not None and not self._said_fallback:
-            self._said_fallback = True
-            said = f"Horda's own draws the terminals, as qtermwidget can't: {terminal.fallback}"
-            self._toasts.say(said, 0)
         terminal.zoom(self._zoom)
         terminal.set_theme(self._style.theme)
         terminal.set_font(self._style.font)

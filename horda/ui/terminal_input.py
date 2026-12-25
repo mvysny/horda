@@ -1,5 +1,5 @@
-"""What a terminal sends its program for the keys, a paste and the wheel, as xterm and VTE do: for
-both terminals, TerminalView and QTermView."""
+"""What a terminal sends its program for a paste, the wheel and some of the keys, where Horda sends
+it, as xterm and VTE do, rather than qtermwidget: for QTermView."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeyEvent, QWheelEvent
@@ -17,95 +17,42 @@ _CURSOR_KEYS = {
     Qt.Key.Key_End: "F",
 }
 _FIRST_F_KEYS = {Qt.Key.Key_F1: "P", Qt.Key.Key_F2: "Q", Qt.Key.Key_F3: "R", Qt.Key.Key_F4: "S"}
-_TILDE_KEYS = {
-    Qt.Key.Key_Insert: 2,
-    Qt.Key.Key_Delete: 3,
-    Qt.Key.Key_PageUp: 5,
-    Qt.Key.Key_PageDown: 6,
-    Qt.Key.Key_F5: 15,
-    Qt.Key.Key_F6: 17,
-    Qt.Key.Key_F7: 18,
-    Qt.Key.Key_F8: 19,
-    Qt.Key.Key_F9: 20,
-    Qt.Key.Key_F10: 21,
-    Qt.Key.Key_F11: 23,
-    Qt.Key.Key_F12: 24,
-}
-_CONTROL_SIGNS = {
-    Qt.Key.Key_Space: "\x00",
-    Qt.Key.Key_At: "\x00",
-    Qt.Key.Key_2: "\x00",
-    Qt.Key.Key_BracketLeft: "\x1b",
-    Qt.Key.Key_3: "\x1b",
-    Qt.Key.Key_Backslash: "\x1c",
-    Qt.Key.Key_4: "\x1c",
-    Qt.Key.Key_BracketRight: "\x1d",
-    Qt.Key.Key_5: "\x1d",
-    Qt.Key.Key_AsciiCircum: "\x1e",
-    Qt.Key.Key_6: "\x1e",
-    Qt.Key.Key_Underscore: "\x1f",
-    Qt.Key.Key_Slash: "\x1f",
-    Qt.Key.Key_7: "\x1f",
-    Qt.Key.Key_Question: "\x7f",
-    Qt.Key.Key_8: "\x7f",
-}
-"""What Ctrl with a key other than a letter sends, as in xterm."""
-
+_PAGE_KEYS = {Qt.Key.Key_PageUp: 5, Qt.Key.Key_PageDown: 6}
 
 ESCAPE = b"\x1b[27;1u"
 """Escape as an extended key, `CSI u`, which nothing that follows can change."""
 
 
-def key_bytes(event: QKeyEvent, application_cursor: bool, extended_keys: bool) -> bytes:
-    """What xterm sends its program for the key, as VTE does: the cursor keys in the mode that the
-    program asked for, `application_cursor` (DECCKM); Alt as ESC before the key; Ctrl with a letter
-    as its control character. Empty for a key that sends nothing, as Shift alone.
+def own_key(event: QKeyEvent, extended_keys: bool) -> bytes | None:
+    """What Horda sends for a key that qtermwidget's `default.keytab` sends other than xterm and
+    VTE do, or other in one version than in another (R_qtermwidget): Backspace, `^?`, and `^H` with
+    Ctrl; Ctrl+Space, NUL; Shift+Return, Return; F1 to F4 with modifiers; Shift with the arrows,
+    the page keys, Home and End, also off the alternate screen, where qtermwidget would scroll a
+    history that tmux keeps instead (D_terminal_tmux). Alt is an ESC before the key, or in its
+    parameter. None for the others, which qtermwidget sends.
 
-    But Escape, also as Ctrl+[, goes as ESCAPE to a program that reads `extended_keys`, tmux: an
+    And Escape, also as Ctrl+[, goes as ESCAPE to a program that reads `extended_keys`, tmux: an
     ESC of its own tmux holds for up to half a second, as it may start a sequence, and takes with
     a key typed meanwhile for Alt and that key. The program in tmux gets ESC (R_tmux_escape)."""
     key, held = event.key(), event.modifiers()
     shift, alt, ctrl = bool(held & SHIFT), bool(held & ALT), bool(held & CTRL)
     modifiers = 1 + shift + 2 * alt + 4 * ctrl  # xterm's parameter for them, 1 for none
-    sent: str
-    if key in _CURSOR_KEYS:
-        final = _CURSOR_KEYS[Qt.Key(key)]
-        if modifiers > 1:
-            sent = f"\x1b[1;{modifiers}{final}"
-        else:
-            sent = ("\x1bO" if application_cursor else "\x1b[") + final
-    elif key in _FIRST_F_KEYS:
-        final = _FIRST_F_KEYS[Qt.Key(key)]
-        sent = f"\x1b[1;{modifiers}{final}" if modifiers > 1 else f"\x1bO{final}"
-    elif key in _TILDE_KEYS:
-        number = _TILDE_KEYS[Qt.Key(key)]
-        sent = f"\x1b[{number};{modifiers}~" if modifiers > 1 else f"\x1b[{number}~"
-    elif key == Qt.Key.Key_Backtab:
-        sent = "\x1b[Z"
-    else:
-        sent = _plain_key(event, ctrl)
-        if alt and sent:
-            sent = "\x1b" + sent
-        elif extended_keys and sent == "\x1b":
-            return ESCAPE
-    return sent.encode()
-
-
-def _plain_key(event: QKeyEvent, ctrl: bool) -> str:
-    key = event.key()
-    if key == Qt.Key.Key_Tab:
-        return "\t"
-    if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-        return "\r"
+    if shift and key in _CURSOR_KEYS:
+        return f"\x1b[1;{modifiers}{_CURSOR_KEYS[Qt.Key(key)]}".encode()
+    if shift and key in _PAGE_KEYS:
+        return f"\x1b[{_PAGE_KEYS[Qt.Key(key)]};{modifiers}~".encode()
+    if modifiers > 1 and key in _FIRST_F_KEYS:
+        return f"\x1b[1;{modifiers}{_FIRST_F_KEYS[Qt.Key(key)]}".encode()
+    before = b"\x1b" if alt else b""
     if key == Qt.Key.Key_Backspace:
-        return "\x08" if ctrl else "\x7f"
-    if key == Qt.Key.Key_Escape:
-        return "\x1b"
-    if ctrl and Qt.Key.Key_A <= key <= Qt.Key.Key_Z:
-        return chr(key - Qt.Key.Key_A + 1)
-    if ctrl and key in _CONTROL_SIGNS:
-        return _CONTROL_SIGNS[Qt.Key(key)]
-    return event.text()
+        return before + (b"\x08" if ctrl else b"\x7f")
+    if key == Qt.Key.Key_Space and ctrl:
+        return before + b"\x00"
+    if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and shift:
+        return before + b"\r"
+    escape = key == Qt.Key.Key_Escape or event.text() == "\x1b"
+    escape = escape or (ctrl and key in (Qt.Key.Key_BracketLeft, Qt.Key.Key_3))
+    return ESCAPE if escape and extended_keys and not alt else None
 
 
 def paste_text(text: str, bracketed: bool) -> str:

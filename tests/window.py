@@ -1,6 +1,7 @@
 """What a test sees in the window, and how it gets to a folder."""
 
 import contextlib
+import ctypes
 import http.client
 import os
 import sys
@@ -10,6 +11,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import pytest
 import shiboken6
 from PySide6.QtCore import QPoint
 from PySide6.QtGui import QColor, QCursor, QGuiApplication, QImage, QPalette, Qt, QTextDocument
@@ -33,11 +35,11 @@ from horda.ui.code_tab import CodeTab
 from horda.ui.folder_list import FolderRow
 from horda.ui.preferences import Preferences
 from horda.ui.projects_tab import NEW_BOX
-from horda.ui.qterm_view import QTermView
+from horda.ui.qterm_view import MARGIN, QTermView
+from horda.ui.qtermwidget import LIBRARY
 from horda.ui.rows import Group, Row, Spinner
 from horda.ui.tab_view import Page
 from horda.ui.terminal_tab import TerminalTab
-from horda.ui.terminal_view import TerminalView
 from horda.ui.title_bar import Band, GroupLabel, Label, Tab
 from horda.ui.toasts import Toast
 from horda.ui.vm_row import STATUS, VMRow
@@ -495,12 +497,17 @@ def wheeled(window: Window) -> float:
     return float(_ask_pages(window, "wheeled")[0])
 
 
-def shown_terminal(window: Window) -> TerminalView | QTermView | None:
-    """Horda's own, or qtermwidget's, see D_qtermwidget."""
+needs_links_of_programs = pytest.mark.skipif(
+    not hasattr(ctypes.CDLL(LIBRARY), "_ZTIN7Konsole15HyperlinkFilter7HotSpotE"),
+    reason="qtermwidget 2.3.0, Ubuntu's, has no links that programs set (R_qtermwidget)",
+)
+
+
+def shown_terminal(window: Window) -> QTermView | None:
     shown = window.tabs.selected()
     if shown is None or not isinstance(shown.widget, TerminalTab):
         return None
-    views = (w for w in widgets(shown.widget) if isinstance(w, (TerminalView, QTermView)))
+    views = (w for w in widgets(shown.widget) if isinstance(w, QTermView))
     return next(views, None)
 
 
@@ -601,10 +608,9 @@ def scrolled(window: Window) -> int:
     return area.verticalScrollBar().value()
 
 
-def point_at_text(window: Window, desktop: Desktop, text: str) -> TerminalView | QTermView:
+def point_at_text(window: Window, desktop: Desktop, text: str) -> QTermView:
     """Moves the pointer to the middle of the text, which the terminal shown shows once, on one
-    line, and returns the terminal: Horda's own, or qtermwidget's, whose screen starts at the
-    widget's top left as Horda's does."""
+    line, and returns the terminal."""
     shown = shown_terminal(window)
     assert shown is not None
     lines = [line for line in enumerate(shown.text().splitlines()) if text in line[1]]
@@ -612,17 +618,14 @@ def point_at_text(window: Window, desktop: Desktop, text: str) -> TerminalView |
     line, words = lines[0]
     column = words.index(text) + len(text) / 2
     width, height = cell_size(shown)
-    margin = 1 if isinstance(shown, QTermView) else 0  # qtermwidget's, around its cells
-    at = QPoint(int(margin + column * width), int(margin + (line + 0.5) * height))
+    at = QPoint(int(MARGIN + column * width), int(MARGIN + (line + 0.5) * height))
     _point_at(window, desktop, drawing(shown), at)
     return shown
 
 
-def drawing(shown: TerminalView | QTermView) -> QWidget:
+def drawing(shown: QTermView) -> QWidget:
     """The widget that draws the terminal's cells and takes the mouse, and shows the pointer:
-    qtermwidget's own display, for a QTermView."""
-    if isinstance(shown, TerminalView):
-        return shown
+    qtermwidget's own display."""
     native = shown.focusProxy()
     assert native is not None
     display = native.focusProxy()
@@ -630,19 +633,17 @@ def drawing(shown: TerminalView | QTermView) -> QWidget:
     return display
 
 
-def pointer(shown: TerminalView | QTermView) -> Qt.CursorShape:
+def pointer(shown: QTermView) -> Qt.CursorShape:
     """The pointer's shape over the terminal."""
     return drawing(shown).cursor().shape()
 
 
-def cell_size(shown: TerminalView | QTermView) -> tuple[float, float]:
+def cell_size(shown: QTermView) -> tuple[float, float]:
     """A cell's width and height. qtermwidget keeps its own: about its display's, less its margin
-    of a pixel all round, shared out, as less than a cell is left over."""
-    if isinstance(shown, TerminalView):
-        return shown.cell_width, shown.cell_height
+    all round, shared out, as less than a cell is left over."""
     columns, lines = shown.screen_size
     display = drawing(shown)
-    return (display.width() - 2) / columns, (display.height() - 2) / lines
+    return (display.width() - 2 * MARGIN) / columns, (display.height() - 2 * MARGIN) / lines
 
 
 def _point_at(

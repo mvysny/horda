@@ -25,13 +25,11 @@ from horda.gpu import Gpu
 from horda.notices import Notices
 from horda.state import StateError
 from horda.tab_keys import STEPS, TabKeys
-from horda.terminal_drawing import TerminalDrawing
 from horda.terminal_style import TerminalStyle
 from horda.themes import Theme
-from horda.ui import qtermwidget
+from horda.ui.qterm_view import MARGIN, QTermView
 from horda.ui.rows import dim, heading, label
 from horda.ui.terminal_font import describe_font, qt_font
-from horda.ui.terminal_view import TerminalView
 from horda.ui.theme_list import ThemeList
 
 SAMPLE = (
@@ -83,14 +81,6 @@ CRITICAL_DETAIL = (
     " leaves full screen."
 )
 
-QTERMWIDGET = "Draw terminals with qtermwidget"
-
-QTERMWIDGET_DETAIL = (
-    "LXQt's terminal widget draws them, with an eighth of the processor that Horda's own takes,"
-    " which lazygit needs while its diff scrolls. Off, Horda's own draws them, in Python. Counts"
-    " from the next terminal on."
-)
-
 GPU = "Draw pages with the GPU"
 
 GPU_DETAIL = (
@@ -113,7 +103,6 @@ class Preferences(QDialog):
         style: TerminalStyle,
         gpu: Gpu,
         tab_keys: TabKeys,
-        drawing: TerminalDrawing,
         notices: Notices,
         first_tab: FirstTab,
         parent: QWidget,
@@ -125,7 +114,7 @@ class Preferences(QDialog):
         terminal = TerminalPage(style)
         tabs = QTabWidget()
         tabs.addTab(terminal, "Terminal")
-        general = GeneralPage(gpu, tab_keys, drawing, notices, first_tab)
+        general = GeneralPage(gpu, tab_keys, notices, first_tab)
         # As high as its texts need, which a QTabWidget doesn't ask, and cuts them off.
         scrolled = QScrollArea()
         scrolled.setWidget(general)
@@ -228,44 +217,52 @@ class _FontPicker(QWidget):
 
 
 class _Preview(QFrame):
-    """SAMPLE as a terminal of Horda's own draws it, in a font and a theme, on the theme's
-    background with round corners."""
+    """SAMPLE as a terminal draws it, in a font and a theme, on the theme's background with round
+    corners; or why no terminal can be drawn here."""
 
     def __init__(self, theme: Theme, font: str) -> None:
         super().__init__()
         self.setObjectName("preview")
-        self._sample = _Sample()
         lines = QVBoxLayout(self)
         lines.setContentsMargins(12, 10, 12, 10)
-        lines.addWidget(self._sample)
+        self._sample: _Sample | None = None
+        try:
+            self._sample = _Sample()
+            lines.addWidget(self._sample)
+        except RuntimeError as e:
+            lines.addWidget(label(f"No terminals: {e}", wrap=True, error=True))
         self.set_look(theme, font)
 
-    @property
-    def sample(self) -> TerminalView:
-        return self._sample
-
     def set_look(self, theme: Theme, font: str) -> None:
-        self._sample.set_theme(theme)
-        self._sample.set_font(font)
-        # The theme's own colour, which horda.themes checked to be #rrggbb.
+        if self._sample is None:
+            return
+        # The theme's own colour, which horda.themes checked to be #rrggbb. First, as a new style
+        # sheet gives the widgets in it their old palette back, which qtermwidget's edge is in.
         css = f"QFrame#preview {{ background: {theme.background}; border-radius: 12px; }}"
         self.setStyleSheet(css)
+        self._sample.set_theme(theme)
+        self._sample.set_font(font)
 
 
-class _Sample(TerminalView):
+class _Sample(QTermView):
     """SAMPLE: Horda's own text, never a VM's. It runs no program, takes no keys and no clicks,
     and is as big as SAMPLE_SIZE in its font."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        for widget in (self, *self.findChildren(QWidget)):
+            widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled, False)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
+    def set_font(self, description: str) -> None:
+        super().set_font(description)
+        self.updateGeometry()
 
     def sizeHint(self) -> QSize:
         columns, lines = SAMPLE_SIZE
-        return QSize(math.ceil(columns * self.cell_width), lines * self.cell_height)
+        width, height = math.ceil(columns * self.cell_width), lines * self.cell_height
+        return QSize(width + 2 * MARGIN, height + 2 * MARGIN)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
@@ -276,20 +273,18 @@ class _Sample(TerminalView):
 class GeneralPage(QWidget):
     """What a project opens with, see horda.first_tab; which keys go between the tabs, see
     horda.tab_keys; whether a bell shows a notification, and a critical one, see horda.notices;
-    whether qtermwidget draws the terminals, see horda.terminal_drawing; and whether Qt WebEngine
-    draws the pages with the GPU, see horda.gpu.
+    and whether Qt WebEngine draws the pages with the GPU, see horda.gpu.
 
     What a project opens with counts from the next one on, the keys from the next key on, the
-    notifications from the next bell on, the terminals from the next one on, the GPU from Horda's
-    next start. If the state file can't keep one, the page says so under it; if qtermwidget isn't
-    there, why. Whether the notification is critical can be changed only while there is one.
+    notifications from the next bell on, the GPU from Horda's next start. If the state file can't
+    keep one, the page says so under it. Whether the notification is critical can be changed only
+    while there is one.
     """
 
     def __init__(
         self,
         gpu: Gpu,
         tab_keys: TabKeys,
-        drawing: TerminalDrawing,
         notices: Notices,
         first_tab: FirstTab,
     ) -> None:
@@ -312,13 +307,6 @@ class GeneralPage(QWidget):
         page.addWidget(noticed)
         page.addWidget(critical)
         page.addWidget(heading("Advanced"))
-        drawn = drawing.use_qtermwidget
-        page.addWidget(_Switch(QTERMWIDGET, QTERMWIDGET_DETAIL, drawing.qtermwidget, drawn, lost))
-        missing = qtermwidget.problem()
-        if missing is not None:
-            said = label(f"Horda's own draws them: {missing}", wrap=True, error=True)
-            said.setContentsMargins(26, 0, 0, 0)
-            page.addWidget(said)
         lost = "Horda can't keep this, so it changes nothing"
         page.addWidget(_Switch(GPU, GPU_DETAIL, gpu.wanted, gpu.want, lost))
         page.addStretch(1)

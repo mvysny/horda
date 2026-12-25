@@ -11,14 +11,14 @@ packages. The first line is what Horda needs to run, the second what its tests n
 Fedora:
 
 ```
-sudo dnf install python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte python3-jeepney qtermwidget openssh-clients fzf
+sudo dnf install python3-pyside6 qt6-qtwayland python3-pyyaml python3-jeepney qtermwidget openssh-clients fzf
 sudo dnf install python3-pytest python3-mypy ruff python3-gobject mutter dbus-daemon openssh-server tmux fish curl
 ```
 
 On Ubuntu:
 
 ```
-sudo apt install python3-pyside6.qtwebenginewidgets qt6-wayland qt6-svg-plugins python3-yaml python3-pyte python3-jeepney libqtermwidget6-2 openssh-client fzf
+sudo apt install python3-pyside6.qtwebenginewidgets qt6-wayland qt6-svg-plugins python3-yaml python3-jeepney libqtermwidget6-2 openssh-client fzf
 sudo apt install python3-pytest mypy python3-gi mutter dbus-daemon openssh-server tmux fish curl
 ```
 

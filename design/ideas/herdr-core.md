@@ -83,8 +83,7 @@ Keeping both, tmux and herdr-core, would add lines instead.
 
 - **Scrolling back becomes Horda's.** tmux keeps what scrolled off and the wheel asks tmux;
   herdr-core passes the raw bytes and expects the terminal to keep them (`hc attach --history N`
-  only fills it at the start). qtermwidget can, its history is merely off; Horda's own drawing has
-  none and would need one, or go. So would selecting past the screen's edge.
+  only fills it at the start). qtermwidget can, its history is merely off. So would selecting past the screen's edge.
 - **It is in no distribution.** tmux is an apt or dnf away; `hc` is a `curl | sh`, or a binary whose
   SHA-256 comes from the same server, without a signature of its own (their `docs/security.md`). In
   a VM the harm ends at the VM, which is what the VM is for, but it is a new thing to install and

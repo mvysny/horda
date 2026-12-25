@@ -42,7 +42,7 @@ else
     # recommendation. fonts-ubuntu is a second monospace font, which a test picks in the place of
     # the first.
     install="apt-get update && apt-get install -y --no-install-recommends \
-python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml python3-pyte libqtermwidget6-2 \
+python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml libqtermwidget6-2 \
 python3-jeepney openssh-client fzf openssh-server python3-pytest mypy mutter dbus-daemon \
 ca-certificates curl git findutils diffutils fish procps tmux fonts-dejavu-mono adwaita-icon-theme \
 qt6-svg-plugins fonts-ubuntu"
