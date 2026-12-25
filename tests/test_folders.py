@@ -62,7 +62,7 @@ def test_lists_visible_folders_and_projects_in_either_shell(tmp_path, shell):
     for name, target in (
         ("api", tmp_path / "data" / "api"),
         ("proc", Path("/proc")),
-        ("sys", Path("/sys")),
+        ("sys", Path("/sys/devices")),  # in a Flatpak, /sys itself is an ordinary folder
         ("root", Path("/")),
         ("file-link", home / "work" / "file"),
         ("nowhere", tmp_path / "nowhere"),

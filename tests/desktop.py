@@ -10,7 +10,6 @@ from pathlib import Path
 
 from jeepney import DBusAddress, HeaderFields, MessageType, message_bus, new_method_call, new_signal
 from jeepney.io.blocking import DBusConnection, open_dbus_connection
-from PySide6.QtCore import QEventLoop, QTimer
 
 REMOTE = "org.gnome.Mutter.RemoteDesktop"
 _LOGIND = "org.freedesktop.login1"
@@ -239,6 +238,9 @@ def wait_until(
     was `instead`, if given. Long by default, as only a test that fails waits for all of it: on half
     a CPU, a page took 5.6 seconds to come. Qt's loop, a few milliseconds at a time: so Qt also
     deletes what was deleted later."""
+    # Only here, as the smoke tests, which have no Qt, press keys too.
+    from PySide6.QtCore import QEventLoop, QTimer
+
     deadline = time.monotonic() + seconds
     while not condition():
         if time.monotonic() >= deadline:

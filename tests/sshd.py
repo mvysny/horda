@@ -65,7 +65,9 @@ GlobalKnownHostsFile /dev/null
 class RealSsh:
     """Takes the place of the stand-in for ssh. The virsh on the boxes is still one."""
 
-    def __init__(self, boxes: Boxes) -> None:
+    def __init__(self, boxes: Boxes, horda: bool = False) -> None:
+        """With `horda`, the boxes have a user of that name, as a real one's Gateway: for an ssh that
+        nothing can stand in for, as the Flatpak's own."""
         self._boxes = boxes
         boxes.use_the_real_gateway()
         self._folder = boxes.root.parent / "ssh"
@@ -76,6 +78,18 @@ class RealSsh:
         """Where each machine is."""
         self._hosts.write_text(_SSH.format(folder=self._folder))
         self._make_key("key")
+        self._users = self._folder / "passwd" if horda else None
+        """What a box has for /etc/passwd, if not this computer's: with `horda` too, who is the user
+        that runs the tests, as sshd can log in nobody else here."""
+        if self._users is not None:
+            user = f"horda:x:{os.getuid()}:{os.getgid()}::/:/bin/sh\n"
+            self._users.write_text(Path("/etc/passwd").read_text() + user)
+            # Without the group tty, which bwrap's namespace doesn't have: sshd would try to give it
+            # each terminal, and fail.
+            groups = Path("/etc/group").read_text().splitlines(keepends=True)
+            self._users.with_name("group").write_text(
+                "".join(line for line in groups if not line.startswith("tty:"))
+            )
         stand_in = boxes.bin / "ssh"
         stand_in.unlink()  # a link, and writing would go through it
         # It reads where the machines are, in the place of no config, and logs in the user who runs
@@ -113,7 +127,11 @@ class RealSsh:
         )
         environment = on_box | {"FAKE_BOXES": os.environ["FAKE_BOXES"]}
         key = self._listen(
-            host, host, environment, more=f"ForceCommand {gateway / 'horda-gateway'}\n"
+            host,
+            host,
+            environment,
+            more=f"ForceCommand {gateway / 'horda-gateway'}\n",
+            users=self._users,
         )
         if known:
             self._know(host, key)
@@ -141,6 +159,18 @@ class RealSsh:
         uuid = (vm / "uuid").read_text().strip()
         (self._folder / f"port-{uuid}").write_text(str(self._ports[key_name]))
 
+    def client(self, folder: Path, host: str) -> str:
+        """Makes the folder one of a Horda that is let in to this box and accepted its key. Returns
+        where that Horda reaches the box."""
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in ("key", "key.pub"):
+            shutil.copy(self._folder / name, folder / name.replace("key", "id_ed25519", 1))
+        at = f"127.0.0.1:{self._ports[host]}"
+        kind, blob = (self._folder / f"{host}-key.pub").read_text().split()[:2]
+        with (folder / "known_boxes").open("a") as known:
+            known.write(f"{at} {kind} {blob}\n")
+        return at
+
     def know(self, name: str) -> None:
         """ssh knows the key of another machine under this name, as for a VM that was installed
         anew since."""
@@ -160,7 +190,7 @@ class RealSsh:
     def end_reports(self, host: str) -> None:
         """Kills the Gateway that reports, as the box does when it is out of memory: it says
         nothing more, and ssh keeps the connection for whoever uses it."""
-        for pid in _below(self._sshds[host].pid):
+        for pid in below(self._sshds[host].pid):
             asked = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
             if b"SSH_ORIGINAL_COMMAND=report" in asked:
                 os.kill(pid, signal.SIGKILL)
@@ -170,7 +200,7 @@ class RealSsh:
         return (self._folder / f"{key_name}-log").read_text().count("Accepted publickey")
 
     def _signal(self, key_name: str, number: signal.Signals) -> None:
-        for pid in _below(self._sshds[key_name].pid):
+        for pid in below(self._sshds[key_name].pid):
             try:
                 os.kill(pid, number)
             except ProcessLookupError:
@@ -190,6 +220,7 @@ class RealSsh:
         lets_in: bool = True,
         greeting: str = "",
         more: str = "",
+        users: Path | None = None,
     ) -> Path:
         """Starts an sshd for a machine, which ssh reaches as `host` and keeps the key of as
         `key_name`; returns that key."""
@@ -215,8 +246,13 @@ class RealSsh:
             ssh_config.write(f"  HostKeyAlias {key_name}\n")
 
         log = self._folder / f"{key_name}-log"
+        command: list[str | Path] = [_real("sshd"), "-D", "-e", "-f", config]
+        if users is not None:
+            seen: list[str | Path] = ["--dev-bind", "/", "/", "--ro-bind", users, "/etc/passwd"]
+            seen += ["--ro-bind", users.with_name("group"), "/etc/group"]
+            command = [_real("bwrap"), "--die-with-parent", *seen, *command]
         with log.open("wb") as stderr:
-            sshd = subprocess.Popen([_real("sshd"), "-D", "-e", "-f", config], stderr=stderr)
+            sshd = subprocess.Popen(command, stderr=stderr)
         self._sshds[key_name] = sshd
         self._ports[key_name] = port
         deadline = time.monotonic() + 10
@@ -245,10 +281,10 @@ def _real(program: str) -> str:
     return path
 
 
-def _below(pid: int) -> list[int]:
+def below(pid: int) -> list[int]:
     """The processes that a process started, and those that they started."""
     try:
         children = Path(f"/proc/{pid}/task/{pid}/children").read_text().split()
     except (FileNotFoundError, ProcessLookupError):
         return []
-    return [each for child in map(int, children) for each in (child, *_below(child))]
+    return [each for child in map(int, children) for each in (child, *below(child))]
