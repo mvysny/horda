@@ -596,6 +596,22 @@ Horda's key, and so not from the boxes and the other VMs.
 A theme's colours for selected text don't show, as qtermwidget swaps the cell's own two, nor does its
 cursor's in Ubuntu 26.04's qtermwidget (`R_qtermwidget`).
 
+## D_block_font — Why do a terminal's block characters come from a font that Horda makes?
+
+Claude Code's mascot, bars and charts are built of block characters, U+2580 to U+259F, which are to
+touch. A text font's don't: they are narrower or lower than the cell at some sizes, and at a scale
+such as 125 % a cell ends in the middle of a pixel, where two soft edges leave a line. Other
+terminals draw these characters themselves; qtermwidget draws them as text, and has no switch for
+it (`R_qtermwidget`). So Horda makes a font for the cells' size with these characters alone, a few
+rectangles each, that go a little past the cell, and lists it before the user's: Qt takes the blocks
+from it and the letters from the user's (`horda.ui.block_font`).
+
+Why not the text font, stretched until its blocks fill the cell: that was tried first. It widened the
+letters too, by up to a tenth, did nothing between the rows, and what it left the owner still saw at
+125 %. Why not cells of a whole number of the display's pixels: qtermwidget counts in Qt's, which at
+125 % would allow only widths of 4, 8 or 12. Why the font is written by hand rather than with
+fontTools: it would be one more package, for ten small tables that never change.
+
 ## D_terminal_links — Why does a Shift+click open a web address that a terminal shows, found by how it looks, why does a link that a program set spell its address out before it opens, and why does one at the VM's `localhost` open at a port forwarded to it?
 
 Programs in the VM print addresses for the user to open: a pull request's, a page of docs, a login,

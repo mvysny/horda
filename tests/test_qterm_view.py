@@ -14,12 +14,23 @@ from pathlib import Path
 import pytest
 import shiboken6
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
-from PySide6.QtGui import QClipboard, QGuiApplication, QImage, QKeyEvent, QMouseEvent, QWheelEvent
+from PySide6.QtGui import (
+    QClipboard,
+    QFont,
+    QFontInfo,
+    QGuiApplication,
+    QImage,
+    QKeyEvent,
+    QMouseEvent,
+    QRawFont,
+    QWheelEvent,
+)
 from PySide6.QtWidgets import QWidget
 
 from horda import shell, themes
 from horda.terminal import Status
-from horda.ui.qterm_view import VISIBLE, QTermView
+from horda.ui.block_font import BLOCKS
+from horda.ui.qterm_view import QTermView
 from horda.ui.qtermwidget import screen_rows
 from horda.ui.terminal_input import own_key
 from tests.boxes import tmux_passes_status
@@ -231,24 +242,28 @@ def test_its_program_ends_with_qtermwidget_also_without_a_stop(run):
 @pytest.mark.parametrize("bold", ["", "\\033[1m"], ids=["regular", "bold"])
 @pytest.mark.parametrize("family", ["Monospace", "DejaVu Sans Mono", "Noto Sans Mono"])
 def test_blocks_have_no_lines_between_them_and_text_ends_with_its_cells(run, family, bold):
-    """At each size: a font is narrower than its cells at some, such as 10 and 12 points, and wider
-    at others."""
+    """At each size: a font's own blocks are narrower than the cells at some, such as 10 and 12
+    points, and lower at others. See D_block_font."""
     blocks, text = "█" * 40, "n" * 39 + "l"
-    view = run(f"printf '{bold}\\033[38;2;255;0;0m{blocks}\\n{text}\\033[?25l'; sleep 60")
-    view.resize(1000, 200)
+    lines = f"{blocks}\\n{blocks}\\n{blocks}\\n{text}"
+    view = run(f"printf '{bold}\\033[38;2;255;0;0m{lines}\\033[?25l'; sleep 60")
+    view.resize(1000, 300)
     view.set_theme(themes.read("dracula"))
     background = themes.read("dracula").background
     wait_until(lambda: text in view.text())
 
     def line_between_blocks() -> int:
-        """How far from the blocks' red, of 255, any pixel between them is."""
-        image, middle = view.grab().toImage(), view.cell_height // 2
+        """How far from the blocks' red, of 255, any pixel within the three lines of them is."""
+        image = view.grab().toImage()
         assert image.devicePixelRatio() == 1
-        colours = [image.pixelColor(x, middle) for x in range(3, 40 * view.cell_width - 1)]
-        return max(max(255 - c.red(), c.green(), c.blue()) for c in colours)
+        width, height = 40 * view.cell_width, 3 * view.cell_height
+        across = [image.pixelColor(x, height // 2) for x in range(3, width - 1)]
+        down = [image.pixelColor(width // 2, y) for y in range(3, height - 1)]
+        return max(max(255 - c.red(), c.green(), c.blue()) for c in across + down)
 
     def text_ends() -> int:
-        image, line = view.grab().toImage(), range(view.cell_height + 2, 2 * view.cell_height)
+        image = view.grab().toImage()
+        line = range(3 * view.cell_height + 3, 4 * view.cell_height)
         inked = (
             x for x in reversed(range(image.width())) if any(is_ink(image, x, y) for y in line)
         )
@@ -260,7 +275,7 @@ def test_blocks_have_no_lines_between_them_and_text_ends_with_its_cells(run, fam
     # qtermwidget draws a moment after it took the text.
     for size in (9, 10, 11, 12, 13, 14):
         view.set_font(f"{family} {size}")
-        wait_until(lambda: line_between_blocks() <= VISIBLE, 5, instead=line_between_blocks)
+        wait_until(lambda: line_between_blocks() <= 2, 5, instead=line_between_blocks)
         end = 1 + 40 * view.cell_width
         assert end - view.cell_width <= text_ends() <= end + 1, f"at {size} points"
 
@@ -379,6 +394,19 @@ def test_the_text_has_the_colours_of_the_theme(run):
         view.set_theme(theme)
         meant = {colour.lower() for colour in (*theme.palette, theme.foreground, theme.background)}
         wait_until(lambda meant=meant: meant <= colours_of(view, 2))
+
+
+def test_the_font_of_the_blocks_has_each_of_them_and_leaves_the_letters_bold(run):
+    view = run("sleep 60")
+    drawn = display(view).font()
+    name, letters = drawn.families()
+    blocks = QRawFont.fromFont(QFont(name))
+    assert blocks.familyName() == name and letters == "Monospace"
+    assert all(blocks.supportsCharacter(char) for char in BLOCKS)
+    assert not blocks.supportsCharacter(ord("a"))
+    # Qt takes the weight of the letters from the first font: the blocks' has a bold face too.
+    drawn.setBold(True)
+    assert QFontInfo(drawn).bold()
 
 
 def cursor_of(view: QTermView, *colours: str) -> str:
