@@ -225,7 +225,7 @@ alone, and that is what a VM is for.
 
 ## The experiment, before any code
 
-On `tests/vms/vms`' VMs, which hold nothing private, with the phone as the only new device:
+On VMs of `vm.sh`'s, which hold nothing private, with the phone as the only new device:
 
 1. herdr-core in two VMs, and a third VM as the hub, joined with `--via` through the Gateway as
    above. Does it connect, and connect again after a VM's restart?

@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# box — a box to try Horda against, with two VMs of its own inside: a VM of vm.sh's, the script of the
+# libvirt-vms skill, which this one only furnishes. All else is vm.sh's: `vm.sh ssh NAME` for the box
+# itself, `reset NAME box`, `stop`, `release`, `destroy`.
+#
+#   tests/vms/box create [vm.sh's options for create] NAME   some 5 minutes; leaves it running, with
+#                                                            the snapshot `box`
+#   tests/vms/box ssh NAME flow|android [CMD...]             a shell or a command in a VM inside, as you
+#   tests/vms/box port NAME                                  the port of localhost that is the box's
+#                                                            sshd: to Horda, it is `localhost:PORT`
+#
+# THE BOX is a Fedora with SELinux enforcing, libvirt, and the VMs `<you>-vm-flow` and
+# `<you>-vm-android`, both off: `virsh -c qemu:///system start <you>-vm-flow` in the box starts one. Each
+# has your user, tmux and git, and libvirt's clean-traffic filter with its address; the first has this
+# computer's code-server too, not running. 4 CPUs, 4096 MB and 30 GB, unless the options say otherwise.
+# The Gateway isn't in it (gateway/README.md).
+#
+# NEEDS vm.sh, at $VM_SH if not in ~/.claude/skills/libvirt-vms, its image of Fedora, and nested
+# virtualization.
+set -euo pipefail
+
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+vm_sh=${VM_SH:-$HOME/.claude/skills/libvirt-vms/vm.sh}
+image=$HOME/.local/share/libvirt/images/fedora-45-base.qcow2
+user=$(id -un)
+# vm.sh would take this script for the holder of the lease, which then ends with it.
+export VM_OWNER_PID=${VM_OWNER_PID:-${CLAUDE_PID:-$PPID}}
+# As box-inside gives them.
+declare -rA IP=([flow]=192.168.150.11 [android]=192.168.150.12)
+
+log() { printf '==> %s\n' "$*" >&2; }
+die() { printf 'box: %s\n' "$*" >&2; exit 1; }
+usage() { sed -n '2,/^set/{/^set/!s/^# \{0,1\}//p;}' "$0"; exit "$1"; }
+
+inside() { # NAME flow|android [CMD...]
+  local name=$1 ip=${IP[${2:-}]:-}
+  [ -n "$ip" ] || die "the VMs inside are flow and android"
+  shift 2
+  # The locale, as ssh hands on the caller's, which a cloud image may lack.
+  LC_ALL=C.UTF-8 ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+    -o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=6 -o BatchMode=yes \
+    -o ProxyCommand="'$vm_sh' proxy '$name' %h:%p" "$user@$ip" "$@"
+}
+
+create() {
+  local name=${!#} vm end
+  [ -r "$image" ] || die "no $image: vm.sh image fedora, which downloads ~600 MB"
+  "$vm_sh" create --cpus 4 --memory 4096 --disk 30 --for "a box for Horda, with VMs inside" "$@" fedora
+  log "installing libvirt in $name"
+  "$vm_sh" ssh "$name" "sudo dnf -yq --setopt=install_weak_deps=False install libvirt-daemon-driver-qemu \
+    libvirt-daemon-driver-nwfilter libvirt-daemon-driver-storage-core libvirt-daemon-driver-nodedev \
+    libvirt-daemon-config-network libvirt-daemon-config-nwfilter libvirt-daemon-log libvirt-client \
+    qemu-kvm-core qemu-img virt-install >/var/tmp/dnf.log 2>&1 || { tail -20 /var/tmp/dnf.log >&2; exit 1; }"
+  log "making the VMs inside"
+  "$vm_sh" ssh "$name" 'cat > /var/tmp/fedora.qcow2' < "$image"
+  "$vm_sh" ssh "$name" 'cat > /var/tmp/box-inside' < "$here/box-inside"
+  "$vm_sh" ssh "$name" "sudo bash /var/tmp/box-inside $user /var/tmp/fedora.qcow2" < "$HOME/.ssh/id_ed25519.pub"
+  for vm in flow android; do
+    end=$((SECONDS + 300))
+    until inside "$name" "$vm" 'sudo cloud-init status --wait >/dev/null; true' 2>/dev/null </dev/null; do
+      ((SECONDS < end)) || die "$vm in $name gave no ssh within 5 minutes"
+      sleep 2
+    done
+    log "$vm is up in $name"
+  done
+  if [ -d /usr/lib/code-server ]; then
+    log "copying this computer's code-server into flow"
+    tar -C /usr/lib -cf - code-server | inside "$name" flow 'sudo tar -C /usr/lib -xf - &&
+      sudo restorecon -R /usr/lib/code-server && sudo ln -s /usr/lib/code-server/bin/code-server /usr/bin/'
+  else
+    log "this computer has no /usr/lib/code-server, so flow has none either"
+  fi
+  # Asked again and again, as a VM that boots loses it.
+  "$vm_sh" ssh "$name" "for i in \$(seq 60); do
+      running=\$(virsh -q -c qemu:///system list --name); [ -n \"\$running\" ] || exit 0
+      for vm in \$running; do virsh -q -c qemu:///system shutdown \$vm >/dev/null 2>&1; done; sleep 2
+    done; exit 1" </dev/null || die "the VMs in $name did not shut down"
+  "$vm_sh" save "$name" box
+  "$vm_sh" start "$name"
+}
+
+command=${1:-}
+[ $# -ge 2 ] || usage 2
+shift
+case $command in
+  create) create "$@" ;;
+  ssh) inside "$@" ;;
+  port) "$vm_sh" list | sed -n "s/^$1: .*, port \([0-9]*\),.*/\1/p" | grep . || die "vm.sh has no VM $1" ;;
+  *) usage 2 ;;
+esac

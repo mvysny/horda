@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# vms-inside — makes the VMs USER-vm-flow and USER-vm-android inside the box `horda-gateway`. tests/vms/vms runs it there
-# as root, once, before it takes the box's snapshot; nobody runs it by hand, nor on a computer of
-# anybody's.
+# box-inside — makes the VMs USER-vm-flow and USER-vm-android inside a box. tests/vms/box runs it there as
+# root, once, before it takes the box's snapshot; nobody runs it by hand, nor on a computer of anybody's.
 #
-#   vms-inside USER IMAGE    USER is the login in each VM; IMAGE the Fedora cloud image, on the box.
+#   box-inside USER IMAGE    USER is the login in each VM; IMAGE the Fedora cloud image, on the box.
 #                            The public key that USER accepts comes on stdin.
 #
 # Both are on libvirt's `default` network, each with an address of its own and the filter
@@ -16,15 +15,22 @@ KEY="$(cat)"
 readonly KEY
 readonly IMAGES=/var/lib/libvirt/images
 readonly VMS=(flow android)
-declare -rA IP=([flow]=192.168.122.11 [android]=192.168.122.12)
+declare -rA IP=([flow]=192.168.150.11 [android]=192.168.150.12)
 declare -rA MAC=([flow]=52:54:00:00:00:11 [android]=52:54:00:00:00:12)
 declare -rA MEMORY_MB=([flow]=1536 [android]=768)
 
 log() { printf '==> %s\n' "$*" >&2; }
-die() { printf 'vms-inside: %s\n' "$*" >&2; exit 1; }
+die() { printf 'box-inside: %s\n' "$*" >&2; exit 1; }
 virsh_() { virsh -q -c qemu:///system "$@"; }
 
-[[ "$(hostname)" == horda-gateway ]] || die 'this is not the box horda-gateway'
+# The address that vm.sh gives its VMs, and the network that libvirt brings.
+[[ "$(ip -4 -br addr)" == *' 10.99.0.2/24'* ]] || die 'this is not a VM of vm.sh'
+readonly NETWORK=/etc/libvirt/qemu/networks/default.xml
+
+# Before anything starts libvirt: 192.168.122.1 may be this box's own gateway, which passt takes from the
+# host, and the box would answer nobody any more once its bridge had that address.
+sed -i 's/192\.168\.[0-9]*\./192.168.150./g' "$NETWORK"
+grep -q "ip address='192.168.150.1'" "$NETWORK" || die "$NETWORK isn't as expected"
 
 systemctl enable --now virtqemud.socket virtnetworkd.socket virtnwfilterd.socket virtstoraged.socket \
   virtnodedevd.socket virtlogd.socket 2>/dev/null

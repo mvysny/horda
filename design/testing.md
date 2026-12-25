@@ -224,34 +224,39 @@ test waited, in a copy of the checkout, before changing anything.
 
 ## A box with VMs of its own
 
-`tests/vms/vms`' `gateway` stands for a whole setup of a user's: this computer is where Horda runs,
-`horda-gateway` is a box, and two VMs run inside it, on the box's own libvirt. `tests/vms/vms --help`,
-"THE BOX", has what is in each.
+`tests/vms/box` makes a whole setup of a user's: this computer is where Horda runs, a VM of `vm.sh`'s,
+from the `libvirt-vms` skill, is a box, and two VMs run inside it, on the box's own libvirt. The
+script's header, "THE BOX", has what is in each.
 
 ```
 this computer                 Horda, from its checkout
-└─ horda-gateway              the box: Fedora, SELinux enforcing, libvirt, sshd
+└─ NAME                       the box: Fedora, SELinux enforcing, libvirt, sshd
    ├─ <you>-vm-flow           the VM to work in, with code-server
    └─ <you>-vm-android        its neighbour, which may turn hostile
 ```
 
 - **What it is for:** whatever needs a real `virsh`, a real sshd and SELinux at once, such as the
   Gateway (`gateway/design/testing.md` has what to try there), and one VM posing as another, which takes two on one bridge.
-  `fedora` and `ubuntu` are quicker where one VM is enough.
+  A plain VM of `vm.sh`'s is quicker where one is enough.
 - **Why inside a VM and not on this computer's libvirt:** a box gets a user, an sshd file and a
   program that runs as good as root. In a VM, a mistake there costs a reset, and the developer's own
   VMs are out of reach.
-- **A round:** `tests/vms/vms lease`, `tests/vms/vms reset gateway`, `tests/vms/vms ssh gateway`, then
-  `virsh -c qemu:///system start <you>-vm-flow` there, `tests/vms/vms ssh flow` from here, and
-  `tests/vms/vms release --shutdown`. The reset takes back the two VMs too, as their disks and definitions
-  are files of the box's.
+- **A round:** `tests/vms/box create NAME` once, `vm.sh reset NAME box`, `vm.sh ssh NAME`, then
+  `virsh -c qemu:///system start <you>-vm-flow` there, `tests/vms/box ssh NAME flow` from here, and
+  `vm.sh stop NAME`. The reset takes back the two VMs too, as their disks and definitions are files of
+  the box's.
+- **In Horda it is `localhost:PORT`,** with the port that `tests/vms/box port NAME` prints: the box has no
+  address of its own on this computer.
+- **code-server in `flow`** starts with `sudo systemd-run --unit cs --uid=$USER -E HOME=$HOME bash -c
+  "exec code-server"`. Without the `bash`, it stays in systemd's own SELinux domain, which may not run
+  node.
 - **It starts clean,** as `gateway/design/decisions.md` means it: both VMs have the `clean-traffic` filter. A test of
   a network that isn't takes a filter away first.
 - **What is to be tested isn't in it.** It is installed after each reset, so that its setup is tested
   too.
 - **Its times compare only with each other:** the VMs run two levels deep or more, and there is no
-  real network in between. A reset takes half a minute, each VM inside some 80 s more to answer ssh
-  once started, and `create` four minutes (2026-12-23, on a dev box that is a VM itself).
+  real network in between. A reset takes half a minute, and `create` six minutes (2026-12-25, on a dev
+  box that is a VM itself).
 - **What it can't show:** a real network between Horda and the box, a box with many VMs, where each
   filtered port adds to the Gateway's check, and days of use.
 - **The Horda that an agent drives has a key of its own, and no real box may let it in:** it would
@@ -266,7 +271,7 @@ this computer                 Horda, from its checkout
   before blaming a process. A large pool doesn't prove that much was in use at once. A VM with a
   virtio GPU has no pool: measure on a computer with the GPU.
 - **Horda's ssh, through a box without a network:** `localhost` is a box once the developer's key
-  logs in to this computer's own sshd and `localhost` is in `~/.ssh/known_hosts`, with `tests/vms/vms`'s
-  VMs on this computer's libvirt: the real sshd, PAM and login shell, but loopback, so the numbers
+  logs in to this computer's own sshd and `localhost` is in `~/.ssh/known_hosts`, with VMs
+  on this computer's own `qemu:///system`, which no script here makes any more: the real sshd, PAM and login shell, but loopback, so the numbers
   are the processor's alone, and a real network adds its round trips. `D_shared_connections`'s
   handshakes were timed so.

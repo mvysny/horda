@@ -50,7 +50,7 @@ Every fact lives in exactly one of these; the others link to it.
 - `horda/ui/` — the window, its tabs in their groups, Alt+T's menu and the preferences, in PySide6; each code tab a `QWebEngineView`, each terminal a `QTermView` that qtermwidget draws, reached through ctypes (`horda/ui/qtermwidget.py`), or a `TerminalView` that paints pyte's screen; over either, the popup that spells out the address of a link that a program set (`horda/ui/link_popup.py`); the dialogs that open, make and delete a worktree (`horda/ui/worktree_dialogs.py`), and the one that adds a box (`horda/ui/add_box.py`); and Files, two panes (`horda/ui/files_pane.py`) in a tab (`horda/ui/files_tab.py`), with what it asks over them (`horda/ui/cover.py`).
 - `gateway/` — the Gateway, a script that is all that Horda reaches on a box: a repository of its own, mvysny/horda-gateway, as a git submodule at the commit that Horda's tests run against. What Horda may ask and what it hears is in `gateway/design/protocol.md`. Never change it from here: a change is made and read there, then the submodule moves on.
 - `flatpak/` — Horda as a Flatpak, which is how it is installed (`design/ideas/flatpak.md`): the manifest, every source but Horda's own by its hash, and `newer.py`, which says what is newer than in the last release. `build.sh` in the root builds it.
-- `tests/` — pytest; `check` is the gate; `desktop.py` is the headless compositor, `boxes.py` and `bin/` turn folders into boxes and VMs, each VM with a tmux of its own and each box with a dummy Gateway, or the real one for a few tests, `sshd.py` puts the real ssh in between, `gateways.py` the real Gateway, `code_server.py` is what listens in a VM, with the sockets that take a file to open, `notifications.py` is GNOME Shell's notification server. For trying Horda by hand, `testbed` runs the app without a screen, and `vms/` keeps real VMs.
+- `tests/` — pytest; `check` is the gate; `desktop.py` is the headless compositor, `boxes.py` and `bin/` turn folders into boxes and VMs, each VM with a tmux of its own and each box with a dummy Gateway, or the real one for a few tests, `sshd.py` puts the real ssh in between, `gateways.py` the real Gateway, `code_server.py` is what listens in a VM, with the sockets that take a file to open, `notifications.py` is GNOME Shell's notification server. For trying Horda by hand, `testbed` runs the app without a screen, and `vms/box` makes a real box with VMs inside.
 
 ## Conventions
 
@@ -71,10 +71,10 @@ Every fact lives in exactly one of these; the others link to it.
 - `tests/in-container fedora` or `ubuntu` — the gate in a container with CI's packages, in parts side by side; `--cpus 0.7 --times 5 ubuntu tests/test_window.py -k typing` for a flake.
 - `python3 -m pytest tests/test_window.py -k typing` — only the tests whose name matches.
 - `tests/testbed type=shop wait="web on tower" shot=/tmp/found.png` — the app on this computer's own folders and code-server, over the real ssh, with pictures of it; `--help` has the steps.
-- `tests/vms/vms lease`, `reset`, `ssh fedora`, `release --shutdown` — `horda-fedora` and `horda-ubuntu`, real VMs on the dev box from their cloud images, with a guest agent and SELinux as shipped, and `gateway`, a box with two VMs of its own inside (`design/testing.md`); the agent's own to create, break and destroy, and no other VM; `--help` has the rest.
+- Real VMs, Fedora or Ubuntu, come from `vm.sh` of the `libvirt-vms` skill, which is not in this repository: one for each session and task. `tests/vms/box create NAME` makes one that is a box with two VMs of its own inside (`design/testing.md`).
 - `ruff format . bin/horda tests/testbed` — format the code.
 - `bin/horda` — run it; needs a display.
-- `./build.sh` — `build/horda.flatpak` from the checkout as it is, with the version of `pyproject.toml`; needs flatpak-builder, so in a VM of `tests/vms/vms`.
+- `./build.sh` — `build/horda.flatpak` from the checkout as it is, with the version of `pyproject.toml`; needs flatpak-builder, so in a VM of `vm.sh`'s.
 
 ## Skills this project follows
 
