@@ -8,7 +8,6 @@ What is left is the owner's to try on the laptop, as the tests have no such hard
 in both drawings, which a switch in the preferences changes; delete what works, and this file with
 the last:
 
-- An input method that composes whole words, such as IBus's for Japanese. Dead keys work in both.
 - A display scaled up, such as to 150 %: sharp text, no gaps between the lines or cells.
 
 A bug, put off by the owner on 2026-12-25: `TerminalView` doesn't show what is being composed, the ´
