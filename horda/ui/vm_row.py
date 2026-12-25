@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QColorDialog, QLabel, QMenu
 
-from horda import folders, process, shell, ssh
+from horda import folders, orca, process, shell, ssh
 from horda.boxes import VM, State
 from horda.colours import Colours
 from horda.gateway import Keys
@@ -42,6 +42,9 @@ class VMRow(Row):
     after the VM, see D_vm_upkeep; the tab starts a VM that is off. It is gone while the VM starts
     or shuts down.
 
+    Orca hands the VM to `on_orca`, for the page of its Orca. It is there only while the VM runs and
+    its login shell finds Orca, see `look_for_orca`.
+
     Before the buttons, how many of the box's cores it uses: where the box's meter says that
     something runs, this says where.
 
@@ -59,6 +62,7 @@ class VMRow(Row):
         on_folders: Callable[[], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM], None],
+        on_orca: Callable[[VM], None],
     ) -> None:
         super().__init__(selectable=True)
         self.vm = vm
@@ -70,6 +74,9 @@ class VMRow(Row):
         self._on_folders = on_folders
         self._on_sessions = on_sessions
         self._sessions_known = False
+        self._has_orca = False
+        self._orca_asked = False
+        """Whether the VM answered whether it has Orca since it was last seen to change."""
         self._stopped = False
         self._asking = False
         self._retry_seconds = RETRY_SECONDS
@@ -97,9 +104,19 @@ class VMRow(Row):
         self._terminal = Button("Terminal")
         self._terminal.setToolTip(tooltip(f"A shell in the home folder of {vm.name}"))
         self._terminal.clicked.connect(lambda: on_terminal(self.vm))
+        self._orca = Button("Orca")
+        self._orca.setToolTip(tooltip(f"The page of Orca in {vm.name}, with all its projects"))
+        self._orca.clicked.connect(lambda: on_orca(self.vm))
         self._shutdown = Button("Shut down")
         self._shutdown.clicked.connect(self._shut_down)
-        for suffix in (self._cpu, self._waiting, self._start, self._terminal, self._shutdown):
+        for suffix in (
+            self._cpu,
+            self._waiting,
+            self._start,
+            self._terminal,
+            self._orca,
+            self._shutdown,
+        ):
             self.add_suffix(suffix)
 
         self._colours = colours
@@ -133,6 +150,7 @@ class VMRow(Row):
         self._shutdown_problem = None
         self.listing = self.problem = None
         self._retry_seconds = RETRY_SECONDS
+        self._has_orca = self._orca_asked = False
         self._changed()
         self.refresh()
 
@@ -161,7 +179,29 @@ class VMRow(Row):
         else:
             self._way.ask_sh(shell.LIST_COMMAND, self._got_sessions)
 
+    def look_for_orca(self) -> None:
+        """Asks a running VM whether it has Orca, unless it is known to: the user may have installed
+        it since. Not before the VM first answered that, as it is asked with its folders then."""
+        if self.vm.state is State.RUNNING and self._orca_asked and not self._has_orca:
+            self._ask_orca()
+
+    def _ask_orca(self) -> None:
+        self._way.ask_sh(orca.FIND_COMMAND, self._got_orca)
+
+    def _got_orca(self, answer: process.Answer) -> None:
+        if self._stopped or self.vm.state is not State.RUNNING:
+            return
+        if answer.status in (ssh.FAILED, None):
+            return  # it is asked again with the folders
+        self._orca_asked = True
+        if orca.parse_found(answer.output) and not self._has_orca:
+            self._has_orca = True
+            self._describe()
+
     def _ask_folders(self) -> None:
+        """And for Orca, on its own: its button comes also if the folders can't be listed."""
+        if not self._orca_asked:
+            self._ask_orca()
         self._way.ask(folders.LIST_COMMAND, self._got_folders, most=folders.MOST_LISTED)
 
     def _got_folders(self, answer: process.Answer) -> None:
@@ -295,6 +335,7 @@ class VMRow(Row):
         self._terminal.setVisible(
             (off and not self._starting) or (runs and not self._shutting_down)
         )
+        self._orca.setVisible(runs and self._has_orca and not self._shutting_down)
         self._shutdown.setVisible(state is State.RUNNING and not self._asking_down)
         self._waiting.setVisible(self._starting or self._shutting_down)
         lines: list[str] = []
