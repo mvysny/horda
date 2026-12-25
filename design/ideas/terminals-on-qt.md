@@ -14,7 +14,7 @@ the last:
 - The preferences' Terminal tab with a font whose family the list doesn't have, as GNOME's
   `Monospace`.
 
-To build, or not: `TerminalView` doesn't show what is being composed, the ´ before its e, where
+A bug, put off by the owner on 2026-12-25: `TerminalView` doesn't show what is being composed, the ´ before its e, where
 qtermwidget draws it at the cursor. Its `inputMethodEvent` takes the `commitString` alone and drops
 the `preeditString`. With a dead key that is a missing hint; an input method's word would be typed
 unseen.
