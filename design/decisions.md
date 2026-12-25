@@ -1161,9 +1161,10 @@ asks the terminal whether it knows OSC 7501 as it attaches, and once answered, s
 status, also one said while no Horda was attached, as after a suspend. Both terminals read it out
 of the bytes, `horda.terminal.StatusReader`, and answer the question with fixed bytes, the only
 thing sent back; a report is checked as the spec says, its message plain text in one line, as a
-title is. tmux asks what the terminal is, `CSI c`, last; when that comes without the question
-before it, the tmux is older, and a toast says so for the first such terminal of a run, as a VM's
-tmux stays as it is for months: 3.6a on Ubuntu 26.04, 3.7b on 26.10, 3.8 on Fedora 45. Why not
+title is. A tmux of 3.9 asks that before `CSI c` and before it draws; when either comes without the
+question (`R_tmux_escape`), the tmux is older, and a toast says so for the first such terminal of a
+run, as a VM's tmux stays as it is for months: 3.6a on Ubuntu 26.04, 3.7b on 26.10, 3.8 on Fedora
+45. Why not
 `allow-passthrough on` in the meantime: it would let any program in the VM send the terminal
 anything past tmux, and Claude Code in an older tmux sends nothing to pass.
 

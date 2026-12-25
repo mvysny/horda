@@ -272,8 +272,8 @@ def test_reads_what_a_program_says_it_does_also_cut_between_pieces():
 
 
 def test_answers_tmuxs_question_and_tells_of_a_tmux_that_asks_none():
-    """tmux asks its questions as it attaches, `CSI c` last; from 3.9 on, whether the terminal
-    knows OSC 7501 among them, and it tells nothing of it until answered."""
+    """tmux asks its questions as it attaches; from 3.9 on, whether the terminal knows OSC 7501
+    among them, before `CSI c`, and it tells nothing of it until answered."""
     answers: list[bytes] = []
     outdated: list[bool] = []
     read = StatusReader(answers.append, lambda status: None, lambda: outdated.append(True))
@@ -287,6 +287,32 @@ def test_answers_tmuxs_question_and_tells_of_a_tmux_that_asks_none():
     read.restart()
     read(b"\x1b[c")
     assert outdated == [True, True]
+
+
+def test_tells_of_every_tmux_before_3_9_by_what_it_prints_as_it_attaches():
+    """As each printed it, see R_tmux_escape: 3.2 and 3.3 ask no `CSI c`. Cut anywhere, too."""
+    colours = b"\x1b]10;?\x1b\\\x1b]11;?\x1b\\"
+    drawn = b"\x1b[2;1H\x1b[?25l\x1b[Hshown\x1b[K\r\n"
+    for questions, old in (
+        (b"\x1b[c\x1b[1337n\x1b(B\x1b[m", True),  # 3.1c
+        (b"\x1b[>c\x1b[>q", True),  # 3.2a and 3.3a
+        (b"\x1b[c\x1b[>c\x1b[>q" + colours, True),  # 3.4 to 3.6
+        (b"\x1b[c\x1b[>c\x1b[>q\x1b[?2026$p" + colours, True),  # 3.8
+        (b"\x1b[>c\x1b[>q\x1b[?2026$p\x1b]7501;?\x1b\\" + colours + b"\x1b[c", False),  # 3.9
+    ):
+        whole = b"\x1b[1;1H\x1b[1;24r" + questions + drawn
+        for cut in range(len(whole)):
+            outdated: list[bool] = []
+            answers: list[bytes] = []
+            read = StatusReader(answers.append, lambda _: None, lambda o=outdated: o.append(True))
+            read(whole[:cut])
+            read(whole[cut:])
+            assert (outdated, answers) == (([True], []) if old else ([], [ANSWER])), (whole, cut)
+        read.restart()
+        outdated.clear()
+        for at in range(len(whole)):
+            read(whole[at : at + 1])
+        assert outdated == ([True] if old else [])
 
 
 def test_what_a_program_said_goes_with_tmux_but_for_done_or_error():

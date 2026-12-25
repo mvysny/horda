@@ -290,10 +290,14 @@ MOST_KEY_BYTES, MOST_APP_BYTES = 16, 32
 MOST_MESSAGE_BYTES, MOST_DECODED_BYTES = 2732, 2048
 """How long a message may be, in base64 and decoded."""
 
-_STATUS = re.compile(rb"\x1b\]7501;([^\x07\x1b]*)(?:\x07|\x1b\\)|\x1b\[c")
+_STATUS = re.compile(rb"\x1b\]7501;([^\x07\x1b]*)(?:\x07|\x1b\\)|\x1b\[c|\x1b\[>q\x1b\[[0-9;]*H")
 """A report, `OSC 7501 ; … ST`, or the question whether the terminal knows them, `OSC 7501 ; ?`;
-or tmux's question what the terminal is, `CSI c`, the last that it asks as it attaches."""
-_UNFINISHED_STATUS = re.compile(rb"\x1b(?:\](?:7(?:5(?:0(?:1(?:;[^\x07\x1b]*\x1b?)?)?)?)?)?|\[)?")
+or what tmux prints as it attaches only after that question, if it asks it: `CSI c`, or for 3.2 and
+3.3, which ask no `CSI c`, the cursor's place right after XTVERSION (R_tmux_escape)."""
+_UNFINISHED_STATUS = re.compile(
+    rb"\x1b(?:\](?:7(?:5(?:0(?:1(?:;[^\x07\x1b]*\x1b?)?)?)?)?)?"
+    rb"|\[(?:>(?:q(?:\x1b(?:\[[0-9;]*)?)?)?)?)?"
+)
 """What a piece of output may end in before the end of one of _STATUS."""
 _KEY = re.compile(r"[a-z]+")
 _VALUE = re.compile(r"[A-Za-z0-9_.,+/=-]*")
@@ -373,9 +377,9 @@ class StatusReader:
 
     tmux asks whether the terminal knows OSC 7501 as it attaches, and tells nothing until
     answered: `answer` gets ANSWER, to send it. `on_status` gets the status once it changed, a
-    Status, or None once there is none. `on_outdated` is called once tmux asked what the terminal
-    is, `CSI c`, the last of the questions that it asks as it attaches, without asking about OSC
-    7501 before: a tmux before 3.9, which passes on nothing. Once a connection, see `restart`.
+    Status, or None once there is none. `on_outdated` is called once tmux printed what comes only
+    after that question, see _STATUS, without asking it: a tmux before 3.9, which passes on
+    nothing. Once a connection, see `restart`.
     """
 
     def __init__(
@@ -389,7 +393,7 @@ class StatusReader:
         self._on_outdated = on_outdated
         self._held = b""
         self._asked: bool | None = None
-        """Whether tmux asked about OSC 7501 before `CSI c`; None until either came."""
+        """Whether tmux asked about OSC 7501 before what follows it; None until either came."""
         self.status: Status | None = None
         """What the program said last, as `on_status` got it."""
 
@@ -400,7 +404,7 @@ class StatusReader:
         end = 0
         for match in _STATUS.finditer(text):
             end, body = match.end(), match.group(1)
-            if body is None:  # CSI c
+            if body is None:  # what follows the question
                 if self._asked is None:
                     self._asked = False
                     self._on_outdated()
@@ -409,7 +413,7 @@ class StatusReader:
                 self._answer(ANSWER)
             else:
                 self._report(body)
-        for at in sorted({text.rfind(b"\x1b]", end), text.rfind(b"\x1b", end)}):
+        for at in sorted({text.rfind(start, end) for start in (b"\x1b]", b"\x1b[>q", b"\x1b")}):
             if at >= 0 and _UNFINISHED_STATUS.fullmatch(text, at):
                 if len(text) - at <= MOST_STATUS_BYTES:
                     self._held = text[at:]
