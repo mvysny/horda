@@ -1,0 +1,61 @@
+# TRIAL, on this branch alone: goes away before the merge. See design/ideas/ci-on-the-flatpak.md.
+name: trial
+on:
+  push:
+    branches: [ worktree-ci-on-flatpak ]
+permissions:
+  contents: read
+concurrency:
+  group: trial
+  cancel-in-progress: true
+jobs:
+  bare:
+    runs-on: ubuntu-26.04
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        submodules: true
+    - name: What the runner is
+      run: |
+        uname -a; nproc; free -g; df -h / /mnt; id
+        sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone || true
+        ls /etc/apparmor.d | grep -iE 'bwrap|flatpak|chrom|unpriv' || true
+        ls /dev/kvm /dev/dri || true
+        unshare -Ur true && echo "userns: yes" || echo "userns: no"
+    - name: apt
+      run: time (sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends flatpak flatpak-builder dbus-daemon mutter tmux fish openssh-server openssh-client fzf python3-pytest git fonts-dejavu-mono fonts-ubuntu adwaita-icon-theme)
+    - run: flatpak --version; flatpak-builder --version; bwrap --version; mutter --version
+    - name: The remote, the SDK and the BaseApps
+      run: |
+        flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+        time flatpak install --user --noninteractive flathub io.qt.qtwebengine.BaseApp//6.11 io.qt.PySide.BaseApp//6.11 org.kde.Platform//6.11 org.kde.Sdk//6.11 | tail -30
+        flatpak list --user --columns=application,branch
+        du -sh ~/.local/share/flatpak; df -h /
+    - name: bwrap in flatpak
+      run: flatpak run --user --command=sh org.kde.Platform//6.11 -c 'id; python3 --version; cat /.flatpak-info | head -20'
+    - name: build
+      run: time ./build.sh
+    - run: du -sh build/* .flatpak-builder ~/.local/share/flatpak; df -h /
+      if: always()
+    - uses: actions/upload-artifact@v6
+      with:
+        name: horda.flatpak
+        path: build/horda.flatpak
+        compression-level: 0
+        retention-days: 7
+    - name: install and start
+      run: |
+        time flatpak install --user --noninteractive build/horda.flatpak
+        flatpak run --command=sh io.github.mvysny.Horda -c 'python3 --version; python3 -c "import PySide6; print(PySide6.__version__)"'
+
+  privileged:
+    runs-on: ubuntu-26.04
+    container:
+      image: registry.fedoraproject.org/fedora:45
+      options: --privileged
+    steps:
+    - run: time dnf -y install --setopt=install_weak_deps=False flatpak flatpak-builder git-core dbus-daemon
+    - run: |
+        flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+        time flatpak install --user --noninteractive flathub org.kde.Platform//6.11 | tail
+        flatpak run --user --command=sh org.kde.Platform//6.11 -c 'id; python3 --version'
