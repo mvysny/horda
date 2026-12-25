@@ -761,6 +761,25 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 - The hooks win; OSC 7501 (`R_program_status`) fills in where they are off, not installed, as on a fresh ssh host or for an agent started by hand, or silent for 2 minutes on a state the program has left. **[src, `src/main/agent-hooks/README.md`, same]**
 - It also reads the agents' titles, by their glyphs: Claude Code's `✳` for idle, braille or a quarter circle for work. A comment says that Claude Code 2.1.228's change from braille to quarter circles once looked like the agent had ended (its issue 13889). **[src, `src/shared/agent-status/title/agent-title-glyphs.ts`, same]**
 
+## R_orca_serve — How does Orca run as a server with its page in a browser, and how does a browser pair with it?
+
+"src" is github.com/stablyai/orca at af87d6a; "verified" is v1.4.322's `.deb` in an Ubuntu 26.04 container and its page in Qt WebEngine 6.140.1 on Fedora 45, 2026-12-25.
+
+- `orca-ide serve` runs Orca without its window: projects, terminals and agents live there, and desktops, phones and browsers are its clients. On Linux the command is `orca-ide`, as `orca` is GNOME's screen reader. Its docs call it beta. **[docs, `docs/site/content/docs/remote-servers.mdx` and `install.mdx`]**
+- There is no install script: a `.deb`, an `.rpm`, an AppImage, and a server alone as a tarball, without a package repository. The `.deb` and the `.rpm` have the version in their names and don't update themselves. **[docs, same]**
+- **The server alone, 72 MB, has no page for a browser;** that comes with the desktop app. **[docs, `remote-servers.mdx`]** Its program takes the page's folder as `--web-client-root`, which `orca-ide serve` doesn't pass on from the user. **[src, `src/main/orcad/serve-startup/orcad-command-arguments.ts`, `src/cli/runtime/serve/startup/serve-orcad-launch.ts`]**
+- The `.deb` is 266 MB, and takes 1.2 GB with what it depends on, GTK and Xvfb among it. Idle, with one project, its processes' RSS add up to 1.5 GB, memory that they share counted more than once: beside the server runs an Electron, for its browser panes. **[verified]**
+- It listens on 6768 at **every** address unless given `--bind`; without `--port` it takes another port if 6768 is in use, with it, it fails. The port it has is in `~/.config/orca/orca-runtime.json`, beside a token. **[verified; docs, `orca-ide serve --help`]**
+- `orca-ide serve service install --port 6768 --bind 127.0.0.1` writes the user's systemd unit `orca-serve.service`, which prints no link. It ends at logout unless `loginctl enable-linger`. **[the unit verified with `--dry-run`, not run; docs]** systemd's polkit rule lets a user do that for themselves without a password, over ssh too. **[src, `org.freedesktop.login1.policy` on Fedora 45: `set-self-linger`]**
+- `orca-ide pair --address <host>:<port> --json` asks the running server for a link, in 0.3 s when there is none to ask: then exit 1 and `runtime_unavailable`. `webClientUrl` is `http://<host>:<port>/web-index.html#pairing=…`. Only the server's own user can ask. **[verified; docs, `orca-ide pair --help`]**
+- **The link holds the address that the page connects to,** a WebSocket at `--address`, whatever address the page itself came from. Through a forwarded port with another number, the server's own link shows Orca, which then can't connect; one made with `--address 127.0.0.1:<forwarded port>` works. **[verified]**
+- The page takes the secret out of its address, makes a key pair that can't be exported, and is a device of its own from then on. Opened again without the link, it is still paired. The key is under the page's address, so another port has to pair again. **[verified; src, `src/renderer/src/web/`]** It needs Ed25519 in WebCrypto: in a browser without, the pairing ends with the page. **[src, `web-device-key.ts`]**
+- Each link that is used leaves two devices in `orca-ide pair devices`, the link's and the browser's, also when the same browser pairs again; `orca-ide pair revoke <id>` ends one. A link that wasn't used is given again. **[verified]**
+- The page asks Qt for no permission as it loads. It has no downloads and no vault for passwords. **[verified; docs, `editing/file-explorer.mdx`, `browser/overview.mdx`]** Its keys include Ctrl+N, Ctrl+T and Ctrl+W, a browser's own. **[src, `src/shared/keybindings/`]**
+- `orca-ide repo add --path ~/shop` gives it a project, and the page shows it. No address of the page's that opens a project was found. **[verified; src, `src/renderer/src/web/pairing/web-pairing.ts`]**
+- It makes worktrees in `~/orca/workspaces/<project>/<name>`. **[verified]**
+- Signed in to Orca Cloud, `orca-ide auth login`, a server can be reached by phones through Orca's relay. Until then it isn't. **[docs, `remote-servers.mdx`; verified: its log says "relay offline"]**
+
 ## R_devpod — What does DevPod do with a remote machine?
 
 - It is a desktop app on Tauri, for macOS, Windows and Linux. **[docs, github.com/loft-sh/devpod, 2026-12-14]**
