@@ -180,8 +180,8 @@ flatpak run io.github.mvysny.Horda
 [DEVELOPING.md](DEVELOPING.md#build-the-flatpak) says.
 
 The install fetches KDE's runtime from Flathub, some 1.1 GB, unless you have it. Horda is then in
-GNOME's app grid as **Horda (Flatpak)**, and can be pinned to the dash. If it isn't there, log out and
-in again once.
+GNOME's app grid as **Horda**, and can be pinned to the dash. If it isn't there, log out and in again
+once.
 
 **Install each new release soon.** A code tab's page is the VM's to write, and Horda's own Chromium
 draws it on your computer, so Chromium's security fixes are part of what keeps the VM out. They come

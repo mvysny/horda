@@ -133,7 +133,7 @@ modules:
         contents: |
           [Desktop Entry]
           Type=Application
-          Name=Horda (Flatpak)
+          Name=Horda
           Comment=Your projects as tabs, whichever VM they live in
           Exec=horda
           Icon=io.github.mvysny.Horda

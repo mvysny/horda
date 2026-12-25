@@ -214,7 +214,6 @@ links and notifications work. What is left:
 - **The first release,** 0.1. The README then loses "There is no release yet".
 - **A wake from a suspend** wasn't tried: do the connections come back at once?
 - **The missing flag** for the page's network, which the owner reports to Flathub.
-- **Its name in GNOME,** Horda (Flatpak), from when it was the second way to install Horda.
 
 Not to do:
 

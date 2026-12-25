@@ -87,8 +87,8 @@ its app grid. If you move the checkout, start `bin/horda` from its new place onc
 the profile again from there.
 
 **Beside the Flatpak:** the checkout's Horda keeps its state and its key apart, in
-`~/.local/state/horda/`, so each box has to be given this key too. Don't run both at once: they take
-the same port on your computer for a VM's code-server.
+`~/.local/state/horda/`, so each box has to be given this key too. GNOME calls both Horda. Don't run
+both at once: they take the same port on your computer for a VM's code-server.
 
 **A line in the terminal that begins with `js:`** is a warning or an error from a code tab's page, as a
 browser's console shows them, and not from Horda. This one is nothing to worry about:
