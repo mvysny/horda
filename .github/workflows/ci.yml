@@ -41,46 +41,9 @@ jobs:
 
     - run: tests/check
 
-  check-ubuntu:
-    runs-on: ubuntu-latest
-    # Ubuntu too, from its own packages, whose versions differ from Fedora's: a developer may work
-    # on either (design/testing.md). As root, as in Fedora's container.
-    container: ubuntu:26.04
-    env:
-      DEBIAN_FRONTEND: noninteractive
-      # The image sets none, and tmux in a locale that isn't UTF-8 writes a character such as ✳ as
-      # `_`.
-      LANG: C.UTF-8
-    steps:
-    # Before the checkout, as in Fedora's job. Ubuntu packages no ruff: tests/check skips the lint,
-    # which Fedora's job runs. Qt draws Adwaita's icons, SVG files, with its SVG plugins, which apt
-    # brings only as a recommendation. fonts-ubuntu is a second monospace font, which a test picks
-    # in the place of the first.
-    - name: Install Ubuntu's packages
-      run: >
-        apt-get update && apt-get install -y --no-install-recommends
-        python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml python3-pyte libqtermwidget6-2
-        python3-jeepney
-        openssh-client fzf openssh-server python3-pytest mypy mutter dbus-daemon
-        ca-certificates curl git findutils diffutils fish procps tmux fonts-dejavu-mono adwaita-icon-theme
-        qt6-svg-plugins fonts-ubuntu
-
-    # sshd refuses a locked account, and Ubuntu's wants a folder that only a booted system makes.
-    - name: Let the tests log in to this container with a key
-      run: usermod -p '*' root && mkdir -p /run/sshd
-
-    - uses: actions/checkout@v7
-      with:
-        submodules: true  # the Gateway, which the tests run
-
-    - name: Trust the checkout, which belongs to another user than the container's
-      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-    - run: tests/check
-
   check-flatpak:
     # What users run: Horda's Flatpak, with its own Python, Qt and Chromium, on a real Ubuntu, not in
-    # a container, so with Ubuntu's kernel and AppArmor. design/testing.md, "The Flatpak".
+    # a container, so with Ubuntu's kernel and AppArmor. See "The Flatpak" in design/testing.md.
     runs-on: ubuntu-26.04
     steps:
     # What builds the Flatpak, and then what plays the desktop, the boxes and the VMs. No Qt and no
@@ -97,8 +60,8 @@ jobs:
       with:
         submodules: true  # the Gateway, which the tests run
 
-    # What was compiled, qtermwidget above all: some two minutes less. Not the SDK, which comes from
-    # Flathub as fast as from the cache, and always the newest.
+    # What was compiled, qtermwidget above all: some two minutes less. Not the SDK, whose
+    # 5.8 GB come from Flathub in under a minute and a half.
     - uses: actions/cache@v5
       with:
         path: .flatpak-builder

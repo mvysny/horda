@@ -62,8 +62,7 @@ On a branch, the tests first:
 
 ## Open
 
-- `Q_ubuntu`: does Ubuntu go as a place to develop Horda: its CI job, `tests/in-container ubuntu`,
-  its part of `DEVELOPING.md` and what the code does for qtermwidget 2.3.0? A change of its own,
-  after this one, and not before a job runs the Flatpak's own Qt, as `ci-on-the-flatpak.md` has it:
-  until then Ubuntu's job is the only one with a Qt older than Fedora's. Ubuntu in the VMs and on
-  the boxes stays, and so does the Flatpak there.
+- `Q_ubuntu`: does Ubuntu go as a place to develop Horda: `tests/in-container ubuntu`, its part of
+  `DEVELOPING.md` and what the code does for qtermwidget 2.3.0? A change of its own, after this one.
+  CI no longer runs the gate with Ubuntu's packages: its other job runs the Flatpak's own Qt, which
+  is older than Fedora's too. Ubuntu in the VMs and on the boxes stays, and so does the Flatpak there.

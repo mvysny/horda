@@ -32,9 +32,8 @@ tests/check
 ```
 
 `tests/check` runs the tests, the type checker, the linter and the doc checks; CI runs the same, on
-Fedora and on Ubuntu. Ubuntu has no ruff, so there it skips the linter, which CI's Fedora runs. The
-tests need no VM, no `virsh` and no screen: they open the real window on a headless GNOME compositor
-and press real keys. Some log in with the real ssh, to an sshd that they start for themselves, with
+Fedora. Ubuntu has no ruff, so there it skips the linter. The tests need no VM, no `virsh` and no
+screen: they open the real window on a headless GNOME compositor and press real keys. Some log in with the real ssh, to an sshd that they start for themselves, with
 keys of its own; it listens on this computer only. They leave your own tmux alone: their servers
 have folders of their own.
 

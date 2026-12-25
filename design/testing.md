@@ -14,12 +14,12 @@ by its heading.
 - **On the developer's own computer, Fedora Workstation 45 or later, or Ubuntu 26.04;** any other
   is unsupported. `DEVELOPING.md` has the packages of each. The owner's call, 2026-12-17.
 - **Ubuntu packages no ruff:** there `tests/check` skips the lint and the format check, and says so;
-  CI's Fedora job runs them.
+  CI, on Fedora, runs them.
 - **The versions differ from CI's:** Ubuntu 26.04 has Qt 6.10, Fedora 45 Qt 6.12, and older mypy,
   mutter, tmux, pytest and pyte. What passes here may fail there, and the other way. The owner
-  accepts that: CI runs the gate on Fedora and on Ubuntu, each from its own packages, and the tests on
-  the Flatpak's, see "The Flatpak". Found so far:
-  Qt 6.10's `QToolButton` waits while its menu is open, also when a key opened it, which hung a test
+  accepts that. Until 2026-12-25 CI ran the gate with Ubuntu's packages too; now it runs the tests with
+  the Flatpak's, see "The Flatpak", so what breaks with Ubuntu's alone shows only to who develops
+  there. Found so far: Qt 6.10's `QToolButton` waits while its menu is open, also when a key opened it, which hung a test
   (`R_qt_menus`, `rows.MenuButton`); Ubuntu's pyte has no types, which `pyproject.toml` allows for.
 - **Natively, the tests share the computer with its user:** see the next section before running
   them on a computer that someone works on.
@@ -80,11 +80,11 @@ Gateway has a repository and a gate of its own, so Horda's tests may assume that
 
 ## In a container of CI's Fedora
 
-`tests/in-container fedora` runs the gate in podman with CI's exact packages, and `ubuntu` its other
-job's; with arguments for pytest, only those tests, with less CPU or many times if asked, as for a
-flake. What it does so, and why:
+`tests/in-container fedora` runs the gate in podman with CI's exact packages, and `ubuntu` with
+Ubuntu's, from a list of its own; with arguments for pytest, only those tests, with less CPU or many
+times if asked, as for a flake. What it does so, and why:
 
-- **The image is made from ci.yml's own list,** and anew once that changes: an image grown by
+- **Fedora's image is made from ci.yml's own list,** and anew once that changes: an image grown by
   layering keeps what ci.yml dropped. On 2026-12-16 a container that still had the monospace fonts
   passed three terminal tests that CI, without them, failed. Programs for trying the terminals
   against, such as lazygit or vim, go into an image of their own on top, not into the gate's.
@@ -105,7 +105,23 @@ flake. What it does so, and why:
 
 Users have the Flatpak, with a Python and a Qt that are neither Fedora's nor Ubuntu's, so CI's
 `check-flatpak` builds it, installs it and tests it in two ways. Both take the Flatpak that is installed
-for the user, or in `FLATPAK_USER_DIR`, which keeps a trial apart from one's own.
+for the user, or in `FLATPAK_USER_DIR`, which keeps a trial apart from one's own. On 2026-12-25:
+
+| | Python | PySide and Qt |
+|---|---|---|
+| The Flatpak, every user's | 3.13 | 6.11.3 |
+| Fedora 45, the developers' and CI's `check` | 3.15 | 6.12.1 |
+
+A call that came with Qt 6.12, or with Python 3.14, passes on Fedora and breaks at the user, so the smoke
+tests alone wouldn't do: they go through too little of Horda. `check` stays, as the developers run the
+checkout, and mypy and ruff aren't in the Flatpak. The suite on the Flatpak runs on one distribution
+alone, as every library of Horda's is in the Flatpak. What does differ between them, the kernel, AppArmor
+or SELinux, is the smoke tests' to meet: on Ubuntu in CI, whose runner is a real one, and on Fedora at
+each release (`RELEASING.md`). A container has the runner's kernel, whatever is in it.
+
+**Packing `horda.flatpak` takes 5 minutes, longer than the build,** so CI leaves it out (`./build.sh
+--unpacked`), and that file is tested only at a release. The SDK, 5.8 GB on the disk, takes under a minute
+and a half from Flathub, so GitHub's cache keeps only what was compiled, 400 MB, which saves some two.
 
 **`python3 -m pytest smoke`: the package,** started as a user does, in its own sandbox. The tests can't
 look into its window, so they press keys and look at what arrives: code-server is asked for its page, the

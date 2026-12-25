@@ -68,9 +68,9 @@ Every fact lives in exactly one of these; the others link to it.
 ## Commands
 
 - `git submodule update --init` — once in each new checkout and worktree: the tests need `gateway/`.
-- `tests/check` — the gate: pytest, mypy, ruff, the doc tripwires; natively on Fedora 45+ or Ubuntu 26.04, which has no ruff; CI runs it on both, and the two Flatpak lines below (`.github/workflows/ci.yml`, `design/testing.md`).
+- `tests/check` — the gate: pytest, mypy, ruff, the doc tripwires; natively on Fedora 45+ or Ubuntu 26.04, which has no ruff; CI runs it on Fedora, and on Ubuntu the two of the next line (`.github/workflows/ci.yml`, `design/testing.md`).
 - `python3 -m pytest smoke`, `tests/in-flatpak` — the installed Flatpak from outside, and the tests on its libraries, which are older than Fedora's (`design/testing.md`, "The Flatpak").
-- `tests/in-container fedora` or `ubuntu` — the gate in a container with CI's packages, in parts side by side; `--cpus 0.7 --times 5 ubuntu tests/test_window.py -k typing` for a flake.
+- `tests/in-container fedora` or `ubuntu` — the gate in a container, Fedora's with CI's packages, in parts side by side; `--cpus 0.7 --times 5 fedora tests/test_window.py -k typing` for a flake.
 - `python3 -m pytest tests/test_window.py -k typing` — only the tests whose name matches.
 - `tests/testbed type=shop wait="web on tower" shot=/tmp/found.png` — the app on this computer's own folders and code-server, over the real ssh, with pictures of it; `--help` has the steps.
 - Real VMs, Fedora or Ubuntu, come from `vm.sh` of the `libvirt-vms` skill, which is not in this repository: one for each session and task. The skill's `box.sh create NAME` makes one that is a box with two VMs of its own inside (`design/testing.md`).

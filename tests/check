@@ -12,7 +12,7 @@ if command -v ruff >/dev/null; then
     ruff check . bin/horda tests/testbed
     ruff format --check . bin/horda tests/testbed
 else
-    # Ubuntu packages no ruff: CI's Fedora job checks the style. See design/testing.md.
-    echo "tests/check: no ruff here, so no lint and no format check; CI's Fedora job runs them" >&2
+    # Ubuntu packages no ruff: CI, on Fedora, checks the style. See design/testing.md.
+    echo "tests/check: no ruff here, so no lint and no format check; CI, on Fedora, runs them" >&2
 fi
 design/verify_design_tripwires.sh
