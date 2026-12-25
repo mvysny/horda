@@ -10,11 +10,11 @@ from pathlib import Path
 import pytest
 import shiboken6
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
-from PySide6.QtGui import QClipboard, QGuiApplication, QMouseEvent, QWheelEvent
+from PySide6.QtGui import QClipboard, QGuiApplication, QImage, QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QWidget
 
 from horda import themes
-from horda.ui.qterm_view import QTermView
+from horda.ui.qterm_view import VISIBLE, QTermView
 from horda.ui.qtermwidget import LIBRARY, screen_rows
 from horda.ui.window import Window
 from tests.desktop import Desktop, wait_until
@@ -436,6 +436,43 @@ def test_its_program_ends_with_qtermwidget_also_without_a_stop(run):
     assert not view.running
     later = time.monotonic() + 0.6
     wait_until(lambda: time.monotonic() > later)
+
+
+@pytest.mark.parametrize("bold", ["", "\\033[1m"], ids=["regular", "bold"])
+@pytest.mark.parametrize("family", ["Monospace", "DejaVu Sans Mono", "Noto Sans Mono"])
+def test_blocks_have_no_lines_between_them_and_text_ends_with_its_cells(run, family, bold):
+    """At each size: a font is narrower than its cells at some, such as 10 and 12 points, and wider
+    at others."""
+    blocks, text = "█" * 40, "n" * 39 + "l"
+    view = run(f"printf '{bold}\\033[38;2;255;0;0m{blocks}\\n{text}\\033[?25l'; sleep 60")
+    view.resize(1000, 200)
+    view.set_theme(themes.read("dracula"))
+    background = themes.read("dracula").background
+    wait_until(lambda: text in view.text())
+
+    def line_between_blocks() -> int:
+        """How far from the blocks' red, of 255, any pixel between them is."""
+        image, middle = view.grab().toImage(), view.cell_height // 2
+        assert image.devicePixelRatio() == 1
+        colours = [image.pixelColor(x, middle) for x in range(3, 40 * view.cell_width - 1)]
+        return max(max(255 - c.red(), c.green(), c.blue()) for c in colours)
+
+    def text_ends() -> int:
+        image, line = view.grab().toImage(), range(view.cell_height + 2, 2 * view.cell_height)
+        inked = (
+            x for x in reversed(range(image.width())) if any(is_ink(image, x, y) for y in line)
+        )
+        return next(inked, 0)
+
+    def is_ink(image: QImage, x: int, y: int) -> bool:
+        return image.pixelColor(x, y).name() != background
+
+    # qtermwidget draws a moment after it took the text.
+    for size in (9, 10, 11, 12, 13, 14):
+        view.set_font(f"{family} {size}")
+        wait_until(lambda: line_between_blocks() <= VISIBLE, 5, instead=line_between_blocks)
+        end = 1 + 40 * view.cell_width
+        assert end - view.cell_width <= text_ends() <= end + 1, f"at {size} points"
 
 
 def cursor_of(view: QTermView, *colours: str) -> str:

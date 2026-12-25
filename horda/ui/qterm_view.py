@@ -5,6 +5,7 @@ D_qtermwidget)."""
 import fcntl
 import hashlib
 import logging
+import math
 import os
 import struct
 import tempfile
@@ -32,8 +33,11 @@ from PySide6.QtGui import (
     QFontMetricsF,
     QGuiApplication,
     QHideEvent,
+    QImage,
     QKeyEvent,
     QMouseEvent,
+    QPainter,
+    QPaintEvent,
     QWheelEvent,
 )
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
@@ -74,6 +78,76 @@ MARGIN = 1
 
 _REPCHAR = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefgjijklmnopqrstuvwxyz0123456789./+@"
 """What qtermwidget measures a column's width by, `TerminalDisplay::fontChange`'s, typo and all."""
+
+
+VISIBLE = 16
+"""How much darker than the blocks beside it, of 255, a line between them is seen."""
+
+
+def fitted(font: QFont, cell_width: int, pixel_ratio: float) -> QFont:
+    """The font as qtermwidget is to draw it, in cells as wide as it measured them. It hints a font
+    fully, which rounds each glyph's advance to whole pixels, in bold other than in regular in Noto
+    Sans Mono, Fedora's `Monospace`, so that a run of text ends pixels away from its cells for each
+    character; and a glyph narrower than its cell leaves a line between block characters, U+2580 to
+    U+259F, as in Claude Code's mascot (R_qtermwidget). So: hinted in height alone, stretched to
+    fill the cell, and spaced to be as wide as it. Where a glyph's edge is soft, as on a display
+    scaled to 150 % or with subpixels smoothed, it goes up to half a pixel of the screen's further,
+    no more than the lines need, as letters widen too."""
+    fits = QFont(font)
+    fits.setHintingPreference(QFont.HintingPreference.PreferVerticalHinting)
+    advance = _advance(fits)
+    for overlap in (0, 0.25, 0.5):
+        fits.setStretch(math.ceil(100 * (cell_width + overlap / pixel_ratio) / advance))
+        fits.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0)
+        fits.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, cell_width - _advance(fits))
+        bold = QFont(fits)
+        bold.setBold(True)
+        if not any(_shows_lines(drawn, cell_width, pixel_ratio) for drawn in (fits, bold)):
+            break
+    return fits
+
+
+def _advance(font: QFont) -> float:
+    return QFontMetricsF(font).horizontalAdvance(_REPCHAR) / len(_REPCHAR)
+
+
+def _shows_lines(font: QFont, cell_width: int, pixel_ratio: float) -> bool:
+    """Whether a line is seen between block characters in this font, on a display of this scale."""
+    blocks = _Blocks(font, cell_width)
+    image = QImage(
+        math.ceil(blocks.width() * pixel_ratio),
+        math.ceil(blocks.height() * pixel_ratio),
+        QImage.Format.Format_RGB32,
+    )
+    image.setDevicePixelRatio(pixel_ratio)
+    blocks.render(image)
+    middle = image.height() // 2
+    inside = range(
+        math.ceil((MARGIN + 1) * pixel_ratio),
+        math.floor((blocks.width() - MARGIN - 1) * pixel_ratio),
+    )
+    colours = (image.pixelColor(x, middle) for x in inside)
+    return any(min(c.red(), c.green(), c.blue()) < 255 - VISIBLE for c in colours)
+
+
+class _Blocks(QWidget):
+    """A few block characters, white on black, where qtermwidget would draw them; never shown. A
+    widget, as Qt smooths subpixels in no picture that is painted without one (R_qtermwidget)."""
+
+    COUNT = 8
+
+    def __init__(self, font: QFont, cell_width: int) -> None:
+        super().__init__()
+        self._font = font
+        self.resize(2 * MARGIN + self.COUNT * cell_width, QFontMetrics(font).height())
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), Qt.GlobalColor.black)
+        painter.setFont(self._font)
+        painter.setPen(Qt.GlobalColor.white)
+        painter.drawText(MARGIN, QFontMetrics(self._font).ascent(), "█" * self.COUNT)
+        painter.end()
 
 
 def own_key(event: QKeyEvent, extended_keys: bool) -> bytes | None:
@@ -208,6 +282,10 @@ class QTermView(QWidget):
         self._theme = themes.read(themes.DEFAULT)
         self._font = qt_font(FALLBACK_FONT)
         self._scale = 1.0
+        self._cell = (1, 1)
+        """A cell's width and height, as qtermwidget measured them, see `_apply_font`."""
+        self._pixel_ratio = 1.0
+        """The display's scale that the font was made to fit the cells at."""
         self._wheel_clicks = WheelClicks()
         self._passing = False
         """An event on its way to qtermwidget, which it takes as it is: a wheel's click, or the
@@ -282,14 +360,13 @@ class QTermView(QWidget):
     @property
     def cell_height(self) -> int:
         """A line's height in pixels, as qtermwidget measures its font."""
-        return QFontMetrics(self._display.font()).height()
+        return self._cell[1]
 
     @property
     def cell_width(self) -> float:
         """A column's width in pixels, as qtermwidget measures its font: the mean advance of the
         letters, digits and marks of its `REPCHAR`, rounded."""
-        advance = QFontMetrics(self._display.font()).horizontalAdvance(_REPCHAR)
-        return round(advance / len(_REPCHAR))
+        return self._cell[0]
 
     @property
     def screen_size(self) -> tuple[int, int]:
@@ -395,9 +472,15 @@ class QTermView(QWidget):
         held, gets Alt as well, with which qtermwidget selects a rectangle, and its release ends
         that, see `_end_rectangle`; qtermwidget's own Ctrl alone would copy the lines as one
         (R_qtermwidget). A key, a press, the focus gone or a resize closes the popup; the key
-        Escape does nothing else. The pointer is TerminalView's, see `_point`."""
+        Escape does nothing else. The pointer is TerminalView's, see `_point`. On a display of
+        another scale, the font is made to fit again."""
         if self._passing:
             return False
+        if (
+            event.type() in (QEvent.Type.DevicePixelRatioChange, QEvent.Type.Show)
+            and self._display.devicePixelRatioF() != self._pixel_ratio
+        ):
+            self._apply_font()
         kind = event.type()
         self._watch_pointer(event)
         closing = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
@@ -531,7 +614,15 @@ class QTermView(QWidget):
         return font
 
     def _apply_font(self) -> None:
+        """qtermwidget measures its cells by the font that `set_font` gives it, and draws with its
+        display's, which is then made to fit them, see `fitted`."""
         self._native.set_font(self._scaled())
+        measured = self._display.font()
+        metrics = QFontMetrics(measured)
+        width = round(metrics.horizontalAdvance(_REPCHAR) / len(_REPCHAR))
+        self._cell = max(width, 1), metrics.height()
+        self._pixel_ratio = self._display.devicePixelRatioF()
+        self._display.setFont(fitted(measured, self._cell[0], self._pixel_ratio))
 
     def _size(self) -> tuple[int, int]:
         """Columns and lines, as qtermwidget gave its pty."""
