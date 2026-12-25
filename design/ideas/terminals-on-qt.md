@@ -9,7 +9,12 @@ in both drawings, which a switch in the preferences changes; delete what works, 
 the last:
 
 - A long Claude Code chat: it scrolls back and draws nothing wrong.
-- Dead keys, such as ´ and then e for é, and an input method, such as IBus's for Japanese.
+- An input method that composes whole words, such as IBus's for Japanese. Dead keys work in both.
 - A display scaled up, such as to 150 %: sharp text, no gaps between the lines or cells.
 - The preferences' Terminal tab with a font whose family the list doesn't have, as GNOME's
   `Monospace`.
+
+To build, or not: `TerminalView` doesn't show what is being composed, the ´ before its e, where
+qtermwidget draws it at the cursor. Its `inputMethodEvent` takes the `commitString` alone and drops
+the `preeditString`. With a dead key that is a missing hint; an input method's word would be typed
+unseen.
