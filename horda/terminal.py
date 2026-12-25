@@ -290,10 +290,14 @@ MOST_KEY_BYTES, MOST_APP_BYTES = 16, 32
 MOST_MESSAGE_BYTES, MOST_DECODED_BYTES = 2732, 2048
 """How long a message may be, in base64 and decoded."""
 
-_STATUS = re.compile(rb"\x1b\]7501;([^\x07\x1b]*)(?:\x07|\x1b\\)|\x1b\[c")
+_STATUS = re.compile(rb"\x1b\]7501;([^\x07\x1b]*)(?:\x07|\x1b\\)|\x1b\[c|\x1b\[>q\x1b\[[0-9;]*H")
 """A report, `OSC 7501 ; … ST`, or the question whether the terminal knows them, `OSC 7501 ; ?`;
-or tmux's question what the terminal is, `CSI c`, the last that it asks as it attaches."""
-_UNFINISHED_STATUS = re.compile(rb"\x1b(?:\](?:7(?:5(?:0(?:1(?:;[^\x07\x1b]*\x1b?)?)?)?)?)?|\[)?")
+or what tmux prints as it attaches only after that question, if it asks it: `CSI c`, or for 3.2 and
+3.3, which ask no `CSI c`, the cursor's place right after XTVERSION (R_tmux_escape)."""
+_UNFINISHED_STATUS = re.compile(
+    rb"\x1b(?:\](?:7(?:5(?:0(?:1(?:;[^\x07\x1b]*\x1b?)?)?)?)?)?"
+    rb"|\[(?:>(?:q(?:\x1b(?:\[[0-9;]*)?)?)?)?)?"
+)
 """What a piece of output may end in before the end of one of _STATUS."""
 _KEY = re.compile(r"[a-z]+")
 _VALUE = re.compile(r"[A-Za-z0-9_.,+/=-]*")
@@ -373,9 +377,9 @@ class StatusReader:
 
     tmux asks whether the terminal knows OSC 7501 as it attaches, and tells nothing until
     answered: `answer` gets ANSWER, to send it. `on_status` gets the status once it changed, a
-    Status, or None once there is none. `on_outdated` is called once tmux asked what the terminal
-    is, `CSI c`, the last of the questions that it asks as it attaches, without asking about OSC
-    7501 before: a tmux before 3.9, which passes on nothing. Once a connection, see `restart`.
+    Status, or None once there is none. `on_outdated` is called once tmux printed what comes only
+    after that question, see _STATUS, without asking it: a tmux before 3.9, which passes on
+    nothing. Once a connection, see `restart`.
     """
 
     def __init__(
@@ -389,7 +393,7 @@ class StatusReader:
         self._on_outdated = on_outdated
         self._held = b""
         self._asked: bool | None = None
-        """Whether tmux asked about OSC 7501 before `CSI c`; None until either came."""
+        """Whether tmux asked about OSC 7501 before what follows it; None until either came."""
         self.status: Status | None = None
         """What the program said last, as `on_status` got it."""
 
@@ -400,7 +404,7 @@ class StatusReader:
         end = 0
         for match in _STATUS.finditer(text):
             end, body = match.end(), match.group(1)
-            if body is None:  # CSI c
+            if body is None:  # what follows the question
                 if self._asked is None:
                     self._asked = False
                     self._on_outdated()
@@ -409,7 +413,7 @@ class StatusReader:
                 self._answer(ANSWER)
             else:
                 self._report(body)
-        for at in sorted({text.rfind(b"\x1b]", end), text.rfind(b"\x1b", end)}):
+        for at in sorted({text.rfind(start, end) for start in (b"\x1b]", b"\x1b[>q", b"\x1b")}):
             if at >= 0 and _UNFINISHED_STATUS.fullmatch(text, at):
                 if len(text) - at <= MOST_STATUS_BYTES:
                     self._held = text[at:]
@@ -441,13 +445,8 @@ class StatusReader:
             self._on_status(status)
 
 
-_FIRST_QUESTION = re.compile(rb"\x1b\[>?c")
-"""What the terminal is, DA or DA2: tmux asks one as it attaches, before it shows a pane."""
-_ASKS_VERSION = re.compile(rb"(?:\x1b\[c)?\x1b\[>c\x1b\[>q")
-"""How tmux's questions start from 3.2 on, the first that reads extended keys: XTVERSION, `CSI > q`,
-right after DA2 (R_tmux_escape)."""
-_MOST_ASKED = len(b"\x1b[c\x1b[>c\x1b[>q")
-"""The bytes from the first question on that tell whether _ASKS_VERSION matches."""
+_ASKS_VERSION = b"\x1b[>q"
+"""XTVERSION, which tmux asks as it attaches, from 3.2 on, the first that reads extended keys."""
 
 
 class Program:
@@ -478,11 +477,10 @@ class Program:
         """Columns, lines, and the width and height in pixels, as the pty gets them."""
         self._paused = False
         self.extended_keys = False
-        """Whether the program reads a key as `CSI 27 ; 1 u`, Escape: whether it is a tmux whose
-        questions start with _ASKS_VERSION. See horda.ui.terminal_input.key_bytes."""
-        self._asked: bytes | None = b""
-        """What it printed last, in which its first questions may be; None once they told. What
-        comes later doesn't count: a program in a pane may ask the same through tmux."""
+        """Whether the program reads a key as `CSI 27 ; 1 u`, Escape: whether it is a tmux that
+        asked _ASKS_VERSION. See horda.ui.terminal_input.key_bytes."""
+        self._end = b""
+        """The last bytes that it printed, in which that question may have started."""
 
     @property
     def running(self) -> bool:
@@ -506,7 +504,7 @@ class Program:
         """Runs `argv`, found on the PATH, in the pty that holds the keys typed ahead, or in a new
         one. Raises OSError if it can't."""
         assert self._pid is None
-        self.extended_keys, self._asked = False, b""
+        self.extended_keys, self._end = False, b""
         if self._pty is None:
             self._pty = _Pty(self._size, self._readable, self._on_dropped)
             self._pty.pause(self._paused)
@@ -560,21 +558,12 @@ class Program:
             return False
         data = self._pty.read()
         if data:
-            if self._asked is not None:
-                self._read_questions(self._asked + data)
+            if not self.extended_keys:
+                printed = self._end + data
+                self.extended_keys = _ASKS_VERSION in printed
+                self._end = printed[1 - len(_ASKS_VERSION) :]
             self._on_output(data)
         return data is not None
-
-    def _read_questions(self, printed: bytes) -> None:
-        """Sets `extended_keys` by the first questions in `printed`, or keeps what may be of them
-        for the next piece."""
-        first = _FIRST_QUESTION.search(printed)
-        if first is None:
-            self._asked = printed[-3:]  # one byte less than the longest first question
-            return
-        asked = printed[first.start() :]
-        self.extended_keys = _ASKS_VERSION.match(asked) is not None
-        self._asked = None if self.extended_keys or len(asked) >= _MOST_ASKED else asked
 
     def _ended(self, pid: int, status: int, pty: "_Pty") -> None:
         if pty is not self._pty or pid != self._pid:
