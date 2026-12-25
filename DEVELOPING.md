@@ -32,9 +32,8 @@ tests/check
 ```
 
 `tests/check` runs the tests, the type checker, the linter and the doc checks; CI runs the same, on
-Fedora and on Ubuntu. Ubuntu has no ruff, so there it skips the linter, which CI's Fedora runs. The
-tests need no VM, no `virsh` and no screen: they open the real window on a headless GNOME compositor
-and press real keys. Some log in with the real ssh, to an sshd that they start for themselves, with
+Fedora. Ubuntu has no ruff, so there it skips the linter. The tests need no VM, no `virsh` and no
+screen: they open the real window on a headless GNOME compositor and press real keys. Some log in with the real ssh, to an sshd that they start for themselves, with
 keys of its own; it listens on this computer only. They leave your own tmux alone: their servers
 have folders of their own.
 
@@ -112,4 +111,13 @@ flatpak install --user build/horda.flatpak
 ```
 
 It packs the checkout as it is, uncommitted changes too, and takes the newest Chromium that Flathub
-has. [RELEASING.md](RELEASING.md) has the steps of a release.
+has. To test what you installed, with the packages of the tests from above:
+
+```
+python3 -m pytest smoke
+tests/in-flatpak
+```
+
+The first starts the Flatpak and presses keys in it, in a home folder of its own, so your own Horda is
+left alone. The second runs the tests of `tests/` on the Flatpak's Python and Qt, which are older than
+Fedora's. CI does both. [RELEASING.md](RELEASING.md) has the steps of a release.

@@ -1,0 +1,106 @@
+#!/bin/bash
+# Runs the tests of this checkout on the libraries of the Flatpak, as installed for this user: its
+# Python, Qt, page engine, qtermwidget and Python packages. Horda's own code is the checkout's, so
+# after a change to it nothing has to be built again. `smoke` tests the package itself. See "On the
+# Flatpak's libraries" in design/testing.md.
+#
+# Usage: tests/in-flatpak [PYTEST-ARGS...]
+#   With no arguments for pytest, all the tests, in parts side by side, one for every two cores:
+#   with more, tests fail that wait for the keyboard.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+id=io.github.mvysny.Horda
+mkdir -p build
+work=$(mktemp -d "$PWD/build/in-flatpak.XXXXXX")  # beside Flatpak's files as a rule, to link to them
+trap 'rm -rf "$work"' EXIT
+
+# The runtime's /usr with the programs added that the tests need and it lacks, at the paths where any
+# Linux has them, so that the tests need to know nothing of this. Never write into a file here: it is
+# a link to Flatpak's own.
+runtime=$(flatpak info --user --show-location "$(flatpak info --user --show-runtime "$id")")/files
+usr=$work/usr
+cp -al "$runtime" "$usr" 2>/dev/null || { rm -rf "$usr"; cp -a --reflink=auto "$runtime" "$usr"; }
+# Flatpak mounts the runtime's extensions, such as the GPU's drivers, over folders that are empty in
+# the runtime, and does so in the runtime itself, which is then below /run/parent.
+(cd "$usr" && find . -type d -empty -printf '%P\n') | while read -r folder; do
+    rmdir "$usr/$folder"
+    ln -s "/run/parent/usr/$folder" "$usr/$folder"
+done
+
+# This computer's programs, each with this computer's own loader and libraries.
+host=/run/host
+loader=$(readlink -f /lib64/ld-linux-x86-64.so.2)
+lib=$(dirname "$loader")
+mutter=$(echo "$lib"/mutter-*)
+add() { # PROGRAM PATH-BELOW-USR [ENVIRONMENT [ARGUMENTS]]
+    [ -e "$1" ] || { echo "tests/in-flatpak: the tests need ${1:-$2}" >&2; exit 1; }
+    mkdir -p "$(dirname "$usr/$2")"
+    rm -f "$usr/$2"
+    # By its own name, as tmux shows it, and git goes by it.
+    cat >"$usr/$2" <<END
+#!/bin/bash
+${3:+export $3}
+exec -a "\$0" $host$loader --argv0 "\$0" --library-path $host$lib:$host$mutter $host$(readlink -f "$1") ${4-} "\$@"
+END
+    chmod 755 "$usr/$2"
+}
+for tool in git tmux fish dbus-daemon sshd; do
+    add "$(PATH=/usr/bin:/usr/sbin command -v $tool)" bin/$tool
+done
+add /usr/bin/git bin/git-upload-pack  # which a clone runs
+for tool in /usr/libexec/openssh/* /usr/lib/openssh/*; do
+    case $tool in */sftp-server|*/sshd-session|*/sshd-auth) add "$tool" "${tool#/usr/}" ;; esac
+done
+share=$host/usr/share
+add /usr/bin/mutter bin/mutter "GSETTINGS_SCHEMA_DIR=$share/glib-2.0/schemas XDG_DATA_DIRS=$share \
+__EGL_VENDOR_LIBRARY_DIRS=$share/glvnd/egl_vendor.d \
+GBM_BACKENDS_PATH=$host$lib/gbm LIBGL_DRIVERS_PATH=$host$lib/dri" \
+    "--mutter-plugin=$host$mutter/plugins/libdefault.so"
+
+# pytest is Python alone, so this computer's runs on the Flatpak's Python.
+mkdir "$work/python"
+python3 - "$work/python" <<'END'
+import importlib.util, shutil, sys
+from pathlib import Path
+
+for name in ("pytest", "_pytest", "py", "pluggy", "iniconfig", "packaging", "pygments"):
+    found = importlib.util.find_spec(name)
+    if found is None:
+        continue  # not every version needs all
+    source = Path(found.origin)
+    if source.name == "__init__.py":
+        shutil.copytree(source.parent, Path(sys.argv[1], name), ignore=shutil.ignore_patterns("__pycache__"))
+    else:
+        shutil.copy(source, sys.argv[1])
+END
+
+# Horda is to take itself for the checkout that it is: its tests of what is else in a Flatpak say so
+# themselves. A page's sandbox is made by Flatpak's portal, which the tests' own D-Bus doesn't have.
+# The one test left out needs PyGObject, which the Flatpak lacks.
+pytest() {
+    flatpak run --user --usr-path="$usr" --filesystem=host-os --filesystem="$PWD" --cwd="$PWD" \
+        --env=LD_LIBRARY_PATH=/app/lib:/usr/lib/x86_64-linux-gnu/GL/default/lib \
+        --env=PYTHONPATH="$work/python" --env=PYTHONDONTWRITEBYTECODE=1 \
+        --env=QTWEBENGINE_DISABLE_SANDBOX=1 --command=env "$id" -u FLATPAK_ID \
+        python3 -m pytest -q -p no:cacheprovider --ignore=tests/test_desktop_entry.py "$@"
+}
+
+if [ $# -gt 0 ]; then
+    pytest "$@"
+    exit
+fi
+pytest --collect-only 2>/dev/null | grep :: >"$work/all"
+parts=$((($(nproc) + 1) / 2))
+running=()
+for ((part = 0; part < parts; part++)); do
+    awk "NR % $parts == $part" "$work/all" >"$work/part-$part"
+    pytest "@$work/part-$part" >"$work/log-$part" 2>&1 &
+    running+=($!)
+done
+failed=0
+for ((part = 0; part < parts; part++)); do
+    wait "${running[$part]}" || failed=1
+    cat "$work/log-$part"
+done
+[ $failed = 0 ] && echo "green on the Flatpak" || echo "NOT green on the Flatpak"
+exit $failed

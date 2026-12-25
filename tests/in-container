@@ -1,8 +1,8 @@
 #!/bin/bash
-# Runs the gate, or some tests, in a container with exactly the packages of CI's job, on a copy of
-# this checkout, uncommitted changes and all; see "In a container of CI's Fedora" in
-# design/testing.md. The first run for a system builds its image, from ci.yml's own list, and so
-# does a run after that list changed.
+# Runs the gate, or some tests, in a container of Fedora with exactly the packages of CI's job, or in
+# one of Ubuntu, which CI has no such job for, on a copy of this checkout, uncommitted changes and
+# all; see "In a container of CI's Fedora" in design/testing.md. The first run for a system builds
+# its image, Fedora's from ci.yml's own list, and so does a run after its list changed.
 #
 # Usage: tests/in-container [--cpus N] [--times N] fedora|ubuntu [PYTEST-ARGS...]
 #   With no arguments for pytest, the whole gate: the tests in three parts side by side, 2 CPUs
@@ -21,8 +21,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 case "${1-}" in
-    fedora) job=check base=registry.fedoraproject.org/fedora:45 ;;
-    ubuntu) job=check-ubuntu base=docker.io/library/ubuntu:26.04 ;;
+    fedora) base=registry.fedoraproject.org/fedora:45 ;;
+    ubuntu) base=docker.io/library/ubuntu:26.04 ;;
     *) usage ;;
 esac
 system=$1; shift
@@ -30,11 +30,23 @@ cd "$(dirname "$0")/.."
 [ -e gateway/horda-gateway ] || { echo "gateway/ is empty: git submodule update --init" >&2; exit 1; }
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 
-# The job's first step that installs packages, as the image's one layer.
-install=$(python3 -c '
-import sys, yaml
-steps = yaml.safe_load(open(".github/workflows/ci.yml"))["jobs"][sys.argv[1]]["steps"]
-print(next(step["run"] for step in steps if "install" in step.get("run", "")).strip())' "$job")
+# What installs the packages, as the image's one layer.
+if [ "$system" = fedora ]; then
+    # The first step of CI's job that does.
+    install=$(python3 -c '
+import yaml
+steps = yaml.safe_load(open(".github/workflows/ci.yml"))["jobs"]["check"]["steps"]
+print(next(step["run"] for step in steps if "install" in step.get("run", "")).strip())')
+else
+    # Qt draws Adwaita's icons, SVG files, with its SVG plugins, which apt brings only as a
+    # recommendation. fonts-ubuntu is a second monospace font, which a test picks in the place of
+    # the first.
+    install="apt-get update && apt-get install -y --no-install-recommends \
+python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml libqtermwidget6-2 \
+python3-jeepney openssh-client fzf openssh-server python3-pytest mypy mutter dbus-daemon \
+ca-certificates curl git findutils diffutils fish procps tmux fonts-dejavu-mono adwaita-icon-theme \
+qt6-svg-plugins fonts-ubuntu"
+fi
 image=localhost/horda-$system:$(printf '%s' "$base $install" | sha256sum | cut -c1-12)
 if ! podman image exists "$image"; then
     printf 'FROM %s\nENV LANG=C.UTF-8 DEBIAN_FRONTEND=noninteractive\nRUN %s\n' "$base" "$install" >"$work/Containerfile"

@@ -14,12 +14,13 @@ by its heading.
 - **On the developer's own computer, Fedora Workstation 45 or later, or Ubuntu 26.04;** any other
   is unsupported. `DEVELOPING.md` has the packages of each. The owner's call, 2026-12-17.
 - **Ubuntu packages no ruff:** there `tests/check` skips the lint and the format check, and says so;
-  CI's Fedora job runs them.
+  CI, on Fedora, runs them.
 - **The versions differ from CI's:** Ubuntu 26.04 has Qt 6.10, Fedora 45 Qt 6.12, and older mypy,
-  mutter, tmux and pytest. What passes here may fail there, and the other way. The owner
-  accepts that: CI runs the gate on Fedora and on Ubuntu, each from its own packages. Found so far:
-  Qt 6.10's `QToolButton` waits while its menu is open, also when a key opened it, which hung a test
-  (`R_qt_menus`, `rows.MenuButton`).
+  mutter, tmux and pytest. What passes here may fail there, and the other way. The owner accepts
+  that. Until 2026-12-25 CI ran the gate with Ubuntu's packages too; now it runs the tests with the
+  Flatpak's, see "The Flatpak", so what breaks with Ubuntu's alone shows only to who develops there.
+  Found so far: Qt 6.10's `QToolButton` waits while its menu is open, also when a key opened it, which
+  hung a test (`R_qt_menus`, `rows.MenuButton`).
 - **Natively, the tests share the computer with its user:** see the next section before running
   them on a computer that someone works on.
 - **Natively, a login bash that a test starts reads this computer's `/etc/profile`,** and its
@@ -79,11 +80,11 @@ Gateway has a repository and a gate of its own, so Horda's tests may assume that
 
 ## In a container of CI's Fedora
 
-`tests/in-container fedora` runs the gate in podman with CI's exact packages, and `ubuntu` its other
-job's; with arguments for pytest, only those tests, with less CPU or many times if asked, as for a
-flake. What it does so, and why:
+`tests/in-container fedora` runs the gate in podman with CI's exact packages, and `ubuntu` with
+Ubuntu's, from a list of its own; with arguments for pytest, only those tests, with less CPU or many
+times if asked, as for a flake. What it does so, and why:
 
-- **The image is made from ci.yml's own list,** and anew once that changes: an image grown by
+- **Fedora's image is made from ci.yml's own list,** and anew once that changes: an image grown by
   layering keeps what ci.yml dropped. On 2026-12-16 a container that still had the monospace fonts
   passed three terminal tests that CI, without them, failed. Programs for trying the terminals
   against, such as lazygit or vim, go into an image of their own on top, not into the gate's.
@@ -99,6 +100,54 @@ flake. What it does so, and why:
   `--security-opt label=disable`: `:z` would relabel the checkout.
 - MESA's warnings about EGL and Zink are noise: the container has no GPU, and Chromium draws
   without one.
+
+## The Flatpak
+
+Users have the Flatpak, with a Python and a Qt that are neither Fedora's nor Ubuntu's, so CI's
+`check-flatpak` builds it, installs it and tests it in two ways. Both take the Flatpak that is installed
+for the user, or in `FLATPAK_USER_DIR`, which keeps a trial apart from one's own. On 2026-12-25:
+
+| | Python | PySide and Qt |
+|---|---|---|
+| The Flatpak, every user's | 3.13 | 6.11.3 |
+| Fedora 45, the developers' and CI's `check` | 3.15 | 6.12.1 |
+
+A call that came with Qt 6.12, or with Python 3.14, passes on Fedora and breaks at the user, so the smoke
+tests alone wouldn't do: they go through too little of Horda. `check` stays, as the developers run the
+checkout, and mypy and ruff aren't in the Flatpak. The suite on the Flatpak runs on one distribution
+alone, as every library of Horda's is in the Flatpak. What does differ between them, the kernel, AppArmor
+or SELinux, is the smoke tests' to meet: on Ubuntu in CI, whose runner is a real one, and on Fedora at
+each release (`RELEASING.md`). A container has the runner's kernel, whatever is in it.
+
+**Packing `horda.flatpak` takes 5 minutes, longer than the build,** so CI leaves it out (`./build.sh
+--unpacked`), and that file is tested only at a release. The SDK, 5.8 GB on the disk, takes under a minute
+and a half from Flathub, so GitHub's cache keeps only what was compiled, 400 MB, which saves some two.
+
+**`python3 -m pytest smoke`: the package,** started as a user does, in its own sandbox. The tests can't
+look into its window, so they press keys and look at what arrives: code-server is asked for its page, the
+VM's shell writes a file, Files copies it to `~/Downloads`, and `/proc` says what the page's process is
+kept from. Each break tried on 2026-12-25 failed it with a message that names it: no `~/Downloads`, no
+network, no `QTWEBENGINEPROCESS_PATH`, a page without its sandbox.
+
+- **Its ssh is the Flatpak's own, which nothing can stand in for,** and it logs in as `horda`. The box's
+  sshd runs as whoever runs the tests and can log in nobody else, so it sees an `/etc/passwd` in which
+  `horda` is that user too, by bwrap, with no root (`tests/sshd.py`).
+- **Flatpak's portal, which makes the page's sandbox, is started by hand:** the tests' D-Bus can start
+  nothing.
+- **What it can't show:** the GPU, notifications, links through the desktop's portal, a wake.
+
+**`tests/in-flatpak`: the tests of `tests/` on the Flatpak's libraries,** with the checkout's Horda, so a
+change needs no new build. The tests are the same; the script gives them a `/usr` like the runtime's, with
+this computer's mutter, tmux, sshd and so on added. What differs there:
+
+- **The page's sandbox is off,** as in the container.
+- **`FLATPAK_ID` is unset,** so Horda takes itself for the checkout.
+- **`test_desktop_entry.py` is left out:** it needs PyGObject.
+- **`/sys` is an ordinary folder,** and only those below it are sysfs.
+- **A menu may be a pixel to the right** of where Horda asked for it: Qt 6.11.3's, not 6.10's or 6.12's.
+- **No more than one part for every two cores:** on GitHub's four, two parts were green 5 times in 6,
+  three 1 in 5, four not once (2026-12-25). What failed was the keyboard not coming back after a menu,
+  see "Flakes".
 
 ## Seeing a new test fail
 

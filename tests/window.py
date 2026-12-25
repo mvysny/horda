@@ -374,10 +374,12 @@ def preferences_closed(window: Window) -> None:
 
 
 def menu_points_at(window: Window, title: str) -> bool:
-    """Whether Alt+T's menu is right under the tab that says this."""
+    """Whether Alt+T's menu is right under the tab that says this, to a pixel: with the Flatpak's Qt
+    6.11.3, it shows one further to the right than Horda asked for, and not with 6.10 or 6.12."""
     shown = next(w for w in widgets(window) if isinstance(w, ActionMenu))
     under = tab(window, title)
-    return shown.pos() == under.mapToGlobal(QPoint(0, under.height()))
+    off = shown.pos() - under.mapToGlobal(QPoint(0, under.height()))
+    return off.manhattanLength() <= 1
 
 
 def dots(window: Window) -> dict[str, str | None]:
