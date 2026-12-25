@@ -589,6 +589,9 @@ page. A memory bug in qtermwidget's parser would let a VM run code on the host, 
 leans on code that fewer people use and test than VTE. Horda's own drawing, pyte's, Python all
 through, is the switch in the preferences for whoever would rather not.
 
+A theme's selection colours show only in Horda's own drawing, and its cursor's not in Ubuntu 26.04's
+qtermwidget, as qtermwidget takes none there (`R_qtermwidget`).
+
 Why Horda's own stays: for when qtermwidget isn't installed, doesn't load, or draws something
 wrong; the preferences say why it isn't there, and a toast once a run when it should have drawn a
 terminal. The tests of the terminals' cells and pixels are written for Horda's own.

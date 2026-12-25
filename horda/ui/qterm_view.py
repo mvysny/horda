@@ -132,6 +132,13 @@ def colour_scheme(theme: Theme) -> Path:
     return path
 
 
+def cursor_colour(theme: Theme) -> bytes:
+    """What gives qtermwidget the theme's cursor colour, which a Konsole colour scheme can't:
+    OSC 12. Without a colour, for a theme that names none, the cursor has that of the text again,
+    as in TerminalView. qtermwidget 2.3.0 takes no notice (R_qtermwidget)."""
+    return b"\x1b]12;%s\x07" % (theme.cursor or "").encode()
+
+
 class QTermView(QWidget):
     """A program in a terminal that qtermwidget draws: what TerminalView is, to TerminalTab, but
     for the screen's cells, which qtermwidget keeps.
@@ -319,7 +326,7 @@ class QTermView(QWidget):
     def reset(self) -> None:
         """See Terminal.reset."""
         self._window_ops = WindowOpsFilter()  # what the lost connection cut off never went on
-        self._draw(RESET, line=False)
+        self._draw(RESET + cursor_colour(self._theme), line=False)
         self._titles = TitleReader()
         self._set_title("")
         self._statuses.restart()
@@ -344,6 +351,10 @@ class QTermView(QWidget):
             logging.getLogger(__name__).warning(
                 "the colours of %s stay as they were: %s", theme.id, e
             )
+            return
+        # Past the filter: a sequence of the VM's that a piece cut in two waits in it, whole.
+        self._unsent += cursor_colour(theme)
+        self._flush()
 
     def set_font(self, description: str) -> None:
         """As Pango describes it, such as `DejaVu Sans Mono 11`."""

@@ -32,6 +32,7 @@ from tests.window import (
     cell_size,
     click,
     close,
+    drawing,
     fetch,
     focus,
     from_menu,
@@ -64,6 +65,13 @@ from tests.window import (
     toasts,
     widgets,
 )
+
+in_both_drawings = pytest.mark.parametrize(
+    "qtermwidget", [False, True], ids=["hordas-own", "qtermwidget"]
+)
+"""For what a terminal does that depends on the widget that draws it, see D_qtermwidget: Horda's own
+and qtermwidget's. The other tests here run in Horda's own alone, and test_qterm_view.py has those
+that only qtermwidget's needs."""
 
 
 def open_shop(window: Window, desktop: Desktop) -> None:
@@ -167,12 +175,15 @@ def test_a_terminal_from_a_terminal_starts_where_its_shell_is(
     assert shown_tooltip(window) == "web on tower · ~/work/shop"
 
 
-def test_what_is_typed_before_ssh_runs_reaches_the_shell(boxes, open_window, desktop, code_server):
+@in_both_drawings
+def test_what_is_typed_before_ssh_runs_reaches_the_shell(
+    boxes, open_window, desktop, code_server, qtermwidget
+):
     """Right after Alt+T and then T, while ssh connects, which it takes a second for here: a
     terminal without a pty would drop the keys."""
     vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     (vm / "slow").touch()
     new_terminal(window, desktop)
@@ -180,11 +191,14 @@ def test_what_is_typed_before_ssh_runs_reaches_the_shell(boxes, open_window, des
     wait_until(lambda: "\nahead\n" in terminal(window), 10)
 
 
-def test_what_is_typed_while_it_connects_again_never_runs(boxes, open_window, desktop, code_server):
+@in_both_drawings
+def test_what_is_typed_while_it_connects_again_never_runs(
+    boxes, open_window, desktop, code_server, qtermwidget
+):
     """Once connected, it would run long after it was typed, and after what the banner said."""
     vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     (vm / "refuses-login").touch()
     new_terminal(window, desktop)
@@ -423,10 +437,13 @@ def test_a_tab_that_waits_for_its_vm_closes_at_once(boxes, open_window, desktop)
     assert not toasts(window)
 
 
-def test_says_when_ssh_fails_and_connects_again(boxes, open_window, desktop, code_server):
+@in_both_drawings
+def test_says_when_ssh_fails_and_connects_again(
+    boxes, open_window, desktop, code_server, qtermwidget
+):
     vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     (vm / "refuses-login").touch()
     new_terminal(window, desktop)
@@ -447,12 +464,13 @@ def cut(boxes: Boxes, vm: Path) -> None:
         boxes.tmux_in(vm, "detach-client", "-t", client)
 
 
+@in_both_drawings
 def test_a_lost_connection_comes_back_to_the_session_as_it_was(
-    boxes, open_window, desktop, code_server
+    boxes, open_window, desktop, code_server, qtermwidget
 ):
     vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
@@ -468,10 +486,11 @@ def test_a_lost_connection_comes_back_to_the_session_as_it_was(
     assert "The connection to web on tower ended." not in labels(window)
 
 
-def test_keeps_trying_until_it_connects(boxes, open_window, desktop, code_server):
+@in_both_drawings
+def test_keeps_trying_until_it_connects(boxes, open_window, desktop, code_server, qtermwidget):
     vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
@@ -485,10 +504,11 @@ def test_keeps_trying_until_it_connects(boxes, open_window, desktop, code_server
     wait_until(lambda: prompted(window) and "Connecting again" not in labels(window), 10)
 
 
-def test_connects_again_on_waking_up(boxes, open_window, desktop, code_server):
+@in_both_drawings
+def test_connects_again_on_waking_up(boxes, open_window, desktop, code_server, qtermwidget):
     vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
@@ -501,10 +521,11 @@ def test_connects_again_on_waking_up(boxes, open_window, desktop, code_server):
     assert (vm / "shell").read_text() == shell
 
 
-def test_says_when_detached(boxes, open_window, desktop, code_server):
+@in_both_drawings
+def test_says_when_detached(boxes, open_window, desktop, code_server, qtermwidget):
     vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
@@ -517,10 +538,11 @@ def test_says_when_detached(boxes, open_window, desktop, code_server):
     wait_until(lambda: prompted(window) and "Detached" not in labels(window))
 
 
-def test_says_when_the_session_is_gone(boxes, open_window, desktop, code_server):
+@in_both_drawings
+def test_says_when_the_session_is_gone(boxes, open_window, desktop, code_server, qtermwidget):
     vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
@@ -688,12 +710,13 @@ def test_closing_horda_leaves_the_session(boxes, open_window, desktop, code_serv
     assert boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip() == session
 
 
+@in_both_drawings
 def test_a_touchpad_scrolls_back_about_as_far_as_the_fingers_moved(
-    boxes, open_window, desktop, code_server
+    boxes, open_window, desktop, code_server, qtermwidget
 ):
     vm = boxes.vm("tower", "web", "work/shop")
     code_server(vm)
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
@@ -747,13 +770,14 @@ print("got", repr(got.decode()))
 """
 
 
+@in_both_drawings
 def test_shift_page_up_scrolls_back_unless_the_program_has_a_screen_of_its_own(
-    boxes, open_window, desktop, code_server
+    boxes, open_window, desktop, code_server, qtermwidget
 ):
     vm = boxes.vm("tower", "web", "work/shop")
     (vm / "home/keys.py").write_text(KEYS_PROGRAM)
     code_server(vm)
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
@@ -909,13 +933,14 @@ def test_code_server_does_not_come_back_beside_the_tab_that_is_there(
     assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
 
 
+@in_both_drawings
 def test_a_terminal_whose_group_moves_keeps_its_connection(
-    boxes, open_window, desktop, code_server
+    boxes, open_window, desktop, code_server, qtermwidget
 ):
     """As another group comes before it: here a project's before the VM's own."""
     vm = boxes.vm("tower", "web", "work/shop", "work/api")
     code_server(vm)
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     desktop.press("Alt+Home")
     wait_until(lambda: rows(window).get("web") == "Running · 3 folders")
@@ -1248,16 +1273,17 @@ def test_a_link_that_a_program_set_spells_its_address_out_before_it_opens(
     wait_until(lambda: pointer(shell) == HAND)
 
 
+@in_both_drawings
 def test_keys_that_move_the_focus_elsewhere_stay_in_the_terminal(
-    boxes, open_window, desktop, code_server
+    boxes, open_window, desktop, code_server, qtermwidget
 ):
     code_server(boxes.vm("tower", "web", "work/shop"))
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
-    shell = focus()
-    assert isinstance(shell, TerminalView)
+    shell = drawing(shown(window))
+    assert focus() is shell
     # And Ctrl+C for whatever bash made of them.
     press_slowly(desktop, "Tab", "Shift+Tab", "Ctrl+Tab", "Ctrl+Shift+Tab", "Ctrl+c")
     wait_until(lambda: "^C" in terminal(window) and prompted(window))
@@ -1266,9 +1292,10 @@ def test_keys_that_move_the_focus_elsewhere_stay_in_the_terminal(
     assert focus() is shell
 
 
-def test_a_terminal_zooms_with_the_pages(boxes, open_window, desktop, code_server):
+@in_both_drawings
+def test_a_terminal_zooms_with_the_pages(boxes, open_window, desktop, code_server, qtermwidget):
     code_server(boxes.vm("tower", "web", "work/shop"))
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     desktop.press("Ctrl+=")
     # A new terminal starts at the zoom.
@@ -1287,11 +1314,12 @@ def test_a_terminal_zooms_with_the_pages(boxes, open_window, desktop, code_serve
     wait_until(lambda: shell.scale == 1)
 
 
+@in_both_drawings
 def test_every_terminal_has_the_colours_that_the_user_picks(
-    boxes, open_window, desktop, code_server, state_path
+    boxes, open_window, desktop, code_server, state_path, qtermwidget
 ):
     code_server(boxes.vm("tower", "web", "work/shop"))
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
@@ -1314,12 +1342,12 @@ def test_every_terminal_has_the_colours_that_the_user_picks(
     assert state.read(state_path).theme == "zenburn"
     # A new terminal has the colours, and so has every terminal once Horda starts again.
     desktop.press("Alt+2")
-    wait_until(lambda: focus() is shell)
+    wait_until(lambda: focus() is drawing(shell))
     new_terminal(window, desktop)
     wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
     assert background(shown(window)) == "#3a3a3a"
     close(window)
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     wait_until(lambda: len(tab_order(window)) == 4, 10)
     desktop.press("Alt+2")
     wait_until(lambda: prompted(window))
@@ -1346,11 +1374,12 @@ MONOSPACE = ("Adwaita Mono", "DejaVu Sans Mono", "Ubuntu Sans Mono")
 """Monospace families of which CI's Fedora has the first two, and its Ubuntu the last two."""
 
 
+@in_both_drawings
 def test_every_terminal_has_the_font_that_the_user_picks(
-    boxes, open_window, desktop, code_server, state_path
+    boxes, open_window, desktop, code_server, state_path, qtermwidget
 ):
     code_server(boxes.vm("tower", "web", "work/shop"))
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     open_shop(window, desktop)
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
@@ -1392,7 +1421,7 @@ def test_every_terminal_has_the_font_that_the_user_picks(
     wait_until(lambda: len(tab_order(window)) == 4 and prompted(window))
     assert shown(window).font_description == f"{picked} {size + 1}"
     close(window)
-    window = open_window()
+    window = open_window(qtermwidget=qtermwidget)
     wait_until(lambda: len(tab_order(window)) == 4, 10)
     desktop.press("Alt+2")
     wait_until(lambda: prompted(window))
@@ -1430,9 +1459,9 @@ def preview(window: Window) -> TerminalView:
     return next(w for w in widgets(dialog) if isinstance(w, TerminalView))
 
 
-def shown(window: Window) -> TerminalView:
+def shown(window: Window) -> TerminalView | QTermView:
     shell = shown_terminal(window)
-    assert isinstance(shell, TerminalView)
+    assert shell is not None
     return shell
 
 
@@ -1579,7 +1608,7 @@ def test_a_bell_marks_the_tab_until_it_is_seen_whatever_tmux_is_told(
     wait_until(lambda: ringing(window) == [])
 
 
-@pytest.mark.parametrize("qtermwidget", [False, True])
+@in_both_drawings
 def test_a_bell_rung_while_horda_was_closed_marks_the_tab_once_it_starts(
     boxes, open_window, desktop, code_server, qtermwidget
 ):

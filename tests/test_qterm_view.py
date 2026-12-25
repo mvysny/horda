@@ -9,10 +9,11 @@ from pathlib import Path
 
 import pytest
 import shiboken6
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
 from PySide6.QtGui import QClipboard, QGuiApplication, QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QWidget
 
+from horda import themes
 from horda.ui.qterm_view import QTermView
 from horda.ui.qtermwidget import LIBRARY, screen_rows
 from horda.ui.window import Window
@@ -435,3 +436,53 @@ def test_its_program_ends_with_qtermwidget_also_without_a_stop(run):
     assert not view.running
     later = time.monotonic() + 0.6
     wait_until(lambda: time.monotonic() > later)
+
+
+def cursor_of(view: QTermView, *colours: str) -> str:
+    """The one of these colours, `#rrggbb`, that the first line shows; nothing if none does."""
+    image = view.grab(QRect(0, 0, view.width(), view.cell_height)).toImage()
+    places = ((x, y) for x in range(image.width()) for y in range(image.height()))
+    seen = {image.pixelColor(x, y).name() for x, y in places}
+    return next((colour for colour in colours if colour in seen), "")
+
+
+@pytest.mark.skipif(
+    not hasattr(ctypes.CDLL(LIBRARY), "_ZTIN7Konsole15HyperlinkFilter7HotSpotE"),
+    reason="qtermwidget 2.3.0, Ubuntu's, takes no colour for its cursor (R_qtermwidget)",
+)
+def test_the_cursor_has_the_colour_of_the_theme(run):
+    # Nothing printed on the first line, so that the cursor alone has a colour there.
+    view = run(
+        "stty -echo; read go; printf '\\033]12;#ff0000\\007'; read go; printf '\\033[3';"
+        " read go; printf '1mred'; sleep 60"
+    )
+
+    def enter() -> None:
+        QGuiApplication.clipboard().setText("\n")
+        view.paste()
+
+    latte, macchiato, plain = (
+        themes.read(name) for name in ("catppuccin_latte", "catppuccin_macchiato", "dracula")
+    )
+    assert latte.cursor and macchiato.cursor and plain.cursor is None
+    colours = (latte.cursor, macchiato.cursor, plain.foreground, "#ff0000")
+    wait_until(lambda: cursor_of(view, *colours) == latte.cursor)
+    view.set_theme(macchiato)
+    wait_until(lambda: cursor_of(view, *colours) == macchiato.cursor)
+    # A theme that names none: the text's, not the last theme's.
+    view.set_theme(plain)
+    wait_until(lambda: cursor_of(view, *colours) == plain.foreground)
+    # What a program made of it goes with a lost connection.
+    view.set_theme(latte)
+    enter()
+    wait_until(lambda: cursor_of(view, *colours) == "#ff0000")
+    view.reset()
+    wait_until(lambda: cursor_of(view, *colours) == latte.cursor)
+    # A theme picked in the middle of a sequence of the program's leaves the sequence whole.
+    enter()
+    later = time.monotonic() + 0.3
+    wait_until(lambda: time.monotonic() > later)
+    view.set_theme(macchiato)
+    enter()
+    wait_until(lambda: view.text() == "red")
+    assert cursor_of(view, *colours) == macchiato.cursor
