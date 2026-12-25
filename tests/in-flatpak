@@ -15,6 +15,11 @@ runtime=$(flatpak info --user --show-runtime "$id")
 usr=$work/usr
 cp -al "$(flatpak info --user --show-location "$runtime")/files" "$usr" 2>/dev/null ||
     { rm -rf "$usr"; cp -a --reflink=auto "$(flatpak info --user --show-location "$runtime")/files" "$usr"; }
+# Flatpak mounts the runtime's extensions, such as the GPU's drivers, over empty folders of the
+# runtime that it replaces, which is still there.
+(cd "$usr" && find . -type d -empty -printf '%P\n') | while read -r folder; do
+    rmdir "$usr/$folder"; ln -s "/run/parent/usr/$folder" "$usr/$folder"
+done
 # Each runs with this computer's own loader and libraries.
 host=/run/host
 loader=$(readlink -f /lib64/ld-linux-x86-64.so.2)
@@ -59,5 +64,6 @@ for name in ("pytest", "_pytest", "py", "pluggy", "iniconfig", "packaging", "pyg
 END
 
 exec flatpak run --user --usr-path="$usr" --filesystem=host-os --filesystem="$PWD" \
-    --env=PYTHONPATH="$work/python" --env=PYTHONDONTWRITEBYTECODE=1 --env=QTWEBENGINE_DISABLE_SANDBOX=1 \
+    --env=PYTHONPATH="$work/python" --env=LD_LIBRARY_PATH=/app/lib:/usr/lib/x86_64-linux-gnu/GL/default/lib \
+    --env=PYTHONDONTWRITEBYTECODE=1 --env=QTWEBENGINE_DISABLE_SANDBOX=1 \
     --cwd="$PWD" --command="${COMMAND:-python3}" "$id" ${COMMAND:+"$@"} ${COMMAND--m pytest -p no:cacheprovider --ignore=tests/test_desktop_entry.py "$@"}
