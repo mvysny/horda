@@ -95,13 +95,13 @@ def test_a_program_gets_the_usual_signals_and_none_of_hordas_files():
     reader, writer = os.pipe()
     os.set_inheritable(writer, True)
     try:
-        answers = []
+        signals, files = [], []
         # Programs that change neither, as a shell may: bash ignores SIGQUIT.
-        process.ask(["grep", "SigIgn", "/proc/self/status"], answers.append)
-        process.ask(["ls", "/proc/self/fd"], answers.append)
-        wait_until(lambda: len(answers) == 2)
+        process.ask(["grep", "SigIgn", "/proc/self/status"], signals.append)
+        process.ask(["ls", "/proc/self/fd"], files.append)
+        wait_until(lambda: signals and files)
     finally:
         os.close(reader)
         os.close(writer)
-    assert int(answers[0].output.split()[1], 16) == 0
-    assert str(writer).encode() not in answers[1].output.split()
+    assert int(signals[0].output.split()[1], 16) == 0
+    assert str(writer).encode() not in files[0].output.split()

@@ -874,7 +874,10 @@ def test_code_server_does_not_come_back_beside_the_tab_that_is_there(
     (vm / "slow").touch()
     window = open_window()
     wait_until(lambda: "shop" in rows(window))
-    open_folder(window, desktop, "shop")
+    # From Recent, as Enter in the search waits for the folders, which come after the sessions.
+    wait_until(lambda: has_keys(window))
+    row(window, "shop").setFocus()
+    desktop.press("Enter")
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
     wait_until(lambda: len(tab_order(window)) > 2, 10)
     assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
