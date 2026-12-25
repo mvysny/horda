@@ -26,10 +26,12 @@ from tests.test_terminal_tab import (
     asks_before_a_link_opens,
     copied_rectangle,
     drag_rectangle,
+    escape_comes_at_once,
     popup,
     report,
     ring,
     shift_click,
+    slow_escape,
 )
 from tests.window import (
     cell_size,
@@ -189,6 +191,15 @@ def test_lazygit_runs_in_it_and_q_closes_it(boxes, open_window, desktop, code_se
     assert started(vm)
     desktop.press("q")
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
+
+
+def test_tmux_never_holds_escape_back(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("tower", "web", "work/shop")
+    slow_escape(vm)
+    code_server(vm)
+    window = open_window(qtermwidget=True)
+    open_shell(window, desktop)
+    escape_comes_at_once(window, desktop)
 
 
 def pause(seconds: float) -> None:

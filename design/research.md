@@ -456,6 +456,14 @@ as they change by the week.
 - `-T` is from tmux 3.2: 3.1c refuses it, `unknown option -- T`, and `tmux -T hyperlinks -V` ends with 1 there, with 0 from 3.2 on. 3.2a and 3.3a attach with `-T hyperlinks` all the same. **[verified 2026-12-17, tmux 3.1c of Debian 11, 3.2a of Ubuntu 22.04, 3.3a of Debian 12, in podman]**
 - A desktop notification that a pane's program sends, `OSC 9`, reaches no client. **[verified 2026-12-16, tmux 3.6 and 3.8]**
 
+## R_tmux_escape — How long does tmux hold an Escape, and which form of the key does it not hold?
+
+- An ESC alone tmux holds for the server option `escape-time`, as a sequence may follow: 500 ms by default up to 3.4, 10 ms from 3.5 on. **[src, `options-table.c` at 3.4, 3.6 and 3.8; verified 2026-12-25, 501 ms in tmux 3.2a and 3.3a]**
+- From 3.6 on, it holds one for at least 500 ms, whatever `escape-time` says, while the terminal owes it an answer, or for 5 s if none comes. It asks as it attaches, and for the colours, OSC 10 and 11, again at a resize more than 30 s after it last asked. qtermwidget doesn't answer OSC 10, nor pyte either of them. **[src, `tty_keys_next`, `tty_repeat_requests` and `tty_start_timer_callback`; verified 2026-12-25, tmux 3.6 and 3.8, a client that answers as qtermwidget, and for 3.8 as pyte: 501 ms after an attach and after a resize, 10 ms later on]**
+- 3.8 also asks for the size in pixels, `CSI 14 t`, of a terminal whose pty has none, and with no answer holds every ESC 500 ms, without end. **[src, `tty_resize`; verified 2026-12-25, tmux 3.8]**
+- A key that comes while it holds an ESC it takes for Alt and that key: ESC, and J 100 ms later, reach the pane as `ESC j`. **[verified 2026-12-25, tmux 3.2a, 3.3a, 3.6 and 3.8]**
+- `CSI 27 ; 1 u`, Escape as an extended key, it takes at once, whatever `extended-keys` says, and gives the pane ESC; a J 100 ms later stays a J. **[verified 2026-12-25, same]** It reads such keys from 3.2 on, and asks for XTVERSION, `CSI > q`, as it attaches from 3.2 on as well; 3.1c does neither. **[src, `tty-keys.c` and `tty.c` at 3.1c, 3.2 and 3.8]**
+
 ## R_tmux_scrolling — How does a terminal that shows tmux scroll back?
 
 - tmux draws on the terminal's screen for programs (`smcup`), of which qtermwidget keeps no history: of `seq 1 300` in a pane, nothing reached it, nor at the next attach. **[verified 2026-12-17, tmux 3.8, qtermwidget 2.5.0, in a Fedora 45 container, offscreen]**
