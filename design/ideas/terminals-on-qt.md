@@ -10,8 +10,6 @@ the last:
 
 - An input method that composes whole words, such as IBus's for Japanese. Dead keys work in both.
 - A display scaled up, such as to 150 %: sharp text, no gaps between the lines or cells.
-- The preferences' Terminal tab with a font whose family the list doesn't have, as GNOME's
-  `Monospace`.
 
 A bug, put off by the owner on 2026-12-25: `TerminalView` doesn't show what is being composed, the ´
 before its e, where qtermwidget draws it at the cursor. Its `inputMethodEvent` takes the
