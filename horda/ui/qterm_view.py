@@ -55,7 +55,7 @@ from horda.themes import Theme
 from horda.ui.link_popup import LinkPopup
 from horda.ui.qtermwidget import HotSpot, QTermWidget
 from horda.ui.terminal_font import describe_font, qt_font
-from horda.ui.terminal_input import ALT, CTRL, SHIFT, WheelClicks, key_bytes, paste_text
+from horda.ui.terminal_input import ALT, CTRL, ESCAPE, SHIFT, WheelClicks, key_bytes, paste_text
 
 _SHIFTED = {
     Qt.Key.Key_Up,
@@ -76,13 +76,14 @@ _REPCHAR = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefgjijklmnopqrstuvwxyz0123456789./+@"
 """What qtermwidget measures a column's width by, `TerminalDisplay::fontChange`'s, typo and all."""
 
 
-def own_key(event: QKeyEvent) -> bytes | None:
+def own_key(event: QKeyEvent, extended_keys: bool) -> bytes | None:
     """What Horda sends for a key that qtermwidget's `default.keytab` sends other than xterm and
     VTE do, or other in one version than in another (R_qtermwidget), as TerminalView sends it:
     Backspace, `^?`, and `^H` with Ctrl; Ctrl+Space, NUL; Shift+Return, Return; F1 to F4 with
     modifiers; Shift with the arrows, the page keys, Home and End, also off the alternate screen,
-    where qtermwidget would scroll a history that tmux keeps instead (D_terminal_tmux). None for
-    the others, which qtermwidget sends."""
+    where qtermwidget would scroll a history that tmux keeps instead (D_terminal_tmux); and
+    Escape, also as Ctrl+[, to a program that reads `extended_keys`, see key_bytes. None for the
+    others, which qtermwidget sends."""
     key, held = event.key(), event.modifiers() & (SHIFT | ALT | CTRL)
     ours = (
         key == Qt.Key.Key_Backspace
@@ -91,7 +92,8 @@ def own_key(event: QKeyEvent) -> bytes | None:
         or (key in _FIRST_F_KEYS and held)
         or (key in _SHIFTED and held & SHIFT)
     )
-    return key_bytes(event, application_cursor=False) if ours else None
+    sent = key_bytes(event, application_cursor=False, extended_keys=extended_keys)
+    return sent if ours or (extended_keys and sent == ESCAPE) else None
 
 
 RESET = (
@@ -402,7 +404,7 @@ class QTermView(QWidget):
             if held == CTRL | SHIFT and event.key() == Qt.Key.Key_V:
                 self.paste()
                 return True
-            own = own_key(event)
+            own = own_key(event, self._program.extended_keys)
             if own is not None:
                 self._native.send(own.decode())
                 return True

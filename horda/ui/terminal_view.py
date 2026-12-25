@@ -299,7 +299,8 @@ class TerminalView(QWidget):
         elif held == CTRL | SHIFT and event.key() == Qt.Key.Key_V:
             self.paste()
         else:
-            sent = key_bytes(event, self._terminal.private_mode(1))
+            terminal = self._terminal
+            sent = key_bytes(event, terminal.private_mode(1), terminal.extended_keys)
             if sent:
                 self._type(sent)
 

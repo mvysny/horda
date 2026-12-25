@@ -776,6 +776,32 @@ def test_shift_page_up_scrolls_back_unless_the_program_has_a_screen_of_its_own(
     assert scrolled(boxes, vm) == -1
 
 
+def slow_escape(vm: Path) -> None:
+    """Has the VM's tmux wait a minute for what may follow an ESC, and puts KEYS_PROGRAM there."""
+    (vm / "home/.tmux.conf").write_text("set -s escape-time 60000\n")
+    (vm / "home/keys.py").write_text(KEYS_PROGRAM)
+
+
+def escape_comes_at_once(window: Window, desktop: Desktop) -> None:
+    """In the shown terminal, of a VM that `slow_escape` got ready."""
+    for keys in ("Escape", "Ctrl+["):
+        enter(desktop, "clear; python3 ~/keys.py")
+        wait_until(lambda: terminal(window).strip() == "ready")
+        desktop.press(keys)
+        wait_until(lambda: "got '\\x1b'" in terminal(window) and prompted(window))
+
+
+def test_tmux_never_holds_escape_back(boxes, open_window, desktop, code_server):
+    vm = boxes.vm("tower", "web", "work/shop")
+    slow_escape(vm)
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    escape_comes_at_once(window, desktop)
+
+
 def scrolled(boxes: Boxes, vm: Path) -> int:
     """How many lines tmux's copy mode is scrolled back in the VM's one session, -1 if not in it."""
     session = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()

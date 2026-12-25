@@ -536,6 +536,16 @@ def test_keys_typed_before_the_program_wait_for_it():
     assert text(terminal) == "got typed ahead"
 
 
+def test_knows_a_tmux_that_reads_extended_keys_by_its_question_also_cut_in_two():
+    """tmux before 3.2 doesn't ask, and gets a plain ESC for Escape."""
+    asks = "printf '\\033[>c\\033[>'; sleep 0.2; printf 'q'"
+    for script, reads in ((asks, True), ("printf '\\033[>c\\033[c'", False)):
+        terminal, _ = started(["sh", "-c", f"{script}; echo asked; sleep 60"])
+        wait_until(lambda terminal=terminal: "asked" in text(terminal))
+        assert terminal.extended_keys == reads
+        terminal.close()
+
+
 def test_the_pty_is_the_programs_terminal_and_tells_it_of_a_resize():
     script = 'echo "$TERM"; ps -o tty= -p $$; trap "stty size" WINCH; echo ready'
     terminal, _ = started(["sh", "-c", f"{script}; while :; do sleep 0.05; done"])
