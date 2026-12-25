@@ -46,8 +46,9 @@ class VMRow(Row):
     something runs, this says where.
 
     `on_folders` is called whenever `listing` or `problem` changed. `on_sessions` gets the VM's
-    tmux sessions, and what tmux complained about, once: when it first answered. `stop` ends what
-    the row asks.
+    tmux sessions, and what tmux complained about, once: when it first answered. They are asked for
+    before the folders, so that they get their tabs also if the folders can't be listed. `stop` ends
+    what the row asks.
     """
 
     def __init__(
@@ -68,7 +69,7 @@ class VMRow(Row):
         """Why the VM didn't answer, if it didn't."""
         self._on_folders = on_folders
         self._on_sessions = on_sessions
-        self._sessions_asked = False
+        self._sessions_known = False
         self._stopped = False
         self._asking = False
         self._retry_seconds = RETRY_SECONDS
@@ -150,10 +151,17 @@ class VMRow(Row):
         return self.vm.state is State.RUNNING and self.listing is None and self.problem is None
 
     def refresh(self) -> None:
-        """Asks a running VM for its folders; the old ones stay, also if it doesn't answer."""
+        """Asks a running VM for its folders; the old ones stay, also if it doesn't answer. Before
+        the first time, for its sessions."""
         if self.vm.state is not State.RUNNING or self._asking or self._stopped:
             return
         self._asking = True
+        if self._sessions_known:
+            self._ask_folders()
+        else:
+            self._way.ask_sh(shell.LIST_COMMAND, self._got_sessions)
+
+    def _ask_folders(self) -> None:
         self._way.ask(folders.LIST_COMMAND, self._got_folders, most=folders.MOST_LISTED)
 
     def _got_folders(self, answer: process.Answer) -> None:
@@ -166,9 +174,6 @@ class VMRow(Row):
             self._failed(answer.error)
             return
         self._asking = False
-        if self.vm.state is State.RUNNING and not self._sessions_asked:
-            self._sessions_asked = True
-            self._way.ask_sh(shell.LIST_COMMAND, self._got_sessions)
         if self.vm.state is State.RUNNING:
             self._retry_seconds = RETRY_SECONDS
             listing = folders.parse_listing(answer.output)
@@ -182,12 +187,15 @@ class VMRow(Row):
             return
         problem = answer.error
         if problem and answer.status in (ssh.FAILED, None):
-            # Asked again with the folders, as for a VM that doesn't answer for a moment.
-            self._sessions_asked = False
             self._failed(problem)
             return
+        if self.vm.state is not State.RUNNING:
+            self._asking = False  # its sessions ended with it
+            return
+        self._sessions_known = True
         sessions = shell.parse_sessions(answer.output.decode(errors="replace"))
         self._on_sessions(self.vm, sessions, problem)
+        self._ask_folders()
 
     def _failed(self, problem: str) -> None:
         """Tries again later: a VM that was just started needs a while until ssh answers."""

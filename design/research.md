@@ -729,12 +729,15 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 - It follows links to folders, also out of where it started, and `-type d` is true for them; a link to a file, or to nothing, is no folder. **[verified 2026-12-14, findutils 4.11.0]**
 - A link to a folder above it is a loop: it says `File system loop detected` on stderr, leaves the link out, lists the rest and ends with 1. **[verified 2026-12-14, same]**
 - `-fstype` is that of where a link leads, so `-fstype proc -o -fstype sysfs` with `-prune` keeps it out of `/proc` and `/sys`. A link to `/` lists the rest of the system. **[verified 2026-12-14, same]**
+- `-samefile /` is true for a link that leads to `/`, so with `-prune` it keeps out of the rest of the system. **[verified 2026-12-25, findutils 4.11.0]**
+- A link to `/` comes without anybody making it: flatpak-builder's app folder has `var/run`, a link to `/run`, and Fedora's `toolbox.conf` of tmpfiles.d makes `/run/host` a link to `../`. A home with one such build listed more than 100 MB in 21 seconds; without what is behind `/`, 270 KB in 0.2. **[verified 2026-12-25, same, Fedora 45]**
 
 ## R_find_prune — Can find stop at a folder that holds a given file?
 
 - Its tests look at the file it is at; the one that looks into a folder is `-empty`. `-prune` keeps it out of the folder it is at, so whether to go in has to be known from the folder alone. **[docs, find(1), findutils 4.10.0]**
 - So stopping at a folder that holds a `pom.xml` takes `-exec test -e {}/pom.xml \;` at every folder, a process each. **[docs, same]**
 - In a home of 33,122 folders, 79 of them the outermost to hold `.git` or a build tool's file, listing every folder takes 0.35 seconds, and printing those files too 0.46. Testing each folder and stopping at those 79 walks 1,055 folders in 1.5 seconds. **[verified 2026-12-14, findutils 4.10.0, warm cache]**
+- The time is the processes': with `-exec test -e '{}/.git' \;`, 1,000 folders without `.git` take 0.8 seconds, 10,000 take 8, where listing them alone takes 0.01 and 0.06. In a home of 3,481 folders and marks, nearly all inside repositories, stopping takes 0.1 seconds rather than 0.3, and prints 1.7 KB rather than 253. **[verified 2026-12-25, findutils 4.11.0, warm cache]**
 
 ## R_vscode_remote_ssh — What runs where with VS Code's Remote - SSH, and what may the remote do?
 

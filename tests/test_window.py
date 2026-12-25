@@ -620,11 +620,16 @@ def test_keeps_the_folders_of_a_vm_that_does_not_answer_for_a_moment(boxes, open
     wait_until(lambda: "shop" in rows(window))
 
 
-def test_a_listing_cut_short_is_no_listing(boxes, open_window):
-    (boxes.vm("tower", "web", "work/shop", "work/api") / "connection-lost").touch()
+def test_a_listing_cut_short_is_no_listing(boxes, open_window, desktop):
+    vm = boxes.vm("tower", "web", "work/shop", "work/api")
     window = open_window()
-    wait_until(lambda: "closed by remote host" in rows(window).get("web", ""))
-    assert rows(window)["web"].startswith("Running · No folders yet: Connection to")
+    wait_until(lambda: rows(window) == {"web": "Running · 3 folders"})
+    (vm / "connection-lost").touch()
+    desktop.type("shop")  # asks every VM again
+    wait_until(lambda: "closed by remote host" in labels(window))
+    desktop.press("Escape")
+    kept = "Running · 3 folders, asked again in vain: Connection to"
+    wait_until(lambda: rows(window).get("web", "").startswith(kept))
 
 
 def test_enter_before_the_vms_answered_opens_the_folder_once_they_did(

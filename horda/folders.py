@@ -26,17 +26,18 @@ _IS_MARK = " -o ".join(f"-name {mark}" for mark in PROJECT_MARKS)
 
 # Every folder below the home, as fzf's Alt+C walks them: through links to folders, also out of
 # the home, and without node_modules. Unlike Alt+C, nothing hidden, nothing in /proc or /sys,
-# which are endless (R_find_links), and not ~/snap, where Ubuntu's snaps keep their own data; a
-# folder named snap anywhere else is listed. A folder comes as `d` and its path, a project's mark
-# as `p` and its path, and parse_listing leaves out what is inside a project: find can't stop there
-# itself (D_projects). Runs in the VM's login shell, so it has to mean the same in bash and fish.
-# Names end with NUL, the one character a path can't contain.
+# which are endless, nothing through a link to /, which holds the whole system (R_find_links), and
+# not ~/snap, where Ubuntu's snaps keep their own data; a folder named snap anywhere else is
+# listed. A folder comes as `d` and its path, a project's mark as `p` and its path. It never goes
+# into a git repository, whose folders could flood the list; into any other project it does, and
+# parse_listing leaves out what is inside (D_projects). Runs in the VM's login shell, so it has to
+# mean the same in bash and fish. Names end with NUL, the one character a path can't contain.
 LIST_COMMAND = (
     r"find -L ~/ -mindepth 1"
     rf" \( {_IS_MARK} \) -printf 'p%P\0' -prune"
     r" -o \( -name '.*' -o -name node_modules -o -path ~/snap"
-    r" -o -fstype proc -o -fstype sysfs -o -fstype devtmpfs \) -prune"
-    r" -o -type d -printf 'd%P\0'"
+    r" -o -samefile / -o -fstype proc -o -fstype sysfs -o -fstype devtmpfs \) -prune"
+    r" -o -type d -printf 'd%P\0' -exec test -e '{}/.git' \; -printf 'p%P/.git\0' -prune"
 )
 FIND_PARTLY = 1
 """find's exit status when it listed all it could, but couldn't read a folder or met a loop."""
