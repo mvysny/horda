@@ -441,6 +441,10 @@ class StatusReader:
             self._on_status(status)
 
 
+_ASKS_VERSION = b"\x1b[>q"
+"""XTVERSION, which tmux asks as it attaches, from 3.2 on, the first that reads extended keys."""
+
+
 class Program:
     """A program in a pseudo-terminal of `columns` by `lines`, read on the main loop. What it
     prints goes to `on_output`, a piece at a time; its end to `on_exit`, after what it printed
@@ -468,6 +472,11 @@ class Program:
         self._size = (columns, lines, 0, 0)
         """Columns, lines, and the width and height in pixels, as the pty gets them."""
         self._paused = False
+        self.extended_keys = False
+        """Whether the program reads a key as `CSI 27 ; 1 u`, Escape: whether it is a tmux that
+        asked _ASKS_VERSION. See horda.ui.terminal_input.key_bytes."""
+        self._end = b""
+        """The last bytes that it printed, in which that question may have started."""
 
     @property
     def running(self) -> bool:
@@ -491,6 +500,7 @@ class Program:
         """Runs `argv`, found on the PATH, in the pty that holds the keys typed ahead, or in a new
         one. Raises OSError if it can't."""
         assert self._pid is None
+        self.extended_keys, self._end = False, b""
         if self._pty is None:
             self._pty = _Pty(self._size, self._readable, self._on_dropped)
             self._pty.pause(self._paused)
@@ -544,6 +554,10 @@ class Program:
             return False
         data = self._pty.read()
         if data:
+            if not self.extended_keys:
+                printed = self._end + data
+                self.extended_keys = _ASKS_VERSION in printed
+                self._end = printed[1 - len(_ASKS_VERSION) :]
             self._on_output(data)
         return data is not None
 
@@ -610,6 +624,11 @@ class Terminal:
     def status(self) -> Status | None:
         """What the program in tmux's pane said it does, see StatusReader."""
         return self._statuses.status
+
+    @property
+    def extended_keys(self) -> bool:
+        """See Program.extended_keys."""
+        return self._program.extended_keys
 
     def private_mode(self, number: int) -> bool:
         """Whether the program switched on the private mode `CSI ? number h`, such as 1000 for the

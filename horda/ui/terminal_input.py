@@ -52,10 +52,18 @@ _CONTROL_SIGNS = {
 """What Ctrl with a key other than a letter sends, as in xterm."""
 
 
-def key_bytes(event: QKeyEvent, application_cursor: bool) -> bytes:
+ESCAPE = b"\x1b[27;1u"
+"""Escape as an extended key, `CSI u`, which nothing that follows can change."""
+
+
+def key_bytes(event: QKeyEvent, application_cursor: bool, extended_keys: bool) -> bytes:
     """What xterm sends its program for the key, as VTE does: the cursor keys in the mode that the
     program asked for, `application_cursor` (DECCKM); Alt as ESC before the key; Ctrl with a letter
-    as its control character. Empty for a key that sends nothing, as Shift alone."""
+    as its control character. Empty for a key that sends nothing, as Shift alone.
+
+    But Escape, also as Ctrl+[, goes as ESCAPE to a program that reads `extended_keys`, tmux: an
+    ESC of its own tmux holds for up to half a second, as it may start a sequence, and takes with
+    a key typed meanwhile for Alt and that key. The program in tmux gets ESC (R_tmux_escape)."""
     key, held = event.key(), event.modifiers()
     shift, alt, ctrl = bool(held & SHIFT), bool(held & ALT), bool(held & CTRL)
     modifiers = 1 + shift + 2 * alt + 4 * ctrl  # xterm's parameter for them, 1 for none
@@ -78,6 +86,8 @@ def key_bytes(event: QKeyEvent, application_cursor: bool) -> bytes:
         sent = _plain_key(event, ctrl)
         if alt and sent:
             sent = "\x1b" + sent
+        elif extended_keys and sent == "\x1b":
+            return ESCAPE
     return sent.encode()
 
 
