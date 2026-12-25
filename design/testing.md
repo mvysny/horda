@@ -17,7 +17,8 @@ by its heading.
   CI's Fedora job runs them.
 - **The versions differ from CI's:** Ubuntu 26.04 has Qt 6.10, Fedora 45 Qt 6.12, and older mypy,
   mutter, tmux, pytest and pyte. What passes here may fail there, and the other way. The owner
-  accepts that: CI runs the gate on Fedora and on Ubuntu, each from its own packages. Found so far:
+  accepts that: CI runs the gate on Fedora and on Ubuntu, each from its own packages, and the tests on
+  the Flatpak's, see "The Flatpak". Found so far:
   Qt 6.10's `QToolButton` waits while its menu is open, also when a key opened it, which hung a test
   (`R_qt_menus`, `rows.MenuButton`); Ubuntu's pyte has no types, which `pyproject.toml` allows for.
 - **Natively, the tests share the computer with its user:** see the next section before running
@@ -99,6 +100,38 @@ flake. What it does so, and why:
   `--security-opt label=disable`: `:z` would relabel the checkout.
 - MESA's warnings about EGL and Zink are noise: the container has no GPU, and Chromium draws
   without one.
+
+## The Flatpak
+
+Users have the Flatpak, with a Python and a Qt that are neither Fedora's nor Ubuntu's, so CI's
+`check-flatpak` builds it, installs it and tests it in two ways. Both take the Flatpak that is installed
+for the user, or in `FLATPAK_USER_DIR`, which keeps a trial apart from one's own.
+
+**`python3 -m pytest smoke`: the package,** started as a user does, in its own sandbox. The tests can't
+look into its window, so they press keys and look at what arrives: code-server is asked for its page, the
+VM's shell writes a file, Files copies it to `~/Downloads`, and `/proc` says what the page's process is
+kept from. Each break tried on 2026-12-25 failed it with a message that names it: no `~/Downloads`, no
+network, no `QTWEBENGINEPROCESS_PATH`, a page without its sandbox.
+
+- **Its ssh is the Flatpak's own, which nothing can stand in for,** and it logs in as `horda`. The box's
+  sshd runs as whoever runs the tests and can log in nobody else, so it sees an `/etc/passwd` in which
+  `horda` is that user too, by bwrap, with no root (`tests/sshd.py`).
+- **Flatpak's portal, which makes the page's sandbox, is started by hand:** the tests' D-Bus can start
+  nothing.
+- **What it can't show:** the GPU, notifications, links through the desktop's portal, a wake.
+
+**`tests/in-flatpak`: the tests of `tests/` on the Flatpak's libraries,** with the checkout's Horda, so a
+change needs no new build. The tests are the same; the script gives them a `/usr` like the runtime's, with
+this computer's mutter, tmux, sshd and so on added. What differs there:
+
+- **The page's sandbox is off,** as in the container.
+- **`FLATPAK_ID` is unset,** so Horda takes itself for the checkout.
+- **`test_desktop_entry.py` is left out:** it needs PyGObject.
+- **`/sys` is an ordinary folder,** and only those below it are sysfs.
+- **A menu may be a pixel to the right** of where Horda asked for it: Qt 6.11.3's, not 6.10's or 6.12's.
+- **No more than one part for every two cores:** on GitHub's four, two parts were green 5 times in 6,
+  three 1 in 5, four not once (2026-12-25). What failed was the keyboard not coming back after a menu,
+  see "Flakes".
 
 ## Seeing a new test fail
 

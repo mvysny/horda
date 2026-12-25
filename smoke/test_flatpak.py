@@ -1,8 +1,9 @@
-"""The Flatpak as it is installed, in its own sandbox and with its own libraries: real keys go into
-its window, and what arrives outside is looked at. The rest of Horda is `tests`' to test, which look
-into its window; these can't, and need neither Qt nor PySide here.
+"""The Flatpak as it is installed for this user, in its own sandbox and with its own libraries: real
+keys go into its window, and what arrives outside is looked at. The rest of Horda is for `tests`,
+which look into its window. These can't, and need neither Qt nor PySide here, so they are beside
+`tests`, whose conftest.py loads both.
 
-`smoke/run` runs them. See design/testing.md."""
+`python3 -m pytest smoke` runs them. See "The Flatpak" in design/testing.md."""
 
 import json
 import os
@@ -27,7 +28,7 @@ _PORTAL = next(
     for path in map(Path, ("/usr/libexec/flatpak-portal", "/usr/lib/flatpak/flatpak-portal"))
     if path.exists()
 )
-"""What makes a page's sandbox. D-Bus starts it on a desktop, and can start nothing on the tests'."""
+"""What makes a page's sandbox. D-Bus starts it on a desktop; the tests' own can start nothing."""
 
 
 def wait(what: str, condition: Callable[[], object], seconds: float = 30) -> None:
@@ -38,12 +39,15 @@ def wait(what: str, condition: Callable[[], object], seconds: float = 30) -> Non
 
 
 class Installed:
-    """The Flatpak, running in a home folder of its own, with a box `tower` that has the VM `web`."""
+    """The Flatpak, running in a home folder of its own, with a box `tower` that has the VM `web`:
+    nothing of the user's own Horda is read or changed, and it may run meanwhile."""
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         # Desktop points XDG_DATA_HOME, below which Flatpak looks, to a folder of the tests'.
         data = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")
-        monkeypatch.setenv("FLATPAK_USER_DIR", os.environ.get("FLATPAK_USER_DIR", f"{data}/flatpak"))
+        monkeypatch.setenv(
+            "FLATPAK_USER_DIR", os.environ.get("FLATPAK_USER_DIR", f"{data}/flatpak")
+        )
         self.home = tmp_path / "me"
         self.downloads = self.home / "Downloads"
         self.downloads.mkdir(parents=True)

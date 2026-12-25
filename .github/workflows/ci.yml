@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ master ]
+    branches: [ master, worktree-ci-on-flatpak ]
   pull_request:
 
 permissions:
@@ -77,3 +77,40 @@ jobs:
       run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
     - run: tests/check
+
+  check-flatpak:
+    # What users run: Horda's Flatpak, with its own Python, Qt and Chromium, on a real Ubuntu, not in
+    # a container, so with Ubuntu's kernel and AppArmor. design/testing.md, "The Flatpak".
+    runs-on: ubuntu-26.04
+    steps:
+    # What builds the Flatpak, and then what plays the desktop, the boxes and the VMs. No Qt and no
+    # PySide: those come from the Flatpak. elfutils is only a recommendation of flatpak-builder's,
+    # which fails without it.
+    - name: Install Ubuntu's packages
+      run: >
+        sudo apt-get update && sudo apt-get install -y --no-install-recommends
+        flatpak flatpak-builder elfutils
+        python3-pytest python3-jeepney mutter dbus-daemon openssh-server openssh-client fzf tmux fish
+        fonts-dejavu-mono fonts-ubuntu adwaita-icon-theme
+
+    - uses: actions/checkout@v7
+      with:
+        submodules: true  # the Gateway, which the tests run
+
+    # What was compiled, qtermwidget above all: some two minutes less. Not the SDK, which comes from
+    # Flathub as fast as from the cache, and always the newest.
+    - uses: actions/cache@v5
+      with:
+        path: .flatpak-builder
+        key: flatpak-builder-${{ hashFiles('flatpak/*') }}
+
+    - run: ./build.sh --unpacked
+
+    - run: flatpak install --user --noninteractive "$PWD/build/repo" io.github.mvysny.Horda
+
+    - name: Test the package as it is installed
+      run: python3 -m pytest -q smoke
+
+    - name: Test this checkout on the Flatpak's libraries
+      if: success() || failure()  # also if the package failed, for the whole picture
+      run: tests/in-flatpak

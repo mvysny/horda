@@ -66,8 +66,8 @@ class RealSsh:
     """Takes the place of the stand-in for ssh. The virsh on the boxes is still one."""
 
     def __init__(self, boxes: Boxes, horda: bool = False) -> None:
-        """With `horda`, the boxes have a user of that name, as a real one's Gateway: for an ssh that
-        nothing can stand in for, as the Flatpak's own."""
+        """With `horda`, the boxes have a user of that name, as real ones do: for the Flatpak's own
+        ssh, which nothing can stand in for."""
         self._boxes = boxes
         boxes.use_the_real_gateway()
         self._folder = boxes.root.parent / "ssh"

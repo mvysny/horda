@@ -43,10 +43,12 @@ what Gradle calls `-SNAPSHOT`. Here, `0.1` is released and `0.2` is next.
    ./build.sh
    ```
 
-5. Try it: open a project, a terminal and Files.
+5. Install it, test it, and then try it yourself: open a project, a terminal and Files. CI did the test
+   on Ubuntu, so do this on Fedora, with its kernel and SELinux.
 
    ```
    flatpak install --user build/horda.flatpak
+   python3 -m pytest smoke
    flatpak run io.github.mvysny.Horda
    ```
 

@@ -112,4 +112,13 @@ flatpak install --user build/horda.flatpak
 ```
 
 It packs the checkout as it is, uncommitted changes too, and takes the newest Chromium that Flathub
-has. [RELEASING.md](RELEASING.md) has the steps of a release.
+has. To test what you installed, with the packages of the tests from above:
+
+```
+python3 -m pytest smoke
+tests/in-flatpak
+```
+
+The first starts the Flatpak and presses keys in it, in a home folder of its own, so your own Horda is
+left alone. The second runs the tests of `tests/` on the Flatpak's Python and Qt, which are older than
+Fedora's. CI does both. [RELEASING.md](RELEASING.md) has the steps of a release.

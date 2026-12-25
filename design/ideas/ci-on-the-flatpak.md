@@ -1,7 +1,7 @@
 # CI tests the Flatpak that users run, not two distributions' packages
 
-CI runs the gate twice from a checkout, in a container of Fedora 45 and in one of Ubuntu 26.04, each
-with its own packages. Horda is installed as a Flatpak, which has other ones, and no job runs those:
+CI ran the gate twice from a checkout, in a container of Fedora 45 and in one of Ubuntu 26.04, each
+with its own packages. Horda is installed as a Flatpak, which has other ones, and no job ran those:
 
 | | Python | PySide and Qt | Who has it |
 |---|---|---|---|
@@ -10,91 +10,76 @@ with its own packages. Horda is installed as a Flatpak, which has other ones, an
 | Ubuntu 26.04 | not looked up | 6.10 | CI |
 
 So a call that came with Qt 6.12, or with Python 3.14, passes on Fedora and breaks at the user.
-Ubuntu's job catches some of that by being older. Without it, which `Q_ubuntu` in
-`drop-hordas-own-terminal.md` asks about, nothing would.
 
-## Two things to test
+**It works (2026-12-25):** on the branch `worktree-ci-on-flatpak`, the job `check-flatpak` builds the
+Flatpak on GitHub, installs it, tests the package from outside and runs all of `tests/` but one file on
+its libraries. How, and what differs there, is in `design/testing.md`, "The Flatpak".
 
-1. **Horda on the Flatpak's libraries:** its Python, PySide, page engine, qtermwidget, pyte. The
-   whole suite can run on them, see "The trial".
-2. **The installed package in its sandbox:** its permissions, Flatpak's portal, which makes the
-   page's sandbox, the entry and the icon, `bin/horda`. The suite can't: it makes Horda's window in
-   pytest's own process and looks into its widgets. A few smoke tests can, from outside.
+## For the owner to decide
 
-## Does the distribution matter?
+- `Q_ubuntu_job`: does `check-ubuntu` go now? Proposed: yes. The Flatpak's job has an older Qt than
+  Fedora's too, the one that users have, and is a real Ubuntu, with its kernel and AppArmor, where a
+  container has the runner's. What would go with it: Qt 6.10, Python and qtermwidget as Ubuntu packages
+  them, which only a developer on Ubuntu has. That is `Q_ubuntu` in `drop-hordas-own-terminal.md`. Until
+  then CI has three jobs, side by side, so it takes no longer.
+- `Q_when`: on every push to master and every pull request, as the job is now? Proposed: yes, as it
+  takes as long as the other two.
+- `Q_flake`: what failed in this job, now and then, waited for the keyboard after a menu, every time that
+  was looked into: "Not solved" in `design/testing.md`. With two parts, that was 1 run in 6. The other
+  jobs have such flakes too: 16 of the last 59 runs of CI failed, for any reason. Worth a look of its
+  own, as a user may meet it as well.
 
-- **For the first, no.** Every library of Horda's is in the Flatpak. The distribution brings only
-  what plays the desktop and the VMs, such as mutter, tmux and sshd.
-- **For the second, it does:** the kernel and who may make user namespaces (AppArmor on Ubuntu,
-  SELinux on Fedora), Flatpak's version and its portal, GNOME, the GPU's driver.
-- **But CI's containers don't test that.** A container has its distribution's programs and the
-  runner's kernel, so Fedora's job has never seen Fedora's kernel or SELinux. Only a VM has them.
+## What the trial found
 
-So the same suite on the Flatpak in both distributions would run some 900 tests twice for another
-mutter and tmux. What differs between them is a matter for real VMs, and for a release, not for every
-push.
+**The runner** (was `Q_runner`): `ubuntu-latest` is Ubuntu 26.04, and builds and runs Flatpaks as it
+is, with no root and no setting, as Ubuntu has AppArmor profiles for bwrap and Flatpak. A container of
+Fedora's runs them too with `--privileged`, but then the kernel is still the runner's, so there is
+nothing to gain.
 
-## Proposed
+**The time** (was `Q_when`), of a job that takes 10 to 12 minutes, as today's gate:
 
-- **`check`, on Fedora from the checkout,** as today: what the developers run, with mypy and ruff.
-- **`check-flatpak`, in place of `check-ubuntu`:** builds the Flatpak, runs the suite on its
-  libraries, then installs it and runs the smoke tests. The runner is a VM of Ubuntu's, so without a
-  container the smoke tests are the Flatpak on a real Ubuntu.
-- **Before a release, the smoke tests in two VMs,** Fedora's and Ubuntu's, from `vm.sh`: a step in
-  `RELEASING.md`, whose step 5 is by hand today.
+| | |
+|---|---|
+| Ubuntu's packages | 0:15 to 0:25 |
+| The SDK and the BaseApps, 5.8 GB on the disk | 1:10 to 1:25 |
+| The build | 2 to 3 minutes; with the cache, both together 2:00 to 2:55 |
+| Installing it | 0:01 |
+| The smoke tests | 0:20 |
+| The tests on its libraries, in two parts | 5:30 to 7:05 |
 
-The smoke tests start `flatpak run io.github.mvysny.Horda` under the headless mutter, press real
-keys, and look at what arrives: the stand-in code-server was asked for its page, the VM's tmux got
-what was typed, a file came through `~/Downloads`. One each for a code tab, a terminal and Files.
-`tests/testbed` is no start for them, as it makes the window in its own process too.
+- **Packing the one file took 5 minutes more,** so CI doesn't: `./build.sh --unpacked`, and Flatpak
+  installs from `build/repo`. That one file is thus tested only at a release, in step 5.
+- **GitHub's cache keeps 10 GB for a repository.** What was compiled is 410 MB of it and saves some two
+  minutes. The SDK comes as fast from Flathub.
 
-Rejected:
+**The suite doesn't wait for much** (was `Q_libraries_alone`): with the build at two to three minutes,
+keeping an earlier one is not worth a second way to do it. For a developer it is so already:
+`tests/in-flatpak` takes the Flatpak that is installed, with the checkout's `horda/`.
+
+**Locally too** (was `Q_local`): `python3 -m pytest smoke` and `tests/in-flatpak`, on Fedora and on
+Ubuntu, with no SDK, only the installed Flatpak. All of the latter took 4:33 on 6 cores.
+
+**The failures of the first trial, 78 and 52 errors, were none of Horda's.** That one used `flatpak
+build`; `flatpak run --usr-path` with the missing programs added to a `/usr` like the runtime's left 8:
+
+- git had no `git-upload-pack`, 1; `/sys` is no sysfs there, 2, now `/sys/devices` in the test.
+- Horda knew that it was in a Flatpak, 3, in tests of what it does outside one.
+- The menu under its tab, 2: Horda asks for the right place, and with Qt 6.11.3 it comes a pixel further
+  to the right. The test allows it now.
+- The fonts and the tabs' icons that failed in the first trial didn't in this one.
+
+## Rejected
 
 - **The checkout on Fedora and only the smoke tests on the Flatpak:** cheaper, but a call that is
   missing in 6.11 shows only where one of the few tests goes.
 - **Only the Flatpak, no checkout:** the developers run the checkout, and mypy and ruff aren't in the
   Flatpak.
-- **mutter, tmux and the rest built into a Flatpak for the tests:** much to build and to keep up, and
-  the trial did without.
+- **The suite on the Flatpak in both distributions:** every library of Horda's is in the Flatpak, so it
+  would run some 900 tests twice for another mutter and tmux.
+- **The smoke tests in two VMs before a release:** CI's runner is a real Ubuntu, and the release is made
+  on Fedora, with SELinux enforcing, where step 5 of `RELEASING.md` runs them.
 
-## The trial (2026-12-25)
+## Left to do
 
-On Fedora 45, the suite in a copy of `build/app`, by `flatpak build`, which gives the SDK as `/usr`
-and the Flatpak's own files as `/app`. **776 passed, 78 failed and 52 had errors,** with nothing
-changed in the tests. It isn't the sandbox that the user has: `finish-args` don't count there.
-
-- **`--filesystem=host-os` shows the host's `/usr` at `/run/host/usr`,** and its programs run from
-  there with the host's own loader and libraries: a wrapper on the PATH for each of mutter, tmux,
-  fish, dbus-daemon, sshd and git,
-  `/run/host/usr/lib64/ld-linux-x86-64.so.2 --library-path /run/host/usr/lib64 PROGRAM`.
-- **mutter needs more:** `/run/host/usr/lib64/mutter-51` in that path too,
-  `--mutter-plugin=` with the whole path of its `libdefault.so`, and in its environment
-  `GSETTINGS_SCHEMA_DIR`, `XDG_DATA_DIRS`, `__EGL_VENDOR_LIBRARY_DIRS`, `GBM_BACKENDS_PATH` and
-  `LIBGL_DRIVERS_PATH`, each at its folder below `/run/host/usr`.
-- **pytest is Fedora's,** pure Python, copied and put on `PYTHONPATH`; 3.13 runs it.
-- **`QTWEBENGINE_DISABLE_SANDBOX=1`,** as CI has it as root: the Flatpak's Chromium asks Flatpak's
-  portal for the page's sandbox, and aborts without it, as on the tests' own D-Bus.
-- **One process for each file of tests, three at a time:** some six minutes.
-
-What failed:
-
-- **All but 9 of the 130 are of files that need a program where the SDK has none,** as far as the
-  messages say: `sshd`, `sftp-server`, `tmux` and `fish` are looked up in `/usr/bin` or
-  `/usr/libexec`, by the tests' own PATH. They want one place that says where the host's programs are.
-- **`test_desktop_entry.py`** needs PyGObject, which the Flatpak lacks: it stays with the checkout.
-- **Eight were not looked into:** the menu under its tab, 2, in `test_action_menu.py`; the font that
-  the user picks, 2, as the SDK may lack the fonts; the tabs' icons; Horda's desktop entry; the
-  check of the page's sandbox, 2, in `test_window.py` and `test_sandbox.py`. Any of them may be
-  something that a user sees.
-
-## Open
-
-- `Q_runner`: does all this run on GitHub? Not tried. Ubuntu keeps programs from making user
-  namespaces, which Flatpak needs, unless a profile of AppArmor's lets them. In a container, others
-  build Flatpaks with `--privileged`. The wrappers' paths are Fedora's; Ubuntu's differ.
-- `Q_when`: the build takes under 8 minutes, and some 4 GB to fetch the first time; the gate takes
-  11 today. Every push, or only master and before a release? What can GitHub's cache keep?
-- `Q_libraries_alone`: must the suite wait for the build? Only qtermwidget, fzf and four Python
-  packages are ours, and change rarely; kept from an earlier build, with the checkout's `horda/` over
-  them, the job would only run the tests.
-- `Q_local`: does a developer get it too, as `tests/in-container flatpak`?
+- What the owner decides above; then the lasting part of "For the owner to decide" and "Rejected" goes
+  to `design/decisions.md`, and this file goes.
