@@ -5,7 +5,7 @@
 # It needs flatpak and flatpak-builder. How to make a release: RELEASING.md.
 # Usage: ./build.sh [--unpacked]
 #   --unpacked  stops before the one file, which takes longer than the rest: build/repo has it too,
-#               for flatpak install --user build/repo io.github.mvysny.Horda
+#               for flatpak install --user $PWD/build/repo io.github.mvysny.Horda
 set -euo pipefail
 pack=yes
 [ "${1-}" != --unpacked ] || { pack=; shift; }
@@ -50,7 +50,7 @@ flatpak-builder --user --install-deps-from=flathub --state-dir=.flatpak-builder 
 rm -rf build/page-engine
 if [ -z "$pack" ]; then
     say "Built build/repo, Horda $version"
-    echo "Try it: flatpak install --user build/repo $id"
+    echo "Try it: flatpak install --user $PWD/build/repo $id"
     exit
 fi
 

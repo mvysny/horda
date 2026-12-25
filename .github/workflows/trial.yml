@@ -22,7 +22,7 @@ jobs:
       with:
         submodules: true
     - run: ./build.sh --unpacked
-    - run: flatpak install --user --noninteractive build/repo io.github.mvysny.Horda
+    - run: flatpak install --user --noninteractive "$PWD/build/repo" io.github.mvysny.Horda
     - name: smoke
       if: success() || failure()
       run: python3 -m pytest -q smoke
