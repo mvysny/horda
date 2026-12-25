@@ -9,21 +9,26 @@ from urllib.parse import urlsplit
 
 # The title says what a test wants to know: `paired by a link` or `paired before`; or that the page
 # `can't connect`, as its link names another address than its own, or `asks to pair`. As Orca's page
-# does, it takes the secret out of its address and keeps a key of its own in the browser. `drawn` as
-# in tests.code_server.PAGE. What is typed is added to the title; but `l` opens a link as Orca does,
+# does, it takes the secret out of its address and keeps a key of its own in the browser; in one
+# without Ed25519 the pairing ends with the page, see R_orca_serve. `drawn` as in
+# tests.code_server.PAGE. What is typed is added to the title; but `l` opens a link as Orca does,
 # and `a` one to an app at the VM's localhost, which is this server itself, at `/app/`.
 PAGE = """<!doctype html><script>
-var drawn = false, state = "asks to pair";
+var drawn = false, state = "asks to pair", kept = Promise.resolve();
 const code = decodeURIComponent(location.hash).match(/^#pairing=orca:..pair.code=(.+)$/);
 if (code) {
   history.replaceState(null, "", location.pathname);
   state = code[1] == location.host.replace(":", "_") ? "paired by a link" : "can't connect";
-  if (state == "paired by a link") localStorage.setItem("key", "a key");
+  if (state == "paired by a link")
+    kept = crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"])
+      .then(() => localStorage.setItem("key", "a key"), () => {});
 } else if (localStorage.getItem("key")) state = "paired before";
 new PerformanceObserver(painted => {
   if (!painted.getEntriesByName("first-contentful-paint").length) return;
-  drawn = true;
-  document.title = state + document.title;
+  kept.then(() => {
+    drawn = true;
+    document.title = state + document.title;
+  });
 }).observe({type: "paint", buffered: true});
 addEventListener("keydown", event => {
   if (event.ctrlKey || event.altKey) return;
@@ -62,10 +67,14 @@ class Orca:
             def log_message(handler, *args: object) -> None:
                 """Says nothing: the tests look at the window."""
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._handler = Handler
+        self._serve()
+        self._runtime = vm / "home/.config/orca/orca-runtime.json"
+
+    def _serve(self) -> None:
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler)
         self._thread = threading.Thread(target=self._server.serve_forever)
         self._thread.start()
-        self._runtime = vm / "home/.config/orca/orca-runtime.json"
 
     @property
     def port(self) -> int:
@@ -85,6 +94,12 @@ class Orca:
         said = {"pid": 1, "transports": transports, "authToken": "secret"}
         self._runtime.write_text(json.dumps(said, indent=2))
         return self
+
+    def end(self) -> None:
+        """It runs no more, as after `systemctl --user stop`; `start` starts it at another port."""
+        self._runtime.unlink()
+        self.stop()
+        self._serve()
 
     def stop(self) -> None:
         self._server.shutdown()

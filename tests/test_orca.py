@@ -5,11 +5,46 @@ import pytest
 
 from horda import state
 from horda.boxes import VM, State, at
-from horda.orca import Pairing, Where, advice_for, link_command, parse_link, parse_where
+from horda.orca import (
+    Pairing,
+    Where,
+    advice_for,
+    link_command,
+    parse_found,
+    parse_link,
+    parse_where,
+    stays_paired,
+)
 from horda.state import StateError
 
 WEB = VM(at("tower"), "00000001-0000-0000-0000-000000000000", "web", State.RUNNING)
 SETUP = "orca-ide serve service install --port 6768 --bind 127.0.0.1"
+
+
+@pytest.mark.parametrize(
+    ("said", "there"),
+    [
+        (b"found\n", True),
+        (b"Welcome to web!\nfound\n", True),  # what the login shell's own files print
+        (b"", False),
+        (b"Nothing was found\n", False),
+    ],
+)
+def test_finds_whether_the_vm_has_it(said, there):
+    assert parse_found(said) is there
+
+
+@pytest.mark.parametrize(
+    ("chromium", "stays"),
+    [
+        ("134.0.6998.208", False),
+        ("136.0.0.0", False),
+        ("137.0.0.0", True),
+        ("140.0.7339.264", True),
+    ],
+)
+def test_a_page_stays_paired_only_in_an_engine_that_has_ed25519(chromium, stays):
+    assert stays_paired(chromium) is stays
 
 
 @pytest.mark.parametrize(

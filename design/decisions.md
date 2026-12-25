@@ -903,7 +903,8 @@ Orca over ssh for a link to Horda's port, and the user has nothing to copy. The 
 secret, makes a key that it keeps in the VM's browser profile, and needs no link after that. The key
 goes with the page's address, so Horda remembers at which port each VM's page was paired
 (`horda.orca.Pairing`): a link at each opening would work, but leaves more devices in Orca's
-list each time. Only the page knows whether Orca still lets it in, and Horda doesn't look inside:
+list each time. In an engine that can't keep the key, Ubuntu 26.04's, it is a link each time all the
+same, as the page would ask to be paired otherwise. Only the page knows whether Orca still lets it in, and Horda doesn't look inside:
 Pair Orca Again in Alt+T's menu makes a new link. That line is there in Orca's tab alone, and last, so
 that every other action keeps its place (`D_keys`).
 

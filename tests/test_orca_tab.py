@@ -1,8 +1,11 @@
 """Orca's tab, in the whole window: the button in a VM's row, and the page that it opens, paired."""
 
 import pytest
+from PySide6.QtWebEngineCore import qWebEngineChromiumVersion
 
+from horda import folders
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen
+from horda.orca import stays_paired
 from tests.desktop import wait_until
 from tests.window import (
     button,
@@ -24,6 +27,10 @@ from tests.window import (
     waiting,
     zoom,
 )
+
+# Ubuntu 26.04's engine doesn't keep the page's key, so there the page is paired each time.
+STAYS_PAIRED = stays_paired(qWebEngineChromiumVersion())
+LATER = "paired before" if STAYS_PAIRED else "paired by a link"
 
 
 def open_orca(window, says: str = "paired by a link") -> None:
@@ -71,8 +78,20 @@ def test_a_page_that_was_paired_is_still_once_horda_starts_again(
     open_orca(window)
     close(window)
     window = open_window()
-    open_orca(window, "paired before")
-    assert len(server.links) == 1
+    open_orca(window, LATER)
+    assert len(server.links) == (1 if STAYS_PAIRED else 2)
+
+
+def test_an_engine_that_does_not_keep_the_page_s_key_pairs_it_each_time(
+    boxes, open_window, orca, monkeypatch
+):
+    monkeypatch.setattr("horda.ui.orca_tab.qWebEngineChromiumVersion", lambda: "134.0.6998.208")
+    server = orca(boxes.vm("tower", "web")).start()
+    for times in (1, 2):
+        window = open_window()
+        open_orca(window)
+        assert len(server.links) == times
+        close(window)
 
 
 def test_pairs_the_page_again_from_the_menu_which_has_the_line_there_alone(
@@ -88,14 +107,95 @@ def test_pairs_the_page_again_from_the_menu_which_has_the_line_there_alone(
     open_orca(window)
     close(window)
     window = open_window()
-    open_orca(window, "paired before")
+    open_orca(window, LATER)
+    links = len(server.links)
     open_menu(window, desktop)
     assert menu(window)[-1] == "Pair Orca Again R"
     desktop.press("Escape")
     menu_closed(window)
     from_menu(window, desktop, "r")
+    wait_until(lambda: len(server.links) == links + 1, 10)
     wait_until(lambda: page(window) == "paired by a link", 10)
-    assert len(server.links) == 2
+
+
+def test_pairing_again_finds_an_orca_that_listens_elsewhere_now(boxes, open_window, desktop, orca):
+    server = orca(boxes.vm("tower", "web")).start()
+    window = open_window()
+    open_orca(window)
+    before = server.port
+    server.end()
+    server.start()
+    assert server.port != before
+    from_menu(window, desktop, "r")
+    wait_until(lambda: len(server.links) == 2, 10)
+    wait_until(lambda: page(window) == "paired by a link", 10)
+    assert server.links[0] != server.links[1]
+
+
+def test_pairing_again_with_an_orca_that_was_stopped_says_so_and_waits_for_it(
+    boxes, open_window, desktop, orca, monkeypatch
+):
+    monkeypatch.setattr("horda.server.RETRY_SECONDS", 0.2)
+    server = orca(boxes.vm("tower", "web")).start()
+    window = open_window()
+    open_orca(window)
+    server.end()
+    from_menu(window, desktop, "r")
+    wait_until(lambda: "web on tower: Orca doesn't run. To start it" in labels(window), 10)
+    assert page(window) == ""
+    server.start()
+    wait_until(lambda: page(window) == "paired by a link", 10)
+
+
+def test_try_again_finds_an_orca_that_listens_elsewhere_now(boxes, open_window, orca):
+    vm = boxes.vm("tower", "web")
+    server = orca(vm).start()
+    (vm / "orca-refuses").write_text("Not now.")
+    window = open_window()
+    wait_until(lambda: shown(window, "Orca"))
+    button(window, "Orca").click()
+    wait_until(lambda: "didn't let Horda in: Not now." in labels(window), 10)
+    server.end()
+    server.start()
+    (vm / "orca-refuses").unlink()
+    button(window, "Try again").click()
+    wait_until(lambda: page(window) == "paired by a link", 10)
+
+
+def test_the_button_is_there_also_if_the_login_shell_greets(boxes, open_window, orca):
+    vm = boxes.vm("tower", "web")
+    orca(vm).start()
+    (vm / "greeting").write_text("Welcome to web!\n")
+    open_orca(open_window())
+
+
+def test_no_button_for_a_greeting_alone(boxes, open_window):
+    vm = boxes.vm("tower", "web")
+    (vm / "greeting").write_text("Nothing was found\n")
+    window = open_window()
+    wait_until(lambda: "folder" in rows(window).get("web", "") and not waiting(window))
+    assert not shown(window, "Orca")
+
+
+def test_the_button_is_there_also_if_the_folders_can_not_be_listed(
+    boxes, open_window, orca, monkeypatch
+):
+    orca(boxes.vm("tower", "web", "work/shop")).start()
+    monkeypatch.setattr(folders, "MOST_LISTED", 10)
+    window = open_window()
+    wait_until(lambda: "so Horda stopped it" in rows(window).get("web", ""))
+    open_orca(window)
+
+
+def test_the_button_comes_back_with_a_vm_that_starts_again(boxes, open_window, orca):
+    vm = boxes.vm("tower", "web")
+    orca(vm)
+    window = open_window()
+    wait_until(lambda: shown(window, "Orca"))
+    (vm / "state").write_text("off\n")
+    wait_until(lambda: shown(window, "Start") and not shown(window, "Orca"))
+    (vm / "state").write_text("running\n")
+    wait_until(lambda: shown(window, "Orca"))
 
 
 def test_the_button_comes_once_orca_was_installed_in_a_terminal(boxes, open_window, desktop, orca):

@@ -85,26 +85,34 @@ class Server(Generic[P]):
 
         return stop
 
-    def read_settings(self, on_read: Callable[[P], None]) -> None:
+    def read_settings(self, on_read: Callable[[P], None], *, strict: bool = False) -> None:
         """Calls back with what the VM says now: the user may have changed it since Horda connected.
         Only while connected, and not at all if the connection ends first.
 
         If the server listens elsewhere now, connects anew instead, and the listeners hear of it.
-        If the VM doesn't answer, what it said when Horda connected is used.
+        If the VM doesn't answer, what it said when Horda connected is used. So it is if it says now
+        that there is no server to get to, as the user may be in the middle of editing a config; but
+        with `strict` the connection ends then, with that as its `problem`, and is tried again.
         """
         assert self.connected and self.settings is not None
         if self._fresh:
             self._fresh = False
             on_read(self.settings)
             return
-        on_answer = self._unless_stopped(partial(self._read_again, on_read))
+        on_answer = self._unless_stopped(partial(self._read_again, on_read, strict))
         self._way.ask(self._command, on_answer, most=MOST_SAID)
 
-    def _read_again(self, on_read: Callable[[P], None], answer: process.Answer) -> None:
+    def _read_again(
+        self, on_read: Callable[[P], None], strict: bool, answer: process.Answer
+    ) -> None:
         assert self.settings is not None
         try:
             settings = self.settings if answer.error else self._parse(answer.output)
-        except ValueError:
+        except ValueError as e:
+            if strict:
+                self._disconnect()
+                self._lost(str(e))
+                return
             # Broken since then, maybe while the user edits it; the server read it before that.
             settings = self.settings
         if (settings.host, settings.port) != (self.settings.host, self.settings.port):

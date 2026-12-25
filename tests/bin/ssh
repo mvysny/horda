@@ -11,7 +11,8 @@
 # isn't among the VM's authorized keys. Where the command is an SFTP server, OpenSSH's own runs, and
 # writes its process number into the file `sftp`; with a file `sftp-fails` in the VM's folder, one
 # that greets and then ends, and adds a line to it. With -W it passes bytes to and from a port, see
-# pass_on.py.
+# pass_on.py. What a VM's file `greeting` says comes before what a command prints, as from an `echo`
+# in ~/.bashrc, which bash reads for a command over ssh too.
 address="" pass="" login="" alone="" operation="" terminal=""
 while [ $# -gt 0 ] && [ "$1" != "--" ]; do
   case "$1" in
@@ -91,6 +92,7 @@ for vm in "$FAKE_BOXES/$FAKE_BOX"/*/; do
       [ ! -x /usr/libexec/openssh/sftp-server ] || exec /usr/libexec/openssh/sftp-server
       exec /usr/lib/openssh/sftp-server
     fi
+    [ ! -e "$vm/greeting" ] || cat "$vm/greeting"
     exec bash -c "$3"
   fi
 done

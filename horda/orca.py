@@ -19,6 +19,12 @@ _FOUND = '"$SHELL" -l -c "command -v orca-ide" >/dev/null 2>&1'
 FIND_COMMAND = f"if {_FOUND}; then echo found; fi"
 """A `sh` command that prints `found` if the VM's login shell finds Orca, as for lazygit."""
 
+
+def parse_found(output: bytes) -> bool:
+    """Whether `FIND_COMMAND` found it. The login shell's own files may print something before."""
+    return b"found" in output.splitlines()
+
+
 _RUNTIME = "~/.config/orca/orca-runtime.json"
 """What a running Orca writes of itself, a token too, so only its address is taken from it. One that
 lost its power leaves it behind: whether it answers is what counts."""
@@ -149,6 +155,17 @@ def parse_link(output: bytes) -> str:
     if len(fragment) > _MOST_LINK or not _LINK.fullmatch(fragment):
         raise ValueError("Orca's link isn't one that Horda knows")
     return fragment
+
+
+_ED25519_SINCE = 137
+"""The first Chromium with Ed25519 in WebCrypto."""
+
+
+def stays_paired(chromium: str) -> bool:
+    """Whether a page that a link paired is still paired once it is opened again, in the Chromium of
+    this version: Orca's page keeps an Ed25519 key, and without one its pairing ends with it. See
+    R_orca_serve."""
+    return int(chromium.partition(".")[0]) >= _ED25519_SINCE
 
 
 class Pairing:

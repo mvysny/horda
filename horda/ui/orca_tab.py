@@ -6,7 +6,11 @@ from functools import partial
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QCloseEvent, QIcon
-from PySide6.QtWebEngineCore import QWebEngineLoadingInfo, QWebEngineProfile
+from PySide6.QtWebEngineCore import (
+    QWebEngineLoadingInfo,
+    QWebEngineProfile,
+    qWebEngineChromiumVersion,
+)
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from horda import links, orca, process, ssh
@@ -26,7 +30,7 @@ class OrcaTab(QWidget):
 
     The first time at a port, Horda asks Orca for a link that pairs the page; the page takes the
     secret out of its address and is a device of Orca's from then on, so later its plain address
-    does. See D_orca.
+    does; but not in an engine that can't keep its key, where each opening takes a link. See D_orca.
 
     A link in it opens in the normal browser; one to an app at the VM's own localhost, at a port
     forwarded to the app, see D_app_ports.
@@ -53,6 +57,9 @@ class OrcaTab(QWidget):
         self._apps = apps
         self._let_go = apps.hold()
         self._pairing = pairing
+        self._stays_paired = orca.stays_paired(str(qWebEngineChromiumVersion()))
+        self._anew = False
+        """The user wants the page paired again, and it isn't yet."""
         self._on_advice = on_advice
         self._shown = ServerPage(
             vm,
@@ -101,7 +108,8 @@ class OrcaTab(QWidget):
         """With a new link, as for an Orca that lets the page in no more. Nothing while there is
         no connection: the next one says why."""
         if self._server.connected and self._shown.wanted:
-            self._ask_for_link()
+            self._anew = True
+            self._load()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """The tab or the window was closed."""
@@ -110,8 +118,12 @@ class OrcaTab(QWidget):
         event.accept()
 
     def _load(self) -> None:
-        settings = self._server.settings
-        assert settings is not None  # as it is connected
+        """From where Orca listens now: the user may have set it up anew, or stopped it."""
+        self._server.read_settings(self._open_page, strict=True)
+
+    def _open_page(self, settings: Where) -> None:
+        if not self._shown.wanted:
+            return  # failed meanwhile, or the tab was closed
         advice = orca.advice_for(self.vm, settings)
         if advice is not None:
             self._on_advice(advice)
@@ -120,7 +132,7 @@ class OrcaTab(QWidget):
         except StateError as e:
             logging.getLogger(__name__).warning("Orca's page is paired anew: %s", e)
             paired = False
-        if paired:
+        if paired and self._stays_paired and not self._anew:
             self._shown.new_page().load(QUrl(f"{self._server.origin}/"))
         else:
             self._ask_for_link()
@@ -151,6 +163,9 @@ class OrcaTab(QWidget):
         """The page took its link's secret, and out of its address with it: it is paired."""
         ours = address.toString().startswith(f"{self._server.origin}/")
         if page is not self._shown.page or not ours or address.hasFragment():
+            return
+        self._anew = False
+        if not self._stays_paired:
             return
         try:
             self._pairing.keep(port)

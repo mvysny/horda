@@ -76,7 +76,7 @@ class VMRow(Row):
         self._sessions_known = False
         self._has_orca = False
         self._orca_asked = False
-        """Whether the VM was asked for its Orca since it was last seen to change."""
+        """Whether the VM answered whether it has Orca since it was last seen to change."""
         self._stopped = False
         self._asking = False
         self._retry_seconds = RETRY_SECONDS
@@ -181,26 +181,32 @@ class VMRow(Row):
 
     def look_for_orca(self) -> None:
         """Asks a running VM whether it has Orca, unless it is known to: the user may have installed
-        it since. Not before the VM first answered for its folders, as it is asked then."""
+        it since. Not before the VM first answered that, as it is asked with its folders then."""
         if self.vm.state is State.RUNNING and self._orca_asked and not self._has_orca:
-            self._way.ask_sh(orca.FIND_COMMAND, self._got_orca)
+            self._ask_orca()
+
+    def _ask_orca(self) -> None:
+        self._way.ask_sh(orca.FIND_COMMAND, self._got_orca)
 
     def _got_orca(self, answer: process.Answer) -> None:
-        found = answer.output.strip() == b"found" and self.vm.state is State.RUNNING
-        if not self._stopped and found and not self._has_orca:
+        if self._stopped or self.vm.state is not State.RUNNING:
+            return
+        if answer.status in (ssh.FAILED, None):
+            return  # it is asked again with the folders
+        self._orca_asked = True
+        if orca.parse_found(answer.output) and not self._has_orca:
             self._has_orca = True
             self._describe()
 
     def _ask_folders(self) -> None:
+        """And for Orca, on its own: its button comes also if the folders can't be listed."""
+        if not self._orca_asked:
+            self._ask_orca()
         self._way.ask(folders.LIST_COMMAND, self._got_folders, most=folders.MOST_LISTED)
 
     def _got_folders(self, answer: process.Answer) -> None:
         if self._stopped:
             return
-        # Also if the folders can't be listed.
-        if not self._orca_asked and answer.status not in (ssh.FAILED, None):
-            self._orca_asked = True
-            self.look_for_orca()
         # What find listed is kept only if find itself failed in part. Any other failure, such as
         # ssh's 255 for a lost connection, may have cut the list short.
         partly = answer.status == folders.FIND_PARTLY and answer.output
