@@ -902,9 +902,9 @@ where Horda leads another here (`D_app_ports`), so that page opens and can't con
 Orca over ssh for a link to Horda's port, and the user has nothing to copy. The page takes the
 secret, makes a key that it keeps in the VM's browser profile, and needs no link after that. The key
 goes with the page's address, so Horda remembers at which port each VM's page was paired
-(`horda.orca.Pairing`): a link at each opening would work, but leaves two more devices in Orca's list
-each time. Only the page knows whether Orca still lets it in, and Horda doesn't look inside: Pair
-Orca Again in Alt+T's menu makes a new link. That line is there in Orca's tab alone, and last, so
+(`horda.orca.Pairing`): a link at each opening would work, but leaves more devices in Orca's
+list each time. Only the page knows whether Orca still lets it in, and Horda doesn't look inside:
+Pair Orca Again in Alt+T's menu makes a new link. That line is there in Orca's tab alone, and last, so
 that every other action keeps its place (`D_keys`).
 
 **What the link may do.** It is a shell in the VM, as code-server's password is
