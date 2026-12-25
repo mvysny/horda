@@ -182,8 +182,9 @@ Gateway's README says. Which user a VM is logged in to is up to the Gateway's se
   `work/shop`, also through a link to a folder. The recent folders that match come first, under
   Recent, those in a running VM before those in one that is off. The other matches follow, projects
   first: folders with `.git` or a build tool's file, such as `pom.xml`, `build.gradle` or
-  `pyproject.toml`. The folders inside a project are left out, and so are hidden folders and
-  `node_modules`. Click a match to open it, or use the keys below.
+  `pyproject.toml`. The folders inside a project are left out, and so are hidden folders,
+  `node_modules` and `~/snap`, where Ubuntu's snaps keep their data. Click a match to open it, or
+  use the keys below.
 - **Projects and Boxes**, the two parts of the first tab, side by side; in a window narrower than
   about 1100 pixels, Boxes is below Projects. Projects has the search, and the matches show there;
   Boxes has the boxes and their VMs.

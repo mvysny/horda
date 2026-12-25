@@ -41,10 +41,13 @@ def test_lists_visible_folders_and_projects_in_either_shell(tmp_path, shell):
         "home/work/two\nlines",
         "home/.cache/x",
         "home/work/notes/node_modules/y",
+        "home/snap/firefox/common",
+        "home/work/snap",
         "data/api/v2",
     ):
         (tmp_path / folder).mkdir(parents=True)
     (home / "work" / "file").touch()
+    (home / "snap" / "firefox" / "package.json").touch()
     (home / "work" / "tools" / "Cargo.toml").touch()
     # A worktree, where .git is a file.
     (home / "work" / "shop-fix").mkdir()
@@ -80,6 +83,7 @@ def test_lists_visible_folders_and_projects_in_either_shell(tmp_path, shell):
         b"kinds",
         b"work",
         b"work/notes",
+        b"work/snap",
         b"work/two\nlines",
         b"work/api",
         b"work/api/v2",
