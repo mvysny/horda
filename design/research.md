@@ -715,6 +715,14 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 - systemd-resolved's stub answers for `localhost`, `::1` first. **[verified 2026-12-23, systemd of Ubuntu 26.04]**
 - `ssh-keyscan` then ends with 1, as where nothing listens, and says the reason on stderr once for each kind of key; where nothing listens it says nothing. **[verified 2026-12-23, OpenSSH 10.2p1]**
 
+## R_flatpak_getaddrinfo — Why does a Flatpak abort in `getaddrinfo` on Ubuntu 26.10?
+
+- `Fatal glibc error: getaddrinfo.c:2534 (getaddrinfo): assertion failed: IN6_IS_ADDR_V4MAPPED (sin6->sin6_addr.s6_addr32)`, then SIGABRT, as Horda's Flatpak opens a code tab. The thread is Chromium's `ThreadPoolForeg`, in the app's own process, so all of Horda ends and not the page alone. **[verified 2026-12-25, Ubuntu 26.10, kernel 7.3.0-23]**
+- In the same second, the kernel's log has `apparmor="DENIED" operation="connect"` for that process and thread, with `sock_type="dgram"`, under the profiles `bwrap` and `unpriv_bwrap`. The addresses are a CDN's: the name looked up is one on the internet, not the VM's code-server. Which one is **[unverified]**. **[verified 2026-12-25, same]**
+- To sort a name's addresses, glibc connects one UDP socket to each in turn, and between them undoes that with `connect(AF_UNSPEC)`, whose error it ignores. Refused, the socket keeps its IPv6 address, and the next IPv4 address fails the assertion. So it takes a name with both kinds, and a computer with IPv6. **[docs: Launchpad 2193725 and 2193671]**
+- The kernel's fix for CVE-2026-139110, "apparmor: mediate AF_UNSPEC socket disconnects", refuses it also where the profile allows all of the network. Reported there: 7.3.0-15 works, 7.3.0-23 and 7.3.0-24 don't, nor does 7.0.0-57, proposed for 26.04; snaps are hit as well. No fix yet on 2026-12-25. **[docs: same]**
+- Reported to help: the older kernel, or no IPv6 on the connection. The two `bwrap` profiles in complain mode help too, but then AppArmor confines no Flatpak's `bwrap`. **[docs: Launchpad 2193725]**
+
 ## R_fzf_filter — Can fzf search without its screen?
 
 - `fzf --filter=<typed>` reads the lines, prints the matches, best first, and exits with 1 if there are none. **[verified 2026-12-13, fzf 0.75.0]**
