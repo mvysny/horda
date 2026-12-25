@@ -36,7 +36,7 @@ is, with no root and no setting, as Ubuntu has AppArmor profiles for bwrap and F
 Fedora's runs them too with `--privileged`, but then the kernel is still the runner's, so there is
 nothing to gain.
 
-**The time** (was `Q_when`), of a job that takes 10 to 12 minutes, as today's gate:
+**The time** (was `Q_when`), of a job that takes some 10 minutes, no more than the other two:
 
 | | |
 |---|---|
