@@ -128,6 +128,8 @@ mutter gives the keyboard back to the window, `wl_keyboard.enter`, 12 ms after t
 gone, and yet Qt's `focusWindow()` stays None (2026-12-23, Qt 6.10.2). With six parts of the gate at
 once on 8 cores, 14 of 1570 tests failed so; `--cpus 0.9` for a few tests that open the menu brings it
 back once in some 30. So don't run more of the gate at once than the computer has cores for.
+Natively on Fedora, beside other sessions' containers, 6 of 200 terminals opened with Alt+T lost it
+(2026-12-25): to blame a change for it takes a sample as big, with and without it by turns.
 
 A few of those were Horda's own, fixed since: an action picked in the menu on Projects looked for the
 row with the focus only as it ran, found none and did nothing.

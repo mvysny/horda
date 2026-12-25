@@ -3,7 +3,6 @@
 import fcntl
 import hashlib
 import logging
-import math
 import os
 import struct
 import tempfile
@@ -28,15 +27,13 @@ from PySide6.QtGui import (
     QClipboard,
     QEnterEvent,
     QFont,
+    QFontInfo,
     QFontMetrics,
     QFontMetricsF,
     QGuiApplication,
     QHideEvent,
-    QImage,
     QKeyEvent,
     QMouseEvent,
-    QPainter,
-    QPaintEvent,
     QWheelEvent,
 )
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
@@ -55,6 +52,8 @@ from horda.terminal import (
 )
 from horda.terminal_style import FALLBACK_FONT
 from horda.themes import Theme
+from horda.ui import block_font
+from horda.ui.block_font import Cell
 from horda.ui.link_popup import LinkPopup
 from horda.ui.qtermwidget import HotSpot, QTermWidget
 from horda.ui.terminal_font import describe_font, qt_font
@@ -67,74 +66,31 @@ _REPCHAR = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefgjijklmnopqrstuvwxyz0123456789./+@"
 """What qtermwidget measures a column's width by, `TerminalDisplay::fontChange`'s, typo and all."""
 
 
-VISIBLE = 16
-"""How much darker than the blocks beside it, of 255, a line between them is seen."""
+OVERLAP = 0.75
+"""How far a block goes past its cell, in the display's pixels: the least that leaves no line
+between two of them at any scale, with subpixels smoothed or not (R_qtermwidget)."""
 
 
 def fitted(font: QFont, cell_width: int, pixel_ratio: float) -> QFont:
-    """The font as qtermwidget is to draw it, in cells as wide as it measured them. It hints a font
-    fully, which rounds each glyph's advance to whole pixels, in bold other than in regular in Noto
-    Sans Mono, Fedora's `Monospace`, so that a run of text ends pixels away from its cells for each
-    character; and a glyph narrower than its cell leaves a line between block characters, U+2580 to
-    U+259F, as in Claude Code's mascot (R_qtermwidget). So: hinted in height alone, stretched to
-    fill the cell, and spaced to be as wide as it. Where a glyph's edge is soft, as on a display
-    scaled to 150 % or with subpixels smoothed, it goes up to half a pixel of the screen's further,
-    no more than the lines need, as letters widen too."""
+    """The font as qtermwidget is to draw it, in cells as big as it measured them with `font`. It
+    hints a font fully, which rounds each letter's advance to whole pixels, in bold other than in
+    regular in Noto Sans Mono, Fedora's `Monospace`, so that a run of text ends pixels away from its
+    cells for each letter (R_qtermwidget): so it is hinted in height alone, and spaced to be as wide
+    as the cells. The block characters come from a font made for these cells, see D_block_font."""
+    metrics = QFontMetrics(font)
     fits = QFont(font)
     fits.setHintingPreference(QFont.HintingPreference.PreferVerticalHinting)
-    advance = _advance(fits)
-    for overlap in (0, 0.25, 0.5):
-        fits.setStretch(math.ceil(100 * (cell_width + overlap / pixel_ratio) / advance))
-        fits.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0)
-        fits.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, cell_width - _advance(fits))
-        bold = QFont(fits)
-        bold.setBold(True)
-        if not any(_shows_lines(drawn, cell_width, pixel_ratio) for drawn in (fits, bold)):
-            break
+    advance = QFontMetricsF(fits).horizontalAdvance(_REPCHAR) / len(_REPCHAR)
+    fits.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, cell_width - advance)
+    size, overlap = QFontInfo(font).pixelSize(), OVERLAP / pixel_ratio
+    blocks = block_font.family(
+        Cell(cell_width, metrics.height(), metrics.ascent(), size, advance, overlap)
+    )
+    if blocks is None:
+        logging.getLogger(__name__).warning("Qt doesn't take the font of the block characters")
+    else:
+        fits.setFamilies([blocks, *font.families()])
     return fits
-
-
-def _advance(font: QFont) -> float:
-    return QFontMetricsF(font).horizontalAdvance(_REPCHAR) / len(_REPCHAR)
-
-
-def _shows_lines(font: QFont, cell_width: int, pixel_ratio: float) -> bool:
-    """Whether a line is seen between block characters in this font, on a display of this scale."""
-    blocks = _Blocks(font, cell_width)
-    image = QImage(
-        math.ceil(blocks.width() * pixel_ratio),
-        math.ceil(blocks.height() * pixel_ratio),
-        QImage.Format.Format_RGB32,
-    )
-    image.setDevicePixelRatio(pixel_ratio)
-    blocks.render(image)
-    middle = image.height() // 2
-    inside = range(
-        math.ceil((MARGIN + 1) * pixel_ratio),
-        math.floor((blocks.width() - MARGIN - 1) * pixel_ratio),
-    )
-    colours = (image.pixelColor(x, middle) for x in inside)
-    return any(min(c.red(), c.green(), c.blue()) < 255 - VISIBLE for c in colours)
-
-
-class _Blocks(QWidget):
-    """A few block characters, white on black, where qtermwidget would draw them; never shown. A
-    widget, as Qt smooths subpixels in no picture that is painted without one (R_qtermwidget)."""
-
-    COUNT = 8
-
-    def __init__(self, font: QFont, cell_width: int) -> None:
-        super().__init__()
-        self._font = font
-        self.resize(2 * MARGIN + self.COUNT * cell_width, QFontMetrics(font).height())
-
-    def paintEvent(self, event: QPaintEvent) -> None:
-        painter = QPainter(self)
-        painter.fillRect(self.rect(), Qt.GlobalColor.black)
-        painter.setFont(self._font)
-        painter.setPen(Qt.GlobalColor.white)
-        painter.drawText(MARGIN, QFontMetrics(self._font).ascent(), "█" * self.COUNT)
-        painter.end()
 
 
 RESET = (
