@@ -1073,8 +1073,8 @@ def test_shift_click_opens_a_link_in_the_normal_browser(boxes, open_window, desk
     wait_until(opened.exists)
     assert opened.read_text() == "open https://example.com/docs?a=1&b=2\n"
     wait_until(lambda: pointer(shell) == ARROW)
-    # A drag from it selects, and opens nothing: from the l of example.com, over the 3 letters before it. With
-    # Shift held, the pointer is an I-beam off the link.
+    # A drag from it selects, and opens nothing: from the l of example.com, over the 3 letters
+    # before it. With Shift held, the pointer is an I-beam off the link.
     pause(0.5)  # or the press would make a double click of the click before, which selects a word
     with desktop.holding("Shift"):
         wait_until(lambda: pointer(shell) == HAND)
