@@ -28,7 +28,6 @@ from horda.tab_keys import STEPS, TabKeys
 from horda.terminal_style import TerminalStyle
 from horda.themes import Theme
 from horda.ui.qterm_view import MARGIN, QTermView
-from horda.ui.qtermwidget import problem
 from horda.ui.rows import dim, heading, label
 from horda.ui.terminal_font import describe_font, qt_font
 from horda.ui.theme_list import ThemeList
@@ -226,12 +225,12 @@ class _Preview(QFrame):
         self.setObjectName("preview")
         lines = QVBoxLayout(self)
         lines.setContentsMargins(12, 10, 12, 10)
-        missing = problem()
-        self._sample = _Sample() if missing is None else None
-        if self._sample is None:
-            lines.addWidget(label(f"No terminals: {missing}", wrap=True, error=True))
-        else:
+        self._sample: _Sample | None = None
+        try:
+            self._sample = _Sample()
             lines.addWidget(self._sample)
+        except RuntimeError as e:
+            lines.addWidget(label(f"No terminals: {e}", wrap=True, error=True))
         self.set_look(theme, font)
 
     def set_look(self, theme: Theme, font: str) -> None:

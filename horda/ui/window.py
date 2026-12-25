@@ -894,23 +894,26 @@ class Window(QWidget):
         """A tab for each session that has none yet, in the background, the oldest first: in the
         group it was opened in, or else in the group of the folder it started in. A folder's group
         that comes back so gets its code-server's tab too, if projects open with it, see
-        D_tab_groups. And if the VM didn't say which sessions it has, why."""
+        D_tab_groups, also where no terminal can be made. And if the VM didn't say which sessions
+        it has, why."""
         there = {page.group for page in self._tabs.pages()}
-        back: set[Group] = set()
+        back: list[Group] = []
         terminals = [page.widget for page in self._tabs.pages()]
         shown = [tab for tab in terminals if isinstance(tab, TerminalTab) and tab.vm.id == vm.id]
+        drawn = True
         for session in sessions[:MOST_SESSIONS]:
             if not any(tab.shows(session) for tab in shown):
-                terminal = self._make_terminal(vm, session.folder, listed=session)
-                if terminal is None:
-                    break  # nor would the next one
                 if session.group is None:
                     group = Group.of(vm.id, session.folder)
                 else:
                     group = Group.of(vm.id, session.group)
-                    if not group.own and group not in there:
-                        back.add(group)
-                self._add_terminal(terminal, group)
+                    if not group.own and group not in there and group not in back:
+                        back.append(group)
+                if drawn:  # or else the next one wouldn't be either, and one toast is enough
+                    terminal = self._make_terminal(vm, session.folder, listed=session)
+                    drawn = terminal is not None
+                    if terminal is not None:
+                        self._add_terminal(terminal, group)
         if self._first_tab.kind is Kind.IDE:
             for group in back:
                 self._add_code(Folder(vm, group.folder))

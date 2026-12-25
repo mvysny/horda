@@ -207,7 +207,7 @@ class QTermView(QWidget):
     read as goes to `pointed`; the pointer alone shows it, as it is qtermwidget that underlines
     (D_open_paths).
 
-    Raises RuntimeError if qtermwidget can't draw here, see horda.ui.qtermwidget.problem.
+    Raises RuntimeError if qtermwidget can't draw here, saying why as the user reads it.
     """
 
     exited = Signal(int)

@@ -227,14 +227,6 @@ def _library() -> "_Library | str":
     return _loaded
 
 
-def problem() -> str | None:
-    """Why qtermwidget can't draw here, as the user reads it; None if it can."""
-    loaded = _library()
-    if isinstance(loaded, str):
-        return f"{LIBRARY} doesn't load: {loaded}"
-    return None
-
-
 def qstring(text: str) -> ctypes.c_void_p:
     """A QString for qtermwidget to keep, kept for as long as Horda runs."""
     if text not in _MADE:
@@ -256,7 +248,8 @@ class QTermWidget:
     takes, and Qt deletes with its parent; its signals are Qt's, connected by name. Its pty runs
     no program: its other side, `slave_fd`, is Horda's, where what the program prints goes in,
     and the keys that it sends the program come out. Once Qt deleted it, `gone` says so, and its
-    methods do nothing. Raises RuntimeError if qtermwidget can't draw here, see `problem`."""
+    methods do nothing. Raises RuntimeError if qtermwidget can't draw here, saying why as the user
+    reads it."""
 
     def __init__(self) -> None:
         loaded = _library()

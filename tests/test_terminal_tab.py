@@ -1,9 +1,11 @@
 """Terminal tabs, in the whole window: Alt+T and then T, and the shell in the VM that it opens."""
 
 import base64
+import errno
 import os
 import signal
 import time
+import tty
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -145,6 +147,20 @@ def test_without_qtermwidget_a_toast_says_why_there_is_no_terminal_and_so_do_the
     desktop.press("Alt+Home")
     open_preferences(window, desktop)
     assert f"No terminals: {missing}" in labels(window)
+
+
+def test_the_preferences_open_also_where_a_terminal_gets_no_pty(
+    boxes, open_window, desktop, monkeypatch
+):
+    def no_pty(fd: int) -> None:
+        raise OSError(errno.EMFILE, "Too many open files")
+
+    boxes.vm("tower", "web")
+    window = open_window()
+    monkeypatch.setattr(tty, "setraw", no_pty)
+    open_preferences(window, desktop)
+    why = "qtermwidget's pty doesn't work: [Errno 24] Too many open files"
+    assert f"No terminals: {why}" in labels(window)
 
 
 def test_the_shells_end_closes_its_tab_whatever_tmux_is_told(
@@ -905,6 +921,26 @@ def test_code_server_comes_back_with_its_projects_terminals_and_loads_once_shown
     desktop.press("Alt+3")
     wait_until(lambda: page(window) == "/home/work/api:", 10)
     assert server.logins == before + 2
+
+
+def test_code_server_comes_back_also_where_no_terminal_can_be_drawn(
+    boxes, open_window, desktop, code_server, monkeypatch
+):
+    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
+    window = open_window()
+    for name in ("shop", "api"):
+        open_folder(window, desktop, name)
+        wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
+        open_terminal(window, desktop)
+        desktop.press("Alt+Home")
+        wait_until(lambda: "web" in rows(window))
+    close(window)
+    monkeypatch.setattr(qtermwidget, "_loaded", "no such file")
+    window = open_window()
+    wait_until(lambda: tab_order(window) == ["[Projects]", "shop", "api"], 10)
+    # Once, not for each session.
+    missing = f"{qtermwidget.LIBRARY} doesn't load: no such file"
+    wait_until(lambda: toasts(window) == [f"No terminal in web on tower: {missing}"])
 
 
 def test_code_server_does_not_come_back_beside_the_tab_that_is_there(
