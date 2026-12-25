@@ -1,8 +1,9 @@
 # Horda as a Flatpak
 
-A second way to install Horda, beside the checkout: one package with Qt, Qt WebEngine and the rest
-inside, on any distribution, and a Horda that reaches less of the computer it runs on. A trial
-build runs, see "The experiment"; the rest is from docs, manifests and Horda's code, 2026-12-22.
+How Horda is installed (owner, 2026-12-25): one package with Qt, Qt WebEngine and the rest inside, on
+any distribution, and a Horda that reaches less of the computer it runs on. The checkout is for
+developing it, which `DEVELOPING.md` is about. What is left is the first release, and what "Left to
+do" lists; then this file graduates.
 
 ## Decided (owner, 2026-12-22)
 
@@ -14,8 +15,9 @@ build runs, see "The experiment"; the rest is from docs, manifests and Horda's c
   it doesn't is under "What the hash proves".
 - **Horda then ships Chromium's fixes itself,** as Orca does with Electron's, and
   `electron-app.md` would too. That is accepted; what differs is under "Chromium is ours to ship".
-- **Handed out from a repository of our own, to begin with,** not Flathub. So no rule of Flathub's
-  keeps an agent from writing the manifest; see "Where to hand it out".
+- **Handed out by ourselves, to begin with,** not on Flathub: as one file on each of GitHub's
+  releases. So no rule of Flathub's keeps an agent from writing the manifest; see "Where to hand it
+  out".
 
 ## What it would give
 
@@ -27,7 +29,7 @@ build runs, see "The experiment"; the rest is from docs, manifests and Horda's c
   2026-10-15, where 26.04's own stops at 2026-01-20 (`R_qt_webengine_updates`).
 - **No AppArmor profile to set up on Ubuntu:** verified. Flatpak's own bubblewrap makes the
   namespaces, not Horda.
-- **One install for every distribution,** where the README has a list of packages for each.
+- **One install for every distribution,** where a checkout needs a list of packages for each.
 
 ## What the sandbox can hold
 
@@ -99,18 +101,22 @@ has a key of its own.
   source, so the installed files can be compared with the commit's. Qt, qtermwidget and fzf are
   binaries there, as they are from Fedora, but with another builder to trust.
 - **An update can run before it is read,** as a software centre may install it by itself.
-  `flatpak mask` holds an app's updates back, and the README would have to say so.
+  `flatpak mask` holds an app's updates back. The one file on a release doesn't update by itself.
 - Building it from the checkout keeps today's order, read and then run.
 - The promise "Reviewable before it runs" and `D_reviewable` allow such a build (owner, 2026-12-23).
   The Flatpak is then the way to use Horda, and the checkout the way to develop it, in a VM; both
-  stay supported, and the README has to say so. The pure Python packages, pyte, wcwidth and jeepney,
+  stay supported. The pure Python packages, pyte, wcwidth and jeepney,
   and PyYAML come from their release archives by hash, against "nothing from PyPI" in letter if not
   in spirit. fzf is built from its source, with each of its Go modules by hash.
 
 ## Chromium is ours to ship
 
-A BaseApp is copied in when Horda is built, so a fix reaches the user only after Qt's release, both
-BaseApps' updates and a new build of Horda. Orca and any Electron app have the same duty, but not
+A BaseApp is copied in when Horda is built, so a fix reaches the user only after Qt's release or its
+branch, the update of Flathub's `io.qt.qtwebengine.BaseApp` and a new build of Horda. PySide's
+BaseApp, which Horda is built on, has a copy of that one too, but of the day it was built: on
+2026-12-25 it was still that of 2026-11-02, without the fixes that Flathub had published on
+2026-12-22. So `build.sh` lays the newest engine over it, the manifest's `page-engine`; both are Qt
+6.11.3, and the same files. Orca and any Electron app have the same duty, but not
 the same supply: Electron releases every few days and is a few majors behind Chrome
 (`electron-app.md`); Qt's patch releases were 18 to 104 days apart in 2026. After Qt, Flathub's Qt
 WebEngine took:
@@ -120,10 +126,12 @@ WebEngine took:
 | 6.11.2 | 2026-08-18 | 28 days | 15 days |
 | 6.11.3 | 2026-10-26 | 6 days | 47 days |
 
-On 2026-12-22 it had no 6.140 yet, which Fedora 45 has. Two pull requests with fixes were open: one
-syncs to Qt's Chromium 140 branch, and one brings back a fix for CVE-2026-125350, which Google says
-is exploited in the wild. So Fedora's packages are ahead today, and Flathub's far ahead of Ubuntu's.
-The README's advice to choose Fedora stays.
+It has no 6.140, which Fedora 45 has, but on 2026-12-22 it took over the fixes of Qt's Chromium 140
+branch, among them CVE-2026-125350, which Google says is exploited in the wild (its pull request
+414). The engine doesn't say so of itself: with these fixes and without, it names Chromium
+140.0.7339.264 and fixes up to Chrome 155.0.8059.85. To see which one a package has, compare the
+hash of its `libQt6WebEngineCore.so.6` with the BaseApp's, as was done on 2026-12-25: `build.sh`'s
+had Flathub's of 2026-12-22, and a page loaded in it, in the sandbox that "The page's sandbox" has.
 
 The owner looks every two weeks whether Horda or anything in the bundle has something newer, and
 makes a release if so (owner, 2026-12-23), so no job watches the BaseApps. `flatpak/newer.py` says
@@ -151,8 +159,9 @@ weeks to the table above.
   update by itself, so the user reads the diff first, but has to look for a newer one.
 - **Built from the checkout** by the user: nothing to host, but no easier than the packages.
 
-Decided: a repository of our own at first. Should Horda go to Flathub later, the owner writes that
-manifest by hand, from the needs listed here and not from the one that an agent wrote.
+Decided: the one file on a release at first (owner, 2026-12-25), and a repository of our own only if
+looking for new releases by hand proves too much. Should Horda go to Flathub later, the owner writes
+that manifest by hand, from the needs listed here and not from the one that an agent wrote.
 
 ## What changes in Horda
 
@@ -197,29 +206,18 @@ portal, Files.
 The rule was that the idea is off if a page has no sandbox of its own there. It has one, less a
 barrier that one flag upstream would bring.
 
-## Next: the owner's desktop (owner, 2026-12-22)
+## Left to do
 
-The owner uses the Flatpak on their own desktop first, and reports the missing flag to Flathub only
-with that experience. This computer's own VMs show once it is added as the box `localhost`.
+On the owner's desktop the Flatpak passed its trial (owner, 2026-12-25): the GPU draws the pages, and
+links and notifications work. What is left:
 
-The package is `build.sh`'s, of Horda with `horda.flatpak`. Installed from its one file on
-Fedora 45 in a VM, it does what the experiment's did, and its toast on the sandbox is true there.
-Files' `~/Downloads` is there where the desktop's user folders name it (`user-dirs.dirs`). It
-shouldn't run beside the checkout's Horda: both take the same port here for a VM's code-server.
+- **The first release,** 0.1. The README then loses "There is no release yet".
+- **A wake from a suspend** wasn't tried: do the connections come back at once?
+- **The missing flag** for the page's network, which the owner reports to Flathub.
+- **Its name in GNOME,** Horda (Flatpak), from when it was the second way to install Horda.
 
-To look at, as the VMs couldn't tell:
+Not to do:
 
-- **The GPU:** are pages drawn with it, and as quickly as from the checkout?
-- **A real code-server,** for a day's work: extensions, Claude Code's chat, the clipboard.
-- **A box added in the Flatpak:** its key is another than the checkout's, so each box's list gets it
-  too.
-- **A bell's notification,** and whether a click on it shows the tab.
-- **A wake from a suspend:** do the connections come back at once?
-- **Links,** which go through the portal to the normal browser, and an app's at a port of Horda's.
-- **Files:** whether `~/Downloads` is enough, and whether what the pane says in the home is clear.
-- **The focus** in GNOME, where it is called Horda (Flatpak). Its icon is there, after logging out and
-  in again (owner, 2026-12-23).
-- **The toast on the page's sandbox** comes once a run. That is the known gap, not a new one.
 - **"Mesa: The provided filesystem timestamp for the cache is bogus!"** on stderr is harmless: Flatpak
   dates every file of a runtime to 1970, which Mesa refuses as its driver's date, so it keeps no
   compiled shaders on disk and compiles them anew at each start. Nothing of Horda's to fix.

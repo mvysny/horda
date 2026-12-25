@@ -12,7 +12,7 @@ by its heading.
 ## Where the gate runs
 
 - **On the developer's own computer, Fedora Workstation 45 or later, or Ubuntu 26.04;** any other
-  is unsupported. The README's "Develop" has the packages of each. The owner's call, 2026-12-17.
+  is unsupported. `DEVELOPING.md` has the packages of each. The owner's call, 2026-12-17.
 - **Ubuntu packages no ruff:** there `tests/check` skips the lint and the format check, and says so;
   CI's Fedora job runs them.
 - **The versions differ from CI's:** Ubuntu 26.04 has Qt 6.10, Fedora 45 Qt 6.12, and older mypy,
@@ -143,6 +143,8 @@ test waited, in a copy of the checkout, before changing anything.
 - `test_with_terminal_picked_a_worktree_opens_with_one_but_code_servers_own_window_is_its`: natively
   on Ubuntu, once on 2026-12-23, three parts side by side: Escape on the question about deleting the
   worktree, and the window hadn't the keyboard back 5 s later. Not in six runs of it alone.
+- `test_a_tilde_is_no_command_to_ssh`: natively on Fedora, once in two full runs on 2026-12-25; what it
+  showed wasn't kept. Not in eight runs of it alone.
 - `test_the_recent_matches_come_first_and_not_again_after_them`: natively on Ubuntu, once in 6
   full runs on 2026-12-17, beside a gate in a container.
 - `test_a_page_asks_nobody_while_ssh_is_down`: once in those 6, something connected to the test's

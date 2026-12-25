@@ -18,7 +18,7 @@ import yaml
 HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / "io.github.mvysny.Horda.yml"
 BASE_APPS = ("io.qt.PySide.BaseApp", "io.qt.qtwebengine.BaseApp")
-"""The one that the bundle is built on, and the one with Chromium that it is built on in turn."""
+"""The one that the bundle is built on, and the one with Chromium that is laid over it."""
 
 
 def git(*args: str) -> str:
@@ -54,8 +54,7 @@ def horda(released: str) -> list[str]:
 
 
 def page_engine(branch: str, released: str | None) -> list[str]:
-    """What Flathub changed in the BaseApps since the last release, whose build took what there was.
-    Chromium's comes to Horda only once PySide's was built anew on it, with a commit of its own."""
+    """What Flathub changed in the BaseApps since the last release, whose build took the newest."""
     found = []
     for app in BASE_APPS:
         url = f"https://github.com/flathub/{app}.git"

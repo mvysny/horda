@@ -26,8 +26,8 @@ Horda isn't one. It has no editor, no agent chat and no diff viewer: the IDE is 
 each VM, with the extensions installed there, the agents run in tmux there, and Horda puts them side
 by side in one window. What it adds is what is around them: the VMs of all your boxes in one list,
 buttons that start and shut down each one, a search for a folder in all of them at once, and a host
-that none of them can reach. It is Python that runs from its checkout, with nothing built, so that
-you, or an agent of yours, can read what runs before you run it.
+that none of them can reach. It is Python, installed as its source, and an update is a diff that you,
+or an agent of yours, can read before you run it.
 
 Nor does it manage VMs. You create them, with whatever tool you like; Horda starts them, shuts them
 down, and installs nothing of its own in them.
@@ -55,8 +55,8 @@ from `R_vscode_remote_ssh` on, as the docs stood on 2026-12-14.
 
 Linux on the boxes, in the VMs and on your computer. There is no support for macOS or Windows.
 
-**Your computer,** the host, where Horda runs: GNOME, Python 3.11 or newer, `ssh` and
-`fzf`. No development tools and no agents; those live in the VMs.
+**Your computer,** the host, where Horda runs: GNOME on Wayland, and Flatpak. No development tools and
+no agents; those live in the VMs.
 
 **Each box,** which is a machine that has VMs. Your computer is one too if it has some: the box
 `localhost`. A box needs:
@@ -127,95 +127,54 @@ project. The less a VM holds, the less an accident in it can cost.
 
 ## Install
 
-On your computer, from your distribution's own packages. On Fedora:
+Horda is a Flatpak, for any distribution with GNOME on Wayland: one file with Qt, Chromium and the
+rest inside, which sees none of your files but `~/Downloads`. Fedora Workstation has `flatpak`; on
+Ubuntu, `sudo apt install flatpak` brings it.
+
+Get `horda.flatpak` from [the newest release](https://github.com/mvysny/horda/releases), then install
+and start it:
 
 ```
-sudo dnf install python3-pyside6 qt6-qtwayland python3-pyyaml python3-pyte python3-jeepney qtermwidget openssh-clients fzf
-```
-
-On Ubuntu 26.04:
-
-```
-sudo apt install python3-pyside6.qtwebenginewidgets qt6-wayland qt6-svg-plugins python3-yaml python3-pyte python3-jeepney libqtermwidget6-2 openssh-client fzf
-```
-
-Choose Fedora if you can, and keep it up to date. A code tab's page is the VM's to write, and Qt
-WebEngine's Chromium draws it on your computer, so Chromium's security fixes are part of what keeps
-the VM out. Fedora brings them, in 2026 one to four and a half months after Chrome. Ubuntu doesn't:
-its Qt WebEngine is in `universe`, and 26.04's hasn't changed since February, so it has none of
-Chrome's fixes since 2026-01-20. A newer Ubuntu comes with a newer one and then keeps it as it is,
-and no PPA has a newer one for 26.04. Horda runs on Ubuntu, and its tests pass there, but there
-your computer is less out of a VM's reach.
-
-Get a checkout of this repository. On Ubuntu, let Horda give its pages Chromium's whole sandbox:
-Ubuntu's AppArmor refuses a program the user namespaces that the sandbox is made of, unless a
-profile lets it, and without them a page that the VM wrote sees your files and your network as
-Horda does, should it get past the rest. From the checkout:
-
-```
-sudo tee /etc/apparmor.d/horda >/dev/null <<EOF
-abi <abi/4.0>,
-include <tunables/global>
-profile horda "$PWD/bin/horda" flags=(unconfined) {
-  userns,
-}
-EOF
-sudo apparmor_parser -r /etc/apparmor.d/horda
-```
-
-The profile confines nothing; it only lets the checkout's `bin/horda` make the namespaces, as
-Ubuntu's own profile does for Chrome. It holds only when Horda starts as `bin/horda`, as below and
-from GNOME, not as `python3 bin/horda`.
-
-Start it:
-
-```
-bin/horda
-```
-
-At every start, Horda writes `~/.local/share/applications/local.Horda.desktop`, the desktop entry
-through which GNOME shows Horda's icon. With it, Horda is also in GNOME's app grid, and can be pinned
-to the dash. If you move the checkout, start `bin/horda` from its new place once, and on Ubuntu
-make the profile again from there.
-
-A line in the terminal that begins with `js:` is a warning or an error from a code tab's page, as a
-browser's console shows them, and not from Horda. This one is nothing to worry about:
-
-```
-js: An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.
-```
-
-It is about how code-server shows an extension's panel, such as Claude Code's chat: the panel isn't
-closed off from the rest of code-server's page. Both are the same VM's, and the sandbox that keeps
-the page away from your computer is another one, Chromium's own. Horda passes these lines on just
-as the page wrote them, so what they say is the VM's word.
-
-There is no config file. Horda remembers the boxes you add, the port on your computer and the
-colour it gave each VM, how far the pages are zoomed, the terminals' theme and font, the folder of
-this computer that Files showed last, and the folders you opened last, in
-`~/.local/state/horda/state.json`. Beside it are Horda's own key, `id_ed25519`, and the keys of the
-boxes that you accepted, `known_boxes`. Horda's key has no passphrase, so whoever reads that folder
-gets into all of your VMs. To end that, take the key out of each box's list, as the Gateway's README
-says. Which user a VM is logged in to is up to the Gateway's settings on its box.
-
-### As a Flatpak
-
-A trial so far: one package with Qt and the rest inside, for any distribution, which needs no
-AppArmor profile on Ubuntu. There is no download yet, so build it from the checkout, with `flatpak`
-and `flatpak-builder` installed, then install and start it:
-
-```
-./build.sh
-flatpak install --user build/horda.flatpak
+flatpak install --user horda.flatpak
 flatpak run io.github.mvysny.Horda
 ```
 
-It brings its own desktop entry and icon, so it is in GNOME's app grid as **Horda (Flatpak)**, and can
-be pinned to the dash. If it isn't there after the install, log out and in again once.
+**There is no release yet.** Until there is, build the file yourself, as
+[DEVELOPING.md](DEVELOPING.md#build-the-flatpak) says.
 
-It keeps its state and its key in `~/.var/app/io.github.mvysny.Horda/`, apart from the checkout's, so
-each box has to be given this key too. Don't run it beside the checkout's Horda: both take the same
-port on your computer for a VM's code-server.
+The install fetches KDE's runtime from Flathub, some 1.1 GB, unless you have it. Horda is then in
+GNOME's app grid as **Horda (Flatpak)**, and can be pinned to the dash. If it isn't there, log out and
+in again once.
+
+**Install each new release soon.** A code tab's page is the VM's to write, and Horda's own Chromium
+draws it on your computer, so Chromium's security fixes are part of what keeps the VM out. They come
+with Horda's releases alone, weeks or more after Chrome's, and nothing tells you of one, or installs it,
+by itself: on GitHub, choose Watch, Custom, Releases. Installing the new file replaces the old Horda
+and keeps its state. `flatpak update` updates the runtime, not Horda.
+
+**Read an update before you run it,** or have an agent read it. Horda runs on the host and can
+reach every VM, so it is the one program an attacker in a VM would like to change. A release is a
+tag, so in a clone of this repository `git log -p 0.1..0.2` is all that changed in Horda between
+those two.
+
+**A toast at each start** says that a page shares Horda's network namespace. So it is in every
+Flatpak, until Flathub's Chromium changes. The page sees none of your files, and Chromium's own
+filters keep it off the network; what is missing is the barrier behind them.
+
+**Of your files,** Horda sees `~/Downloads`, which is where Files copies to and from. To give it
+another folder too, such as `~/music`:
+
+```
+flatpak override --user --filesystem=~/music io.github.mvysny.Horda
+```
+
+There is no config file. Horda remembers the boxes you add, the port on your computer and the
+colour it gave each VM, how far the pages are zoomed, the terminals' theme and font, the folder of
+this computer that Files showed last, and the folders you opened last, in `state.json` in
+`~/.var/app/io.github.mvysny.Horda/.local/state/horda/`. Beside it are Horda's own key, `id_ed25519`,
+and the keys of the boxes that you accepted, `known_boxes`. Horda's key has no passphrase, so whoever
+reads that folder gets into all of your VMs. To end that, take the key out of each box's list, as the
+Gateway's README says. Which user a VM is logged in to is up to the Gateway's settings on its box.
 
 ## Use
 
@@ -380,41 +339,10 @@ Alt with the arrows, which then go to the page. Alt+0 to Alt+9 and Ctrl+0 go by 
 key's place on the keyboard, not by what it types: on a French or Czech keyboard they need no
 Shift. Ctrl+= and Ctrl+- go by what the key types, with Shift or without.
 
-**Read an update before you run it,** or have an agent read it. Horda runs on the host and can
-reach every VM, so it is the one program an attacker in a VM would like to change: `git fetch`,
-then `git log -p HEAD..origin/master`, then `git merge`.
-
 ## Develop
 
-On Fedora Workstation 45 or later, or Ubuntu 26.04, with the packages of "Install" and these:
-
-```
-sudo dnf install python3-pytest python3-mypy ruff python3-gobject mutter dbus-daemon openssh-server tmux fish curl
-sudo apt install python3-pytest mypy python3-gi mutter dbus-daemon openssh-server tmux fish curl
-```
-
-Then, the first line once in each checkout, as some tests run the real Gateway:
-
-```
-git submodule update --init
-tests/check
-```
-
-`tests/check` runs the tests, the type checker, the linter and the doc checks; CI runs the same, on
-Fedora and on Ubuntu. Ubuntu has no ruff, so there it skips the linter, which CI's Fedora runs. The
-tests need no VM, no `virsh` and no screen: they open the real window on a headless GNOME compositor
-and press real keys. Some log in with the real ssh, to an sshd that they start for themselves, with
-keys of its own; it listens on this computer only. They leave your own tmux alone: their servers
-have folders of their own.
-
-To see Horda at work on a computer without a screen, such as a VM:
-
-```
-tests/testbed type=shop wait="web on tower" press=Enter wait=Outline shot=/tmp/editor.png
-```
-
-It takes this computer for the VM `web`, with your own folders and the code-server that runs here,
-and saves a picture. `tests/testbed --help` has the other steps.
+[DEVELOPING.md](DEVELOPING.md) says how to run Horda from its checkout, test it and build the
+Flatpak.
 
 ## License
 

@@ -1,5 +1,5 @@
 # Horda is run from its checkout, or from the Flatpak of build.sh, and everything it needs is
-# a Fedora package, see README.md: this is nothing to install with pip. It holds the version, and
+# a Fedora package, see DEVELOPING.md: this is nothing to install with pip. It holds the version, and
 # configures the tools.
 
 [project]

@@ -93,6 +93,18 @@ modules:
         url: https://files.pythonhosted.org/packages/e8/84/61687654a726c5a28b92f74c70745ee9bf769167e0222135399fe183abbe/pyyaml-6.0.5.tar.gz
         sha256: 0a4ff1cc504d5eb9d6b29df2b701379809d9a98a6d30c09a0ae135feb9b3b5f4
         dest: pyyaml
+  # Qt WebEngine with Chromium, from Flathub's BaseApp of it, which build.sh puts there. PySide's has a
+  # copy too, but of the day it was built, which can be weeks behind on Chromium's fixes. The old
+  # files go first, as they may be links to the BaseApp's own.
+  - name: page-engine
+    buildsystem: simple
+    build-commands:
+      - rm manifest*.json
+      - mv cleanup-BaseApp.sh cleanup-BaseApp-QtWebEngine.sh
+      - cp -a --remove-destination . /app/
+    sources:
+      - type: dir
+        path: ../build/page-engine
   # As its source, so that what is installed can be compared with the commit.
   - name: horda
     buildsystem: simple

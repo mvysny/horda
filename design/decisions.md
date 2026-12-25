@@ -143,7 +143,7 @@ ran it in bubblewrap (`R_webkit_sandbox`); what the page talks to, Chromium's br
 network service and the GPU's work, runs in Horda's own process (`R_qt_webengine_sandbox`). On
 Ubuntu 26.04 the sandbox is only half there: AppArmor keeps Horda's process from making the
 namespaces, so between a page and the user's files and network stand seccomp's filters alone,
-unless a profile of AppArmor's for `bin/horda` lets it, as the README has it. As the profile is easy
+unless a profile of AppArmor's for `bin/horda` lets it, as `DEVELOPING.md` has it. As the profile is easy
 to miss, Horda looks into the process of each code tab's page, and a toast says what it lacks of
 the sandbox, at every tab that opens so, rather than once a run: what it says is what keeps the
 first promise. It looks in `/proc` rather than at Chromium's own `chrome://sandbox`, a page whose
@@ -160,18 +160,19 @@ out of its security support. It hasn't changed since February, its fixes stop at
 three months late. So the move costs the first promise months of holes that Chrome has closed on
 Fedora, and on Ubuntu 26.04 every fix since January, with half the sandbox.
 
-What Horda does about the old engine: it says so, in the README's Install, and points to Fedora,
-kept up to date; Ubuntu stays in Install and in CI, as a host where Horda runs without the page
-engine's fixes. The owner's call, 2026-12-17. A newer Ubuntu doesn't cure it: each release keeps
+What Horda does about the old engine: the Flatpak, which is how Horda is installed, brings a newer one
+of its own (`design/ideas/flatpak.md`). For a checkout, `DEVELOPING.md` says how old Ubuntu's is; Ubuntu
+stays there and in CI, as a host where Horda runs without the page engine's fixes. The owner's calls,
+2026-12-17 and 2026-12-25. A newer Ubuntu doesn't cure it: each release keeps
 the Qt WebEngine it came with, 26.10's 6.11.2 with Chrome's fixes up to 2026-07-29, and updates it
 no more (`R_qt_webengine_updates`). Why not a newer Qt WebEngine for Ubuntu from outside its
 archive, as 6.140 works with 26.04's Qt 6.10.2: no PPA has one, and a PPA, or Chromium built from
 source, is what the third promise keeps off the host. Why not say it in the window, as the toast
 does for the sandbox: on Ubuntu the user can do nothing about it short of another distribution, a
-choice made at install, where the README says it; and to say how old the engine is, Horda would
+choice made at install; and to say how old the engine is, Horda would
 need today's Chrome, which only Google can tell, or a table of dates kept up to date by hand. Why
-not drop Ubuntu: Horda runs there, and once the README says what it lacks there, the choice is
-the user's.
+not drop Ubuntu: Horda runs there, and once `DEVELOPING.md` says what it lacks there, the choice is
+the developer's.
 
 Why not WebKitGTK without the GPU, which cured its memory and its stutter: the processor draws every
 page, and the menus and the scroll bars stay. Why not wait for WebKit: the CSS that VS Code's menus
