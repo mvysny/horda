@@ -1,65 +1,31 @@
-# TRIAL, on this branch alone: goes away before the merge. Counts the flakes.
+# TRIAL, on this branch alone: goes away before the merge.
 name: trial
-on:
-  push:
-    branches: [ worktree-ci-flakes ]
 permissions:
   contents: read
 concurrency:
   group: trial
   cancel-in-progress: true
 jobs:
-  fedora:
-    runs-on: ubuntu-latest
-    container: registry.fedoraproject.org/fedora:45
-    strategy:
-      fail-fast: false
-      matrix:
-        what: [menu, suite]
-        again: [1, 2, 3, 4]
-    steps:
-    - name: Install Fedora's packages
-      run: >
-        dnf -y install --setopt=install_weak_deps=False
-        python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml qtermwidget openssh-clients fzf
-        python3-jeepney
-        openssh-server python3-pytest python3-mypy ruff mutter dbus-daemon
-        curl git-core findutils diffutils fish procps-ng tmux ncurses adwaita-mono-fonts
-        dejavu-sans-mono-fonts adwaita-icon-theme
-    - run: usermod -p '*' root
-    - uses: actions/checkout@v7
-      with:
-        submodules: true
-    - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-    - if: matrix.what == 'menu'
-      run: |
-        failed=0
-        for n in $(seq 25); do
-            WAYLAND_DEBUG=client python3 -m pytest -q -s tests/test_tmp_menu.py -k test_menu_back >log 2>&1 || { failed=1; cp log "lost-$n.log"; }
-            grep -E "@@.*LOST|[0-9]+ passed" log || tail -5 log
-        done
-        exit $failed
-    - if: matrix.what == 'suite'
-      run: python3 -m pytest -q --ignore=tests/test_tmp_menu.py
-    - uses: actions/upload-artifact@v4
-      if: failure() && matrix.what == 'menu'
-      with:
-        name: fedora-${{ matrix.again }}
-        path: lost-*.log
   flatpak:
     runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
-        what: [menu, suite]
-        again: [1, 2, 3, 4]
+        again:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
     steps:
     - name: Install Ubuntu's packages
-      run: >
-        sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends
-        flatpak flatpak-builder elfutils
-        python3-pytest python3-jeepney mutter dbus-daemon openssh-server openssh-client fzf tmux fish
-        fonts-dejavu-mono fonts-ubuntu adwaita-icon-theme
+      run: "sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends flatpak flatpak-builder elfutils python3-pytest python3-jeepney mutter dbus-daemon openssh-server openssh-client fzf\
+        \ tmux fish fonts-dejavu-mono fonts-ubuntu adwaita-icon-theme\n gdb"
     - uses: actions/checkout@v7
       with:
         submodules: true
@@ -69,19 +35,36 @@ jobs:
         key: flatpak-builder-${{ hashFiles('flatpak/*') }}
     - run: ./build.sh --unpacked
     - run: flatpak install --user --noninteractive "$PWD/build/repo" io.github.mvysny.Horda
-    - if: matrix.what == 'menu'
-      run: |
-        failed=0
-        sed -i 's/--env=QTWEBENGINE_DISABLE_SANDBOX=1/& --env=WAYLAND_DEBUG=client/' tests/in-flatpak
-        for n in $(seq 16); do
-            tests/in-flatpak -s tests/test_tmp_menu.py -k test_menu_back >log 2>&1 || { failed=1; cp log "lost-$n.log"; }
-            grep -E "@@.*LOST|[0-9]+ passed" log || tail -5 log
-        done
-        exit $failed
-    - if: matrix.what == 'suite'
-      run: rm tests/test_tmp_menu.py; tests/in-flatpak
+    - name: suite
+      run: 'sudo sysctl -w kernel.core_pattern=/var/tmp/core.%p; ulimit -c unlimited
+
+        rm tests/test_tmp_menu.py
+
+        sed -i ''s/--env=QTWEBENGINE_DISABLE_SANDBOX=1/& --env=WAYLAND_DEBUG=client/'' tests/in-flatpak
+
+        tests/in-flatpak >log 2>&1; s=$?; grep -E "FAILED|passed|Fatal|green" log || true; exit $s'
+    - name: core
+      if: failure()
+      run: 'ls -la /var/tmp; id=io.github.mvysny.Horda; mkdir -p root
+
+        ln -s "$(flatpak info --user --show-location $id)/files" root/app
+
+        ln -s "$(flatpak info --user --show-location $(flatpak info --user --show-runtime $id))/files" root/usr
+
+        ln -s usr/lib root/lib; ln -s usr/lib64 root/lib64
+
+        for c in /var/tmp/core.*; do sudo chmod a+r $c; gdb -batch -ex "set sysroot $PWD/root" -ex "file $(ls root/usr/bin/python3.[0-9]* | head -1)" -ex "core $c" -ex bt -ex "info threads" 2>&1 | tail
+        -150; done | tee bt.txt'
     - uses: actions/upload-artifact@v4
-      if: failure() && matrix.what == 'menu'
+      if: failure()
       with:
         name: flatpak-${{ matrix.again }}
-        path: lost-*.log
+        path: 'log
+
+          bt.txt
+
+          '
+'on':
+  push:
+    branches:
+    - worktree-ci-flakes
