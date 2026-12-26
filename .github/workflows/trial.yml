@@ -39,6 +39,8 @@ jobs:
     - name: suite
       run: 'sudo sysctl -w kernel.core_pattern=$PWD/core.%p; ulimit -c unlimited; uname -r
 
+        sed -i "s|--env=QTWEBENGINE_DISABLE_SANDBOX=1|& --env=WAYLAND_DEBUG=client|" tests/in-flatpak
+
         one() { for n in $(seq 12); do tests/in-flatpak tests/test_first_tab.py tests/test_action_menu.py tests/test_worktree_tabs.py tests/test_terminal_tab.py; done; }
 
         for i in 1 2 3; do one >log-$i 2>&1 & done
