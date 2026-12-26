@@ -79,8 +79,11 @@ What a page's process then has, in Horda's own code tab, the same on both VMs, a
 - The shared user namespace comes with the portal's way of showing the page's PID to the app
   (likely, not looked up).
 
-The place for the flag is Flathub's patch. The owner reports it there, in their own words, once they
-have used the Flatpak on their desktop for a while (owner, 2026-12-22). Until it is fixed, the
+The place for the flag is Flathub's patch. It is reported there since 2026-12-26,
+github.com/flathub/io.qt.qtwebengine.BaseApp/issues/415, and Horda's own report is
+github.com/mvysny/horda/issues/32, with a script that shows the gap without Horda. KDE's runtime,
+which has Qt WebEngine from Qt 6.12 on in place of the BaseApp, has the same patch without the flag
+(branch `qt6.12` at a13736a, read, not tried). Until it is fixed, the
 Flatpak's page has one barrier fewer than from a checkout on Fedora, or on Ubuntu with the profile,
 and more of them than on Ubuntu without it. A shim of ours, or a Chromium built by us, would be too
 much to keep up.
@@ -212,7 +215,8 @@ On the owner's desktop the Flatpak passed its trial (owner, 2026-12-25): the GPU
 links and notifications work. What is left:
 
 - **A wake from a suspend** wasn't tried: do the connections come back at once?
-- **The missing flag** for the page's network, which the owner reports to Flathub.
+- **The missing flag** for the page's network, once Flathub has it: github.com/mvysny/horda/issues/32
+  says what to do here then.
 
 Not to do:
 
