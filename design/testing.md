@@ -119,7 +119,7 @@ alone, as every library of Horda's is in the Flatpak. What does differ between t
 or SELinux, is the smoke tests' to meet: on Ubuntu in CI, whose runner is a real one, and on Fedora at
 each release (`RELEASING.md`). A container has the runner's kernel, whatever is in it.
 
-**Packing `horda.flatpak` takes 5 minutes, longer than the build,** so CI leaves it out (`./build.sh
+**Packing `horda.flatpak` takes 3 minutes, all on one core,** so CI leaves it out (`./build.sh
 --unpacked`), and that file is tested only at a release. The SDK, 5.8 GB on the disk, takes under a minute
 and a half from Flathub, so GitHub's cache keeps only what was compiled, 400 MB, which saves some two.
 
