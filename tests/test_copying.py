@@ -497,6 +497,8 @@ def test_lists_what_is_there_and_what_can_be_gone_into(vm, sides):
     os.chmod(mine + b"/run", 0o755)
     os.symlink(b"folder", mine + b"/to-folder")
     os.symlink(b"gone", mine + b"/to-nothing")
+    os.symlink(b"to-itself", mine + b"/to-itself")
+    os.symlink(b"file", mine + b"/to-file")
     for side in (Here(), vm):
         found = {each.name: each for each in side.entries(mine)}
         assert {name: (each.kind, each.opens) for name, each in found.items()} == {
@@ -505,7 +507,11 @@ def test_lists_what_is_there_and_what_can_be_gone_into(vm, sides):
             b"run": (Kind.FILE, False),
             b"to-folder": (Kind.LINK, True),
             b"to-nothing": (Kind.LINK, False),
+            b"to-itself": (Kind.LINK, False),
+            b"to-file": (Kind.LINK, False),
         }
+        broken = {name for name, each in found.items() if each.broken}
+        assert broken == {b"to-nothing", b"to-itself"}
         assert found[b"file"].size == 3 and found[b"run"].permissions == 0o755
         with pytest.raises(FilesError, match="gone: No such file"):
             side.entries(mine + b"/gone")

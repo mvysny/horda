@@ -6,6 +6,7 @@ from typing import Any
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt, Signal
 from PySide6.QtGui import (
+    QColor,
     QDragEnterEvent,
     QDragMoveEvent,
     QDropEvent,
@@ -29,13 +30,19 @@ from PySide6.QtWidgets import (
 
 from horda.files import Entry, Kind, inside, readable, split
 from horda.ui.rows import ENTER, dim, heading, label, tool_button, tooltip
-from horda.ui.tint import rgba, text_colour
+from horda.ui.tint import mix, rgba, text_colour
 
 UP = Entry(b"..", Kind.FOLDER, opens=True)
 """The first line of every folder but the root."""
 
 TURN = "\u21c4"
 """The sign on the button that turns the right pane."""
+
+_FOLDER, _LINK, _BROKEN, _RUNS = "#3584e4", "#00b4c8", "#e01b24", "#26a269"
+"""The hues that a name is tinted with, as `ls` and `eza` have them: blue, cyan, red and green."""
+
+_TINT = 0.7
+"""How much of the hue there is in the name's colour; the rest is the text's."""
 
 _HEADERS = ("Name", "Size", "Modified")
 _NOWHERE = QModelIndex()
@@ -101,6 +108,8 @@ class _Entries(QAbstractTableModel):
             bold = QFont()
             bold.setBold(True)
             return bold
+        if role == Qt.ItemDataRole.ForegroundRole and index.column() == 0:
+            return name_colour(entry)
         return None
 
     def _drawn_anew(self, first: int, last: int) -> None:
@@ -481,6 +490,21 @@ def said_path(path: bytes, home: bytes) -> str:
 
 def said_name(entry: Entry) -> str:
     return readable(entry.name) + ("/" if entry.kind is Kind.FOLDER and entry is not UP else "")
+
+
+def name_colour(entry: Entry) -> QColor | None:
+    """What a name is drawn in, off the line with the cursor: the text's own colour with some of
+    the hue of what it is, so that it reads as well in a dark style as in a light one; None for the
+    text's own."""
+    if entry.kind is Kind.LINK:
+        hue = _BROKEN if entry.broken else _LINK
+    elif entry.kind is Kind.FOLDER:
+        hue = _FOLDER
+    elif entry.kind is Kind.FILE and entry.permissions & 0o111:
+        hue = _RUNS
+    else:
+        return None
+    return mix(text_colour(), hue, _TINT)
 
 
 def said_size(entry: Entry) -> str:

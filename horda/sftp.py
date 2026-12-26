@@ -289,7 +289,8 @@ class There:
         self._done(self._send(_RMDIR, _text(path)), path)
 
     def _followed(self, folder: bytes, found: list[Entry]) -> list[Entry]:
-        """With each link that leads to a folder marked as one to go into."""
+        """With each link that leads to a folder marked as one to go into, and each that leads
+        nowhere as broken."""
         base = folder.rstrip(b"/") + b"/"
         links = [place for place, each in enumerate(found) if each.kind is Kind.LINK]
         for start in range(0, len(links), AHEAD):
@@ -297,7 +298,9 @@ class There:
             asked = [self._send(_STAT, _text(base + found[place].name)) for place in some]
             for place, number in zip(some, asked, strict=True):
                 kind, answer = self._result(number)
-                if kind == _ATTRS and answer.entry(b"").kind is Kind.FOLDER:
+                if kind != _ATTRS:
+                    found[place] = replace(found[place], broken=True)
+                elif answer.entry(b"").kind is Kind.FOLDER:
                     found[place] = replace(found[place], opens=True)
         return found
 

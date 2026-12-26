@@ -753,6 +753,45 @@ def test_the_title_bar_says_by_its_colour_whose_the_pane_is(
     assert bar_colour(tab, tab.right) != bar_colour(tab, tab.left)
 
 
+def name_hue(pane: Pane, name: str) -> int | None:
+    """The hue that this line's name is drawn in, at its most colourful; None for a grey."""
+    model = pane.list.model()
+    lines = [model.index(line, 0).data() for line in range(model.rowCount())]
+    place = pane.list.visualRect(model.index(lines.index(name), 0))
+    drawn = pane.list.viewport().grab(place).toImage()
+    pixels = [drawn.pixelColor(x, y) for x in range(drawn.width()) for y in range(drawn.height())]
+    # By chroma: a pixel that is nearly black or white has a hue too, but by chance.
+    chroma, most = max(
+        ((max(c.getRgb()[:3]) - min(c.getRgb()[:3]), c.hslHue()) for c in pixels),
+    )
+    return most if chroma > 40 else None
+
+
+def test_a_name_s_colour_says_what_it_is(boxes, open_window, desktop, code_server, here):
+    vm = boxes.vm("tower", "web", "work/shop")
+    for folder in (vm / "home/work/shop", here):
+        (folder / "src").mkdir()
+        (folder / "notes").touch()
+        (folder / "run.sh").touch()
+        (folder / "run.sh").chmod(0o755)
+        (folder / "to-notes").symlink_to("notes")
+        (folder / "to-nothing").symlink_to("gone")
+    code_server(vm)
+    window = open_window()
+    tab = open_shop(window, desktop)
+    for pane in (tab.left, tab.right):
+        put_on(pane, "..")  # the cursor's line has the highlight's colours
+        hues = {name: name_hue(pane, name) for name in names(pane)}
+        assert hues.pop("notes") is None
+        blue, green, cyan, red = (
+            hues.pop(name) for name in ("src/", "run.sh", "to-notes", "to-nothing")
+        )
+        assert blue is not None and 200 < blue < 225
+        assert green is not None and 140 < green < 165
+        assert cyan is not None and 180 < cyan < 195
+        assert red is not None and (red > 345 or red < 10)
+
+
 def test_a_click_marks_with_ctrl_and_a_second_one_opens(
     boxes, open_window, desktop, code_server, here
 ):

@@ -400,7 +400,8 @@ download is 0 bytes as you have that file already.
   yes. F3 shows a file's text; Horda opens no file. The `⇄` turns the right pane to the VM
   too, and the VM then copies by itself. Files dropped on the VM's pane from another app are copied
   there. Links stay behind on the way to or from this computer, and no file from a VM is executable
-  here. To copy from one VM to another, copy to this computer first.
+  here. To copy from one VM to another, copy to this computer first. A name's colour says what it
+  is, as with `ls`: a folder is blue, a link cyan, one that leads nowhere red, and a program green.
 - **The action menu**, Alt+T, opens under the tab you are in; a right click on a tab shows that tab
   and opens the menu under it. Its keys open each kind of tab: T a terminal, in the folder of the
   tab you are in, I the code-server of a terminal's project, G lazygit, C Claude Code, F Files and

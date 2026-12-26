@@ -8,7 +8,7 @@ import shutil
 import stat
 from collections.abc import Generator, Iterable
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum, auto
 from typing import Protocol
 
@@ -63,9 +63,12 @@ class Entry:
     """Who may read, write and run it: the nine bits that `chmod` takes."""
     opens: bool = False
     """Whether it is a folder, or a link to one, and so can be gone into."""
+    broken: bool = False
+    """Whether it is a link that leads to nothing, or to nothing that this user can reach. Only a
+    folder's list says this, and `opens` of a link, not `Side.look`."""
 
 
-def entry(name: bytes, mode: int, size: int, modified: int, opens: bool = False) -> Entry:
+def entry(name: bytes, mode: int, size: int, modified: int) -> Entry:
     """From what lstat() says, or a VM's answer to it."""
     if stat.S_ISDIR(mode):
         kind = Kind.FOLDER
@@ -73,7 +76,7 @@ def entry(name: bytes, mode: int, size: int, modified: int, opens: bool = False)
         kind = Kind.FILE
     else:
         kind = Kind.LINK if stat.S_ISLNK(mode) else Kind.OTHER
-    return Entry(name, kind, size, modified, mode & 0o777, opens or kind is Kind.FOLDER)
+    return Entry(name, kind, size, modified, mode & 0o777, opens=kind is Kind.FOLDER)
 
 
 def readable(name: bytes) -> str:
@@ -240,10 +243,15 @@ class Here:
     def _entry(self, found: os.DirEntry[bytes]) -> Entry:
         try:
             seen = found.stat(follow_symlinks=False)
-            opens = found.is_dir()
         except OSError:
             return Entry(found.name, Kind.OTHER)  # gone meanwhile, or not for this user to see
-        return entry(found.name, seen.st_mode, seen.st_size, int(seen.st_mtime), opens)
+        itself = entry(found.name, seen.st_mode, seen.st_size, int(seen.st_mtime))
+        if itself.kind is not Kind.LINK:
+            return itself
+        try:
+            return replace(itself, opens=stat.S_ISDIR(found.stat().st_mode))
+        except OSError:  # nothing there, a loop of links, or not for this user to see
+            return replace(itself, broken=True)
 
 
 class _told:
