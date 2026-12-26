@@ -29,22 +29,28 @@ what Gradle calls `-SNAPSHOT`. Here, `0.1` is released and `0.2` is next.
    git switch master && git pull && git status -sb
    ```
 
-2. Check that CI is green for that commit: `gh run list --limit 1`.
+2. Check that CI is green for that commit. No line means that it hasn't started:
 
-3. In `pyproject.toml`, change `0.1.dev0` to `0.1`, and commit it. Don't push yet:
+   ```
+   gh run list --commit $(git rev-parse HEAD)
+   ```
+
+3. In `pyproject.toml`, change `0.1.dev0` to `0.1`. For 0.1 alone, delete "There is no release yet" and
+   what follows it in that paragraph from `README.md` too. Commit it, and don't push yet:
 
    ```
    git commit -am "Horda 0.1"
    ```
 
-4. Build it. The first line has to say `0.1`, and a commit without `-dirty`:
+4. Build it. The first line has to say `0.1`, and a commit without `-dirty`, which step 6 needs:
 
    ```
    ./build.sh
    ```
 
 5. Install it, test it, and then try it yourself: open a project, a terminal and Files. CI did the test
-   on Ubuntu, so do this on Fedora, with its kernel and SELinux.
+   on Ubuntu, so do this on Fedora, with its kernel and SELinux. Quit your own Horda first: while it
+   runs, the last line only shows its window, and you would try the old one.
 
    ```
    flatpak install --user build/horda.flatpak
@@ -52,15 +58,21 @@ what Gradle calls `-SNAPSHOT`. Here, `0.1` is released and `0.2` is next.
    flatpak run io.github.mvysny.Horda
    ```
 
-   If something is wrong, fix it, commit, and go on from step 4.
+   If something is wrong, fix it, commit and push, so that CI tests the fix. Then go on from step 2,
+   without step 3, which is done.
 
-6. Tag the commit, and publish it with the file:
+6. Tag the commit that `build.sh` named, here `1a2b3c4`, as master may have moved on since. Publish it
+   with the file. `--atomic` pushes no tag if GitHub refuses master:
 
    ```
-   git tag -a 0.1 -m "Horda 0.1"
-   git push origin master 0.1
-   gh release create 0.1 build/horda.flatpak --verify-tag --title "Horda 0.1" --generate-notes
+   git tag -a 0.1 -m "Horda 0.1" 1a2b3c4
+   git push --atomic origin master 0.1
+   gh release create 0.1 build/horda.flatpak --verify-tag --title "Horda 0.1" --generate-notes \
+       --notes "What is new, and whether Chromium's fixes are."
    ```
+
+   Write the notes yourself: GitHub adds only the pull requests, and neither what went straight to
+   master nor a newer Chromium is one.
 
 7. In `pyproject.toml`, change `0.1` to `0.2.dev0`, commit it and push:
 
