@@ -176,6 +176,9 @@ flatpak install --user horda.flatpak
 flatpak run io.github.mvysny.Horda
 ```
 
+Before it installs, `flatpak` lists what Horda may reach on your computer:
+[What Horda may reach](#what-horda-may-reach) explains each word of it.
+
 The install fetches KDE's runtime from Flathub, some 1.1 GB, unless you have it. Horda is then in
 GNOME's app grid as **Horda**, and can be pinned to the dash. If it isn't there, log out and in again
 once.
@@ -228,6 +231,52 @@ are Horda's own key, `id_ed25519`, and the keys of the boxes that you accepted, 
 Horda's key has no passphrase, so whoever reads that folder gets into all of your VMs. To end that,
 take the key out of each box's list, as the Gateway's README says. Which user a VM is logged in to
 is up to the Gateway's settings on its box.
+
+### What Horda may reach
+
+A Flatpak runs in a sandbox: it reaches nothing of your computer but what it names, and `flatpak`
+shows you those names before you say yes. For Horda it prints this:
+
+```
+io.github.mvysny.Horda permissions:
+    network      wayland      dri      file access [1]      dbus access [2]      system dbus access [3]
+
+    [1] xdg-config/kdeglobals:ro, xdg-download
+    [2] com.canonical.AppMenu.Registrar, org.freedesktop.Notifications, org.kde.KGlobalSettings, org.kde.kconfig.notify
+    [3] org.freedesktop.login1
+```
+
+The numbers only point to the lines below them. **These are what Horda needs:**
+
+| It says | What that is | What Horda does with it |
+|---|---|---|
+| `network` | your network and the internet | reaches your boxes over ssh, and through them the VMs. Flatpak can't allow only some addresses, so this is all of the network, with the servers on your own computer |
+| `wayland` | the way to show a window | shows its window. It can't see your other windows or type into them |
+| `dri` | the graphics card | draws code-server's pages with it, which is faster; not your camera or other devices |
+| `xdg-download` | your `~/Downloads`, to read and to write | Files copies to and from there |
+| `org.freedesktop.Notifications` | your desktop's notifications | tells you that a terminal rang its bell, as when Claude Code waits for you |
+| `org.freedesktop.login1` | the system's service for logins, suspend and shutdown | hears that your computer woke up, and then checks its connections at once. The permission would let it ask for a suspend or a shutdown too; Horda never does |
+
+**The other four come with KDE's runtime,** the libraries that Horda is built on: every app on it gets
+them. Horda itself uses none of them, and on GNOME there is usually nothing behind them:
+
+| It says | What that is |
+|---|---|
+| `xdg-config/kdeglobals:ro` | KDE's file of colours, fonts and the like, `~/.config/kdeglobals`; `ro` is read-only |
+| `org.kde.KGlobalSettings`, `org.kde.kconfig.notify` | how KDE tells its apps that such a setting changed |
+| `com.canonical.AppMenu.Registrar` | how an app shows its menus in a bar at the top of the screen, as KDE can; Horda has no such menus |
+
+`dbus` is how programs on Linux talk to each other: `dbus access` is to those of your desktop, and
+`system dbus access` to those of the system. Horda may talk to the ones named and, as every Flatpak
+may, ask the desktop to do a thing for it, which is how a link opens in your browser.
+
+**What isn't in the list, Horda can't reach:** the rest of your files, `~/.ssh` and ssh's agent among
+them, your microphone and camera, and the programs on your computer, which it can't start. What it
+does reach is your VMs, as that is what it is for.
+
+The last lines are about the install itself: `stable` is the version's branch, `i` means install,
+`horda-origin` is the name that Flatpak gives to where the app came from, here your file, and the
+download is 0 bytes as you have that file already.
 
 ## Use
 
