@@ -6,7 +6,7 @@ concurrency:
   group: trial
   cancel-in-progress: true
 jobs:
-  flatpak:
+  load:
     runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
@@ -19,11 +19,6 @@ jobs:
         - 5
         - 6
         - 7
-        - 8
-        - 9
-        - 10
-        - 11
-        - 12
     steps:
     - name: Install Ubuntu's packages
       run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends flatpak flatpak-builder elfutils python3-pytest python3-jeepney mutter dbus-daemon openssh-server openssh-client fzf tmux fish fonts-dejavu-mono fonts-ubuntu adwaita-icon-theme gdb
@@ -38,8 +33,6 @@ jobs:
     - run: flatpak install --user --noninteractive "$PWD/build/repo" io.github.mvysny.Horda
     - name: suite
       run: 'sudo sysctl -w kernel.core_pattern=$PWD/core.%p; ulimit -c unlimited; uname -r
-
-        sed -i "s|--env=QTWEBENGINE_DISABLE_SANDBOX=1|& --env=WAYLAND_DEBUG=client|" tests/in-flatpak
 
         one() { for n in $(seq 12); do tests/in-flatpak tests/test_first_tab.py tests/test_action_menu.py tests/test_worktree_tabs.py tests/test_terminal_tab.py; done; }
 
@@ -64,12 +57,84 @@ jobs:
     - uses: actions/upload-artifact@v4
       if: failure()
       with:
+        name: load-${{ matrix.again }}
+        path: 'log-*
+
+          bt.txt
+
+          '
+  flatpak:
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        again:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+    steps:
+    - name: Install Ubuntu's packages
+      run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends flatpak flatpak-builder elfutils python3-pytest python3-jeepney mutter dbus-daemon openssh-server openssh-client fzf tmux fish fonts-dejavu-mono fonts-ubuntu adwaita-icon-theme gdb
+    - uses: actions/checkout@v7
+      with:
+        submodules: true
+    - uses: actions/cache@v5
+      with:
+        path: .flatpak-builder
+        key: flatpak-builder-${{ hashFiles('flatpak/*') }}
+    - run: ./build.sh --unpacked
+    - run: flatpak install --user --noninteractive "$PWD/build/repo" io.github.mvysny.Horda
+    - name: suite
+      run: 'sudo sysctl -w kernel.core_pattern=$PWD/core.%p; ulimit -c unlimited
+
+        tests/in-flatpak >log-1 2>&1; s=$?; grep -E "FAILED|passed|Fatal|green" log-1 || true; exit $s'
+    - name: core
+      if: failure()
+      run: 'id=io.github.mvysny.Horda; mkdir -p root
+
+        ln -s "$(flatpak info --user --show-location $id)/files" root/app
+
+        ln -s "$(flatpak info --user --show-location $(flatpak info --user --show-runtime $id))/files" root/usr
+
+        ln -s usr/lib root/lib; ln -s usr/lib64 root/lib64; ls -la core.*
+
+        for c in core.*; do sudo chmod a+r $c; gdb -batch -ex "set sysroot $PWD/root" -ex "file $(ls root/usr/bin/python3.[0-9]* | head -1)" -ex "core $c" -ex bt -ex "info registers" -ex "x/12i \$pc-24" -ex "info sharedlibrary" 2>&1 | tail -300; done | tee bt.txt'
+    - uses: actions/upload-artifact@v4
+      if: failure()
+      with:
         name: flatpak-${{ matrix.again }}
         path: 'log-*
 
           bt.txt
 
           '
+  fedora:
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+    - name: Install Fedora's packages
+      run: 'dnf -y install --setopt=install_weak_deps=False python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml qtermwidget openssh-clients fzf python3-jeepney openssh-server python3-pytest python3-mypy ruff mutter dbus-daemon curl git-core findutils diffutils fish procps-ng tmux ncurses adwaita-mono-fonts dejavu-sans-mono-fonts adwaita-icon-theme
+
+        '
+    - name: Let the tests log in to this container with a key, as sshd refuses a locked account
+      run: usermod -p '*' root
+    - uses: actions/checkout@v7
+      with:
+        submodules: true
+    - name: Trust the checkout, which belongs to another user than the container's
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+    - run: tests/check
+    strategy:
+      fail-fast: false
+      matrix:
+        again:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
 'on':
   push:
     branches:
