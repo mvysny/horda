@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from horda import shell
+from horda.keeper import Keeper
 
 FOLDER = ".claude/worktrees"
 """Where a project has its worktrees: Claude Code's own place, see D_worktrees."""
@@ -183,15 +184,15 @@ class Losses:
         return not (self.forced or self.commits or self.kept or self.unmerged)
 
 
-def losses_command(worktree: Worktree, sessions: Iterable[str]) -> str:
-    """Looks into the worktree, and into the tmux sessions with these targets, for
+def losses_command(worktree: Worktree, sessions: Iterable[str], keeper: Keeper = shell) -> str:
+    """Looks into the worktree, and into the sessions of `keeper` with these targets, for
     `parse_losses`. Ends with GONE, NO_GIT or NO_WORKTREE if there is nothing to look into; what
     runs in the sessions it says all the same."""
     count = "git rev-list --count"
     others = "--branches --remotes --tags"
     return "; ".join(
         [
-            *(f'({shell.running(target)}) | sed "s/^/running /"' for target in sessions),
+            *(f'({keeper.running(target)}) | sed "s/^/running /"' for target in sessions),
             f"at={_below_home(worktree.folder)}",
             f'[ -d "$at" ] || exit {GONE}',
             _NEEDS_GIT,
@@ -244,15 +245,17 @@ def parse_losses(output: bytes) -> Losses:
     )
 
 
-def remove_command(worktree: Worktree, sessions: Iterable[str], force: bool) -> str:
-    """Ends the tmux sessions with these targets, whatever runs in them, and then deletes the
+def remove_command(
+    worktree: Worktree, sessions: Iterable[str], force: bool, keeper: Keeper = shell
+) -> str:
+    """Ends the sessions of `keeper` with these targets, whatever runs in them, and then deletes the
     worktree; with `force`, also with files that git would lose. Then its branch, if it is merged,
     as `git branch -d` has it: else it prints `kept`. A worktree whose folder is gone already only
     leaves git's list."""
     forced = " --force" if force else ""
     return "; ".join(
         [
-            *(f"({shell.end(target, True)})" for target in sessions),
+            *(f"({keeper.end(target, True)})" for target in sessions),
             _NEEDS_GIT,
             f"at={_below_home(worktree.folder)}",
             f"branch={_text(worktree.branch)}",

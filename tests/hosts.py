@@ -18,14 +18,20 @@ _BIN = Path(__file__).parent / "bin"
 
 # What the commands need. Nothing else is on the PATH: no real ssh, and no real virsh either.
 _TOOLS = (  # noqa: SIM905
-    "sh bash base64 cp curl env cat cut dirname echo fzf find git grep head id mv ps python3"
-    " readlink rm rmdir sed sleep tail test timeout tmux xargs"
+    "sh bash base64 cp curl env cat cut dirname echo fzf find git grep head id mkdir mktemp mv ps"
+    " python3 readlink rm rmdir sed sleep tail test timeout tmux tr xargs"
 ).split()
+
+HERDR_CORE = shutil.which("herdr-core")
+"""The real one, where there is one: see "herdr-core" in design/testing.md."""
+if HERDR_CORE is not None:
+    _TOOLS.append("herdr-core")
 
 
 @dataclass
 class Hosts:
-    """Each VM has a tmux server of its own, never the one of whoever runs the tests."""
+    """Each VM has a tmux server of its own, and a core of herdr-core's, never those of whoever runs
+    the tests."""
 
     root: Path
     bin: Path
@@ -182,12 +188,22 @@ class Hosts:
         answer = subprocess.run(["tmux", *args], env=environment, capture_output=True, text=True)
         return answer.stdout
 
+    def herdr_in(self, vm: Path, *args: str) -> str:
+        """Asks the VM's herdr-core."""
+        assert HERDR_CORE is not None
+        environment = own_herdr(Path((vm / "tmux-dir").read_text()), vm / "home")
+        answer = subprocess.run(
+            [HERDR_CORE, *args], env=environment, capture_output=True, text=True, cwd=vm / "home"
+        )
+        return answer.stdout
+
     def stop(self) -> None:
-        """Ends every VM's tmux, and with it the sessions. The folders of those stay until the run
-        ends, see `_clear`: what a closed terminal still asked of a VM may come after this, and a
-        tmux whose folder is gone would start the user's own server."""
+        """Ends every VM's tmux and herdr-core, and with them the sessions. The folders of those
+        stay until the run ends, see `_clear`: what a closed terminal still asked of a VM may come
+        after this, and a tmux whose folder is gone would start the user's own server."""
         for vm in range(1, self._vms + 1):
             _end_tmux(self.tmux / str(vm))
+            _end_herdr(self.tmux / str(vm))
         shutil.rmtree(self.tmux / "g", ignore_errors=True)
 
 
@@ -199,6 +215,13 @@ def _end_tmux(folder: Path) -> None:
     subprocess.run(["tmux", "kill-server"], env=own_tmux(folder), capture_output=True)
 
 
+def _end_herdr(folder: Path) -> None:
+    """With no core in the folder, starts none: herdr-core's `stop` asks only one that listens."""
+    if HERDR_CORE is not None and (folder / "herdr-core").exists():
+        environment = own_herdr(folder, folder)
+        subprocess.run([HERDR_CORE, "server", "stop"], env=environment, capture_output=True)
+
+
 @atexit.register
 def _clear() -> None:
     """Ends the tmux servers that came after their hosts' `stop`, and deletes all the folders."""
@@ -208,6 +231,7 @@ def _clear() -> None:
         for folder in short.iterdir():
             if any(folder.glob("tmux-*/default")):
                 _end_tmux(folder)
+            _end_herdr(folder)
         shutil.rmtree(short, ignore_errors=True)
 
 
@@ -242,6 +266,17 @@ def own_tmux(folder: Path) -> dict[str, str]:
     assert folder.is_dir(), f"no {folder}: its tmux would be the user's own"
     # A session made so starts the VM's login shell, not the user's own from the passwd file.
     return {"PATH": os.environ["PATH"], "TMUX_TMPDIR": str(folder), "SHELL": str(_BIN / "login")}
+
+
+def own_herdr(folder: Path, home: Path) -> dict[str, str]:
+    """An environment whose herdr-core listens in `folder`, with its state and its config in `home`,
+    and is started without systemd, as its runtime folder isn't the user's (R_herdr_core)."""
+    return {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        "XDG_RUNTIME_DIR": str(folder),
+        "SHELL": str(_BIN / "login"),
+    }
 
 
 def make(folder: Path, setenv: Callable[[str, str], None]) -> Hosts:

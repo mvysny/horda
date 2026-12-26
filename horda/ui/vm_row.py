@@ -10,6 +10,7 @@ from horda import folders, orca, process, shell, ssh
 from horda.colours import Colours
 from horda.gateway import Keys
 from horda.hosts import VM, State
+from horda.keeper import Kept
 from horda.state import StateError
 from horda.ui.dot import dot, ring
 from horda.ui.rows import Button, MenuButton, Row, Spinner, dim, label, tooltip
@@ -49,9 +50,9 @@ class VMRow(Row):
     something runs, this says where.
 
     `on_folders` is called whenever `listing` or `problem` changed. `on_sessions` gets the VM's
-    tmux sessions, and what tmux complained about, once: when it first answered. They are asked for
-    before the folders, so that they get their tabs also if the folders can't be listed. `stop` ends
-    what the row asks.
+    sessions, those that `kept` says, and what was wrong with them, once: when it first answered,
+    and again after `list_sessions`. They are asked for before the folders, so that they get their
+    tabs also if the folders can't be listed. `stop` ends what the row asks.
     """
 
     def __init__(
@@ -59,6 +60,7 @@ class VMRow(Row):
         vm: VM,
         colours: Colours,
         keys: Keys,
+        kept: Kept,
         on_folders: Callable[[], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM], None],
@@ -74,6 +76,9 @@ class VMRow(Row):
         self._on_folders = on_folders
         self._on_sessions = on_sessions
         self._sessions_known = False
+        self._kept = kept
+        self._asked = kept.by
+        """What keeps the sessions that the VM was asked for last."""
         self._has_orca = False
         self._orca_asked = False
         """Whether the VM answered whether it has Orca since it was last seen to change."""
@@ -177,7 +182,14 @@ class VMRow(Row):
         if self._sessions_known:
             self._ask_folders()
         else:
-            self._way.ask_sh(shell.LIST_COMMAND, self._got_sessions)
+            self._asked = self._kept.by
+            self._way.ask_sh(self._asked.LIST_COMMAND, self._got_sessions)
+
+    def list_sessions(self) -> None:
+        """Asks a running VM for its sessions anew, as another program keeps them now; after what it
+        is being asked, if anything."""
+        self._sessions_known = False
+        self.refresh()
 
     def look_for_orca(self) -> None:
         """Asks a running VM whether it has Orca, unless it is known to: the user may have installed
@@ -221,6 +233,8 @@ class VMRow(Row):
             self.listing, self.problem = listing, None
             if changed:
                 self._changed()
+            if not self._sessions_known:
+                self.refresh()
 
     def _got_sessions(self, answer: process.Answer) -> None:
         if self._stopped:
@@ -232,8 +246,12 @@ class VMRow(Row):
         if self.vm.state is not State.RUNNING:
             self._asking = False  # its sessions ended with it
             return
+        if self._asked is not self._kept.by:  # another was picked meanwhile
+            self._asking = False
+            self.refresh()
+            return
         self._sessions_known = True
-        sessions = shell.parse_sessions(answer.output.decode(errors="replace"))
+        sessions = self._asked.parse_sessions(answer.output.decode(errors="replace"))
         self._on_sessions(self.vm, sessions, problem)
         self._ask_folders()
 

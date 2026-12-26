@@ -22,6 +22,7 @@ from horda.colours import Colours
 from horda.folders import Folder, Listing
 from horda.gateway import Keys
 from horda.hosts import VM, VmHost
+from horda.keeper import Kept
 from horda.ui.add_host import AddHost
 from horda.ui.folder_list import FolderList, FolderRow
 from horda.ui.host_group import HostGroup
@@ -53,7 +54,8 @@ class ProjectsTab(QWidget):
 
     Typing anywhere in the tab goes into the search; Escape leaves it, and Tab and Shift+Tab go
     through the tab in the order it reads: Projects, then Hosts, then the preferences' button.
-    `on_open` gets the folder the user picked, `on_sessions` a VM's tmux sessions, see VMRow, and
+    `on_open` gets the folder the user picked, `on_sessions` a VM's sessions, those of `kept`, see
+    VMRow, and
     `on_terminal` a VM and a folder in it for a terminal, from a VM's Terminal button: its home
     folder, `""`; `on_orca` a VM for its Orca, from its Orca button; `on_preferences`
     is called by the preferences' button. Keeps the hosts the user
@@ -71,6 +73,7 @@ class ProjectsTab(QWidget):
         state_path: Path,
         colours: Colours,
         keys: Keys,
+        kept: Kept,
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM, str], None],
@@ -81,6 +84,7 @@ class ProjectsTab(QWidget):
         self._state_path = state_path
         self._colours = colours
         self._keys = keys
+        self._kept = kept
         self._added = state.read(state_path).hosts
         self._groups: list[HostGroup] = []
         self._on_open = on_open
@@ -200,6 +204,11 @@ class ProjectsTab(QWidget):
             return widget.vm, ""
         return None
 
+    def list_sessions(self) -> None:
+        """Asks every running VM for its sessions anew, as another program keeps them now."""
+        for group in self._groups:
+            group.list_sessions()
+
     def look_for_orca(self, vm: str) -> None:
         """Asks the VM of this id whether it has Orca by now, so that its row gets the button."""
         for group in self._groups:
@@ -311,6 +320,7 @@ class ProjectsTab(QWidget):
             host,
             self._colours,
             self._keys,
+            self._kept,
             self._folders_changed,
             self._on_sessions,
             lambda vm: self._on_terminal(vm, ""),

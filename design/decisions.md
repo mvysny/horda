@@ -780,8 +780,9 @@ not the others'.
 
 ## D_terminal_tmux — Why is a terminal a tmux session, why does it take only Horda's tmux keys, and why does closing its tab end it?
 
-A terminal tab shows a tmux session in its VM, one session a tab, so the shell and the agent in it
-outlive the connection: a suspend of the client machine, a crash of the network, Horda's own end.
+Unless the user picked herdr-core (`D_herdr_core`), a terminal tab shows a tmux session in its VM, one
+session a tab, so the shell and the agent in it outlive the connection: a suspend of the client
+machine, a crash of the network, Horda's own end.
 Horda makes the session first, without a terminal, and then attaches to it, at first as at every
 later connection; that way it knows a session that is gone, after a restart of the VM, from one that
 was never made, and says so instead of making another one. The tab bar lists the sessions, so tmux's
@@ -826,7 +827,55 @@ would read what the VM prints, on the client machine, as a terminal does, which 
 rules out. Why not let the terminal keep what scrolled off, as qtermwidget could, with tmux drawing
 on the normal screen (`smcup@:rmcup@`): tmux redraws the screen rather than passing the output on, so
 the history gets none of a fast output, and the whole screen once more at every attach
-(`R_tmux_scrolling`). So qtermwidget's history is off.
+(`R_tmux_scrolling`). So qtermwidget's history is off with tmux.
+
+## D_herdr_core — Why may herdr-core keep the terminals in place of tmux, by one switch for all of Horda, and what does the terminal do itself then?
+
+For the phone (the owner, 2026-12-24): Herdr Mobile shows the terminals that herdr-core keeps, and no
+others, and nobody writes such a client for Horda's tmux sessions. A standard piece grows by itself:
+others write clients for herdr-core, and Horda gets them for nothing. It also passes on what a
+program says it does on every distribution, where tmux does from 3.9 on alone (`D_program_status`).
+
+**tmux is the default,** for whoever needs neither: a distribution packages it, while herdr-core is one
+more download to trust, in each VM, signed by nobody (`R_herdr_core`). Installing it is the user's, at
+a version that the user picks, as nothing of Horda's is installed in a VM; the manual has the steps,
+and that `loginctl enable-linger` is one of them. Horda doesn't speak of it yet.
+
+**One switch for all of Horda, never a mix,** and it can be turned only while no terminal is open: a tab
+belongs to the program that keeps its session, and a list of both would show the user two kinds of
+terminals that look alike, only one of which is on the phone. What the other program keeps runs on
+unseen, and is there again after switching back.
+
+What `horda/shell.py` says to tmux, `horda/herdr.py` says to herdr-core, by the same names, and
+`horda/keeper.py` picks one; the tab knows neither. A terminal is found by a label with Horda's mark
+rather than by a name, which is for people: `hc ls` shows it. The scripts go as base64 whole, as they need
+quotes to read herdr-core's JSON with `sed`; there is no `jq` to count on. Why not its API, which
+tells every change as it comes, instead of asking: Horda would keep a connection to each VM for what
+it asks now and then, and a second way of doing all that tmux needs asked.
+
+**The terminal keeps what scrolled off,** as herdr-core passes on what the program prints as it is, and
+prints its history first at each attach, which begins with emptying the terminal's own. So qtermwidget's
+history is on, the wheel and Shift with the page keys scroll it, as far as they do under tmux, and the
+mouse selects without Shift. What is under the pointer and what a rectangle holds is read a line at a
+time through qtermwidget's selection, exact however the lines wrapped (`R_qtermwidget`). The price: while
+running text is selected, reading would let go of it, so the pointer is no hand over a path then.
+Why not a history only while the user scrolls back, in a second terminal: nothing needs it.
+
+**Ctrl+^ never reaches herdr-core:** it takes some Ctrl chord for leaving the terminal, which in Horda is
+of no use, as quitting leaves them all. Its default, Ctrl+\, is how a user quits a stuck program;
+Ctrl+^ few programs use. The attach reads a config folder of its own for that, so the user's stays as it
+is, and Horda drops the key, typed or pasted.
+
+**What is lost:** a bell rung while nobody is attached, which herdr-core keeps nowhere (`D_bell`). And a
+program that ends without taking its status back leaves it on its tab until the next one or the next
+attach: herdr-core drops it, but tells no terminal.
+
+herdr-core runs in the VMs alone, and the phone logs in to each VM, by a port that its host passes on
+(`R_port_to_vm`). Why not one herdr-core more, a hub on the host that joins the VMs' cores through the
+Gateway, so that a phone logs in once: it works (`R_herdr_core`), but Herdr Mobile doesn't show the
+terminals of joined machines; its API is a shell, so as the user `horda` it would be as good as root on
+the host; one that was taken over has every VM that its key opens; and it would be the one place where a
+bad VM could reach the others.
 
 ## D_terminal_folder — Why does a new terminal look in the VM for its folder rather than hear it from the shell?
 
@@ -1140,7 +1189,8 @@ attached, as early in a suspend or after the network went down, is lost: tmux ra
 keeps no flag. Why not detach the terminals as logind says that a suspend comes (`R_logind_sleep`),
 so that tmux keeps the flag: to be in time, Horda would have to hold up every suspend with a lock
 of logind's, and a user who wakes the computer looks through the tabs anyway (the owner's call,
-2026-12-18).
+2026-12-18). herdr-core keeps no bell: one rung while no Horda is attached is lost, but the status that
+the program reports isn't, and says more (`D_herdr_core`).
 
 ## D_bell_notices — Why does a bell show a desktop notification only while Horda's window doesn't have the focus, through `org.freedesktop.Notifications` rather than `Gio.Notification`?
 
@@ -1190,7 +1240,8 @@ change, and Claude Code 2.1.228 changed it under both. Hooks go into the agent's
 the VM, need a way from the VM back to Horda, and miss a cancel or a subagent's end, which is why
 Herdr dropped Claude Code's.
 
-The program in the tab is tmux, which passes on what the program in its pane says from 3.9 on: it
+herdr-core passes a report on as it is, and repeats the last one at each attach (`R_herdr_core`). With
+tmux, the program in the tab is tmux, which passes on what the one in its pane says from 3.9 on: it
 asks the terminal whether it knows OSC 7501 as it attaches, and once answered, sends the pane's
 status, also one said while no Horda was attached, as after a suspend. Horda reads it out
 of the bytes, `horda.terminal.StatusReader`, and answers the question with fixed bytes, the only

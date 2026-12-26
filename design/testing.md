@@ -63,6 +63,27 @@ sessions of their other work: no test may touch it.
   back to `/tmp` worked there without a sign. The guard catches it there too, as `/tmp/tmux-0`
   appears.
 
+## herdr-core
+
+`tests/test_herdr.py` and `tests/test_herdr_terminals.py` run the real one, which no distribution
+packages. Where there is none on the PATH, they are skipped, and the rest of the gate is as before.
+
+- **CI's `check` downloads 0.1.23 by its hash** (`.github/workflows/ci.yml`), the version that
+  `docs/herdr.md` tells users to install: change both together, and run the tests first. There
+  `HORDA_TESTS_NEED_HERDR_CORE` makes a missing one an error, as a skipped test would hide it.
+- **Not on the developer's own computer, unless they want it there:** a throwaway VM of `vm.sh`'s with the
+  packages of ci.yml and herdr-core in `/usr/local/bin`, 4 CPUs and 6 GB, takes two minutes to make, and
+  runs the two files in 40 s. `tests/in-container` has none either, and no network to fetch it.
+  In such a VM of Fedora, `test_shows_what_tmux_shows_also_scrolled_and_after_a_resize` fails: a login
+  profile of the cloud image says `Failed to list units` into the terminal.
+- **Each stand-in VM has a core of its own,** by its `XDG_RUNTIME_DIR`, the folder that its tmux has too:
+  one other than the user's own also keeps herdr-core from systemd, which CI's container has none of
+  (`R_herdr_core`). `tests/bin/ssh` sets it, and unsets whatever else would lead to the user's core.
+- **What the terminal does with a history needs no herdr-core:** `tests/test_qterm_view.py`.
+- **Today's tests on the other keeper:** with `terminals_in`'s default in `horda/state.py` changed in a
+  copy, the tests of the terminals, worktrees, paths and Files run on herdr-core. On 2026-12-26, all that
+  failed asked tmux itself, or looked for the arrow that the pointer is while tmux takes the mouse.
+
 ## The Gateway in the tests
 
 The hosts of most tests have a dummy Gateway, `tests/bin/gateway`: a shell script that knows only the
