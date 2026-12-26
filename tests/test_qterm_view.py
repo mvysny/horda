@@ -34,8 +34,8 @@ from horda.ui.block_font import BLOCKS
 from horda.ui.qterm_view import QTermView
 from horda.ui.qtermwidget import screen_rows
 from horda.ui.terminal_input import own_key
-from tests.boxes import tmux_passes_status
 from tests.desktop import wait_until
+from tests.hosts import tmux_passes_status
 from tests.window import needs_links_of_programs
 
 SHIFT = Qt.KeyboardModifier.ShiftModifier

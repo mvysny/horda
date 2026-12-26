@@ -94,9 +94,9 @@ def test_a_critical_one_is_kept_and_counts_from_the_next(state_path, notificatio
 
 
 def test_a_bell_while_another_app_has_the_focus_shows_a_notification_until_horda_has_it(
-    boxes, open_window, desktop, code_server, notification_server
+    hosts, open_window, desktop, code_server, notification_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -105,18 +105,18 @@ def test_a_bell_while_another_app_has_the_focus_shows_a_notification_until_horda
     enter(desktop, "printf '\\033]2;Fix <b>cart</b>\\007'")
     wait_until(lambda: tab(window, ">_ shop").text == "Fix <b>cart</b>")
     # While Horda has the focus, the tab tells of it, or the user sees it already.
-    ring(boxes, vm)
+    ring(hosts, vm)
     wait_until(lambda: "\n42" in terminal(window))
     other = QWidget()
     other.show()
     wait_until(lambda: QGuiApplication.focusWindow() is other.windowHandle())
-    ring(boxes, vm)
+    ring(hosts, vm)
     wait_until(lambda: notification_server.shown)
     shown = notification_server.only()
     assert (shown.title, shown.body) == ("Fix <b>cart</b>", "web on tower · ~/work/shop")
     assert shown.hints == {"desktop-entry": ("s", APP_ID), "urgency": ("y", 1)}
     # However often it rang, one.
-    ring(boxes, vm)
+    ring(hosts, vm)
     wait_until(lambda: terminal(window).count("\n42") == 3)
     other.close()
     wait_until(lambda: has_keys(window))
@@ -127,9 +127,9 @@ def test_a_bell_while_another_app_has_the_focus_shows_a_notification_until_horda
 
 
 def test_a_bell_rung_while_the_connection_was_lost_shows_a_notification_once_it_is_back(
-    boxes, open_window, desktop, code_server, notification_server
+    hosts, open_window, desktop, code_server, notification_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -139,9 +139,9 @@ def test_a_bell_rung_while_the_connection_was_lost_shows_a_notification_once_it_
     other.show()
     wait_until(lambda: QGuiApplication.focusWindow() is other.windowHandle())
     (vm / "refuses-login").touch()
-    cut(boxes, vm)
+    cut(hosts, vm)
     wait_until(lambda: "Connecting again…" in labels(window))
-    ring_unheard(boxes, vm)
+    ring_unheard(hosts, vm)
     assert (notification_server.sent, ringing(window)) == (0, [])
     (vm / "refuses-login").unlink()
     wait_until(lambda: notification_server.shown, 20)
@@ -153,10 +153,10 @@ def test_a_bell_rung_while_the_connection_was_lost_shows_a_notification_once_it_
 
 
 def test_a_click_on_the_notification_shows_its_tab_and_asks_for_the_focus_with_its_token(
-    boxes, open_window, desktop, code_server, notification_server, monkeypatch
+    hosts, open_window, desktop, code_server, notification_server, monkeypatch
 ):
     monkeypatch.delenv(TOKEN, raising=False)
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -167,7 +167,7 @@ def test_a_click_on_the_notification_shows_its_tab_and_asks_for_the_focus_with_i
     other = QWidget()
     other.show()
     wait_until(lambda: QGuiApplication.focusWindow() is other.windowHandle())
-    ring(boxes, vm)
+    ring(hosts, vm)
     wait_until(lambda: notification_server.shown)
     notification_server.click(notification_server.only(), "from-the-notification")
     wait_until(lambda: tab_order(window)[2] == "[>_ shop]")
@@ -182,9 +182,9 @@ def test_a_click_on_the_notification_shows_its_tab_and_asks_for_the_focus_with_i
 
 
 def test_the_switches_count_from_the_next_bell_and_are_kept(
-    boxes, open_window, desktop, code_server, notification_server, state_path
+    hosts, open_window, desktop, code_server, notification_server, state_path
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     switch = preferences_switch(window, desktop, preferences.CRITICAL)
@@ -199,7 +199,7 @@ def test_the_switches_count_from_the_next_bell_and_are_kept(
     other = QWidget()
     other.show()
     wait_until(lambda: QGuiApplication.focusWindow() is other.windowHandle())
-    ring(boxes, vm)
+    ring(hosts, vm)
     wait_until(lambda: notification_server.shown)
     assert notification_server.only().hints["urgency"] == ("y", 2)
     other.close()
@@ -220,7 +220,7 @@ def test_the_switches_count_from_the_next_bell_and_are_kept(
     other = QWidget()
     other.show()
     wait_until(lambda: QGuiApplication.focusWindow() is other.windowHandle())
-    ring(boxes, vm)
+    ring(hosts, vm)
     wait_until(lambda: terminal(window).count("\n42") == 2)
     a_moment()
     assert notification_server.sent == 1
@@ -228,9 +228,9 @@ def test_the_switches_count_from_the_next_bell_and_are_kept(
     wait_until(lambda: has_keys(window))
 
 
-def test_says_once_why_a_bell_shows_no_notification(boxes, open_window, desktop, code_server):
+def test_says_once_why_a_bell_shows_no_notification(hosts, open_window, desktop, code_server):
     """The tests' bus has no notification server, nor starts one."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -241,7 +241,7 @@ def test_says_once_why_a_bell_shows_no_notification(boxes, open_window, desktop,
     wait_until(lambda: QGuiApplication.focusWindow() is other.windowHandle())
     said = "Horda can't show a desktop notification of a bell: "
     for times in (1, 2):
-        ring(boxes, vm)
+        ring(hosts, vm)
         wait_until(lambda times=times: terminal(window).count("\n42") == times)
     a_moment()
     other.close()

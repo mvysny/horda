@@ -1,4 +1,4 @@
-"""One VM in its box's list."""
+"""One VM in its host's list."""
 
 from collections.abc import Callable
 
@@ -7,9 +7,9 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QColorDialog, QLabel, QMenu
 
 from horda import folders, orca, process, shell, ssh
-from horda.boxes import VM, State
 from horda.colours import Colours
 from horda.gateway import Keys
+from horda.hosts import VM, State
 from horda.state import StateError
 from horda.ui.dot import dot, ring
 from horda.ui.rows import Button, MenuButton, Row, Spinner, dim, label, tooltip
@@ -33,7 +33,7 @@ class VMRow(Row):
     and its colour, which the user may change. While it runs, the row knows its folders, if the
     Gateway lets Horda in.
 
-    The state is a sign in front of the colour, as the box reported it last: a green ▶ for a VM
+    The state is a sign in front of the colour, as the host reported it last: a green ▶ for a VM
     that runs, a grey ■ or ⏸ for one that doesn't, whose name is dimmed too. The buttons say in
     words what they do. Icons alone, a green ▶ that started the VM and a red ■ that shut it down,
     were read as its state, the opposite one.
@@ -45,7 +45,7 @@ class VMRow(Row):
     Orca hands the VM to `on_orca`, for the page of its Orca. It is there only while the VM runs and
     its login shell finds Orca, see `look_for_orca`.
 
-    Before the buttons, how many of the box's cores it uses: where the box's meter says that
+    Before the buttons, how many of the host's cores it uses: where the host's meter says that
     something runs, this says where.
 
     `on_folders` is called whenever `listing` or `problem` changed. `on_sessions` gets the VM's
@@ -81,20 +81,20 @@ class VMRow(Row):
         self._asking = False
         self._retry_seconds = RETRY_SECONDS
         self._starting = False
-        """Start was clicked, and the box hasn't reported the VM changed since."""
+        """Start was clicked, and the host hasn't reported the VM changed since."""
         self._start_problem: str | None = None
         """Why virsh didn't start the VM, until the VM changes or Start is clicked again."""
         self._just_started = False
-        """virsh started the VM and the box hasn't reported since. Its next report is shown even
+        """virsh started the VM and the host hasn't reported since. Its next report is shown even
         if the VM is as it was: off, if it ended before that report."""
         self._asking_down = False
         """virsh is asking the VM to shut down. Once it did, the user may ask again."""
         self._shutting_down = False
-        """The VM was asked to shut down, and the box hasn't reported it off since."""
+        """The VM was asked to shut down, and the host hasn't reported it off since."""
         self._shutdown_problem: str | None = None
         """Why virsh didn't ask the VM to shut down, until the VM changes."""
         self._cpu = label()
-        self._cpu.setToolTip(tooltip(f"How much of its box's processors {vm.name} uses"))
+        self._cpu.setToolTip(tooltip(f"How much of its host's processors {vm.name} uses"))
         self._cpu.setVisible(False)
         dim(self._cpu)
         self._start = Button("Start")
@@ -269,7 +269,7 @@ class VMRow(Row):
             self._starting = False
             self._start_problem = problem
             self._describe()
-        # It worked, so the box's next report puts the row right, even one that says off as
+        # It worked, so the host's next report puts the row right, even one that says off as
         # before. Unless a report from while virsh started the VM said running, and did already.
         elif self._starting:
             self._just_started = True

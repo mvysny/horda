@@ -1,4 +1,4 @@
-"""Whether Horda runs in a Flatpak, and what of this computer's files it sees there: see
+"""Whether Horda runs in a Flatpak, and what of the client machine's files it sees there: see
 design/ideas/flatpak.md."""
 
 import os
@@ -16,8 +16,8 @@ Flatpak. By the file, which Flatpak alone puts there, as any shell can set the v
 
 
 def shared() -> list[str]:
-    """The folders of this computer that the Flatpak may reach, as the user would name them, such as
-    `~/Downloads`; what Flatpak calls `host` or `home` as it is. Without settings,
+    """The folders of the client machine that the Flatpak may reach, as the user would name them,
+    such as `~/Downloads`; what Flatpak calls `host` or `home` as it is. Without settings,
     such as KDE's `xdg-config/kdeglobals`, which a user may share with all apps."""
     info = ConfigParser(interpolation=None)
     info.read(INFO)

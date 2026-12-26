@@ -35,7 +35,7 @@ from horda.ui.action_menu import ActionMenu
 from horda.ui.code_tab import CodeTab
 from horda.ui.folder_list import FolderRow
 from horda.ui.preferences import Preferences
-from horda.ui.projects_tab import NEW_BOX
+from horda.ui.projects_tab import NEW_HOST
 from horda.ui.qterm_view import MARGIN, QTermView
 from horda.ui.qtermwidget import LIBRARY
 from horda.ui.rows import Group, Row, Spinner
@@ -133,8 +133,8 @@ def searched(window: Window) -> str:
     return search(window).text()
 
 
-def new_box(window: Window) -> QLineEdit:
-    return next(w for w in window.findChildren(QLineEdit) if w.placeholderText() == NEW_BOX)
+def new_host(window: Window) -> QLineEdit:
+    return next(w for w in window.findChildren(QLineEdit) if w.placeholderText() == NEW_HOST)
 
 
 def focus() -> QWidget | None:
@@ -446,7 +446,7 @@ def pick(window: Window, desktop: Desktop, opener_name: str, item: str) -> None:
     for _ in range(4):
         if active() == item:
             desktop.press("Enter")
-            # The item may take the menu away with its button, as Forget does a box's.
+            # The item may take the menu away with its button, as Forget does a host's.
             wait_until(lambda: not shiboken6.isValid(shown) or not shown.isVisible())
             return
         before = active()

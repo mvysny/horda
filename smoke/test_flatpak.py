@@ -15,9 +15,9 @@ from pathlib import Path
 
 import pytest
 
-from tests.boxes import make
 from tests.code_server import CodeServer
 from tests.desktop import Desktop
+from tests.hosts import make
 from tests.sshd import RealSsh, below
 
 ID = "io.github.mvysny.Horda"
@@ -39,7 +39,7 @@ def wait(what: str, condition: Callable[[], object], seconds: float = 30) -> Non
 
 
 class Installed:
-    """The Flatpak, running in a home folder of its own, with a box `tower` that has the VM `web`:
+    """The Flatpak, running in a home folder of its own, with a host `tower` that has the VM `web`:
     nothing of the user's own Horda is read or changed, and it may run meanwhile."""
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -63,15 +63,15 @@ class Installed:
             [_PORTAL], env=environment, stdout=self._log, stderr=self._log
         )
 
-        self._boxes = make(tmp_path, monkeypatch.setenv)
-        self.vm = self._boxes.vm("tower", "web", "work/shop")
+        self._hosts = make(tmp_path, monkeypatch.setenv)
+        self.vm = self._hosts.vm("tower", "web", "work/shop")
         self.shop = self.vm / "home/work/shop"
-        self.ssh = RealSsh(self._boxes, horda=True)
+        self.ssh = RealSsh(self._hosts, horda=True)
         self.ssh.vm(self.vm)
         self.code_server = CodeServer(self.vm)
         kept = self.home / ".var/app" / ID / ".local/state/horda"
-        box = self.ssh.client(kept, "tower")
-        (kept / "state.json").write_text(json.dumps({"boxes": [box]}))
+        host = self.ssh.client(kept, "tower")
+        (kept / "state.json").write_text(json.dumps({"hosts": [host]}))
         self._horda = subprocess.Popen(
             ["flatpak", "run", ID], env=environment, stdout=self._log, stderr=self._log
         )
@@ -114,7 +114,7 @@ class Installed:
         self._horda.wait(10)
         self.code_server.stop()
         self.ssh.stop()
-        self._boxes.stop()
+        self._hosts.stop()
         self._portal.send_signal(signal.SIGTERM)
         self._portal.wait()
         self.desktop.stop()

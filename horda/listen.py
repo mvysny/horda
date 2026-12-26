@@ -1,4 +1,5 @@
-"""Listens at a port of this computer for one in a VM, and asks the Gateway for each connection:
+"""Listens at a port of the client machine for one in a VM, and asks the Gateway for each
+connection:
 
     python3 -I listen.py <port> <the command line of a `port` request…>
 

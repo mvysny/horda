@@ -32,7 +32,7 @@ by its heading.
   its own puts `gettext` on it.
 - **Runs at the same time don't disturb each other,** such as the gate, another agent's tests and
   `tests/testbed`: each has its own compositor, buses and tmux, and its stand-in VMs their own ports
-  (`tests.boxes.Boxes.vm`). Until 2026-12-18 every run's first VM had the same port, 25133, and one
+  (`tests.hosts.Hosts.vm`). Until 2026-12-18 every run's first VM had the same port, 25133, and one
   of two runs failed at a page that never came, its tab saying that the port is taken.
 - **No long `--basetemp`:** the stand-in VMs are folders in it, and where a test waits for what `pwd`
   says, a long path wraps in the terminal: three tests then fail every time.
@@ -47,13 +47,13 @@ sessions of their other work: no test may touch it.
 - **A test's tmux has a folder of its own, `TMUX_TMPDIR`, that exists:** tmux takes a
   `TMUX_TMPDIR` that isn't there for none, and goes to `/tmp`, where the user's own server is. On
   2026-12-17 the stand-in VMs' folders were never made: their sessions went to the user's server,
-  and the `kill-server` after each test ended it, with all its sessions. `tests.boxes.own_tmux`
+  and the `kill-server` after each test ended it, with all its sessions. `tests.hosts.own_tmux`
   makes the environment, and `tests/bin/ssh` refuses a missing folder too.
 - **The run gets a folder of its own as well,** and `TMUX` goes from its environment
   (`tests/conftest.py`): a tmux that a test starts without a folder lands there.
 - **A real ssh session gets its folder from sshd's `SetEnv`** (`tests/sshd.py`): sshd builds a
   session's environment anew, so nothing of the test's reaches it otherwise.
-- **A VM's folder stays until the run ends** (`tests.boxes.Boxes.stop`): what a closed terminal
+- **A VM's folder stays until the run ends** (`tests.hosts.Hosts.stop`): what a closed terminal
   still asks of its VM may come after the test, and its tmux, the folder gone, started a server in
   `/tmp`, in CI's Ubuntu job on 2026-12-23. The guard then failed the next test.
 - **After every test, `users_tmux_untouched` compares the user's tmux socket with what it was:** a
@@ -65,18 +65,18 @@ sessions of their other work: no test may touch it.
 
 ## The Gateway in the tests
 
-The boxes of most tests have a dummy Gateway, `tests/bin/gateway`: a shell script that knows only the
-box's folder, with no libvirt, no config and no look at the network. The owner's call, 2026-12-23: the
-Gateway has a repository and a gate of its own, so Horda's tests may assume that it works.
+The hosts of most tests have a dummy Gateway, `tests/bin/gateway`: a shell script that knows only the
+host's folder, with no libvirt, no config and no look at the network. The owner's call, 2026-12-23:
+the Gateway has a repository and a gate of its own, so Horda's tests may assume that it works.
 
 - **What it gives is the processor's time:** 15 ms for a command in a VM, against 142 for the real
   one on the stand-in for virsh. The tests that fail now and then do so on a busy computer.
 - **`tests/test_dummy_gateway.py` holds the dummy to the real one's words:** each request and each
   refusal goes to both. What a test needs of the Gateway and the dummy lacks goes in there as well,
-  or the dummy may say what no box does.
-- **The real one runs** in `tests/test_gateway_box.py`, for its config, its look at the network and
-  what Horda makes of both; in `tests/test_add_box.py`; and behind the real ssh, in
-  `tests/test_real_ssh.py` and the testbed: `Boxes.use_the_real_gateway`.
+  or the dummy may say what no host does.
+- **The real one runs** in `tests/test_gateway_host.py`, for its config, its look at the network and
+  what Horda makes of both; in `tests/test_add_host.py`; and behind the real ssh, in
+  `tests/test_real_ssh.py` and the testbed: `Hosts.use_the_real_gateway`.
 
 ## In a container of CI's Fedora
 
@@ -96,7 +96,7 @@ times if asked, as for a flake. What it does so, and why:
   point to a valid repository".
 - **Under the sandbox of an agent's session,** podman needs the user's own data folder, or it sees no
   images: `XDG_DATA_HOME=~/.local/share`.
-- **SELinux keeps a container from the mounts** on a Fedora host, so it runs with
+- **SELinux keeps a container from the mounts** on a Fedora machine, so it runs with
   `--security-opt label=disable`: `:z` would relabel the checkout.
 - MESA's warnings about EGL and Zink are noise: the container has no GPU, and Chromium draws
   without one.
@@ -129,9 +129,9 @@ VM's shell writes a file, Files copies it to `~/Downloads`, and `/proc` says wha
 kept from. Each break tried on 2026-12-25 failed it with a message that names it: no `~/Downloads`, no
 network, no `QTWEBENGINEPROCESS_PATH`, a page without its sandbox.
 
-- **Its ssh is the Flatpak's own, which nothing can stand in for,** and it logs in as `horda`. The box's
-  sshd runs as whoever runs the tests and can log in nobody else, so it sees an `/etc/passwd` in which
-  `horda` is that user too, by bwrap, with no root (`tests/sshd.py`).
+- **Its ssh is the Flatpak's own, which nothing can stand in for,** and it logs in as `horda`. The
+  host's sshd runs as whoever runs the tests and can log in nobody else, so it sees an `/etc/passwd`
+  in which `horda` is that user too, by bwrap, with no root (`tests/sshd.py`).
 - **Flatpak's portal, which makes the page's sandbox, is started by hand:** the tests' D-Bus can start
   nothing.
 - **What it can't show:** the GPU, notifications, links through the desktop's portal, a wake.
@@ -221,7 +221,7 @@ test waited, in a copy of the checkout, before changing anything.
   natively. The preferences then opened before the window had the keyboard back, which a picked
   action now waits for (`horda/ui/action_menu.py`); the test now says which title the page had.
 - `test_copies_and_pastes_with_ctrl_shift` and `test_a_link_to_an_app_in_the_vm_opens_at_a_port_of_horda_s_own`:
-  both in one gate in CI's image on 2026-12-17, beside other projects' work on the box, the
+  both in one gate in CI's image on 2026-12-17, beside other projects' work on the dev machine, the
   change above just made: Alt+T and T over a code tab, and the new terminal wasn't shown with the
   keyboard 5 s later. Not again in 8 runs of the two, 2 of their file and a whole gate.
   On 2026-12-18 the tests of Files did so twice in some 60 tries, each Alt+T and F over a code tab
@@ -260,8 +260,8 @@ test waited, in a copy of the checkout, before changing anything.
   copy. Not `tests/testbed`: it opens the code-server of this computer, and what it types lands in
   real files.
 - **A proposal:** drawn offscreen from Horda's own widgets and style sheets rather than in HTML,
-  on any host with PySide6, as the owner picks from such sheets: today's real `TitleBar` above the
-  proposals, each bar's width in one row printed beside, as the numbers have overturned a guess.
+  on any computer with PySide6, as the owner picks from such sheets: today's real `TitleBar` above
+  the proposals, each bar's width in one row printed beside, as the numbers have overturned a guess.
   `QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=2 python3 -I mockup.py`, with the checkout whose code
   the picture shows first on `sys.path`; light and dark by the application's palette, one sheet
   per palette. Offscreen:
@@ -279,15 +279,16 @@ test waited, in a copy of the checkout, before changing anything.
   - Importing `horda.ui` loads Qt WebEngine, which works offscreen.
   - The window's buttons are Fusion's, not GNOME's.
 
-## A box with VMs of its own
+## A host with VMs of its own
 
-`box.sh` of the `libvirt-vms` skill makes a whole setup of a user's: this computer is where Horda runs,
-a VM is a box, and two VMs run inside it, on the box's own libvirt. The script's header has what is in
-each and its commands, the skill how to go back to a snapshot. The skill isn't in this repository.
+`host.sh` of the `libvirt-vms` skill makes a whole setup of a user's: this computer is where Horda
+runs, a VM is a host, and two VMs run inside it, on the host's own libvirt. The script's header has
+what is in each and its commands, the skill how to go back to a snapshot. The skill isn't in this
+repository.
 
 ```
 this computer                 Horda, from its checkout
-└─ NAME                       the box: Fedora, SELinux enforcing, libvirt, sshd
+└─ NAME                       the host: Fedora, SELinux enforcing, libvirt, sshd
    ├─ web                     the VM to work in
    └─ phone                   its neighbour, which may turn hostile
 ```
@@ -295,28 +296,28 @@ this computer                 Horda, from its checkout
 - **What it is for:** whatever needs a real `virsh`, a real sshd and SELinux at once, such as the
   Gateway (`gateway/design/testing.md` has how to install it there and what to try), and one VM posing as
   another, which takes two on one bridge. A plain VM of `vm.sh`'s is quicker where one is enough.
-- **Why inside a VM and not on this computer's libvirt:** a box gets a user, an sshd file and a
+- **Why inside a VM and not on this computer's libvirt:** a host gets a user, an sshd file and a
   program that runs as good as root. In a VM, a mistake there costs a reset, and the developer's own
   VMs are out of reach.
-- **In Horda it is `localhost:PORT`,** with the port that `box.sh port NAME` prints: the box has no
+- **In Horda it is `localhost:PORT`,** with the port that `host.sh port NAME` prints: the host has no
   address of its own on this computer.
 - **code-server isn't in `web`.** This computer's goes there once, into a snapshot of its own:
 
   ```
-  box.sh start NAME web
-  tar -C /usr/lib -cf - code-server | box.sh ssh NAME web 'sudo tar -C /usr/lib -xf - &&
+  host.sh start NAME web
+  tar -C /usr/lib -cf - code-server | host.sh ssh NAME web 'sudo tar -C /usr/lib -xf - &&
     sudo restorecon -R /usr/lib/code-server && sudo ln -s /usr/lib/code-server/bin/code-server /usr/bin/'
-  box.sh save NAME code-server
+  host.sh save NAME code-server
   ```
 
   It starts with `sudo systemd-run --unit cs --uid=$USER -E HOME=$HOME bash -c "exec code-server"`.
   Without the `bash`, it stays in systemd's own SELinux domain, which may not run node.
 - **It starts clean,** as `gateway/design/decisions.md` means it: both VMs have the `clean-traffic` filter. A test of
   a network that isn't takes a filter away first.
-- **What it can't show:** a real network between Horda and the box, a box with many VMs, where each
+- **What it can't show:** a real network between Horda and the host, a host with many VMs, where each
   filtered port adds to the Gateway's check, and days of use.
-- **The Horda that an agent drives has a key of its own, and no real box may let it in:** it would
-  open every VM there. This box is what it is for.
+- **The Horda that an agent drives has a key of its own, and no real host may let it in:** it would
+  open every VM there. This host is what it is for.
 - It isn't part of the gate, and CI doesn't have it.
 
 ## Measuring
@@ -326,7 +327,7 @@ this computer                 Horda, from its checkout
   (`R_gpu_memory`). Look there first, then add up each process's `drm-memory-*` from its fdinfo,
   before blaming a process. A large pool doesn't prove that much was in use at once. A VM with a
   virtio GPU has no pool: measure on a computer with the GPU.
-- **Horda's ssh, through a box without a network:** `localhost` is a box once the developer's key
+- **Horda's ssh, through a host without a network:** `localhost` is a host once the developer's key
   logs in to this computer's own sshd and `localhost` is in `~/.ssh/known_hosts`, with VMs
   on this computer's own `qemu:///system`, which no script here makes any more: the real sshd, PAM and login shell, but loopback, so the numbers
   are the processor's alone, and a real network adds its round trips. `D_shared_connections`'s

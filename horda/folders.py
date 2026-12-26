@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from horda import process
-from horda.boxes import VM, State
+from horda.hosts import VM, State
 
 # A folder that holds one of these is a project: a git repository, also a worktree or a submodule,
 # where `.git` is a file, or what a build tool reads. See D_projects.

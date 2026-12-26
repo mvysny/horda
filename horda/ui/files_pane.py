@@ -250,7 +250,7 @@ class Pane(QWidget):
     the user goes to, and the name to put the cursor on there; `opened`, the file that Enter was
     pressed on. With `turns`, a button in the title bar asks for the other side, by `turned`.
 
-    Files dropped on it while it is the VM's come with `dropped`, as paths of this computer."""
+    Files dropped on it while it is the VM's come with `dropped`, as paths of the client machine."""
 
     wanted = Signal(object, object)
     opened = Signal()
@@ -337,7 +337,8 @@ class Pane(QWidget):
 
     def belongs_to(self, who: str, home: bytes, colour: str | None) -> None:
         """Whose files it shows, the home folder there, which shows as `~`, and the colour of the
-        title bar: the VM's, or None where the user wants none for it. This computer's is grey."""
+        title bar: the VM's, or None where the user wants none for it. The client machine's is
+        grey."""
         self._who.setText(who)
         self._home = home
         self._colour = colour
@@ -450,8 +451,8 @@ class Pane(QWidget):
 
     def _style(self) -> None:
         """The bar in the colour, deeper where the keys are, and with a line under it; only an
-        outline where the VM has no colour, as a grey one is this computer's. The cursor is grey in
-        the other pane."""
+        outline where the VM has no colour, as a grey one is the client machine's. The cursor is
+        grey in the other pane."""
         text = text_colour()
         if self._colour is not None:
             fill, line = rgba(self._colour, 0.45 if self._active else 0.20), rgba(self._colour, 1)

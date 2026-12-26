@@ -8,9 +8,9 @@ from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication, QFrame, QVBoxLayout, QWidget
 
 from horda import folders
-from horda.boxes import VM, State
 from horda.colours import Colours
 from horda.folders import Folder, Haystack, Listing
+from horda.hosts import VM, State
 from horda.ui.rows import CARD, Group, Row, label, tool_button
 from horda.ui.tint import Pill
 

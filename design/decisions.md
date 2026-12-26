@@ -17,14 +17,14 @@ and open the doc comments it touches and delete what they already say.
 
 Horda is for programming in safe environments, the owner's call, 2026-12-18. "Programming" says what
 it offers, and "safe environments" what it is made of. The environments are VMs, closed off from the
-host, so Horda has to get a page, a terminal and a file out of one. ssh does all three, with its port
-forwarding and SFTP: the simplest way in, and one kind of connection to check.
+client machine, so Horda has to get a page, a terminal and a file out of one. ssh does all three,
+with its port forwarding and SFTP: the simplest way in, and one kind of connection to check.
 
 A feature has to pass two questions. Does programming in a VM need it? And can a program in the VM
 do it already? Then a tab shows that program, and Horda stops there: code-server is the editor,
 Claude Code the agent's chat, lazygit and code-server the diffs. What is left for Horda is what no
-program in one VM can do: what spans VMs or this computer, such as the list of boxes, the search and
-Files (`D_files_tab`), and what its own tabs stand on, such as a project's worktrees: git makes
+program in one VM can do: what spans VMs or the client machine, such as the list of hosts, the search
+and Files (`D_files_tab`), and what its own tabs stand on, such as a project's worktrees: git makes
 those, but a worktree is a group of tabs (`D_tab_groups`).
 
 Why not programming with AI agents as the purpose: they are why the safety matters most, as they run
@@ -39,31 +39,31 @@ can program in one that is off, and shuts it down again. Why nothing of Horda's 
 and no helper: it would have to be installed, updated and trusted in each one, where a command over
 ssh does the same.
 
-## D_own_launcher — Why a launcher of our own rather than an agent app, an IDE on the host, a sandbox for agents or a browser window per VM?
+## D_own_launcher — Why a launcher of our own rather than an agent app, an IDE on the client machine, a sandbox for agents or a browser window per VM?
 
 Whatever connects to every VM at once is the one place where a taken-over VM could reach the others
-or the host, so what runs there has to be reviewable (`D_reviewable`), and the less of it stands
-between the VMs and the host, the better. Tabs over ssh are little code, and the hard parts exist
-already: code-server is the IDE, tmux keeps agents alive, ssh connects. The IDE stays in the VM, and
-the host only shows its page.
+or the client machine, so what runs there has to be reviewable (`D_reviewable`), and the less of it
+stands between the VMs and the client machine, the better. Tabs over ssh are little code, and the
+hard parts exist already: code-server is the IDE, tmux keeps agents alive, ssh connects. The IDE
+stays in the VM, and the client machine only shows its page.
 
 Why not an agent app such as Orca (`R_orca`): it brings a chat, diffs and an editor of its own,
 where Horda shows the programs that the VM has (`D_purpose`), it releases daily, it puts a server of
-its own on every machine it reaches and takes a host's key the first time it sees it, and its docs
+its own on every machine it reaches and takes a machine's key the first time it sees it, and its docs
 don't say what a taken-over VM could do through it. Inside a VM, as a program that a tab shows, it
 is welcome: `D_orca`. Why not one of the smaller apps that keep agents in tmux over ssh, AgentMux
 (`R_agentmux`) or agent-session-manager-desktop (`R_agent_session_manager`): neither starts a VM,
 and their editors are their own, not VS Code, so the VM would need code-server anyway and something
 else would have to start it; the second also installs a helper of its own on the machine.
 
-Why not an IDE on the host that reaches into the VM, VS Code with Remote - SSH: Microsoft itself
-warns that a compromised remote could run code on the local machine through it
+Why not an IDE on the client machine that reaches into the VM, VS Code with Remote - SSH: Microsoft
+itself warns that a compromised remote could run code on the local machine through it
 (`R_vscode_remote_ssh`), which is what Horda exists to prevent, and neither the extension nor its
-server is open source. DevPod (`R_devpod`) hands its workspaces to such an IDE on the host too.
-Coder Desktop (`R_coder_desktop`) needs a Coder server, and has no Linux version.
+server is open source. DevPod (`R_devpod`) hands its workspaces to such an IDE on the client machine
+too. Coder Desktop (`R_coder_desktop`) needs a Coder server, and has no Linux version.
 
 Why not a sandbox for agents, vmforai (`R_vmforai`) or sadbox (`R_sadbox`): each runs its VMs on
-the computer it runs on, where Horda's are lasting places to work on several boxes; neither has VS
+the computer it runs on, where Horda's are lasting places to work on several hosts; neither has VS
 Code; vmforai is a terminal app, and sadbox lives in a browser tab, which has the browser's problem
 below.
 
@@ -73,8 +73,8 @@ find the project, so the launcher would be needed anyway.
 
 ## D_reviewable — Why must Horda be reviewable before it runs, rather than small?
 
-Horda is the one program on the host that reaches every VM, so it is what an attacker in a VM
-would most like to change, and an update is the way a change would come in. So what runs has to be
+Horda is the one program on the client machine that reaches every VM, so it is what an attacker in a
+VM would most like to change, and an update is the way a change would come in. So what runs has to be
 what can be reviewed: Horda's Python, installed as its source, and each update a diff,
 `git log -p`, that the user can read before running it, or have an agent read. An agent reads a
 codebase of any size, much larger than a person would, so the review doesn't need Horda to stay
@@ -95,8 +95,9 @@ whose output nobody reads, on the one machine that reaches every VM.
 What it rules out: dependencies from PyPI or npm, whose updates come as lock files of packages that
 nobody reviews, where the distribution's packages come vetted and kept up to date by the
 distribution; and a build whose sources nobody can name.
-What it keeps: the less code stands between the VMs and the host, the
-better (`D_own_launcher`), as a measure of what a VM can reach, not of what a person can read.
+What it keeps: the less code stands between the VMs and the client
+machine, the better (`D_own_launcher`), as a measure of what a VM can reach, not of what a person can
+read.
 
 ## D_release_trust — Why are releases immutable on GitHub, but neither signed with PGP nor built and attested by GitHub Actions?
 
@@ -119,18 +120,18 @@ building it oneself ties the file to the source.
 ## D_python — Why Python rather than JavaScript, Vala, Kotlin or Ruby?
 
 The program is mostly glue between ssh, the VMs and its window, so a high-level language fits, and
-the host should need nothing beyond its distribution's packages. PySide6 is Qt's own binding, with
-Qt WebEngine and type stubs; Fedora and Ubuntu package it (`R_qt_webengine`), and a script needs no
-build step, so what runs on the host is what was read.
+the client machine should need nothing beyond its distribution's packages. PySide6 is Qt's own
+binding, with Qt WebEngine and type stubs; Fedora and Ubuntu package it (`R_qt_webengine`), and a
+script needs no build step, so what runs on the client machine is what was read.
 Python was chosen while Horda was on GTK, and held through the move to Qt (`D_qt_webengine`).
 
 Why not C++, Qt's own language, or Vala, made for GTK: each needs a compiler, development packages
 and a build before it runs, and one mistake can crash the whole app. Why not JavaScript (GJS):
 packaged and well supported for GTK, but types would need TypeScript and with it a build step. Why
-not Kotlin: its GTK binding comes from Maven Central rather than the distribution, and the host
-would need a JDK. Why not Ruby: neither distribution packages a Qt binding for it, and only one
-maintainer's gems have Qt WebEngine (`R_qt_webengine`); its GTK binding was little used with WebKit,
-and crashed on a failed page load (`R_webkit_bindings`).
+not Kotlin: its GTK binding comes from Maven Central rather than the distribution, and the
+client machine would need a JDK. Why not Ruby: neither distribution packages a Qt binding for it, and
+only one maintainer's gems have Qt WebEngine (`R_qt_webengine`); its GTK binding was little used with
+WebKit, and crashed on a failed page load (`R_webkit_bindings`).
 
 ## D_qt_webengine — Why Qt 6 and Qt WebEngine rather than GTK 4 and WebKitGTK?
 
@@ -155,17 +156,17 @@ as both distributions package PySide6 with Qt WebEngine (`R_qt_webengine`, `D_py
 traps of its own, which AGENTS.md's invariants keep: an event filter for the whole app crashes
 PySide, and a window's first web view gives it another `QWindow` (`R_qt_webengine`).
 
-The cost that weighs most: the page engine is where a VM's code runs on the host, as code-server's
-page is the VM's to write. Chromium runs a page in a process of its own, in its sandbox, as WebKitGTK
-ran it in bubblewrap (`R_webkit_sandbox`); what the page talks to, Chromium's browser side with its
-network service and the GPU's work, runs in Horda's own process (`R_qt_webengine_sandbox`). On
-Ubuntu 26.04 the sandbox is only half there: AppArmor keeps Horda's process from making the
-namespaces, so between a page and the user's files and network stand seccomp's filters alone,
-unless a profile of AppArmor's for `bin/horda` lets it, as `DEVELOPING.md` has it. As the profile is easy
-to miss, Horda looks into the process of each code tab's page, and a toast says what it lacks of
-the sandbox, at every tab that opens so, rather than once a run: what it says is what keeps the
-first promise. It looks in `/proc` rather than at Chromium's own `chrome://sandbox`, a page whose
-English could change with any Chromium. But Qt WebEngine's
+The cost that weighs most: the page engine is where a VM's code runs on the client machine, as
+code-server's page is the VM's to write. Chromium runs a page in a process of its own, in its
+sandbox, as WebKitGTK ran it in bubblewrap (`R_webkit_sandbox`); what the page talks to, Chromium's
+browser side with its network service and the GPU's work, runs in Horda's own process
+(`R_qt_webengine_sandbox`). On Ubuntu 26.04 the sandbox is only half there: AppArmor keeps Horda's
+process from making the namespaces, so between a page and the user's files and network stand
+seccomp's filters alone, unless a profile of AppArmor's for `bin/horda` lets it, as `DEVELOPING.md`
+has it. As the profile is easy to miss, Horda looks into the process of each code tab's page, and a
+toast says what it lacks of the sandbox, at every tab that opens so, rather than once a run: what it
+says is what keeps the first promise. It looks in `/proc` rather than at Chromium's own
+`chrome://sandbox`, a page whose English could change with any Chromium. But Qt WebEngine's
 Chromium is older than Chromium's own, 134 in Ubuntu 26.04 and 140 in Fedora 45 (`R_qt_webengine`),
 and has only the security fixes that Qt brings back to it (`R_qt_webengine_updates`). On Fedora
 they come, late: Qt puts Chrome's fixes of the last days or weeks into a release every few weeks to
@@ -180,14 +181,14 @@ Fedora, and on Ubuntu 26.04 every fix since January, with half the sandbox.
 
 What Horda does about the old engine: the Flatpak, which is how Horda is installed, brings a newer one
 of its own (`design/ideas/flatpak.md`). For a checkout, `DEVELOPING.md` says how old Ubuntu's is; Ubuntu
-stays there and in CI, as a host where Horda runs without the page engine's fixes. The owner's calls,
-2026-12-17 and 2026-12-25. A newer Ubuntu doesn't cure it: each release keeps
+stays there and in CI, as a client machine where Horda runs without the page engine's fixes. The
+owner's calls, 2026-12-17 and 2026-12-25. A newer Ubuntu doesn't cure it: each release keeps
 the Qt WebEngine it came with, 26.10's 6.11.2 with Chrome's fixes up to 2026-07-29, and updates it
 no more (`R_qt_webengine_updates`). Why not a newer Qt WebEngine for Ubuntu from outside its
 archive, as 6.140 works with 26.04's Qt 6.10.2: no PPA has one, and a PPA, or Chromium built from
-source, is what the third promise keeps off the host. Why not say it in the window, as the toast
-does for the sandbox: on Ubuntu the user can do nothing about it short of another distribution, a
-choice made at install; and to say how old the engine is, Horda would
+source, is what the third promise keeps off the client machine. Why not say it in the window, as the
+toast does for the sandbox: on Ubuntu the user can do nothing about it short of another distribution,
+a choice made at install; and to say how old the engine is, Horda would
 need today's Chrome, which only Google can tell, or a table of dates kept up to date by hand. Why
 not drop Ubuntu: Horda runs there, and once `DEVELOPING.md` says what it lacks there, the choice is
 the developer's.
@@ -197,7 +198,7 @@ page, and the menus and the scroll bars stay. Why not wait for WebKit: the CSS t
 need has waited behind a switch, off by default, since 2022 (`R_webkit_code_server`), and VS Code,
 tried least in WebKit, would bring the next gap. Why not a switch between the two engines: as they
 can't share a window, it would be two Hordas, each to review, test and keep alike, with twice the
-code between the VMs and the host (`D_own_launcher`).
+code between the VMs and the client machine (`D_own_launcher`).
 
 ## D_qt_not_glib — Why do Qt and jeepney do what GLib and Gio did?
 
@@ -230,7 +231,7 @@ What took each one's place, and why that rather than another:
   browser already running comes to the front, where after `gio open` it stayed behind. What it
   costs: Qt never learns whether the address opened, only whether it found a program to open it
   with, so a link that didn't open says no more why (`R_qt_open_url`).
-- **The Trash:** none. `gio trash` went, and Files deletes for good on this computer too
+- **The Trash:** none. `gio trash` went, and Files deletes for good on the client machine too
   (`D_files_tab`).
 - **Folders:** `QStandardPaths`, which gives GLib's folders, the state file's above all
   (`R_qt_standard_paths`).
@@ -251,38 +252,38 @@ package: it reads Horda's desktop entry as GIO does, the strongest check there i
 
 ## D_linux_alone — Why does Horda run on Linux alone, and no longer on a Mac?
 
-Until 2026-12-23 a Mac could be the host too, as a trial: it had a class of its own beside Linux's,
-keys of its own, tests and a CI job. Horda is now to run held in a sandbox, as the Flatpak of
-`design/ideas/flatpak.md`, so that a Horda with a bug, or one that was taken over, doesn't reach the
-user's files; and a Mac has no Flatpak. The Mac's part would only have slowed that work down. The
+Until 2026-12-23 a Mac could be the client machine too, as a trial: it had a class of its own beside
+Linux's, keys of its own, tests and a CI job. Horda is now to run held in a sandbox, as the Flatpak
+of `design/ideas/flatpak.md`, so that a Horda with a bug, or one that was taken over, doesn't reach
+the user's files; and a Mac has no Flatpak. The Mac's part would only have slowed that work down. The
 owner's call, 2026-12-23, and it may come back.
 
 What was found out stays: `R_mac_keys`, the Mac's keys in `R_code_server_keys`, and
-`design/ideas/waiting/macos-host.md`, which has the keys chosen for a Mac and why, what is missing
+`design/ideas/waiting/macos-client.md`, which has the keys chosen for a Mac and why, what is missing
 there, and the commit that has the code.
 
 Why not leave the class for each system in place, for the day the Mac comes back: with one system it
 chooses nothing, and every call through it is one more step to read. Git has it.
 
-## D_virsh_over_ssh — Why does `virsh` run on the box, by its Gateway, rather than Horda use libvirt's own remote access?
+## D_virsh_over_ssh — Why does `virsh` run on the host, by its Gateway, rather than Horda use libvirt's own remote access?
 
-A box needs nothing but an ssh server, `virsh`, which it has anyway, and the Gateway, a script
-(`gateway/README.md`). One connection per box stays open and brings a report every two seconds,
-because the CPU and the memory of the box have to come from its `/proc` in any case. Why not `virsh
+A host needs nothing but an ssh server, `virsh`, which it has anyway, and the Gateway, a script
+(`gateway/README.md`). One connection per host stays open and brings a report every two seconds,
+because the CPU and the memory of the host have to come from its `/proc` in any case. Why not `virsh
 -c qemu+ssh://tower/system`: `virsh` would have to be installed where Horda runs too, only to reach a
-box that has it, the CPU and memory would still need an ssh of their own, and whoever may use
-libvirt's socket is as good as root on the box, where the Gateway does five things. Why is the
-computer that Horda runs on no exception, but a box as any other, `localhost`: with one way to a VM
+host that has it, the CPU and memory would still need an ssh of their own, and whoever may use
+libvirt's socket is as good as root on the host, where the Gateway does five things. Why is the
+client machine no exception, but a host as any other, `localhost`: with one way to a VM
 instead of two, none is seldom used and rots, and Horda in a Flatpak needs neither `virsh` nor
 libvirt's socket. The price is an sshd and the Gateway on a computer that needed neither.
 
-## D_gateway — Why is what Horda reaches on a box a program apart, in a repository of its own, and what does that cost?
+## D_gateway — Why is what Horda reaches on a host a program apart, in a repository of its own, and what does that cost?
 
-Horda grows, changes daily and sends `rm -rf` to VMs, so on a box it may only ask, and the Gateway,
-which is small and changes rarely, decides. The box is so kept from Horda's bugs, and from a Horda
-that was taken over. What is in the VMs isn't: Horda's key opens every VM of its boxes, so only Horda's
-own care keeps their files. Every box needs the Gateway, as a second way to reach a box would seldom
-be used, and rot. Why a script that sshd runs, and not a daemon or Cockpit, is in
+Horda grows, changes daily and sends `rm -rf` to VMs, so on a host it may only ask, and the Gateway,
+which is small and changes rarely, decides. The host is so kept from Horda's bugs, and from a Horda
+that was taken over. What is in the VMs isn't: Horda's key opens every VM of its hosts, so only
+Horda's own care keeps their files. Every host needs the Gateway, as a second way to reach a host
+would seldom be used, and rot. Why a script that sshd runs, and not a daemon or Cockpit, is in
 `gateway/design/decisions.md`.
 
 It has a repository of its own so that an agent at work on Horda can't change it in passing, and the
@@ -305,21 +306,21 @@ code-server's page came as quickly, in some 4 s, and so did a key's echo in a te
 more connection to a port took 50 to 60 ms instead of 4, a command 95 ms instead of 50, and 100 MB
 came out of a VM at 126 MB/s instead of 163 (measured 2026-12-23).
 
-## D_own_key — Why does Horda log in to a box with a key of its own, rather than with the user's, through `~/.ssh/config` and ssh's agent?
+## D_own_key — Why does Horda log in to a host with a key of its own, rather than with the user's, through `~/.ssh/config` and ssh's agent?
 
-A box lets Horda's key in for the Gateway alone, where the user's own key opens their whole account.
-With one key of its own, a new computer is one line on each box and nothing in the VMs, and a Flatpak
-has to share neither `~/.ssh` nor the agent with Horda. The keys of the boxes that the user accepted
-are Horda's too, so nothing that another program writes into `~/.ssh/known_hosts` lets a box in. The
-price is that `~/.ssh/config` doesn't count: a box is a host and a port, with no jump host, and
-Tailscale is the way to one that is far away. The owner's call, 2026-12-23.
+A host lets Horda's key in for the Gateway alone, where the user's own key opens their whole account.
+With one key of its own, a new computer is one line on each host and nothing in the VMs, and a
+Flatpak has to share neither `~/.ssh` nor the agent with Horda. The keys of the hosts that the user
+accepted are Horda's too, so nothing that another program writes into `~/.ssh/known_hosts` lets a
+host in. The price is that `~/.ssh/config` doesn't count: a host is an address and a port, with no
+jump host, and Tailscale is the way to one that is far away. The owner's call, 2026-12-23.
 
 The key has no passphrase, as Horda connects by itself, so whoever reads the file has the VMs. Only
-the user can read it, and its line taken out of each box's list ends it.
+the user can read it, and its line taken out of each host's list ends it.
 
-## D_cpu_meter — Why does a box's CPU meter have a pale bar that is full at one core's worth of work, rather than show the busiest core or a column for each?
+## D_cpu_meter — Why does a host's CPU meter have a pale bar that is full at one core's worth of work, rather than show the busiest core or a column for each?
 
-A box that is there for its VMs is quiet unless there is work to do: well below 1% of its
+A host that is there for its VMs is quiet unless there is work to do: well below 1% of its
 processors. One stray process, such as one that a test forgot to kill, is 4% of 24 cores, a sliver
 of a bar that shows the share of them all, while the fan spins and the user wonders. The pale bar
 says that something runs which shouldn't: 1% of 24 cores fills a quarter of it, and one core's worth
@@ -331,66 +332,67 @@ Why not how busy the busiest core is: work spread thin, such as a tenth of each 
 the work, and so is the question, what runs there. Why not a column for each core: in a meter this
 wide, one core of 24 is a column of 6 pixels, which is what the solid bar shows already; in their
 order the columns jump about, as Linux moves a busy thread from core to core; and the text over
-them is hard to read. Why not a warning colour: a build that takes every core is what the box is
+them is hard to read. Why not a warning colour: a build that takes every core is what the host is
 for.
 
 The next question is where it runs, so each running VM's row says how many cores the VM uses, also
 when it is none: a figure that came and went would move the row about. What the VMs don't account
-for runs on the box itself. Horda's own asking is 0.04 of a core, a sliver of the pale bar
+for runs on the host itself. Horda's own asking is 0.04 of a core, a sliver of the pale bar
 (`R_virsh_lists`).
 
-## D_vm_keys — Why does nobody check a VM's key, and why may a box refuse a VM whose network isn't clean?
+## D_vm_keys — Why does nobody check a VM's key, and why may a host refuse a VM whose network isn't clean?
 
-The box dials the VM's address, and on libvirt's default network any VM with root can take another
+The host dials the VM's address, and on libvirt's default network any VM with root can take another
 VM's address and answer there (`R_libvirt_spoofing`). Checking the VM's key against one that the user
 accepted would catch that, but it costs an acceptance per VM, and another after each reinstall, when
 the user accepts the new key without checking it on the VM's own screen. So a VM's key is never
-checked, and the box's Gateway looks at the network instead.
+checked, and the host's Gateway looks at the network instead.
 
 What that gives up where the network isn't clean: a VM with root, which a cloud image's user and an
 agent let run freely have, takes `web`'s address by gratuitous ARP, runs an sshd of its own and gets
 `web`'s tab: what is typed there, and `web`'s code-server cookie (`D_code_server_password`). The
-attack has to be aimed at Horda. The host stays out of reach either way: nothing is forwarded into a
-VM, no ssh agent, no port, no X11, so that tab shows what a VM sends, as any tab does.
+attack has to be aimed at Horda. The client machine stays out of reach either way: nothing is
+forwarded into a VM, no ssh agent, no port, no X11, so that tab shows what a VM sends, as any tab
+does.
 
 Where the network is clean, no VM can pose as another. What clean means, why the Gateway looks at
-each request, and why the box's admin and not Horda may allow a VM elsewhere, is in
+each request, and why the host's admin and not Horda may allow a VM elsewhere, is in
 `gateway/design/decisions.md`. virtui's health check sets the filter up, which helps the admin's own
-`ssh 192.168.122.5` on the box too.
+`ssh 192.168.122.5` on the host too.
 
-The box's key is always checked, against the one that the user accepted as they added the box: when
+The host's key is always checked, against the one that the user accepted as they added the host: when
 the connection that the others share connects (`D_shared_connections`), and by each one that
-connects by itself. The verdict and the way to the VM come from the box, and are worth what that
-check is worth. A changed key is refused, and no button accepts it at once: the user forgets the box
+connects by itself. The verdict and the way to the VM come from the host, and are worth what that
+check is worth. A changed key is refused, and no button accepts it at once: the user forgets the host
 and adds it again.
 
 Why not trust the first key of a VM and refuse a changed one: it catches a VM that turns rogue after
 the acceptance, but only until the next reinstall, and it costs the acceptances. Why not an `IP` that
 the filter learns, `CTRL_IP_LEARNING=dhcp`: it spares the DHCP reservation, but a learned address
 doesn't show in the binding, and the Gateway would dial the lease again. Why not detect the takeover
-from the box's ARP table and bridge: that is a sample, not a lock; a VM that knows the check takes
+from the host's ARP table and bridge: that is a sample, not a lock; a VM that knows the check takes
 the address after it, and the page's first request carries the cookie before an alarm could. Why not
-have the box ask the VM's guest agent for its key: it works on any network with no admin, but
+have the host ask the VM's guest agent for its key: it works on any network with no admin, but
 Fedora's SELinux refuses the read (`R_qemu_ga_files`), each boot taints the VM, it takes nine more
 `virsh` calls at each connection, and it protects only Horda, not the admin's own ssh. Why not reach
 the VM over vsock, by its CID, which only that VM answers: each VM would need a vsock device and an
-sshd on it, and the box socat; not tried. A rule against VMs answering DHCP, which `clean-traffic`
+sshd on it, and the host socat; not tried. A rule against VMs answering DHCP, which `clean-traffic`
 lets through, is virtui's call: it only keeps a VM off the network, never puts one in another's
 place.
 
 ## D_code_server_password — Why does Horda log in with the password from code-server's own settings?
 
-The forwarded port is open to every user of the host, so code-server has to ask for something. Horda
-can log in to the VM anyway and read `config.yaml`, so the user needn't type or store the password a
-second time, and after a change there is nothing to update. Horda keeps it in memory only and sends it
-only while its own listener has the port; if another program has it, the listener says so and the tab
-too. The page's cookie opens code-server as the password does, so the page, too, runs only while
-Horda has the port: once it is lost, the tab ends the page, and loads it anew and logs in again when
-the VM is back. Why not
-`auth: none`: any user of the host could then edit code in the VM. Why not a Unix socket in place of
-the port, which only the user could reach, and no browser: the listener could have one, but a WebKitGTK
-page reaches its server over TCP only, and answering its requests through a scheme of Horda's own
-would leave out the WebSocket that code-server's page needs, and put a server into Horda
+The forwarded port is open to every user of the client machine, so code-server has to ask for
+something. Horda can log in to the VM anyway and read `config.yaml`, so the user needn't type or
+store the password a second time, and after a change there is nothing to update. Horda keeps it in
+memory only and sends it only while its own listener has the port; if another program has it, the
+listener says so and the tab too. The page's cookie opens code-server as the password does, so the
+page, too, runs only while Horda has the port: once it is lost, the tab ends the page, and loads it
+anew and logs in again when the VM is back. Why not
+`auth: none`: any user of the client machine could then edit code in the VM. Why not a Unix socket in
+place of the port, which only the user could reach, and no browser: the listener could have one, but
+a WebKitGTK page reaches its server over TCP only, and answering its requests through a scheme of
+Horda's own would leave out the WebSocket that code-server's page needs, and put a server into Horda
 (`R_webkit_network`). Why not let code-server's page ask:
 it still does if only the password's hash is in the file, but otherwise it is one question per VM and
 start for nothing. Why doesn't Horda start code-server: as a service in the VM it outlives the window,
@@ -398,12 +400,12 @@ and the VM's owner decides its version and settings.
 
 ## D_exposed_code_server — Why does Horda say when other machines may reach a VM's code-server, rather than refuse it or look at what really listens?
 
-The box's ssh ends inside the VM, so code-server needs no address but `127.0.0.1`. On any other, such
-as `0.0.0.0`, the other VMs on its network get to its login page, and one that was taken over may
-know the password, if the VMs share it. In Horda both look the same, so a toast says it as a code
+The host's ssh ends inside the VM, so code-server needs no address but `127.0.0.1`. On any other,
+such as `0.0.0.0`, the other VMs on its network get to its login page, and one that was taken over
+may know the password, if the VMs share it. In Horda both look the same, so a toast says it as a code
 tab logs in: once a run for each VM, as each has its own `config.yaml` to put right, and until it is
-closed. The owner's call, 2026-12-20. Why not refuse such a VM, as its box does where another VM can
-pose as it (`D_vm_keys`): there the box's admin decides, and here who reaches the VM is up to its
+closed. The owner's call, 2026-12-20. Why not refuse such a VM, as its host does where another VM can
+pose as it (`D_vm_keys`): there the host's admin decides, and here who reaches the VM is up to its
 network and its firewall, which Horda doesn't know. Why not look at what really listens, in
 the VM's `/proc/net/tcp`: that would also find a code-server that wasn't restarted since the file
 changed, or that got its address on its command line, but it is one more thing of the VM's to read
@@ -441,23 +443,23 @@ listen at that port then. Why a program of its own (`horda/listen.py`) and not t
 of a page would go through the main loop, in Python. Why something watches the VM meanwhile: the
 listener notices nothing before the page asks for something.
 
-## D_shared_connections — Why do a box's connections go through the one that brings its report, rather than each connecting alone?
+## D_shared_connections — Why do a host's connections go through the one that brings its report, rather than each connecting alone?
 
 A new connection costs a key exchange and a login of 80–130 ms even without a network in between, and
 more with one (measured 2026-12-15 on `localhost`), and a new terminal needs two requests. The
-connection that brings the box's report, open for as long as the box is watched, is a master with a
-control socket of Horda's, and every other request to the box goes through it. The box's key is
-checked when the master connects. From the box on, the Gateway shares its connections to a VM among
+connection that brings the host's report, open for as long as the host is watched, is a master with a
+control socket of Horda's, and every other request to the host goes through it. The host's key is
+checked when the master connects. From the host on, the Gateway shares its connections to a VM among
 the requests (`gateway/design/architecture.md`), so Horda holds nothing for a VM.
 
 A client passes `ControlMaster=no`: with no master, or none that listens, ssh connects by itself,
-with the client's own options, the box's key check among them, so a request works also while the
-master is down (`R_ssh_master`). But not once the box refused Horda's key: a few logins refused in a
-row have its sshd shut this computer out for a while, the user's own ssh too (`R_sshd_boot`), so only
-the report comes with the key again, once a minute, and every other request is told why at once
+with the client's own options, the host's key check among them, so a request works also while the
+master is down (`R_ssh_master`). But not once the host refused Horda's key: a few logins refused in a
+row have its sshd shut the client machine out for a while, the user's own ssh too (`R_sshd_boot`), so
+only the report comes with the key again, once a minute, and every other request is told why at once
 (`gateway.Keys.refused`). A killed ssh leaves its socket behind, and a client says so before it
 connects by itself, also into a terminal, so Horda takes the socket away whenever a master ends. A
-socket is named by the box, apart for each Horda.
+socket is named by the host, apart for each Horda.
 
 After a suspend a master may be dead, and its clients would wait for it until ssh noticed, 15
 seconds and more. So after a wake it has five seconds to say something, the report being due every
@@ -466,10 +468,10 @@ does everything that goes through it: a terminal connects again by itself, and a
 (`D_page_stays`).
 
 The report may end alone, with an error of the Gateway's, as when virsh doesn't answer, or without a
-word, as when the box killed it. ssh doesn't tell, as the master lives on for whatever else goes
+word, as when the host killed it. ssh doesn't tell, as the master lives on for whatever else goes
 through it. So Horda goes by the error, or by 45 seconds of silence, and asks for reports anew through
 the same master, as a client. Why not make the master anew: that would end every terminal and every
-copy on the box, whose connections are fine.
+copy on the host, whose connections are fine.
 
 A socket lets any program of the user's ask the Gateway without logging in. That is no more than
 Horda's key allows, which has no passphrase and which they could read as well.
@@ -509,24 +511,24 @@ An app that runs in the VM, such as a web app being written, asks for a browser 
 `localhost:<port>`, and VS Code turns that into code-server's `/proxy/<port>/`
 (`R_code_server_proxy`). Opened as it is in the normal browser, it asks for code-server's password,
 as the cookie stays in Horda (`D_code_server_password`), and after it goes on to code-server's own
-page rather than the app's. So Horda forwards the app's port in the VM to a port of this computer
-and opens the app there, in the normal browser, which has the developer tools: the app gets an
-address of its own and its whole path, as on the computer it was written for. An address at the
+page rather than the app's. So Horda forwards the app's port in the VM to a port of the client
+machine and opens the app there, in the normal browser, which has the developer tools: the app gets
+an address of its own and its whole path, as on the computer it was written for. An address at the
 VM's `localhost` that a terminal shows opens the same way (`D_terminal_links`). Why a port of
 Horda's, from a range of its own below the VMs' (`FIRST_APP_PORT`), and not the app's: the number
-comes from the VM, which could then choose where on this computer Horda listens, such as on a port
-that a program here connects to later, and get what it sends; and the app's own port may be in use
-here. The same app's port keeps the same port here, so the browser keeps what the app stored under
-its address, unless another program has it. It lasts until the VM's last tab closes, a page's or a
-terminal's, or until the VM is lost, as a page's port does (`D_page_stays`); the next link forwards it
-again. Every user of this computer can reach the port, as with the
+comes from the VM, which could then choose where on the client machine Horda listens, such as on a
+port that a program here connects to later, and get what it sends; and the app's own port may be in
+use here. The same app's port keeps the same port here, so the browser keeps what the app stored
+under its address, unless another program has it. It lasts until the VM's last tab closes, a page's
+or a terminal's, or until the VM is lost, as a page's port does (`D_page_stays`); the next link
+forwards it again. Every user of the client machine can reach the port, as with the
 user's own `ssh -L`; the app decides whom it lets in. Why not let the normal browser log in, with
 the password typed or sent by Horda: the browser would keep the cookie, which opens code-server as
 the password does, long after Horda has let go of the port. Why not show the app in a tab of
 Horda's, which is logged in: under `/proxy/<port>/`, an app that names its paths from the root
 breaks, and Horda's tabs have no developer tools.
 
-## D_terminal_escapes — Why may what a VM prints drive a terminal on the host, and what of it reaches the window?
+## D_terminal_escapes — Why may what a VM prints drive a terminal on the client machine, and what of it reaches the window?
 
 A terminal tab is what `ssh web` in GNOME's terminal is: the VM's programs need colours, a cursor
 that moves and whole screens of their own, such as an editor's, so what they print goes to
@@ -534,15 +536,15 @@ qtermwidget as it is, which draws it (`D_qtermwidget`). What a terminal has a st
 its surroundings may reach the window: the title that a program sets takes the place of its tab's
 title and ends its tooltip (`R_tmux`, `R_terminal_titles`), a bell that it rings marks the tab
 (`D_bell`), and so does what it says it does, OSC 7501 (`D_program_status`). Such things only tell;
-what would act on the host stays off. qtermwidget has no clipboard request, so one to set or read it
-(OSC 52) does nothing; it shows no pictures and sends no notifications; an address that the screen
-shows opens on the user's Shift+click alone, and a link that a program sets (OSC 8) only once the
-user read its address in a popup and clicked again (`D_terminal_links`); and it doesn't answer a
-request for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a command.
-The folder that a shell reports (OSC 7) isn't used: it would end up in a command, see
-`D_terminal_folder`. Nor may a program make the screen any size it likes, which takes the host's
-memory: Horda makes xterm's window operations, `CSI … t`, nothing before qtermwidget reads them
-(`D_qtermwidget`).
+what would act on the client machine stays off. qtermwidget has no clipboard request, so one to set
+or read it (OSC 52) does nothing; it shows no pictures and sends no notifications; an address that
+the screen shows opens on the user's Shift+click alone, and a link that a program sets (OSC 8) only
+once the user read its address in a popup and clicked again (`D_terminal_links`); and it doesn't
+answer a request for the title, `CSI 21 t`, so that a title can't be typed back to the shell as a
+command. The folder that a shell reports (OSC 7) isn't used: it would end up in a command, see
+`D_terminal_folder`. Nor may a program make the screen any size it likes, which takes the client
+machine's memory: Horda makes xterm's window operations, `CSI … t`, nothing before qtermwidget reads
+them (`D_qtermwidget`).
 
 The clipboard is no VM's, but what a VM's page put there may be in it: a paste can't end bracketed
 paste early, and run what follows as typed (`horda.ui.terminal_input.paste_text`).
@@ -590,10 +592,10 @@ Horda's own, it isn't in Fedora, and a bundle copied in can't be read before it 
 in each VM, as a web tab like code-server's, every VM would need ttyd and one more forward, and
 connecting again (`D_terminal_tmux`) would be built anew around a page.
 
-What the VM prints reaches nothing of the host, with what Horda does about qtermwidget: it acts on
-nothing outside its widget, and the address of every link or address clicked it hands on to Horda,
-which tells the two apart by the hot spot's class; where it can't, the links that programs set are
-off (`D_terminal_escapes`, `D_terminal_links`). But it takes a size for its screen from what a
+What the VM prints reaches nothing of the client machine, with what Horda does about qtermwidget: it
+acts on nothing outside its widget, and the address of every link or address clicked it hands on to
+Horda, which tells the two apart by the hot spot's class; where it can't, the links that programs set
+are off (`D_terminal_escapes`, `D_terminal_links`). But it takes a size for its screen from what a
 program prints, any up to 40959 by 40959, which takes gigabytes before it shrinks back
 (`R_qtermwidget`): Horda makes xterm's window operations nothing in the bytes it passes on, keeping
 each byte, as taking one out would join what is around it into a sequence of its own
@@ -609,7 +611,7 @@ page. A memory bug in qtermwidget's parser would let a VM run code in that proce
 leans on code that fewer people use and test than VTE. As Chromium's network service does, which
 runs there too (`R_qt_webengine_sandbox`), so a terminal in Python kept C++ from the VM only for who
 opened no page. The Flatpak keeps such code from the user's files but `~/Downloads`, not from
-Horda's key, and so not from the boxes and the other VMs.
+Horda's key, and so not from the hosts and the other VMs.
 
 A theme's colours for selected text don't show, as qtermwidget swaps the cell's own two, nor does its
 cursor's in Ubuntu 26.04's qtermwidget (`R_qtermwidget`).
@@ -647,11 +649,11 @@ drag, and what opens is what the user saw where they let go. A double click open
 
 The address is found by how it looks, in the text that the screen shows, so what opens is what the
 user read. Only `http` and `https`, as from a page (`D_links`): another scheme goes to whatever
-program on this computer took it, with the VM's words, and `file:` would name a file of this
-computer, not of the VM: so that one opens in the VM, as a path does (`D_open_paths`). The address
-goes to the program that opens it as an argument, never through a shell (`R_qt_open_url`). Why no
-time limit, as a page has: the click on the very text is the user's, in Horda's own widget, and a
-program in the VM can't click.
+program on the client machine took it, with the VM's words, and `file:` would name a file of the
+client machine, not of the VM: so that one opens in the VM, as a path does (`D_open_paths`). The
+address goes to the program that opens it as an argument, never through a shell (`R_qt_open_url`).
+Why no time limit, as a page has: the click on the very text is the user's, in Horda's own widget,
+and a program in the VM can't click.
 
 qtermwidget finds the addresses, and leaves out what text puts around one: a full stop or a comma
 after it, quotes, and a bracket at its end, also one that belongs to it. A long one goes on in the
@@ -690,7 +692,7 @@ lays its text out again, cell by cell, as it measures the characters, and where 
 Shift+click asks too (`horda.ui.qtermwidget.screen_rows`).
 
 An address at `localhost`, a loopback address or `0.0.0.0` is the VM's own, as a web app's server
-prints it, or a link's that a program set, and the normal browser would reach this computer
+prints it, or a link's that a program set, and the normal browser would reach the client machine
 there. So it opens as an app's page from code-server does (`D_app_ports`), at a port of Horda's
 forwarded to the app's: the port, checked to be one, is all of the address that goes into a
 command, and the rest follows it, `https` too for an app that speaks TLS. The VM's forwards are held
@@ -711,8 +713,8 @@ says if it isn't. That also settles a path that Claude Code wrapped itself, with
 asks for the two lines read as one, and then for the line alone. Why no popup first, as for a link
 that a program set: the file opens in the VM that named it, in an editor that the VM shows anyway,
 so a misleading one costs nothing. So a link that a program set to a `file:` address opens there
-too, with Shift at once, and never reaches a program on this computer, where it would name another
-file.
+too, with Shift at once, and never reaches a program on the client machine, where it would name
+another file.
 
 **From which folder a relative path goes** is a guess, and `horda/links.py:12` is what compilers,
 grep and Claude Code print most. So the VM looks in the folder that the terminal's program is in
@@ -779,10 +781,10 @@ not the others'.
 ## D_terminal_tmux — Why is a terminal a tmux session, why does it take only Horda's tmux keys, and why does closing its tab end it?
 
 A terminal tab shows a tmux session in its VM, one session a tab, so the shell and the agent in it
-outlive the connection: a suspend of this computer, a crash of the network, Horda's own end. Horda
-makes the session first, without a terminal, and then attaches to it, at first as at every later
-connection; that way it knows a session that is gone, after a restart of the VM, from one that was
-never made, and says so instead of making another one. The tab bar lists the sessions, so tmux's
+outlive the connection: a suspend of the client machine, a crash of the network, Horda's own end.
+Horda makes the session first, without a terminal, and then attaches to it, at first as at every
+later connection; that way it knows a session that is gone, after a restart of the VM, from one that
+was never made, and says so instead of making another one. The tab bar lists the sessions, so tmux's
 status bar is off; its mouse is on, as the wheel would otherwise not scroll back at all: tmux keeps
 what scrolled off, not the terminal, see below, and the wheel scrolls back through it
 (`R_tmux_scrolling`).
@@ -810,7 +812,7 @@ Closing the tab ends the session, after asking if something other than its shell
 quitting Horda only detaches. Before shutting a VM down, the owner closes its tabs, and sees on the
 way what still runs. Why not detach on close: the close button would close nothing, and
 sessions would pile up out of sight. A lost connection connects again by itself, at once and then
-less and less often, and every terminal connects again at once when this computer wakes up
+less and less often, and every terminal connects again at once when the client machine wakes up
 (`R_logind_sleep`): ssh takes up to 15 seconds to notice that a connection is dead.
 
 Why one session a tab rather than one session for all, or one per project, with a tmux window a
@@ -820,9 +822,9 @@ would show another terminal instead of closing; and tmux's own keys would move b
 behind the tab bar's back (`R_tmux`). A grouped session for each tab has a current window of its
 own, but that is a session a tab again, with a list of windows shared besides.
 Why not tmux's control mode (`-CC`), with which iTerm2 shows tmux's windows as tabs of its own: Horda
-would read what the VM prints, on the host, as a terminal does, which `D_terminal_escapes` rules
-out. Why not let the terminal keep what scrolled off, as qtermwidget could, with tmux drawing on
-the normal screen (`smcup@:rmcup@`): tmux redraws the screen rather than passing the output on, so
+would read what the VM prints, on the client machine, as a terminal does, which `D_terminal_escapes`
+rules out. Why not let the terminal keep what scrolled off, as qtermwidget could, with tmux drawing
+on the normal screen (`smcup@:rmcup@`): tmux redraws the screen rather than passing the output on, so
 the history gets none of a fast output, and the whole screen once more at every attach
 (`R_tmux_scrolling`). So qtermwidget's history is off.
 
@@ -887,9 +889,9 @@ own line scrolls the pane up by one, so the empty line that `echo` prints keeps 
 in sight (`R_tmux`). Why not `lazygit -p` and the folder: it refuses a folder inside the repository,
 where lazygit run from that folder finds it (`R_lazygit`).
 
-lazygit's copying to the clipboard and its opening of links in a browser don't reach the host:
-qtermwidget doesn't take the one (`R_qtermwidget`) and the VM has no screen for a browser.
-They stay off, as every terminal's do (`D_terminal_escapes`).
+lazygit's copying to the clipboard and its opening of links in a browser don't reach the
+client machine: qtermwidget doesn't take the one (`R_qtermwidget`) and the VM has no screen for a
+browser. They stay off, as every terminal's do (`D_terminal_escapes`).
 
 ## D_claude — Why does Alt+T C open Claude Code in a tab as lazygit's is, another each time, with nothing of Claude Code's own but its name and an icon?
 
@@ -925,8 +927,8 @@ can at most give a tab Claude Code's icon, as a session named by hand gets lazyg
 
 Orca (`R_orca_serve`) is an IDE for agents that runs as a server and shows itself in a browser, so in
 a VM it is what code-server is: a program that does what programming needs, and that a tab shows
-(`D_purpose`). `D_own_launcher` turned it down as the app on the host that reaches into every VM;
-here each VM has one of its own, which knows of no other. The owner's idea, 2026-12-25.
+(`D_purpose`). `D_own_launcher` turned it down as the app on the client machine that reaches into
+every VM; here each VM has one of its own, which knows of no other. The owner's idea, 2026-12-25.
 
 **Why Horda makes the link.** Orca's page is paired by a link with a secret, and connects to the
 address in that link, whatever address it came from. The one that Orca prints names Orca's own port,
@@ -949,7 +951,7 @@ downloads, links as in `D_links`, but an app at the VM's `localhost` opens as fr
 
 **Why a tab and not the normal browser,** where an app of the VM's opens: the browser keeps Ctrl+N,
 Ctrl+T and Ctrl+W, which Orca uses, and would get the link as an argument of `xdg-open`, which the
-other users of this computer can read. The owner's call, 2026-12-25.
+other users of the client machine can read. The owner's call, 2026-12-25.
 
 **Why the user installs it,** with the manual's commands in a terminal of the VM: it keeps them in
 charge, as with code-server and tmux, and Horda would have to guess the package manager and pass on
@@ -1019,24 +1021,24 @@ Project closes them, or D, which then finds the folder gone. Why not move a term
 worktree's group when `claude --worktree` runs in it: a tab stays in its group wherever its shell
 goes.
 
-## D_files_tab — Why does Horda copy files in a tab of its own, as a commander does, rather than leave it to a file manager on the host or to a program in the VM?
+## D_files_tab — Why does Horda copy files in a tab of its own, as a commander does, rather than leave it to a file manager on the client machine or to a program in the VM?
 
-Copying a file between this computer and a VM needs both sides, and a program in the VM has only the
-VM's, so no tab that shows one can do it: until then it took `scp` by hand. The owner's call,
+Copying a file between the client machine and a VM needs both sides, and a program in the VM has only
+the VM's, so no tab that shows one can do it: until then it took `scp` by hand. The owner's call,
 2026-12-18, and so are the shape and the limits below. Tidying up a VM's home folder comes along
 with it, which code-server is poor at.
 
 **The shape** is Krusader's, two panes of plain lists, hidden files among them, and the F keys. The
 tab belongs to one VM, as every other tab does. The left pane is always the VM's, so the hands
-learn which side is which; the right one is this computer's, where it was last, and turns to the VM
-and back. A pane's title bar is in the VM's colour, or grey for this computer, and only outlined for
-a VM with no colour, as deleting on the wrong side is the mistake to guard against. It opens no file
-and edits none: opening is how something from a VM would reach a program on the host. F3 shows a
-file's text, to see whether it is the right one; a terminal is Alt+T and then T, in the folder of
-the VM's pane. Why not both panes local: Krusader does that, and far more. Why not a pane for any VM:
-two VMs have no way to log in to each other, and Horda gives them none (`D_vm_keys`), so each copy
-would go through Horda, and the tab would belong to no VM; two copies by way of this computer do the
-same.
+learn which side is which; the right one is the client machine's, where it was last, and turns to the
+VM and back. A pane's title bar is in the VM's colour, or grey for the client machine, and only
+outlined for a VM with no colour, as deleting on the wrong side is the mistake to guard against. It
+opens no file and edits none: opening is how something from a VM would reach a program on the client
+machine. F3 shows a file's text, to see whether it is the right one; a terminal is Alt+T and then T,
+in the folder of the VM's pane. Why not both panes local: Krusader does that, and far more. Why not a
+pane for any VM: two VMs have no way to log in to each other, and Horda gives them none
+(`D_vm_keys`), so each copy would go through Horda, and the tab would belong to no VM; two copies by
+way of the client machine do the same.
 
 **F8 deletes for good, in either pane,** once the user said yes to a question that names the side
 and the folder: the owner's call, 2026-12-20. A VM has no Trash, so the key does the same in both.
@@ -1046,25 +1048,25 @@ tab. So one copy at a time in a tab, with no queue. Enter doesn't stop it, and a
 whether to replace a file Enter skips: one Enter too many loses nothing. A file is written under a
 name of its own beside its place and renamed at the end, so nothing ever has half of it. Stopped, or
 with its tab or the window closed, it takes that away again, for which the connections stay up a few
-seconds more, the box's too; where it can't, the card says so.
+seconds more, the host's too; where it can't, the card says so.
 
-**The host stays out of reach.** The VM says what its files are called and how long they are, and may
-lie. A name with a `/` in it is refused as the folder is listed, so none leads out of the folder that
-the user copies to. Links stay behind, and the card says which, as one would lead elsewhere on this
-computer than in the VM; so do pipes and devices. No file from a VM is executable here. Else a file
-keeps who may read and write it, both ways, less the umask: an ssh key is nobody else's on the other
-side either. Nothing is
+**The client machine stays out of reach.** The VM says what its files are called and how long they
+are, and may lie. A name with a `/` in it is refused as the folder is listed, so none leads out of
+the folder that the user copies to. Links stay behind, and the card says which, as one would lead
+elsewhere on the client machine than in the VM; so do pipes and devices. No file from a VM is
+executable here. Else a file keeps who may read and write it, both ways, less the umask: an ssh key
+is nobody else's on the other side either. Nothing is
 replaced without a question. A file that goes on past the length it had, and a listing without end,
 are stopped.
 
-**Between this computer and the VM it speaks SFTP,** through the connection that the VM's terminals
-share (`D_shared_connections`). A name is bytes with their length there, so the VM's words never
-become part of a command, without base64 too (`R_sftp`). The client is Horda's own, `horda.sftp`:
-Fedora has Paramiko, but it brings an ssh of its own, which would log in beside Horda's and knows
-nothing of the box's checked key.
+**Between the client machine and the VM it speaks SFTP,** through the connection that the VM's
+terminals share (`D_shared_connections`). A name is bytes with their length there, so the VM's words
+never become part of a command, without base64 too (`R_sftp`). The client is Horda's own,
+`horda.sftp`: Fedora has Paramiko, but it brings an ssh of its own, which would log in beside Horda's
+and knows nothing of the host's checked key.
 
 **Inside the VM, its own `cp` and `rm` do the work,** as fixed commands that take the names on
-stdin, each ended by a NUL: nothing comes through this computer, links go along, and a
+stdin, each ended by a NUL: nothing comes through the client machine, links go along, and a
 `node_modules` is gone at once, where SFTP deletes a file at a time. A move there is a rename, over
 SFTP, and between two of the VM's disks a copy, whose source goes once all of it is in its place.
 Why not `mv`: between two disks it copies too, under the real name, where Stop or a full disk leaves
@@ -1078,12 +1080,12 @@ requests under way and asks the user in the middle, which as callbacks is a mach
 as plain code reads from top to bottom.
 
 Why not a tab that only makes the VM reachable for Krusader or Nautilus. Over sshfs, the VM's files
-would be a folder on this computer: a lost connection can hang whatever looks into it, a double
-click opens a VM's file in a program on the host, and git run in there obeys the repository's own
-`.git/config`, which can name a program to run. Over a forwarded port, the file manager would log in
-again by itself and ask about each port's host key. Why not Krusader inside the tab: on Wayland one
-program can't put another's window into its own. Why not Midnight Commander in the VM, as lazygit's
-tab is: it has only the VM's side.
+would be a folder on the client machine: a lost connection can hang whatever looks into it, a double
+click opens a VM's file in a program on the client machine, and git run in there obeys the
+repository's own `.git/config`, which can name a program to run. Over a forwarded port, the file
+manager would log in again by itself and ask about each port's host key. Why not Krusader inside the
+tab: on Wayland one program can't put another's window into its own. Why not Midnight Commander in
+the VM, as lazygit's tab is: it has only the VM's side.
 
 ## D_vm_upkeep — Why does a VM get a terminal in its home folder, rather than Horda updating the VMs itself?
 
@@ -1102,8 +1104,8 @@ In a VM that is off, too: the tab starts it, says that it boots, and tries again
 until it answers, as a code tab does, so that a project can start with a terminal or Claude Code
 wherever it is. What is typed meanwhile is dropped, as a command typed into a terminal that isn't
 there would otherwise run a minute later. Why not a terminal in every
-VM at once, from the box's `⋮`: the owner looks after one VM at a time. Why no terminal on the box
-itself: the owner reaches the box with plain ssh.
+VM at once, from the host's `⋮`: the owner looks after one VM at a time. Why no terminal on the host
+itself: the owner reaches the host with plain ssh.
 
 ## D_bell — Why does a bell mark its terminal's tab until the tab is seen, rather than Horda reading the title that the agent sets?
 

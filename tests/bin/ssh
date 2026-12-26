@@ -1,13 +1,13 @@
 #!/bin/bash
-# Stands in for ssh. A box is a folder under $FAKE_BOXES, a VM is a folder in its box; the command
-# really runs, with the VM's home as its home. As the user horda it is the box's Gateway, the real
+# Stands in for ssh. A host is a folder under $FAKE_HOSTS, a VM is a folder in its host; the command
+# really runs, with the VM's home as its home. As the user horda it is the host's Gateway, the real
 # one, that gets the command, and whose own ssh to a VM is this one again. A file `slow` in the VM's
 # folder makes it take a second to answer, `connection-lost` breaks the connection after a few
 # bytes. The login shell is `login`. A command runs in the home folder, as sshd's do, with the VM's
 # own tmux. With -t, each connection adds a line to the VM's file `terminals`; and if the VM has a
 # file `cut` when the command ends, ssh ends as if it lost the connection, and takes the file away.
-# A box with a file `unknown-key` has one that ssh doesn't know, and one with `refuses-horda`
-# doesn't take Horda's. A VM with a file `refuses-login` refuses the login, as when the box's key
+# A host with a file `unknown-key` has one that ssh doesn't know, and one with `refuses-horda`
+# doesn't take Horda's. A VM with a file `refuses-login` refuses the login, as when the host's key
 # isn't among the VM's authorized keys. Where the command is an SFTP server, OpenSSH's own runs, and
 # writes its process number into the file `sftp`; with a file `sftp-fails` in the VM's folder, one
 # that greets and then ends, and adds a line to it. With -W it passes bytes to and from a port, see
@@ -25,39 +25,39 @@ while [ $# -gt 0 ] && [ "$1" != "--" ]; do
   esac
   shift
 done
-host="$2"
+name="$2"
 fake="$(dirname "$(readlink -f "$0")")"
 export SHELL="$fake/login"
 # There is never a connection to a VM that the Gateway's commands could share, so it makes one each
 # time, with -N, which fails as the command would.
 [ -z "$operation" ] || exit 255
 if [ "$login" = horda ] && [ -z "$address" ]; then
-  [ "$host" != 127.0.0.1 ] || host=localhost
-  [ -d "$FAKE_BOXES/$host" ] || { echo "ssh: Could not resolve hostname $host" >&2; exit 255; }
-  if [ -e "$FAKE_BOXES/$host/unknown-key" ]; then
-    echo "No ED25519 host key is known for $host and you have requested strict checking." >&2
+  [ "$name" != 127.0.0.1 ] || name=localhost
+  [ -d "$FAKE_HOSTS/$name" ] || { echo "ssh: Could not resolve hostname $name" >&2; exit 255; }
+  if [ -e "$FAKE_HOSTS/$name/unknown-key" ]; then
+    echo "No ED25519 host key is known for $name and you have requested strict checking." >&2
     echo "Host key verification failed." >&2
     exit 255
   fi
-  [ ! -e "$FAKE_BOXES/$host/refuses-horda" ] || { echo "horda@$host: Permission denied (publickey)." >&2; exit 255; }
+  [ ! -e "$FAKE_HOSTS/$name/refuses-horda" ] || { echo "horda@$name: Permission denied (publickey)." >&2; exit 255; }
   export SSH_ORIGINAL_COMMAND="$3"
   # A test stops the SFTP server, as a network that takes its time, and Horda then ends its ssh.
-  [[ "$3" != *"/sftp-server "* ]] || exec python3 "$fake/pump.py" "$FAKE_GATEWAYS/$host/horda-gateway"
+  [[ "$3" != *"/sftp-server "* ]] || exec python3 "$fake/pump.py" "$FAKE_GATEWAYS/$name/horda-gateway"
   # Not exec'd for a terminal: a hangup ends ssh, never the Gateway itself, which sees its terminal
-  # close, as the box's sshd does it. Here this shell's end closes it, as the terminal is its own.
-  [ -z "$terminal" ] || { "$FAKE_GATEWAYS/$host/horda-gateway"; exit $?; }
-  exec "$FAKE_GATEWAYS/$host/horda-gateway"
+  # close, as the host's sshd does it. Here this shell's end closes it, as the terminal is its own.
+  [ -z "$terminal" ] || { "$FAKE_GATEWAYS/$name/horda-gateway"; exit $?; }
+  exec "$FAKE_GATEWAYS/$name/horda-gateway"
 fi
 # Found by its address, as by the real ssh.
-for vm in "$FAKE_BOXES/$FAKE_BOX"/*/; do
+for vm in "$FAKE_HOSTS/$FAKE_HOST"/*/; do
   if [ "$(cat "$vm/address")" = "$address" ] && [ -d "$vm/home" ]; then
-    [ ! -e "$vm/refuses-login" ] || { echo "$host: Permission denied (publickey)." >&2; exit 255; }
+    [ ! -e "$vm/refuses-login" ] || { echo "$name: Permission denied (publickey)." >&2; exit 255; }
     export HOME="${vm%/}/home"
     cd "$HOME" || exit 255
     unset TMUX
     TMUX_TMPDIR="$(cat "$vm/tmux-dir")"
     export TMUX_TMPDIR
-    # Without its folder, tmux would go to /tmp: the user's own server. See tests.boxes.own_tmux.
+    # Without its folder, tmux would go to /tmp: the user's own server. See tests.hosts.own_tmux.
     [ -d "$TMUX_TMPDIR" ] || { echo "no $TMUX_TMPDIR: its tmux would be the user's own" >&2; exit 255; }
     [ -z "$alone" ] || exit 0
     [ -z "$pass" ] || exec python3 "$fake/pass_on.py" "$pass"
@@ -97,6 +97,6 @@ for vm in "$FAKE_BOXES/$FAKE_BOX"/*/; do
   fi
 done
 # A line for each time, so that a test can count the tries.
-echo "$address" >> "$FAKE_BOXES/refused"
+echo "$address" >> "$FAKE_HOSTS/refused"
 echo "ssh: connect to host $address port 22: Connection refused" >&2
 exit 255

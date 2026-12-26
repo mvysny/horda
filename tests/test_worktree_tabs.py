@@ -8,8 +8,8 @@ from PySide6.QtWidgets import QLabel
 
 from horda.ui.window import Window
 from horda.ui.worktree_dialogs import DeleteWorktree, PickWorktree
-from tests.boxes import commit, git
 from tests.desktop import Desktop, wait_until
+from tests.hosts import commit, git
 from tests.window import (
     bands,
     button,
@@ -39,10 +39,10 @@ FIX = "/home/work/shop/.claude/worktrees/fix:"
 
 
 @pytest.fixture
-def vm(boxes, code_server) -> Path:
+def vm(hosts, code_server) -> Path:
     """web, with the repository `work/shop` and the folder `work/api`."""
-    vm = boxes.vm("tower", "web", "work/api/.git")
-    boxes.repository(vm, "work/shop")
+    vm = hosts.vm("tower", "web", "work/api/.git")
+    hosts.repository(vm, "work/shop")
     code_server(vm)
     return vm
 
@@ -209,7 +209,7 @@ def test_w_says_what_git_refuses(vm, open_window, desktop):
     assert not button(window, "Open").isEnabled()
 
 
-def test_d_deletes_the_worktree_with_all_its_tabs_once_confirmed(vm, boxes, open_window, desktop):
+def test_d_deletes_the_worktree_with_all_its_tabs_once_confirmed(vm, hosts, open_window, desktop):
     shop = vm / "home/work/shop"
     window = open_window()
     open_shop(window, desktop)
@@ -222,7 +222,7 @@ def test_d_deletes_the_worktree_with_all_its_tabs_once_confirmed(vm, boxes, open
     wait_until(lambda: prompted(window))
     desktop.type("sleep 600")
     desktop.press("Enter")
-    wait_until(lambda: "sleep" in boxes.tmux_in(vm, "list-panes", "-F", "#{pane_current_command}"))
+    wait_until(lambda: "sleep" in hosts.tmux_in(vm, "list-panes", "-F", "#{pane_current_command}"))
     ask(window, desktop, "d")
     wait_until(lambda: "Still running: sleep" in labels(window), 10, lambda: labels(window))
     said = labels(window)
@@ -240,7 +240,7 @@ def test_d_deletes_the_worktree_with_all_its_tabs_once_confirmed(vm, boxes, open
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
     wait_until(lambda: not (shop / ".claude/worktrees/fix").exists())
     wait_until(lambda: "worktree-fix" not in git(shop, "branch"))
-    assert boxes.tmux_in(vm, "list-sessions") == ""
+    assert hosts.tmux_in(vm, "list-sessions") == ""
     assert not any("worktree" in said for said in toasts(window))
     desktop.press("Alt+0")
     wait_until(lambda: "shop" in rows(window))

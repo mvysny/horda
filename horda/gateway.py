@@ -1,11 +1,12 @@
-"""The Client's side of the Gateway, which is all that Horda reaches on a box: Horda's own key, the
-boxes' keys that the user accepted, and what the Gateway answers. What it may be asked is told in
+"""The Client's side of the Gateway, which is all that Horda reaches on a host: Horda's own key, the
+hosts' keys that the user accepted, and what the Gateway answers. What it may be asked is told in
 gateway/design/protocol.md; why there is one, in gateway/design/decisions.md."""
 
 import base64
 import binascii
 import hashlib
 import json
+import logging
 import os
 import platform
 import re
@@ -16,16 +17,16 @@ from typing import Any
 from uuid import UUID
 
 from horda import process, ssh
-from horda.boxes import VM, Box, Report, State
+from horda.hosts import VM, Report, State, VmHost
 
 VERSION = 1
 """What this Horda speaks, as the Gateway's reports say it."""
 
 USER = "horda"
-"""Who logs in to a box: a user whom the box's sshd holds to the Gateway."""
+"""Who logs in to a host: a user whom the host's sshd holds to the Gateway."""
 
 KINDS = ("ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa")
-"""The kinds of a box's key, the one to show first; `gateway/setup` prints the same one."""
+"""The kinds of a host's key, the one to show first; `gateway/setup` prints the same one."""
 
 _KIND_NAMES = {"ssh-ed25519": "ED25519", "ecdsa-sha2-nistp256": "ECDSA", "ssh-rsa": "RSA"}
 
@@ -33,8 +34,8 @@ _FINGERPRINT = re.compile(r"SHA256:[A-Za-z0-9+/]{43}")
 
 
 @dataclass(frozen=True)
-class BoxKey:
-    """A box's public key."""
+class HostKey:
+    """A host's public key."""
 
     kind: str
     """As ssh writes it, one of KINDS."""
@@ -85,19 +86,19 @@ def parse(line: str) -> dict[str, Any]:
 
 
 class Keys:
-    """Horda's own key and the boxes' keys that the user accepted, in files of the folder that has
+    """Horda's own key and the hosts' keys that the user accepted, in files of the folder that has
     Horda's state. Neither ssh's agent nor anything in `~/.ssh` is read or changed."""
 
     def __init__(self, folder: Path) -> None:
         self._private = folder / "id_ed25519"
-        self._known = folder / "known_boxes"
-        self.refused: dict[Box, str] = {}
-        """The boxes that didn't take Horda's key, and what to tell the user. Only horda.box_watch
+        self._known = _known_hosts(folder)
+        self.refused: dict[VmHost, str] = {}
+        """The hosts that didn't take Horda's key, and what to tell the user. Only horda.host_watch
         comes with it again, and says when it was taken: a page or a terminal that tries every few
-        seconds would get this computer shut out, see `box_watch.REFUSED_SECONDS`."""
+        seconds would get the client machine shut out, see `host_watch.REFUSED_SECONDS`."""
 
     def public(self, on_key: Callable[[str], None], on_problem: Callable[[str], None]) -> None:
-        """Hands on Horda's public key, one line, which a box has to let in; makes the key the
+        """Hands on Horda's public key, one line, which a host has to let in; makes the key the
         first time. It has no passphrase, so whoever reads the file gets into the VMs."""
         public = Path(f"{self._private}.pub")
 
@@ -122,37 +123,37 @@ class Keys:
         except OSError as e:
             on_problem(f"Horda can't make its key: {e}")
             return
-        # The comment is all that tells the keys in a box's list apart.
+        # The comment is all that tells the keys in a host's list apart.
         name = re.sub(r"[^A-Za-z0-9.-]", "-", platform.node()) or "computer"
         command = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"horda@{name}"]
         process.ask([*command, "-f", str(self._private)], made)
 
-    def advice(self, box: Box, error: str) -> str:
-        """As the function `advice`, and keeps in mind that the box refused Horda's key."""
-        said = advice(box, error)
-        if refused(box, error):
-            self.refused[box] = said
+    def advice(self, host: VmHost, error: str) -> str:
+        """As the function `advice`, and keeps in mind that the host refused Horda's key."""
+        said = advice(host, error)
+        if refused(host, error):
+            self.refused[host] = said
         return said
 
-    def accept(self, box: Box, key: BoxKey) -> None:
-        """From now on the box is the machine that has this key, and no other. Raises OSError."""
-        self._write([*self._others(box), f"{box.host} {key.kind} {key.blob}"])
+    def accept(self, host: VmHost, key: HostKey) -> None:
+        """From now on the host is the machine that has this key, and no other. Raises OSError."""
+        self._write([*self._others(host), f"{host.name} {key.kind} {key.blob}"])
 
-    def forget(self, box: Box) -> None:
+    def forget(self, host: VmHost) -> None:
         """Raises OSError."""
-        others = self._others(box)
+        others = self._others(host)
         if others != self._lines():
             self._write(others)
 
     def ask(
-        self, box: Box, request: str, shared: list[str] | None = None, terminal: bool = False
+        self, host: VmHost, request: str, shared: list[str] | None = None, terminal: bool = False
     ) -> list[str]:
-        """The command line that asks the box's Gateway: over the connection that all requests to
-        the box share, if it is up, or as `shared` says; see D_shared_connections. With `terminal`,
+        """The command line that asks the host's Gateway: over the connection that all requests to
+        the host share, if it is up, or as `shared` says; see D_shared_connections. With `terminal`,
         for a `run`, the command there gets the terminal that ssh runs in."""
-        host, port = box.address
+        address, port = host.address
         if shared is None:
-            shared = ssh.through(str(ssh.box_socket(box)))
+            shared = ssh.through(str(ssh.host_socket(host)))
         options = [
             f'UserKnownHostsFile="{_path(self._known)}"',
             # Not as -i, which falls back to the user's own keys if there is no such file.
@@ -160,7 +161,7 @@ class Keys:
             "GlobalKnownHostsFile=/dev/null",
             "StrictHostKeyChecking=yes",
             "UpdateHostKeys=no",
-            f"HostKeyAlias={box.host}",
+            f"HostKeyAlias={host.name}",
             "IdentitiesOnly=yes",
             "IdentityAgent=none",
             "PreferredAuthentications=publickey",
@@ -174,7 +175,7 @@ class Keys:
             *(word for option in options for word in ("-o", option)),
             *("-l", USER),
             *([] if port is None else ["-p", port]),
-            *("--", host, request),
+            *("--", address, request),
         ]
 
     def _lines(self) -> list[str]:
@@ -183,8 +184,8 @@ class Keys:
         except FileNotFoundError:
             return []
 
-    def _others(self, box: Box) -> list[str]:
-        return [line for line in self._lines() if line.split()[:1] != [box.host]]
+    def _others(self, host: VmHost) -> list[str]:
+        return [line for line in self._lines() if line.split()[:1] != [host.name]]
 
     def _write(self, lines: list[str]) -> None:
         """In one step, so a crash leaves the old file or the new one."""
@@ -194,10 +195,23 @@ class Keys:
         os.replace(new, self._known)
 
 
-def look_up(box: Box, on_key: Callable[[BoxKey], None], on_problem: Callable[[str], None]) -> None:
-    """Asks whatever answers at the box's address for its key. Nobody has checked it yet: that is
+def _known_hosts(folder: Path) -> Path:
+    """The file of the hosts' keys, which an older Horda, 0.1 too, called `known_boxes`."""
+    known, older = folder / "known_hosts", folder / "known_boxes"
+    if older.exists() and not known.exists():
+        try:
+            older.rename(known)
+        except OSError as e:
+            logging.getLogger(__name__).warning("%s stays under its old name: %s", older, e)
+    return known
+
+
+def look_up(
+    host: VmHost, on_key: Callable[[HostKey], None], on_problem: Callable[[str], None]
+) -> None:
+    """Asks whatever answers at the host's address for its key. Nobody has checked it yet: that is
     the user's part."""
-    host, port = box.address
+    address, port = host.address
     argv = ["ssh-keyscan", "-T", "5", "-t", "ed25519,ecdsa,rsa"]
 
     def answered(answer: process.Answer) -> None:
@@ -207,13 +221,15 @@ def look_up(box: Box, on_key: Callable[[BoxKey], None], on_problem: Callable[[st
             return
         # Once for each kind of key; nothing at all where nobody listens.
         why = "; ".join(dict.fromkeys(answer.complaints.splitlines()))
-        nothing = f"Nothing answers ssh at {host}, port {port or 22}"
+        nothing = f"Nothing answers ssh at {address}, port {port or 22}"
         on_problem(answer.error or (f"{nothing}: {why}" if why else nothing))
 
-    process.ask([*argv, *([] if port is None else ["-p", port]), "--", host], answered, fine=(0, 1))
+    process.ask(
+        [*argv, *([] if port is None else ["-p", port]), "--", address], answered, fine=(0, 1)
+    )
 
 
-def _scanned(output: str) -> list[BoxKey]:
+def _scanned(output: str) -> list[HostKey]:
     keys = []
     for line in output.splitlines():
         words = line.split()
@@ -222,14 +238,14 @@ def _scanned(output: str) -> list[BoxKey]:
                 base64.b64decode(words[2], validate=True)
             except binascii.Error:
                 continue
-            keys.append(BoxKey(words[1], words[2]))
+            keys.append(HostKey(words[1], words[2]))
     return keys
 
 
 def check(
-    keys: Keys, box: Box, on_good: Callable[[], None], on_problem: Callable[[str], None]
+    keys: Keys, host: VmHost, on_good: Callable[[], None], on_problem: Callable[[str], None]
 ) -> Callable[[], None]:
-    """Logs in to the box once, and looks whether its Gateway answers and speaks as this Horda
+    """Logs in to the host once, and looks whether its Gateway answers and speaks as this Horda
     does. Returns what stops it."""
     answered = False
 
@@ -242,38 +258,38 @@ def check(
         try:
             speaks = parse(line).get("version")
         except GatewayError as e:
-            on_problem(f"{box.name}'s Gateway says: {e.message}")
+            on_problem(f"{host.name}'s Gateway says: {e.message}")
             return
         except ValueError as e:
-            on_problem(f"{box.name} lets Horda in, but {e}")
+            on_problem(f"{host.name} lets Horda in, but {e}")
             return
         if speaks == VERSION:
             on_good()
         else:
-            on_problem(other_version(box, speaks))
+            on_problem(other_version(host, speaks))
 
     def ended(reason: str) -> None:
-        on_problem(advice(box, reason or "the connection ended"))
+        on_problem(advice(host, reason or "the connection ended"))
 
-    stop = process.follow(keys.ask(box, "report", ssh.ALONE), got_line, ended)
+    stop = process.follow(keys.ask(host, "report", ssh.ALONE), got_line, ended)
     return stop
 
 
-def watch(keys: Keys, box: Box) -> list[str]:
-    """The command line that brings the box's reports, on the connection that all requests to the
-    box then share."""
-    return keys.ask(box, "report", ssh.as_master(str(ssh.box_socket(box))))
+def watch(keys: Keys, host: VmHost) -> list[str]:
+    """The command line that brings the host's reports, on the connection that all requests to the
+    host then share."""
+    return keys.ask(host, "report", ssh.as_master(str(ssh.host_socket(host))))
 
 
-def parse_report(box: Box, line: str) -> Report:
+def parse_report(host: VmHost, line: str) -> Report:
     """Reads a report of the Gateway's. Raises GatewayError if it is an error, and ValueError, with
     a message, if Horda can't read it. A VM's UUID becomes part of paths here and of requests, so
-    it is one, whatever the box says."""
+    it is one, whatever the host says."""
     said = parse(line)
     if said.get("version") != VERSION:
-        raise ValueError(other_version(box, said.get("version")))
+        raise ValueError(other_version(host, said.get("version")))
     try:
-        vms = [VM(box, _uuid(vm), vm["name"], _STATES[vm["state"]]) for vm in said["vms"]]
+        vms = [VM(host, _uuid(vm), vm["name"], _STATES[vm["state"]]) for vm in said["vms"]]
         report = Report(
             vms=tuple(sorted(vms, key=lambda vm: (vm.name.casefold(), vm.uuid))),
             problem=said["problem"],
@@ -286,7 +302,7 @@ def parse_report(box: Box, line: str) -> Report:
             vm_cpu={_uuid(vm): vm["cpu_time"] for vm in said["vms"] if "cpu_time" in vm},
         )
     except (KeyError, TypeError, AttributeError, ValueError) as e:
-        raise ValueError(f"{box.name}'s Gateway reports what Horda can't read: {e!r}") from None
+        raise ValueError(f"{host.name}'s Gateway reports what Horda can't read: {e!r}") from None
     return report
 
 
@@ -312,54 +328,54 @@ def _power(keys: Keys, vm: VM, action: str, on_done: Callable[[str | None], None
     def answered(answer: process.Answer) -> None:
         line = answer.output.decode(errors="replace").partition("\n")[0]
         if not line and answer.error is not None:
-            on_done(keys.advice(vm.box, answer.error))
+            on_done(keys.advice(vm.host, answer.error))
             return
         try:
             parse(line)
         except GatewayError as e:
             on_done(e.message)
         except ValueError as e:
-            on_done(f"{vm.box.name}: {e}")
+            on_done(f"{vm.host.name}: {e}")
         else:
             on_done(None)
 
-    process.ask(keys.ask(vm.box, f"{action} {vm.uuid}"), answered)
+    process.ask(keys.ask(vm.host, f"{action} {vm.uuid}"), answered)
 
 
-def other_version(box: Box, speaks: object) -> str:
+def other_version(host: VmHost, speaks: object) -> str:
     """Never with the new Gateway itself, nor where to get it: a Horda that was taken over could
     hand out another."""
     older = isinstance(speaks, int) and speaks < VERSION
     return (
-        f"{box.name}'s Gateway speaks version {speaks} and this Horda version {VERSION}:"
+        f"{host.name}'s Gateway speaks version {speaks} and this Horda version {VERSION}:"
         f" {'the Gateway' if older else 'Horda'} needs an update"
     )
 
 
-def advice(box: Box, error: str) -> str:
+def advice(host: VmHost, error: str) -> str:
     """Says how to repair it, where it is the setup that is wrong and not the network. Only for
     what ssh said before the Gateway's own line came: after that it may be a VM's words, which
     could pass for ssh's."""
-    if refused(box, error):
+    if refused(host, error):
         # sshd says no more to who comes, so as not to tell which users there are.
         return (
-            f"{box.name} doesn't let Horda in: the Gateway's setup has to run there with its key."
+            f"{host.name} doesn't let Horda in: the Gateway's setup has to run there with its key."
             " If it did, sshd there may have an AllowUsers without horda: its log says so, in"
             " journalctl -u ssh -u sshd."
         )
     if "host key is known for" in error:
-        return f"Horda doesn't know {box.name}'s key yet: forget the box, and add it again."
+        return f"Horda doesn't know {host.name}'s key yet: forget the host, and add it again."
     if "Host key verification failed" in error:
         return (
-            f"{box.name} has another key than the one you accepted. If you installed it anew,"
-            " forget the box and add it again; if not, another machine may pose as it."
+            f"{host.name} has another key than the one you accepted. If you installed it anew,"
+            " forget the host and add it again; if not, another machine may pose as it."
         )
     return error
 
 
-def refused(box: Box, error: str) -> bool:
-    """Whether ssh says that it is the box that didn't take Horda's key."""
-    return f"@{box.address[0]}: Permission denied" in error
+def refused(host: VmHost, error: str) -> bool:
+    """Whether ssh says that it is the host that didn't take Horda's key."""
+    return f"@{host.address[0]}: Permission denied" in error
 
 
 def _path(path: Path) -> str:

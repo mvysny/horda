@@ -1,5 +1,5 @@
-"""A server in a VM whose page a tab shows, code-server's or Orca's: a port of this computer that
-leads to it, for as long as anybody wants it."""
+"""A server in a VM whose page a tab shows, code-server's or Orca's: a port of the client machine
+that leads to it, for as long as anybody wants it."""
 
 from collections.abc import Callable
 from functools import partial
@@ -45,14 +45,15 @@ class Server(Generic[P]):
     ) -> None:
         """`command` asks the VM where the server is, for its login shell, and `parse` reads the
         answer; it raises ValueError, with a message for the user, if there is no server to get to.
-        `pick` gives the port of this computer that leads there, and may raise ValueError too."""
+        `pick` gives the port of the client machine that leads there, and may raise ValueError
+        too."""
         self.vm = way.vm
         self._way = way
         self._command = command
         self._parse = parse
         self._pick = pick
         self.port = 0
-        """The port of this computer, there once `connected` was true."""
+        """The port of the client machine, there once `connected` was true."""
         self.settings: P | None = None
         """There once `connected` was true."""
         self.connected = False

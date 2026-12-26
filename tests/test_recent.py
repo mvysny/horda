@@ -1,7 +1,7 @@
 from uuid import UUID
 
-from horda.boxes import VM, State, at
 from horda.folders import Folder, Listing
+from horda.hosts import VM, State, at
 from horda.recent import MOST, Opened, forgotten, opened, shown
 
 WEB = VM(at("tower"), str(UUID(int=1)), "web", State.RUNNING)
@@ -44,7 +44,7 @@ def test_shows_those_that_can_be_opened():
         Opened(PHONE.id, "work/app"),  # off, so there is no listing to tell
         Opened(WEB.id, "work/gone"),
         Opened(WEB.id, "work/sho"),  # the start of another one
-        Opened(str(UUID(int=3)), "work/old"),  # a VM that no box reports
+        Opened(str(UUID(int=3)), "work/old"),  # a VM that no host reports
         Opened(WEB.id, "work"),  # the first in the listing
         Opened(WEB.id, "work/api/v2"),  # inside a project, so not listed
         Opened(WEB.id, "work/apis/v2"),  # inside a folder that starts as a project does

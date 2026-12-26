@@ -1,4 +1,4 @@
-"""Boxes and VMs made of folders, and the programs through which Horda takes them for real ones."""
+"""Hosts and VMs made of folders, and the programs through which Horda takes them for real ones."""
 
 import atexit
 import getpass
@@ -24,7 +24,7 @@ _TOOLS = (  # noqa: SIM905
 
 
 @dataclass
-class Boxes:
+class Hosts:
     """Each VM has a tmux server of its own, never the one of whoever runs the tests."""
 
     root: Path
@@ -34,33 +34,33 @@ class Boxes:
     _vms: int = 0
     _real: bool = False
 
-    def box(self, host: str) -> Path:
-        folder = self.root / host
+    def host(self, name: str) -> Path:
+        folder = self.root / name
         folder.mkdir(parents=True, exist_ok=True)
-        self.gateway(host)
+        self.gateway(name)
         return folder
 
     @property
-    def hosts(self) -> list[str]:
-        """The boxes so far."""
+    def names(self) -> list[str]:
+        """The hosts so far."""
         return sorted(each.name for each in self.root.glob("*/"))
 
-    def gateway(self, host: str) -> Path:
-        """The Gateway of the box, run as sshd would, with the request in its environment: the
+    def gateway(self, name: str) -> Path:
+        """The Gateway of the host, run as sshd would, with the request in its environment: the
         dummy of tests/bin/gateway, or the real one once `use_the_real_gateway` was called."""
-        folder = self.tmux / "g" / host  # short, as the real one's sockets are below it
+        folder = self.tmux / "g" / name  # short, as the real one's sockets are below it
         program = folder / "horda-gateway"
         if folder.exists():
             return program
         (folder / "state/masters").mkdir(parents=True)
-        (folder / "state/id_ed25519.pub").write_text(f"ssh-ed25519 AAAA horda@{host}\n")
+        (folder / "state/id_ed25519.pub").write_text(f"ssh-ed25519 AAAA horda@{name}\n")
         if self._real:
-            self._install(host)
+            self._install(name)
             return program
         # Read in by this shell rather than started by it, as each request runs it.
         known = {
-            "FAKE_BOXES": self.root,
-            "FAKE_BOX": host,
+            "FAKE_HOSTS": self.root,
+            "FAKE_HOST": name,
             "FAKE_GATEWAY_KEY": folder / "state/id_ed25519.pub",
             "FAKE_LOGIN": getpass.getuser(),
             "FAKE_SSH": _BIN / "ssh",
@@ -72,27 +72,31 @@ class Boxes:
         return program
 
     def use_the_real_gateway(self) -> None:
-        """On all boxes, those so far too: for what the Gateway itself does, its config and its look
+        """On all hosts, those so far too: for what the Gateway itself does, its config and its look
         at the network, and for the real ssh, whose connections to the VMs it makes. It takes ten
         times as much of the processor for each request."""
         self._real = True
         for folder in (self.tmux / "g").glob("*/"):
             self._install(folder.name)
 
-    def _install(self, host: str) -> None:
-        """Its virsh, ip and ssh are the box's stand-ins, whatever its environment says. It lets
+    def _install(self, name: str) -> None:
+        """Its virsh, ip and ssh are the host's stand-ins, whatever its environment says. It lets
         Horda in to a VM whose network isn't clean, as the VMs here have no filter unless a test
         gives them one; its `config.toml` is beside it."""
         # Only now, as the submodule is needed for nothing else here.
-        from gateway.tests.box import install
+        from gateway.tests.host import install
 
-        folder = self.tmux / "g" / host
+        folder = self.tmux / "g" / name
         (folder / "bin").mkdir()
-        stand_ins = {"virsh": _BIN / "on_box/virsh", "ip": _BIN / "on_box/ip", "ssh": _BIN / "ssh"}
+        stand_ins = {
+            "virsh": _BIN / "on_host/virsh",
+            "ip": _BIN / "on_host/ip",
+            "ssh": _BIN / "ssh",
+        }
         for tool, stand_in in stand_ins.items():
             wrapper = folder / "bin" / tool
             wrapper.write_text(
-                f"#!/bin/bash\nexport FAKE_BOXES={shlex.quote(str(self.root))} FAKE_BOX={host}\n"
+                f"#!/bin/bash\nexport FAKE_HOSTS={shlex.quote(str(self.root))} FAKE_HOST={name}\n"
                 f'export PATH={shlex.quote(str(self.bin))}\nexec {stand_in} "$@"\n'
             )
             wrapper.chmod(0o755)
@@ -108,21 +112,21 @@ class Boxes:
 
     def vm(
         self,
-        host: str,
+        on: str,
         name: str,
         *folders: str,
         state: str = "running",
         lazygit: bool = False,
         claude: bool = False,
     ) -> Path:
-        """`vm("tower", "web", "work/shop")` is a running VM with one project, on its box's bridge
+        """`vm("tower", "web", "work/shop")` is a running VM with one project, on its host's bridge
         with no filter, as libvirt's default network has it. With `lazygit`, the stand-in for
         lazygit; with `claude`, the one for Claude Code.
 
-        Its UUID is another in each run, as Horda picks the VM's port on this computer by it: runs
-        at the same time, such as two agents', would want the same port."""
+        Its UUID is another in each run, as Horda picks the VM's port on the client machine by it:
+        runs at the same time, such as two agents', would want the same port."""
         self._vms += 1
-        vm = self.box(host) / name
+        vm = self.host(on) / name
         (vm / "home").mkdir(parents=True)
         for folder in folders:
             (vm / "home" / folder).mkdir(parents=True)
@@ -145,9 +149,9 @@ class Boxes:
         given = [(vm / "address").read_text()] if ips is None else ips
         (vm / "filter").write_text(" ".join(given))
 
-    def bridge_port(self, host: str, port: str) -> None:
-        """Puts a port of no VM on the box's bridge, as a NIC is on a bridge to the LAN."""
-        with (self.box(host) / "bridge-ports").open("a") as ports:
+    def bridge_port(self, name: str, port: str) -> None:
+        """Puts a port of no VM on the host's bridge, as a NIC is on a bridge to the LAN."""
+        with (self.host(name) / "bridge-ports").open("a") as ports:
             ports.write(f"{port}\n")
 
     def add_lazygit(self, vm: Path) -> None:
@@ -188,7 +192,7 @@ class Boxes:
 
 
 _made: list[Path] = []
-"""The `tmux` of all the boxes of this run."""
+"""The `tmux` of all the hosts of this run."""
 
 
 def _end_tmux(folder: Path) -> None:
@@ -197,7 +201,7 @@ def _end_tmux(folder: Path) -> None:
 
 @atexit.register
 def _clear() -> None:
-    """Ends the tmux servers that came after their boxes' `stop`, and deletes all the folders."""
+    """Ends the tmux servers that came after their hosts' `stop`, and deletes all the folders."""
     if _made:
         time.sleep(1)  # for what the last test's VMs were still asked
     for short in _made:
@@ -224,7 +228,7 @@ def commit(folder: Path, message: str) -> None:
 
 
 def tmux_passes_status() -> bool:
-    """Whether this computer's tmux passes on what a program says it does, OSC 7501, by itself,
+    """Whether the client machine's tmux passes on what a program says it does, OSC 7501, by itself,
     as from 3.9 on (R_program_status); a build of tmux's master, `next-3.9`, does too."""
     version = subprocess.run(["tmux", "-V"], capture_output=True, text=True).stdout
     found = re.search(r"(\d+)\.(\d+)", version)
@@ -240,8 +244,8 @@ def own_tmux(folder: Path) -> dict[str, str]:
     return {"PATH": os.environ["PATH"], "TMUX_TMPDIR": str(folder), "SHELL": str(_BIN / "login")}
 
 
-def make(folder: Path, setenv: Callable[[str, str], None]) -> Boxes:
-    """No boxes yet, and an environment in which Horda reaches none but those added later."""
+def make(folder: Path, setenv: Callable[[str, str], None]) -> Hosts:
+    """No hosts yet, and an environment in which Horda reaches none but those added later."""
     tools = folder / "bin"
     tools.mkdir()
     for tool in _TOOLS:
@@ -250,8 +254,8 @@ def make(folder: Path, setenv: Callable[[str, str], None]) -> Boxes:
         (tools / tool).symlink_to(real)
     (tools / "ssh").symlink_to(_BIN / "ssh")
     setenv("PATH", str(tools))
-    setenv("FAKE_BOXES", str(folder / "boxes"))
+    setenv("FAKE_HOSTS", str(folder / "hosts"))
     short = Path(tempfile.mkdtemp(prefix="horda-tmux-"))
     _made.append(short)
     setenv("FAKE_GATEWAYS", str(short / "g"))
-    return Boxes(folder / "boxes", tools, short)
+    return Hosts(folder / "hosts", tools, short)

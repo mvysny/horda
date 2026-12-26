@@ -1,6 +1,6 @@
-"""Copying, moving and deleting for the Files tab: between this computer and a VM, a file at a time
-over SFTP, and inside a VM with the VM's own programs. Runs on a `horda.worker.Worker`, and asks the
-user in the middle of it where a file is there already. See D_files_tab."""
+"""Copying, moving and deleting for the Files tab: between the client machine and a VM, a file at a
+time over SFTP, and inside a VM with the VM's own programs. Runs on a `horda.worker.Worker`, and
+asks the user in the middle of it where a file is there already. See D_files_tab."""
 
 import base64
 import hashlib
@@ -123,7 +123,7 @@ class Job:
     def across(
         self, source: Side, paths: list[bytes], target: Side, folder: bytes, *, move: bool
     ) -> None:
-        """Between this computer and a VM: each path, with all that is in it, into `folder`. A
+        """Between the client machine and a VM: each path, with all that is in it, into `folder`. A
         folder that is there already gets the files that it lacks. Links are left out, and
         so is whatever is no file. With `move`, what was copied is then gone from its place."""
         steps = []

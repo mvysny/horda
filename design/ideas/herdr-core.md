@@ -10,8 +10,8 @@ What herdr-core and a forwarded port do was tried on 2026-12-26, in throwaway VM
 
 ## Decided (owner, 2026-12-26)
 
-- **herdr-core runs in the VMs alone,** and the phone reaches each VM's by a port of the box's that
-  goes to that VM's sshd. No herdr-core on the box: the hub, below, is what is left if that fails.
+- **herdr-core runs in the VMs alone,** and the phone reaches each VM's by a port of the host's that
+  goes to that VM's sshd. No herdr-core on the host: the hub, below, is what is left if that fails.
 - **Horda supports both, tmux and herdr-core,** by one switch for all of Horda, never a mix. tmux is
   for users who don't care, or run neither Herdr nor Orca, so it is the default.
 - **The user ends all terminals before the switch is flipped.** Horda lists only the kind that it is
@@ -49,16 +49,16 @@ phone ──tailnet──▶ tower:2201 ──TCP──▶ web:22 ──▶ herd
 - **herdr-core has no port to forward.** The phone logs in with ssh and runs `herdr-core connect`, so
   what is forwarded is the VM's sshd. That also goes around herdr-app#1702, that the phone doesn't
   show machines joined with `--via`: each VM is a machine of its own.
-- **The box is out of the phone's reach.** The phone has no login there, and the box passes on
+- **The host is out of the phone's reach.** The phone has no login there, and the host passes on
   ciphertext; the phone knows each VM by the VM's own key. It opens the whole VM, not its terminals
   alone, and that is what a VM is for.
 - **It works, with a stand-in for the phone** that sends what herdr#6514 recorded of the real one:
-  through a box with SELinux and `clean-traffic`, two VMs at two ports, with their terminals, their
+  through a host with SELinux and `clean-traffic`, two VMs at two ports, with their terminals, their
   statuses and what was typed.
 - **What it costs:** the phone's key in every VM, which the owner was wary of on 2026-12-24; and each
   sshd is open to whatever the tailnet's rules let through, so with keys only. The VM needs an
   address that stays.
-- **The Gateway needs no change,** if the box's admin sets the port up: by `tailscale serve`, or by
+- **The Gateway needs no change,** if the host's admin sets the port up: by `tailscale serve`, or by
   systemd, which on SELinux takes two booleans (`R_port_to_vm`).
 
 ### Herdr Mobile's bugs that may be in the way
@@ -90,7 +90,7 @@ by itself:
   - Each new connection prints the history again: after one, every line was there twice. The widget's
     has to be emptied first.
   - The first byte of a paint, CAN, is drawn as `▒` and ends up as the history's first line.
-- **Lingering has to be on in each VM,** else closing Horda ends every terminal soon after: the box
+- **Lingering has to be on in each VM,** else closing Horda ends every terminal soon after: the host
   holds its connection to a VM for five minutes, and then the last login is gone. The manual says so.
 - **A bell rung while nobody is attached is lost,** unlike tmux's (`D_bell`). A status isn't: it is
   there at the attach, and says more.
@@ -110,10 +110,10 @@ client logs in once and sees all. **It works with the Gateway as it is** (`R_her
 Mobile doesn't show joined machines (#1702: three people have it, no maintainer has answered; the
 core does send them, so the app alone is why).
 
-- **Never as the box's user `horda`,** which is as good as root there: herdr-core's API is a shell.
+- **Never as the host's user `horda`,** which is as good as root there: herdr-core's API is a shell.
   As a user of its own, outside of `libvirt`, it is one more Client of the Gateway, but a shell on the
-  box all the same, to be shut in by systemd or podman; or in a VM of its own.
-- A hub that was taken over has all that its key opens: every VM of the box.
+  host all the same, to be shut in by systemd or podman; or in a VM of its own.
+- A hub that was taken over has all that its key opens: every VM of the host.
 - A hole in `hc`, which joins the VMs, would be the one way from a bad VM to the others. The ports
   have no such place.
 
@@ -166,10 +166,10 @@ Marked as from the version that brings it, `pyproject.toml`'s. It has:
 - installing `hc` in a VM, at a version named, with its SHA-256 checked; then lingering, and what is
   lost without it; then the switch, all terminals closed first;
 - the phone: an address of the VM's that stays, its sshd with keys only, the phone's key in the VM's
-  `~/.ssh/authorized_keys`, and a port of the box's for each VM, by `systemd-socket-proxyd`, with the
-  two booleans on SELinux, or by `tailscale serve`, which `R_port_to_vm` has not seen work;
-- that the fingerprint the phone shows is the VM's, not the box's, how to print it in the VM to compare,
-  and that a VM installed anew has another;
+  `~/.ssh/authorized_keys`, and a port of the host's for each VM, by `systemd-socket-proxyd`, with
+  the two booleans on SELinux, or by `tailscale serve`, which `R_port_to_vm` has not seen work;
+- that the fingerprint the phone shows is the VM's, not the host's, how to print it in the VM to
+  compare, and that a VM installed anew has another;
 - what a lost phone means: it opens all of each VM that has its key, until the key is taken out there;
 - that the phone and Horda share a terminal's size, and the app's bugs, above. **Nobody has tried a real
   phone:** the page says so, until the owner has.
@@ -185,8 +185,8 @@ Marked as from the version that brings it, `pyproject.toml`'s. It has:
   touching that config?
 - `Q_test_hc`: `hc` runs as services of the user's systemd (`R_herdr_core`), and CI's Fedora is a
   container without one, as root. Does its server run without systemd, in a folder of its own, as each
-  stand-in VM's tmux does (`tests/boxes.py`)? If not, its tests belong in the job on a real Ubuntu. And
-  as with tmux, no test may touch an `hc` of the user's own. CI's download is by its hash, never the
-  newest.
+  stand-in VM's tmux does (`tests/hosts.py`)? If not, its tests belong in the job on a real Ubuntu.
+  And as with tmux, no test may touch an `hc` of the user's own. CI's download is by its hash, never
+  the newest.
 - `Q_mark`: can `hc run` give a terminal `HORDA_TAB` in its environment, and does its list tell which
   mark a terminal has?

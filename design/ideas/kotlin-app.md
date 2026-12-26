@@ -36,7 +36,7 @@ from nothing in this form.
   `mypy --strict`. Kotlin has functions outside classes too, so a convention would have to rule them
   out; Java has none, but no null safety either.
 - **The same page engine and window as now,** so `D_qt_webengine` holds, and what the research says of
-  Qt, qtermwidget, ssh and tmux stays true. None of JCEF's troubles (`waiting/macos-host.md`).
+  Qt, qtermwidget, ssh and tmux stays true. None of JCEF's troubles (`waiting/macos-client.md`).
 
 ## What it would cost
 

@@ -39,10 +39,10 @@ def open_orca(window, says: str = "paired by a link") -> None:
     wait_until(lambda: page(window) == says and takes_keys(window))
 
 
-def test_the_button_opens_the_page_paired_in_the_vm_s_own_group(boxes, open_window, desktop, orca):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_the_button_opens_the_page_paired_in_the_vm_s_own_group(hosts, open_window, desktop, orca):
+    vm = hosts.vm("tower", "web", "work/shop")
     server = orca(vm).start()
-    boxes.vm("tower", "phone", "work/camera")
+    hosts.vm("tower", "phone", "work/camera")
     window = open_window()
     wait_until(lambda: len(rows(window)) == 2 and shown(window, "Orca"))
     open_orca(window)
@@ -71,9 +71,9 @@ def test_the_button_opens_the_page_paired_in_the_vm_s_own_group(boxes, open_wind
 
 
 def test_a_page_that_was_paired_is_still_once_horda_starts_again(
-    boxes, open_window, desktop, orca, state_path
+    hosts, open_window, desktop, orca, state_path
 ):
-    server = orca(boxes.vm("tower", "web")).start()
+    server = orca(hosts.vm("tower", "web")).start()
     window = open_window()
     open_orca(window)
     close(window)
@@ -83,10 +83,10 @@ def test_a_page_that_was_paired_is_still_once_horda_starts_again(
 
 
 def test_an_engine_that_does_not_keep_the_page_s_key_pairs_it_each_time(
-    boxes, open_window, orca, monkeypatch
+    hosts, open_window, orca, monkeypatch
 ):
     monkeypatch.setattr("horda.ui.orca_tab.qWebEngineChromiumVersion", lambda: "134.0.6998.208")
-    server = orca(boxes.vm("tower", "web")).start()
+    server = orca(hosts.vm("tower", "web")).start()
     for times in (1, 2):
         window = open_window()
         open_orca(window)
@@ -95,9 +95,9 @@ def test_an_engine_that_does_not_keep_the_page_s_key_pairs_it_each_time(
 
 
 def test_pairs_the_page_again_from_the_menu_which_has_the_line_there_alone(
-    boxes, open_window, desktop, orca
+    hosts, open_window, desktop, orca
 ):
-    server = orca(boxes.vm("tower", "web")).start()
+    server = orca(hosts.vm("tower", "web")).start()
     window = open_window()
     wait_until(lambda: shown(window, "Orca"))
     open_menu(window, desktop)
@@ -118,8 +118,8 @@ def test_pairs_the_page_again_from_the_menu_which_has_the_line_there_alone(
     wait_until(lambda: page(window) == "paired by a link", 10)
 
 
-def test_pairing_again_finds_an_orca_that_listens_elsewhere_now(boxes, open_window, desktop, orca):
-    server = orca(boxes.vm("tower", "web")).start()
+def test_pairing_again_finds_an_orca_that_listens_elsewhere_now(hosts, open_window, desktop, orca):
+    server = orca(hosts.vm("tower", "web")).start()
     window = open_window()
     open_orca(window)
     before = server.port
@@ -133,10 +133,10 @@ def test_pairing_again_finds_an_orca_that_listens_elsewhere_now(boxes, open_wind
 
 
 def test_pairing_again_with_an_orca_that_was_stopped_says_so_and_waits_for_it(
-    boxes, open_window, desktop, orca, monkeypatch
+    hosts, open_window, desktop, orca, monkeypatch
 ):
     monkeypatch.setattr("horda.server.RETRY_SECONDS", 0.2)
-    server = orca(boxes.vm("tower", "web")).start()
+    server = orca(hosts.vm("tower", "web")).start()
     window = open_window()
     open_orca(window)
     server.end()
@@ -147,8 +147,8 @@ def test_pairing_again_with_an_orca_that_was_stopped_says_so_and_waits_for_it(
     wait_until(lambda: page(window) == "paired by a link", 10)
 
 
-def test_try_again_finds_an_orca_that_listens_elsewhere_now(boxes, open_window, orca):
-    vm = boxes.vm("tower", "web")
+def test_try_again_finds_an_orca_that_listens_elsewhere_now(hosts, open_window, orca):
+    vm = hosts.vm("tower", "web")
     server = orca(vm).start()
     (vm / "orca-refuses").write_text("Not now.")
     window = open_window()
@@ -162,15 +162,15 @@ def test_try_again_finds_an_orca_that_listens_elsewhere_now(boxes, open_window, 
     wait_until(lambda: page(window) == "paired by a link", 10)
 
 
-def test_the_button_is_there_also_if_the_login_shell_greets(boxes, open_window, orca):
-    vm = boxes.vm("tower", "web")
+def test_the_button_is_there_also_if_the_login_shell_greets(hosts, open_window, orca):
+    vm = hosts.vm("tower", "web")
     orca(vm).start()
     (vm / "greeting").write_text("Welcome to web!\n")
     open_orca(open_window())
 
 
-def test_no_button_for_a_greeting_alone(boxes, open_window):
-    vm = boxes.vm("tower", "web")
+def test_no_button_for_a_greeting_alone(hosts, open_window):
+    vm = hosts.vm("tower", "web")
     (vm / "greeting").write_text("Nothing was found\n")
     window = open_window()
     wait_until(lambda: "folder" in rows(window).get("web", "") and not waiting(window))
@@ -178,17 +178,17 @@ def test_no_button_for_a_greeting_alone(boxes, open_window):
 
 
 def test_the_button_is_there_also_if_the_folders_can_not_be_listed(
-    boxes, open_window, orca, monkeypatch
+    hosts, open_window, orca, monkeypatch
 ):
-    orca(boxes.vm("tower", "web", "work/shop")).start()
+    orca(hosts.vm("tower", "web", "work/shop")).start()
     monkeypatch.setattr(folders, "MOST_LISTED", 10)
     window = open_window()
     wait_until(lambda: "so Horda stopped it" in rows(window).get("web", ""))
     open_orca(window)
 
 
-def test_the_button_comes_back_with_a_vm_that_starts_again(boxes, open_window, orca):
-    vm = boxes.vm("tower", "web")
+def test_the_button_comes_back_with_a_vm_that_starts_again(hosts, open_window, orca):
+    vm = hosts.vm("tower", "web")
     orca(vm)
     window = open_window()
     wait_until(lambda: shown(window, "Orca"))
@@ -198,8 +198,8 @@ def test_the_button_comes_back_with_a_vm_that_starts_again(boxes, open_window, o
     wait_until(lambda: shown(window, "Orca"))
 
 
-def test_the_button_comes_once_orca_was_installed_in_a_terminal(boxes, open_window, desktop, orca):
-    vm = boxes.vm("tower", "web")
+def test_the_button_comes_once_orca_was_installed_in_a_terminal(hosts, open_window, desktop, orca):
+    vm = hosts.vm("tower", "web")
     window = open_window()
     wait_until(lambda: shown(window, "Terminal") and "0 folders" in rows(window)["web"])
     assert not shown(window, "Orca")
@@ -211,10 +211,10 @@ def test_the_button_comes_once_orca_was_installed_in_a_terminal(boxes, open_wind
 
 
 def test_waits_for_an_orca_that_does_not_run_and_says_how_to_start_it(
-    boxes, open_window, orca, monkeypatch
+    hosts, open_window, orca, monkeypatch
 ):
     monkeypatch.setattr("horda.server.RETRY_SECONDS", 0.2)
-    server = orca(boxes.vm("tower", "web"))
+    server = orca(hosts.vm("tower", "web"))
     window = open_window()
     wait_until(lambda: shown(window, "Orca"))
     button(window, "Orca").click()
@@ -224,8 +224,8 @@ def test_waits_for_an_orca_that_does_not_run_and_says_how_to_start_it(
     wait_until(lambda: page(window) == "paired by a link", 10)
 
 
-def test_says_why_orca_gave_no_link_and_tries_again(boxes, open_window, orca):
-    vm = boxes.vm("tower", "web")
+def test_says_why_orca_gave_no_link_and_tries_again(hosts, open_window, orca):
+    vm = hosts.vm("tower", "web")
     orca(vm).start()
     (vm / "orca-refuses").write_text("The pairing <registry> is unavailable.")
     window = open_window()
@@ -238,16 +238,16 @@ def test_says_why_orca_gave_no_link_and_tries_again(boxes, open_window, orca):
     wait_until(lambda: page(window) == "paired by a link", 10)
 
 
-def test_an_orca_without_a_page_says_so(boxes, open_window, orca):
-    orca(boxes.vm("tower", "web"), page=False).start()
+def test_an_orca_without_a_page_says_so(hosts, open_window, orca):
+    orca(hosts.vm("tower", "web"), page=False).start()
     window = open_window()
     wait_until(lambda: shown(window, "Orca"))
     button(window, "Orca").click()
     wait_until(lambda: "web on tower: its Orca has no page" in labels(window))
 
 
-def test_a_toast_says_when_other_machines_may_reach_it(boxes, open_window, desktop, orca):
-    server = orca(boxes.vm("tower", "web"), address="0.0.0.0").start()
+def test_a_toast_says_when_other_machines_may_reach_it(hosts, open_window, desktop, orca):
+    server = orca(hosts.vm("tower", "web"), address="0.0.0.0").start()
     window = open_window()
     open_orca(window)
     [said] = toasts(window)
@@ -257,13 +257,13 @@ def test_a_toast_says_when_other_machines_may_reach_it(boxes, open_window, deskt
 
 @pytest.mark.parametrize("key", ["l", "a"], ids=["link", "app"])
 def test_a_link_opens_in_the_normal_browser_and_an_app_at_a_port_of_horda_s(
-    boxes, open_window, desktop, orca, key
+    hosts, open_window, desktop, orca, key
 ):
-    server = orca(boxes.vm("tower", "web")).start()
+    server = orca(hosts.vm("tower", "web")).start()
     window = open_window()
     open_orca(window)
     desktop.type(key)
-    opened = boxes.root / "opened"
+    opened = hosts.root / "opened"
     wait_until(opened.exists)
     address = opened.read_text().removeprefix("open ").strip()
     if key == "l":
@@ -273,8 +273,8 @@ def test_a_link_opens_in_the_normal_browser_and_an_app_at_a_port_of_horda_s(
         assert fetch(address) == b"the app"
 
 
-def test_the_button_goes_with_the_vm(boxes, open_window, orca):
-    vm = boxes.vm("tower", "web")
+def test_the_button_goes_with_the_vm(hosts, open_window, orca):
+    vm = hosts.vm("tower", "web")
     orca(vm)
     window = open_window()
     wait_until(lambda: shown(window, "Orca"))

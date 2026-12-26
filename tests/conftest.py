@@ -10,17 +10,17 @@ from pathlib import Path
 import pytest
 
 from horda import sandbox, state
-from horda.boxes import at
+from horda.hosts import at
 from horda.state import StateError
-from tests.boxes import Boxes, make
 from tests.code_server import CodeServer
 from tests.desktop import Desktop, wait_until
+from tests.hosts import Hosts, make
 from tests.notifications import NotificationServer
 from tests.orca import Orca
 from tests.sshd import RealSsh
 
 # The user may have a tmux of their own running, which no test may touch: where it is, before the
-# tests give tmux a folder of theirs. A test's tmux has its own, see tests.boxes.own_tmux, and one
+# tests give tmux a folder of theirs. A test's tmux has its own, see tests.hosts.own_tmux, and one
 # started without lands in the run's. See design/testing.md.
 _USERS_TMUX = {
     Path(folder) / f"tmux-{os.getuid()}" / "default"
@@ -97,15 +97,15 @@ def desktop() -> Desktop:
 
 
 @pytest.fixture
-def boxes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Boxes]:
+def hosts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Hosts]:
     made = make(tmp_path, monkeypatch.setenv)
     yield made
     made.stop()
 
 
 @pytest.fixture
-def real_ssh(boxes: Boxes) -> Iterator[RealSsh]:
-    real_ssh = RealSsh(boxes)
+def real_ssh(hosts: Hosts) -> Iterator[RealSsh]:
+    real_ssh = RealSsh(hosts)
     yield real_ssh
     real_ssh.stop()
 
@@ -116,21 +116,21 @@ def state_path(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def open_window(state_path: Path, boxes: Boxes) -> Iterator[Callable[..., Window]]:
+def open_window(state_path: Path, hosts: Hosts) -> Iterator[Callable[..., Window]]:
     windows = []
 
-    def open_with(*hosts: str, wide: bool = False) -> Window:
-        """Opens Horda as if these boxes had been added before, or without any given, those that the
+    def open_with(*names: str, wide: bool = False) -> Window:
+        """Opens Horda as if these hosts had been added before, or without any given, those that the
         test made. In a window narrower than
-        SIDE_BY_SIDE, where the boxes are below the projects and a search takes their place too,
+        SIDE_BY_SIDE, where the hosts are below the projects and a search takes their place too,
         unless `wide`."""
         try:
-            made = [at(host) for host in hosts or boxes.hosts]
-            if made and state.read(state_path).boxes != made:
-                state.update(state_path, lambda saved: replace(saved, boxes=made))
+            made = [at(name) for name in names or hosts.names]
+            if made and state.read(state_path).hosts != made:
+                state.update(state_path, lambda saved: replace(saved, hosts=made))
         except (StateError, OSError) as e:
             # A test of a state file that Horda can't read or keep.
-            logging.getLogger(__name__).info("boxes as the state file says: %s", e)
+            logging.getLogger(__name__).info("hosts as the state file says: %s", e)
         window = Window(state_path)
         windows.append(window)
         if not wide:

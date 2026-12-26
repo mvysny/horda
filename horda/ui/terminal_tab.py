@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from horda import links, opening, process, shell, ssh, wake
 from horda.apps import Apps, browse
-from horda.boxes import VM, State
+from horda.hosts import VM, State
 from horda.terminal import Status
 from horda.themes import Theme
 from horda.ui.ask_to_end import ask_to_end
@@ -79,10 +79,10 @@ class TerminalTab(QWidget):
     code tab does; what is typed meanwhile is dropped, as whenever the tab says that it connects.
 
     The session outlives the connection: a lost one connects again by itself, at once and then
-    less and less often, and so does each terminal when this computer wakes up. `ended` says that
-    the session ended, and the tab should close; closing it ends the session, see `end`. Closing
-    Horda only detaches. `told` says what the window should show: that the session may go on as
-    the tab closes, or why a link didn't open. `rang` says that a program in the session rang the
+    less and less often, and so does each terminal when the client machine wakes up. `ended` says
+    that the session ended, and the tab should close; closing it ends the session, see `end`.
+    Closing Horda only detaches. `told` says what the window should show: that the session may go on
+    as the tab closes, or why a link didn't open. `rang` says that a program in the session rang the
     bell, as an agent that waits for the user does, see D_bell. `reported` says what the program
     in the session says it does, as Claude Code says that it works, waits or is done, a Status, or
     None; `outdated` that the VM's tmux passes on nothing of it. See D_program_status.
@@ -307,8 +307,8 @@ class TerminalTab(QWidget):
 
     def _open_link(self, address: str) -> None:
         """A link that the user Shift+clicked, in the normal browser; one of an app in the VM, at a
-        port forwarded to it. The address is the VM's, see D_terminal_links. A file's is never this
-        computer's: it is looked for in the VM."""
+        port forwarded to it. The address is the VM's, see D_terminal_links. A file's is never the
+        client machine's: it is looked for in the VM."""
         if address.startswith("file:"):
             self._find_file((address,))
             return

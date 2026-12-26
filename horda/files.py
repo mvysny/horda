@@ -1,5 +1,5 @@
 """Files as the Files tab sees them, on either side: what a folder holds, and the few things done to
-it. This computer's side is `Here`; a VM's is `horda.sftp.There`. Everything here waits for the
+it. The client machine's side is `Here`; a VM's is `horda.sftp.There`. Everything here waits for the
 disk or the network, so it runs on a `horda.worker.Worker`, never on the main loop. A name is bytes,
 as the system has it: it need not be UTF-8. See D_files_tab."""
 
@@ -175,7 +175,7 @@ def start_of(side: Side, path: bytes) -> Start:
 
 
 class Here:
-    """This computer's files."""
+    """The client machine's files."""
 
     def entries(self, folder: bytes) -> list[Entry]:
         with _told(folder), os.scandir(folder) as found:

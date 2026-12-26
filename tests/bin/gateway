@@ -1,11 +1,11 @@
 #!/bin/bash
-# Stands in for the Gateway of the box $FAKE_BOX, with nothing but the box's folder: no libvirt, no
+# Stands in for the Gateway of the host $FAKE_HOST, with nothing but the host's folder: no libvirt, no
 # config, no check of the network. It answers as the real one does on the stand-in for virsh, whose
-# files in a VM's folder it knows too (on_box/virsh), but in a few ms rather than some 170 of the
+# files in a VM's folder it knows too (on_host/virsh), but in a few ms rather than some 170 of the
 # processor's: see "The Gateway in the tests" in design/testing.md. tests/test_dummy_gateway.py holds
 # it to the real one's words. Builtins alone where it can, as a program started is what costs.
 shopt -s nullglob
-cd "$FAKE_BOXES/$FAKE_BOX" || exit 1
+cd "$FAKE_HOSTS/$FAKE_HOST" || exit 1
 
 quoted() { local text="${1//\\/\\\\}"; REPLY="\"${text//\"/\\\"}\""; }
 
@@ -25,7 +25,7 @@ find_vm() {  # the VM's folder and its state, in virsh's words
     state="${state/#off/shut off}"
     return
   done
-  refuse NO_SUCH_VM "this box has no VM $1"
+  refuse NO_SUCH_VM "this host has no VM $1"
 }
 BROKEN="error: failed to connect to the <hypervisor>"
 
@@ -88,7 +88,7 @@ power() {
   echo '{"ok": true}'
 }
 
-reach() {  # finds the VM and says that it lets the box in, or why not
+reach() {  # finds the VM and says that it lets the host in, or why not
   local key where
   find_vm "$1"
   [ "$state" = running ] || refuse VM_NOT_RUNNING "$name is $state"
@@ -96,20 +96,20 @@ reach() {  # finds the VM and says that it lets the box in, or why not
   if [ -e "$name/lease" ]; then read -r address < "$name/lease"; else read -r address < "$name/address"; fi
   [ -n "$address" ] || refuse VM_UNREACHABLE "$name has no network address yet"
   if [ ! -d "$name/home" ]; then
-    echo "$address" >> "$FAKE_BOXES/refused"  # a line for each try, as the stand-in for ssh does
+    echo "$address" >> "$FAKE_HOSTS/refused"  # a line for each try, as the stand-in for ssh does
     refuse VM_UNREACHABLE "$name doesn't answer ssh: ssh: connect to host $address port 22: Connection refused"
   fi
   if [ -e "$name/refuses-login" ]; then
     read -r key < "$FAKE_GATEWAY_KEY"
     where="~/.ssh/authorized_keys of $FAKE_LOGIN"
-    refuse VM_REFUSED_LOGIN "$name doesn't let this box in. Put its key into $where there: $key"
+    refuse VM_REFUSED_LOGIN "$name doesn't let this host in. Put its key into $where there: $key"
   fi
   [ -t 0 ] || echo '{"ok": true}'
 }
 
-in_vm() {  # the stand-in for ssh, as from the box, with none of Horda's own environment
+in_vm() {  # the stand-in for ssh, as from the host, with none of Horda's own environment
   exec env -i PATH="$PATH" HOME="$HOME" LC_ALL=C.UTF-8 ${TERM:+TERM="$TERM"} \
-    FAKE_BOXES="$FAKE_BOXES" FAKE_BOX="$FAKE_BOX" "$FAKE_SSH" -o "HostName=$address" "$@"
+    FAKE_HOSTS="$FAKE_HOSTS" FAKE_HOST="$FAKE_HOST" "$FAKE_SSH" -o "HostName=$address" "$@"
 }
 
 request="$SSH_ORIGINAL_COMMAND"

@@ -1,4 +1,4 @@
-"""One box: how busy it is, and its VMs."""
+"""One host: how busy it is, and its VMs."""
 
 from collections.abc import Callable
 
@@ -6,11 +6,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QMenu, QProgressBar, QWidget
 
 from horda import shell
-from horda.box_watch import BoxWatch
-from horda.boxes import VM, Box, Report
 from horda.colours import Colours
 from horda.folders import Listing
 from horda.gateway import Keys
+from horda.host_watch import HostWatch
+from horda.hosts import VM, Report, VmHost
 from horda.ui.cpu_meter import CpuMeter
 from horda.ui.rows import Group, MenuButton, dim, label, tooltip
 from horda.ui.vm_row import VMRow
@@ -20,29 +20,29 @@ METER = 1000
 METER_WIDTH = 160
 
 
-class BoxGroup(Group):
-    """Its box's reports, from the start until `stop`, which a BoxWatch brings: how busy the box
+class HostGroup(Group):
+    """Its host's reports, from the start until `stop`, which a HostWatch brings: how busy the host
     is, its VMs, and why there is no report, if there isn't.
 
     `on_folders` is called when a VM's folders changed, or `vms`, `problems` or `looking`;
     `on_sessions` gets a VM's tmux sessions, `on_terminal` a VM for a terminal and `on_orca` one
     for its Orca, see VMRow;
-    `on_remove` is called when the user wants the box gone.
+    `on_remove` is called when the user wants the host gone.
     """
 
     def __init__(
         self,
-        box: Box,
+        host: VmHost,
         colours: Colours,
         keys: Keys,
         on_folders: Callable[[], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM], None],
         on_orca: Callable[[VM], None],
-        on_remove: Callable[["BoxGroup"], None],
+        on_remove: Callable[["HostGroup"], None],
     ) -> None:
-        super().__init__(box.name)
-        self.box = box
+        super().__init__(host.name)
+        self.host = host
         self._colours = colours
         self._keys = keys
         self._on_folders = on_folders
@@ -75,11 +75,11 @@ class BoxGroup(Group):
         dim(self._note)
         self.add(self._problem)
         self.add(self._note)
-        self._watch = BoxWatch(box, keys, self._show, self._complain, self._lost)
+        self._watch = HostWatch(host, keys, self._show, self._complain, self._lost)
 
     @property
     def vms(self) -> list[VM]:
-        """Those the box reported last, running or not; none while it can't be reached."""
+        """Those the host reported last, running or not; none while it can't be reached."""
         return [row.vm for row in self._rows.values()]
 
     @property
@@ -89,16 +89,16 @@ class BoxGroup(Group):
 
     @property
     def looking(self) -> bool:
-        """Whether folders are still to come: the box hasn't reported, or a VM hasn't answered."""
+        """Whether folders are still to come: the host hasn't reported, or a VM hasn't answered."""
         # _last is None until the first report since connecting, and again once that broke.
         connecting = self._last is None and not self._problem.isVisibleTo(self)
         return connecting or any(row.looking for row in self._rows.values())
 
     @property
     def problems(self) -> list[str]:
-        """What keeps folders of this box from being found, a line each."""
+        """What keeps folders of this host from being found, a line each."""
         shown = self._problem.isVisibleTo(self)
-        problems = [f"{self.box.name}: {self._problem.text()}"] * shown
+        problems = [f"{self.host.name}: {self._problem.text()}"] * shown
         for row in self._rows.values():
             if row.problem is not None:
                 problems.append(f"{row.vm.label}: {row.problem}")
@@ -110,21 +110,21 @@ class BoxGroup(Group):
             row.refresh()
 
     def look_for_orca(self, vm: str) -> None:
-        """Asks the VM of this id, if it is the box's, whether it has Orca by now."""
+        """Asks the VM of this id, if it is the host's, whether it has Orca by now."""
         for row in self._rows.values():
             if row.vm.id == vm:
                 row.look_for_orca()
 
     def _more(self, remove: Callable[[], None]) -> MenuButton:
-        """A ⋮ with what else there is to do with the box: forget it, the one thing so far."""
+        """A ⋮ with what else there is to do with the host: forget it, the one thing so far."""
         menu = QMenu(self)
         menu.setToolTipsVisible(True)
-        forget = menu.addAction(f"Forget {self.box.name}", remove)
-        forget.setToolTip(tooltip(f"Nothing changes on {self.box.name}"))
-        return MenuButton(f"More for {self.box.name}", menu, text="\N{VERTICAL ELLIPSIS}")
+        forget = menu.addAction(f"Forget {self.host.name}", remove)
+        forget.setToolTip(tooltip(f"Nothing changes on {self.host.name}"))
+        return MenuButton(f"More for {self.host.name}", menu, text="\N{VERTICAL ELLIPSIS}")
 
     def stop(self) -> None:
-        """The box is gone from the list, or the window closed: no more watching."""
+        """The host is gone from the list, or the window closed: no more watching."""
         self._watch.stop()
         for row in self._rows.values():
             row.stop()

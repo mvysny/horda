@@ -3,8 +3,8 @@
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from horda.boxes import VM
 from horda.folders import Folder, Listing
+from horda.hosts import VM
 
 MOST = 20
 
@@ -39,7 +39,7 @@ def forgotten(recent: Recent, folder: Folder) -> Recent:
 
 
 def shown(recent: Recent, vms: Iterable[VM], listings: Mapping[VM, Listing]) -> list[Folder]:
-    """Those that can be opened: in a VM that a box reports, running or not, and among its
+    """Those that can be opened: in a VM that a host reports, running or not, and among its
     folders once it has listed them, see Listing.has. A VM that is off has no listing, so its
     folders stay."""
     by_id = {vm.id: vm for vm in vms}

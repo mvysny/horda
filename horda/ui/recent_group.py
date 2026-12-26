@@ -5,9 +5,9 @@ from dataclasses import replace
 from pathlib import Path
 
 from horda import recent, state
-from horda.boxes import VM
 from horda.colours import Colours
 from horda.folders import Folder, Listing
+from horda.hosts import VM
 from horda.recent import Recent
 from horda.state import StateError
 from horda.ui.folder_list import FolderGroup
@@ -41,7 +41,7 @@ class RecentGroup(FolderGroup):
         self.add(self._problem)
 
     def set_vms(self, vms: Iterable[VM], listings: Mapping[VM, Listing]) -> None:
-        """Every VM that the boxes report, and the folders of those that listed them."""
+        """Every VM that the hosts report, and the folders of those that listed them."""
         self._vms, self._listings = list(vms), listings
         self._show()
 

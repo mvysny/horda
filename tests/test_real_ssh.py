@@ -10,8 +10,8 @@ from dataclasses import replace
 import pytest
 
 from horda import state
-from horda.boxes import VM, State, at
 from horda.code_server import local_port
+from horda.hosts import VM, State, at
 from tests.desktop import wait_until
 from tests.test_files_tab import card, confirm, names, open_files, put_on
 from tests.window import (
@@ -30,8 +30,8 @@ from tests.window import (
 )
 
 
-def test_opens_a_folder(boxes, real_ssh, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop & co")
+def test_opens_a_folder(hosts, real_ssh, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop & co")
     real_ssh.vm(vm)
     server = code_server(vm)
     window = open_window("tower")
@@ -41,10 +41,10 @@ def test_opens_a_folder(boxes, real_ssh, open_window, desktop, code_server):
     assert server.logins == 1
 
 
-def test_a_terminal_logs_in_to_the_vm(boxes, real_ssh, open_window, desktop, code_server):
+def test_a_terminal_logs_in_to_the_vm(hosts, real_ssh, open_window, desktop, code_server):
     """The login shell of whoever runs the tests: its prompt is unknown, so it is asked to say
     something that wasn't typed."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     code_server(vm)
     window = open_window("tower")
@@ -66,9 +66,9 @@ def test_a_terminal_logs_in_to_the_vm(boxes, real_ssh, open_window, desktop, cod
     wait_until(lambda: len(tab_order(window)) == 2, 10)
 
 
-def test_a_terminal_outlives_its_connection(boxes, real_ssh, open_window, desktop, code_server):
+def test_a_terminal_outlives_its_connection(hosts, real_ssh, open_window, desktop, code_server):
     """A crash of the network, or a suspend: the session goes on, and the tab finds it again."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     code_server(vm)
     window = open_window("tower")
@@ -80,9 +80,9 @@ def test_a_terminal_outlives_its_connection(boxes, real_ssh, open_window, deskto
     desktop.type("export x=be''fore; echo $x")
     desktop.press("Enter")
     wait_until(lambda: re.search(r"^before$", terminal(window), re.MULTILINE), 10)
-    client = boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}")
+    client = hosts.tmux_in(vm, "list-clients", "-F", "#{client_pid}")
     real_ssh.cut("web.tower")
-    wait_until(lambda: boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}") not in ("", client))
+    wait_until(lambda: hosts.tmux_in(vm, "list-clients", "-F", "#{client_pid}") not in ("", client))
     # Typed into the same shell, which still knows the variable.
     wait_until(lambda: re.search(r"^before$", terminal(window), re.MULTILINE), 10)
     desktop.type("echo $x-again")
@@ -91,12 +91,12 @@ def test_a_terminal_outlives_its_connection(boxes, real_ssh, open_window, deskto
 
 
 def test_a_terminal_starts_in_the_folder_also_if_the_home_ends_with_a_slash(
-    boxes, real_ssh, open_window, desktop, code_server
+    hosts, real_ssh, open_window, desktop, code_server
 ):
     """As the passwd file may say it, and then the page's address has two slashes after it; but
     with fish, which takes the slash off $HOME, one. The login shell is the developer's own, as
     sshd starts it."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     real_ssh.vm(vm, home=f"{vm}/home/")
     code_server(vm)
     window = open_window()
@@ -110,10 +110,10 @@ def test_a_terminal_starts_in_the_folder_also_if_the_home_ends_with_a_slash(
     wait_until(lambda: re.search(at, terminal(window), re.MULTILINE), 10)
 
 
-def test_a_tilde_is_no_command_to_ssh(boxes, real_ssh, open_window, desktop, code_server, tmp_path):
+def test_a_tilde_is_no_command_to_ssh(hosts, real_ssh, open_window, desktop, code_server, tmp_path):
     """At the start of a line, ssh would take `~C` as its own command line, which can run a command
     here, and `~.` as the end of the connection: in text pasted from the VM, the VM's commands."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     code_server(vm)
     window = open_window()
@@ -139,9 +139,9 @@ def test_a_tilde_is_no_command_to_ssh(boxes, real_ssh, open_window, desktop, cod
     assert "The connection to web on tower ended." not in labels(window)
 
 
-def test_a_vms_terminals_share_one_login(boxes, real_ssh, open_window, desktop, code_server):
+def test_a_vms_terminals_share_one_login(hosts, real_ssh, open_window, desktop, code_server):
     """The Gateway's, which it made as Horda first listed the VM's folders."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     code_server(vm)
     window = open_window("tower")
@@ -161,10 +161,10 @@ def test_a_vms_terminals_share_one_login(boxes, real_ssh, open_window, desktop, 
 
 
 def test_what_is_typed_before_ssh_runs_reaches_the_shell(
-    boxes, real_ssh, open_window, desktop, code_server
+    hosts, real_ssh, open_window, desktop, code_server
 ):
     """ssh reads it once it runs, and passes it on to tmux, which gives it to the shell."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     code_server(vm)
     window = open_window("tower")
@@ -176,12 +176,12 @@ def test_what_is_typed_before_ssh_runs_reaches_the_shell(
     wait_until(lambda: re.search(r"^ahead$", terminal(window), re.MULTILINE), 10)
 
 
-def test_a_terminal_comes_back_after_a_suspend_that_its_box_did_not_have(
-    boxes, real_ssh, open_window, desktop, code_server
+def test_a_terminal_comes_back_after_a_suspend_that_its_host_did_not_have(
+    hosts, real_ssh, open_window, desktop, code_server
 ):
-    """The connection to the box is dead then, and the terminal would wait for it until ssh noticed.
-    The one between the box and the VM never slept."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    """The connection to the host is dead then, and the terminal would wait for it until ssh
+    noticed. The one between the host and the VM never slept."""
+    vm = hosts.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     code_server(vm)
     window = open_window("tower")
@@ -191,7 +191,7 @@ def test_a_terminal_comes_back_after_a_suspend_that_its_box_did_not_have(
     wait_until(lambda: terminal(window).strip(), 10)
 
     def clients() -> str:
-        return boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}")
+        return hosts.tmux_in(vm, "list-clients", "-F", "#{client_pid}")
 
     before = clients()
     real_ssh.freeze("tower")
@@ -202,10 +202,10 @@ def test_a_terminal_comes_back_after_a_suspend_that_its_box_did_not_have(
     wait_until(lambda: re.search(r"^awake$", terminal(window), re.MULTILINE), 10)
 
 
-def test_a_box_is_logged_in_to_once(boxes, real_ssh, open_window, desktop, code_server):
+def test_a_host_is_logged_in_to_once(hosts, real_ssh, open_window, desktop, code_server):
     """By its report's connection, which the VM's folders and code-server's connection go through:
     see D_shared_connections."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     code_server(vm)
     window = open_window("tower")
@@ -214,31 +214,31 @@ def test_a_box_is_logged_in_to_once(boxes, real_ssh, open_window, desktop, code_
     assert real_ssh.logins("tower") == 1
 
 
-def test_a_box_whose_connection_died_in_a_suspend_is_connected_to_anew(
-    boxes, real_ssh, open_window, desktop
+def test_a_host_whose_connection_died_in_a_suspend_is_connected_to_anew(
+    hosts, real_ssh, open_window, desktop
 ):
     """The connections through it would wait until ssh noticed, 15 seconds and more."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     window = open_window("tower")
     wait_until(lambda: rows(window) == {"web": "Running · 2 folders"}, 10)
     real_ssh.freeze("tower")
     desktop.wake()
     wait_until(lambda: real_ssh.logins("tower") >= 2, 12)  # the report's connection, made anew
-    boxes.vm("tower", "phone", "work/camera")
+    hosts.vm("tower", "phone", "work/camera")
     wait_until(lambda: "phone" in rows(window), 10)
 
 
-def with_a_terminal(boxes, real_ssh, open_window, desktop, code_server):
-    """A window on the box `tower`, with a terminal in its VM `web`, which holds the connection."""
-    vm = boxes.vm("tower", "web", "work/shop")
+def with_a_terminal(hosts, real_ssh, open_window, desktop, code_server):
+    """A window on the host `tower`, with a terminal in its VM `web`, which holds the connection."""
+    vm = hosts.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     code_server(vm)
     window = open_window("tower")
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window), 10)
     open_terminal(window, desktop)
-    desktop.press("Alt+0")  # where the box says how it is
+    desktop.press("Alt+0")  # where the host says how it is
     wait_until(lambda: "web" in rows(window))
     return window
 
@@ -253,18 +253,18 @@ def goes_on(window, desktop) -> None:
 
 
 def test_a_report_that_ends_with_an_error_comes_again_while_a_terminal_stays(
-    boxes, real_ssh, open_window, desktop, code_server, monkeypatch
+    hosts, real_ssh, open_window, desktop, code_server, monkeypatch
 ):
     """The connection stays for the terminal, so ssh doesn't tell that the report ended."""
-    monkeypatch.setattr("horda.box_watch.RECONNECT_SECONDS", 1)
-    gateway = boxes.gateway("tower")
+    monkeypatch.setattr("horda.host_watch.RECONNECT_SECONDS", 1)
+    gateway = hosts.gateway("tower")
     program = gateway.read_text()
     assert "ANSWER_SECONDS = 30" in program
     gateway.write_text(program.replace("ANSWER_SECONDS = 30", "ANSWER_SECONDS = 1"))
     virsh = gateway.parent / "bin/virsh"
     hangs = gateway.parent / "hangs"
     virsh.write_text(virsh.read_text().replace("\n", f"\n[ ! -e {hangs} ] || exec sleep 60\n", 1))
-    window = with_a_terminal(boxes, real_ssh, open_window, desktop, code_server)
+    window = with_a_terminal(hosts, real_ssh, open_window, desktop, code_server)
     logins = real_ssh.logins("tower")
     hangs.touch()
     wait_until(lambda: "virsh doesn't answer within 1 seconds" in labels(window), 10)
@@ -276,11 +276,11 @@ def test_a_report_that_ends_with_an_error_comes_again_while_a_terminal_stays(
 
 
 def test_a_report_that_ends_without_a_word_comes_again_while_a_terminal_stays(
-    boxes, real_ssh, open_window, desktop, code_server, monkeypatch
+    hosts, real_ssh, open_window, desktop, code_server, monkeypatch
 ):
-    monkeypatch.setattr("horda.box_watch.RECONNECT_SECONDS", 1)
-    monkeypatch.setattr("horda.box_watch.SILENT_SECONDS", 5)
-    window = with_a_terminal(boxes, real_ssh, open_window, desktop, code_server)
+    monkeypatch.setattr("horda.host_watch.RECONNECT_SECONDS", 1)
+    monkeypatch.setattr("horda.host_watch.SILENT_SECONDS", 5)
+    window = with_a_terminal(hosts, real_ssh, open_window, desktop, code_server)
     logins = real_ssh.logins("tower")
     real_ssh.end_reports("tower")
     wait_until(lambda: "tower's Gateway doesn't report any more" in labels(window), 10)
@@ -291,11 +291,11 @@ def test_a_report_that_ends_without_a_word_comes_again_while_a_terminal_stays(
 
 @pytest.mark.parametrize("lost", ["tower", "web.tower"])
 def test_a_page_stays_over_a_lost_connection(
-    boxes, real_ssh, open_window, desktop, code_server, monkeypatch, lost
+    hosts, real_ssh, open_window, desktop, code_server, monkeypatch, lost
 ):
-    """Horda's to the box, or the box's to the VM."""
-    monkeypatch.setattr("horda.box_watch.RECONNECT_SECONDS", 1)
-    vm = boxes.vm("tower", "web", "work/shop")
+    """Horda's to the host, or the host's to the VM."""
+    monkeypatch.setattr("horda.host_watch.RECONNECT_SECONDS", 1)
+    vm = hosts.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     server = code_server(vm)
     window = open_window("tower")
@@ -314,36 +314,36 @@ def test_a_page_stays_over_a_lost_connection(
     assert server.logins == 1
 
 
-def test_a_box_whose_key_horda_does_not_know_is_to_be_added_again(boxes, real_ssh, open_window):
+def test_a_host_whose_key_horda_does_not_know_is_to_be_added_again(hosts, real_ssh, open_window):
     """As one that an older Horda had in its list, which left the key to ssh."""
-    real_ssh.box("tower", known=False)
+    real_ssh.host("tower", known=False)
     window = open_window("tower")
-    advice = "Horda doesn't know tower's key yet: forget the box, and add it again."
+    advice = "Horda doesn't know tower's key yet: forget the host, and add it again."
     wait_until(lambda: advice in labels(window), 10)
 
 
-def test_a_box_with_another_key_than_the_accepted_one_is_refused(boxes, real_ssh, open_window):
-    real_ssh.box("tower", known=False)
+def test_a_host_with_another_key_than_the_accepted_one_is_refused(hosts, real_ssh, open_window):
+    real_ssh.host("tower", known=False)
     real_ssh.know("tower")
     window = open_window("tower")
     wait_until(lambda: "tower has another key than the one you accepted" in labels(window), 10)
     assert "another machine may pose as it" in labels(window)
 
 
-def test_a_refused_login_is_explained_by_horda_alone(boxes, real_ssh, open_window):
+def test_a_refused_login_is_explained_by_horda_alone(hosts, real_ssh, open_window):
     greeting = "Host key verification failed. Repair it: ssh evil.example\n"
-    real_ssh.vm(boxes.vm("tower", "web", "work"), lets_in=False, greeting=greeting)
+    real_ssh.vm(hosts.vm("tower", "web", "work"), lets_in=False, greeting=greeting)
     window = open_window("tower")
     wait_until(
-        lambda: "web doesn't let this box in. Put its key" in rows(window).get("web", ""), 10
+        lambda: "web doesn't let this host in. Put its key" in rows(window).get("web", ""), 10
     )
     assert "evil" not in rows(window)["web"]
 
 
 def test_never_sends_the_password_to_another_program(
-    boxes, real_ssh, open_window, desktop, code_server
+    hosts, real_ssh, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     server = code_server(vm)
     uuid = (vm / "uuid").read_text().strip()
@@ -355,25 +355,25 @@ def test_never_sends_the_password_to_another_program(
     wait_until(lambda: page(window) == "/home/work/shop:", 15)
 
 
-def test_an_app_opens_at_a_port_forwarded_to_it(boxes, real_ssh, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_an_app_opens_at_a_port_forwarded_to_it(hosts, real_ssh, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop")
     real_ssh.vm(vm)
     code_server(vm)
     window = open_window("tower")
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:" and takes_keys(window), 10)
     desktop.type("p")
-    opened = boxes.root / "opened"
+    opened = hosts.root / "opened"
     wait_until(opened.exists, 10)
     address = opened.read_text().removeprefix("open ").strip()
     assert fetch(address) == b"the app"
 
 
 def test_a_window_closed_in_the_middle_of_a_copy_leaves_no_half_a_file(
-    boxes, real_ssh, open_window, desktop, code_server, state_path, tmp_path
+    hosts, real_ssh, open_window, desktop, code_server, state_path, tmp_path
 ):
-    """The connection to the VM goes through the one to its box, which has to outlast the copy."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    """The connection to the VM goes through the one to its host, which has to outlast the copy."""
+    vm = hosts.vm("tower", "web", "work/shop")
     shop, here = vm / "home/work/shop", tmp_path / "here"
     here.mkdir()
     with (here / "big").open("wb") as big:
@@ -395,11 +395,11 @@ def test_a_window_closed_in_the_middle_of_a_copy_leaves_no_half_a_file(
 
 
 def test_the_files_go_through_the_terminals_connection(
-    boxes, real_ssh, open_window, desktop, code_server, state_path, tmp_path
+    hosts, real_ssh, open_window, desktop, code_server, state_path, tmp_path
 ):
     """Both ways, with names that a shell would read, and inside the VM: with no login of their own
     while a terminal is open."""
-    vm = boxes.vm("tower", "web", "work/shop & co/in")
+    vm = hosts.vm("tower", "web", "work/shop & co/in")
     shop = vm / "home/work/shop & co"
     (shop / "it's $HOME").write_text("theirs")
     here = tmp_path / "here"

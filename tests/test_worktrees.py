@@ -10,7 +10,7 @@ import pytest
 from horda import worktrees
 from horda.ssh import in_sh
 from horda.worktrees import GONE, NO_GIT, NO_WORKTREE, Losses, Project, Worktree, at
-from tests.boxes import Boxes, commit, git
+from tests.hosts import Hosts, commit, git
 
 FIX = Worktree("work/shop", "fix")
 
@@ -25,7 +25,7 @@ def vm(tmp_path: Path) -> Path:
 @pytest.fixture
 def shop(vm: Path) -> Path:
     """The repository `work/shop` in the home folder."""
-    return Boxes(vm, vm, vm).repository(vm, "work/shop")
+    return Hosts(vm, vm, vm).repository(vm, "work/shop")
 
 
 def run(vm: Path, command: str, shell: str = "bash", path: str = "/usr/bin:/bin"):

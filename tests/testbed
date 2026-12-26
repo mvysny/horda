@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Runs Horda without a screen against this computer, which plays a VM, and says what it shows.
 
-The box `tower` has the VM `web`, which is this computer with your home folder, and the VM `phone`,
+The host `tower` has the VM `web`, which is this computer with your home folder, and the VM `phone`,
 which is off. Horda gets to `web` with the real ssh, through `tower`, and opens folders in the
 code-server that runs here: what is typed into its page lands in your real files. Only virsh is a
 stand-in. Your ~/.ssh and what Horda remembers are left alone.
@@ -28,7 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from horda import sandbox
-from tests.boxes import make
+from tests.hosts import make
 from tests.desktop import KEYS, Desktop, wait_until
 from tests.sshd import RealSsh
 
@@ -59,15 +59,15 @@ def main() -> None:
     os.environ.setdefault(sandbox.SKIP, "1")
     with tempfile.TemporaryDirectory(prefix="horda-testbed-") as folder:
         desktop = Desktop()
-        boxes = make(Path(folder), os.environ.__setitem__)
-        ssh = RealSsh(boxes)
+        hosts = make(Path(folder), os.environ.__setitem__)
+        ssh = RealSsh(hosts)
         try:
-            ssh.vm(boxes.vm("tower", "web"), home=Path.home())
-            boxes.vm("tower", "phone", state="off")
+            ssh.vm(hosts.vm("tower", "web"), home=Path.home())
+            hosts.vm("tower", "phone", state="off")
             run(steps, desktop, Path(folder))
         finally:
             ssh.stop()
-            boxes.stop()
+            hosts.stop()
             desktop.stop()
 
 
@@ -75,7 +75,7 @@ def run(steps: list[tuple[str, str]], desktop: Desktop, folder: Path) -> None:
     from PySide6.QtWidgets import QApplication
 
     from horda import state
-    from horda.boxes import at
+    from horda.hosts import at
     from horda.ui.window import Window
     from tests.window import close, has_keys, save_png, text
 
@@ -83,7 +83,7 @@ def run(steps: list[tuple[str, str]], desktop: Desktop, folder: Path) -> None:
     app = QApplication(["horda-testbed"])
     app.setDesktopFileName("local.HordaTestbed")
     state_path = folder / "state" / "state.json"
-    state.update(state_path, lambda saved: replace(saved, boxes=[at("tower")]))
+    state.update(state_path, lambda saved: replace(saved, hosts=[at("tower")]))
     window = Window(state_path)
     window.show()
     wait_until(lambda: has_keys(window))

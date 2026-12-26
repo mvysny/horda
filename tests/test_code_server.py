@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 
-from horda.boxes import VM, State, at
 from horda.code_server import (
     APP_PORTS,
     FIRST_APP_PORT,
@@ -19,6 +18,7 @@ from horda.code_server import (
 )
 from horda.folders import Folder
 from horda.gateway import Keys
+from horda.hosts import VM, State, at
 from horda.way import Way
 
 WEB = VM(at("tower"), "00000001-0000-0000-0000-000000000000", "web", State.RUNNING)
@@ -169,10 +169,10 @@ def test_a_vm_whose_port_another_has_gets_the_next_free_one():
     assert local_port(last, {FIRST_PORT + PORTS - 1}) == FIRST_PORT
 
 
-def test_a_copy_of_a_vm_on_another_box_has_another_port():
+def test_a_copy_of_a_vm_on_another_host_has_another_port():
     uuid = "00000001-0000-0000-0000-000000000000"
     copies = [
-        VM(box, uuid, "web", State.RUNNING) for box in (at("localhost"), at("tower"), at("attic"))
+        VM(host, uuid, "web", State.RUNNING) for host in (at("localhost"), at("tower"), at("attic"))
     ]
     assert len({local_port(vm) for vm in copies}) == 3
 

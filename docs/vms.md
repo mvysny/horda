@@ -7,11 +7,11 @@ nav_order: 4
 
 Each VM needs:
 
-- an ssh server that lets its box in: put the key that the Gateway's setup printed into your user's
-  `~/.ssh/authorized_keys` there. Only the box has to reach the VM. The VM's own key isn't checked,
-  so a VM installed anew connects once it has the box's key again,
+- an ssh server that lets its host in: put the key that the Gateway's setup printed into your user's
+  `~/.ssh/authorized_keys` there. Only the host has to reach the VM. The VM's own key isn't checked,
+  so a VM installed anew connects once it has the host's key again,
 - [code-server](https://github.com/coder/code-server), running as a service of the user that the
-  box logs in as, with [the settings below](#code-servers-settings),
+  host logs in as, with [the settings below](#code-servers-settings),
 - `tmux`, which every terminal runs in; from 3.9 on, the tabs show what an agent does,
 - `curl`, which tells code-server to open a file whose path you click in a terminal; most systems
   have it,
@@ -37,11 +37,11 @@ sudo systemctl restart code-server@$USER
 Leave the rest as code-server wrote it:
 
 - `127.0.0.1`: no other VM and nothing on your network reaches code-server. Horda does, as the
-  box's ssh ends inside the VM.
-- `auth: password`: other users of your computer can reach the forwarded port too.
+  host's ssh ends inside the VM.
+- `auth: password`: other users of the client machine can reach the forwarded port too.
 - `password`: a random one, so another in each VM but a clone. A VM that was taken over knows its
-  own, and the same one could let it into the others: the forwarded ports of all VMs meet on your
-  computer, where the page of one VM can send a password to the login page of another.
+  own, and the same one could let it into the others: the forwarded ports of all VMs meet on the
+  client machine, where the page of one VM can send a password to the login page of another.
 - `cert: false`: ssh encrypts already, and Horda refuses any other value.
 
 A toast says so if the port is 8080, or if other machines may reach the address.

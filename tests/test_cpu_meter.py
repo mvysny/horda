@@ -41,7 +41,7 @@ def test_the_pale_bar_is_full_at_one_core(used, cores, solid, pale, said):
     assert bars(meter) == (pytest.approx(solid, abs=0.03), pytest.approx(pale, abs=0.03))
 
 
-def test_a_box_that_is_gone_leaves_no_bar():
+def test_a_host_that_is_gone_leaves_no_bar():
     meter = CpuMeter()
     meter.resize(400, 24)
     meter.show_use(6.5, 24)
