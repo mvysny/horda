@@ -171,26 +171,28 @@ only waited too briefly, so `wait_until` waits 20 seconds by default.
 A window just opened has the keyboard only up to 120 ms after Qt's `isActiveWindow` says so
 (2026-12-23): `open_window` waits for `has_keys`, which looks at the focus window.
 
-Not solved: after Alt+T's menu closes, the window sometimes never gets the keyboard back, not in 20
-seconds either, which is what most of the list below saw. It is Qt's: in `WAYLAND_DEBUG=client`'s log
-mutter gives the keyboard back to the window, `wl_keyboard.enter`, 12 ms after the menu's popup is
-gone, and yet Qt's `focusWindow()` stays None (2026-12-23, Qt 6.10.2). With six parts of the gate at
-once on 8 cores, 14 of 1570 tests failed so; `--cpus 0.9` for a few tests that open the menu brings it
-back once in some 30. So don't run more of the gate at once than the computer has cores for.
-Natively on Fedora, beside other sessions' containers, 6 of 200 terminals opened with Alt+T lost it
-(2026-12-25): to blame a change for it takes a sample as big, with and without it by turns.
+A menu that a key closes before Qt's focus is in it may leave the window without the keyboard for
+good, a bug of Qt's (`R_qt_webengine`), probably most of what the list below saw until 2026-12-26.
+So Alt+T's menu keeps a key until it has the focus (`horda/ui/action_menu.py`), and `pick` in
+`tests/window.py` waits for that in any other menu. To bring such a flake back, run a file of tests
+in more containers side by side than the computer has cores for: two, each with 0.9 of a CPU, didn't
+in 120 tries. With `-e WAYLAND_DEBUG=client` for podman, a test that fails has the log.
 
 A few of those were Horda's own, fixed since: an action picked in the menu on Projects looked for the
 row with the focus only as it ran, found none and did nothing.
 
+A test that fails says what its window showed then, under "The window": see `tests/conftest.py`.
+
+tmux with `allow-passthrough on` drops what it is to pass on while it has yet to redraw the
+terminal, as after each `set`, and with `all` it doesn't (tmux 3.8, `tty_client_ready` in `tty.c`): 26
+of 30 reports were lost while the terminal read nothing, and none with `all` (2026-12-26).
+
+What a test types runs a moment later: one that then closes the tab waits until tmux's
+`pane_current_command` says so.
+
 Each seen once, and not again when tried. If one comes back, catch what the window showed as the
 test waited, in a copy of the checkout, before changing anything.
 
-- `test_connects_again_after_the_connection_ended`, of Files: natively on Ubuntu, once in two full
-  runs on 2026-12-23, three parts side by side: Files was open, and the window hadn't the keyboard
-  back from Alt+T's menu 10 s later. Not in three runs of it alone.
-  With every test's VMs behind a Gateway, which takes more of the processor, so did 3 of 668 the
-  same day, three parts side by side; `open_menu` in `tests/window.py` now waits for the page.
 - `test_with_terminal_picked_a_worktree_opens_with_one_but_code_servers_own_window_is_its`: natively
   on Ubuntu, once on 2026-12-23, three parts side by side: Escape on the question about deleting the
   worktree, and the window hadn't the keyboard back 5 s later. Not in six runs of it alone.
@@ -203,17 +205,11 @@ test waited, in a copy of the checkout, before changing anything.
   still unseen: maybe a page of another run, as all runs' VMs had the same ports then. Again on
   2026-12-20, once in three gates in CI's image with `QT_NO_GLIB=1`, where a container's network
   is its own, so no other run's page: not alone, twice, in its file or in the next gate.
-- `test_a_vm_without_a_colour_gets_none_the_next_time`: in CI's image with `QT_NO_GLIB=1` on
-  2026-12-20, once in a run of its file: the menu that picks a VM's colour, and "No colour" wasn't
-  picked 5 s later. Not in the two whole gates under `QT_NO_GLIB=1` around it.
 - `test_enter_picks_a_line_and_the_menu_opens_the_preferences`: in CI's Fedora job on 2026-12-17,
   the `x` typed once the preferences were closed never reached the page. Alt+T's menu had opened
   them over the page. It didn't happen again in 37 runs in CI's image on two CPUs, nor in 50
   natively. The preferences then opened before the window had the keyboard back, which a picked
   action now waits for (`horda/ui/action_menu.py`); the test now says which title the page had.
-- `test_alt_t_shows_under_the_tab_what_can_be_done_there_with_its_keys`: natively on Ubuntu, once
-  in 10 runs of its file on two CPUs on 2026-12-17: Escape on Alt+T's menu over a page, and the
-  menu wasn't gone, or the window hadn't the keyboard back, 5 s later.
 - `test_copies_and_pastes_with_ctrl_shift` and `test_a_link_to_an_app_in_the_vm_opens_at_a_port_of_horda_s_own`:
   both in one gate in CI's image on 2026-12-17, beside other projects' work on the box, the
   change above just made: Alt+T and T over a code tab, and the new terminal wasn't shown with the

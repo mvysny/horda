@@ -3,8 +3,11 @@
 import time
 from dataclasses import replace
 
+from PySide6.QtGui import QGuiApplication, QHideEvent, QShowEvent
+
 from horda import state
 from horda.recent import Opened
+from horda.ui.action_menu import ActionMenu
 from horda.ui.window import Window
 from tests.desktop import wait_until
 from tests.window import (
@@ -170,7 +173,8 @@ def test_t_in_the_menu_opens_a_terminal_and_alt_i_there_goes_back_to_the_page(
 
 def test_p_in_the_menu_closes_every_tab_of_the_project(boxes, open_window, desktop, code_server):
     """Each as its x does: a terminal asks first if something other than its shell runs."""
-    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
+    vm = boxes.vm("tower", "web", "work/shop", "work/api")
+    code_server(vm)
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
     desktop.press("Alt+1")
@@ -179,6 +183,7 @@ def test_p_in_the_menu_closes_every_tab_of_the_project(boxes, open_window, deskt
     wait_until(lambda: prompted(window))
     desktop.type("sleep 600")
     desktop.press("Enter")
+    wait_until(lambda: "sleep" in boxes.tmux_in(vm, "list-panes", "-F", "#{pane_current_command}"))
     open_menu(window, desktop)
     desktop.press("p")
     wait_until(lambda: tab_order(window) == ["Projects", "[>_ shop]", "api"])
@@ -305,6 +310,38 @@ def test_horda_keys_in_the_menu_close_it_and_do_what_they_do_elsewhere(
     menu_closed(window)
     desktop.type("y")
     wait_until(lambda: page(window) == "/home/work/shop:y")
+
+
+def test_a_key_before_the_menu_has_the_keyboard_waits_for_it(
+    boxes, open_window, desktop, code_server, monkeypatch
+):
+    """As typed quickly while Horda is busy. A menu closed before Qt's focus is there may leave the
+    window without the keyboard: see R_qt_webengine."""
+    code_server(boxes.vm("tower", "web", "work/shop"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+    closed_with = []
+
+    class Busy(ActionMenu):
+        """Its key is typed as it shows, before it can have the keyboard."""
+
+        def showEvent(self, event: QShowEvent) -> None:
+            super().showEvent(event)
+            desktop.press("0")
+            time.sleep(0.2)
+
+        def hideEvent(self, event: QHideEvent) -> None:
+            closed_with.append(QGuiApplication.focusWindow() is self.windowHandle())
+            super().hideEvent(event)
+
+    monkeypatch.setattr("horda.ui.window.ActionMenu", Busy)
+    desktop.press("Alt+t", until=lambda: closed_with)
+    wait_until(lambda: tab_order(window) == ["[Projects]", "shop"])
+    assert closed_with == [True]
+    menu_closed(window)
+    desktop.type("web")
+    wait_until(lambda: searched(window) == "web")
 
 
 def test_alt_t_twice_opens_a_terminal_as_alt_t_and_then_t_does(

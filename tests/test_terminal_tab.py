@@ -613,6 +613,7 @@ def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, deskto
     wait_until(lambda: prompted(window))
     shell = (vm / "shell").read_text().strip()
     enter(desktop, "sleep 600")
+    wait_until(lambda: "sleep" in boxes.tmux_in(vm, "list-panes", "-F", "#{pane_current_command}"))
     close_shown(window)
     wait_until(lambda: "Still running: sleep" in labels(window))
     assert "End the session in web on tower?" in labels(window)
