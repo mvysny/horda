@@ -49,6 +49,6 @@ An entry goes once Horda's Flatpak has the fix and the workaround is gone; what 
 - **Upstream:** Ubuntu's `apparmor`, 5.0.2-0ubuntu1~26.04.1 and 6.0.0~alpha1-0ubuntu4.1 of 26.10: its profile `ssh-keyscan`. How: `R_apparmor_ssh_keyscan`.
 - **Seen:** adding any box by a name fails with "Nothing answers ssh at tower, port 22: getaddrinfo tower: Temporary failure in name resolution"; by its address it works.
 - **Horda meanwhile:** nothing, as the owner decided: the README says to add a box by its address. `getent` could look the name up and give `ssh-keyscan` the address; tried, and it works.
-- **Report:** on Launchpad, against `apparmor`: ask that the profile, or better `abstractions/nameservice-strict`, may read `/run/host/monitor/{resolv.conf,hosts,host.conf}`, where Flatpak has them. With the first two allowed, it works. Launchpad 2191741 is near it: `dig`, by the same abstraction, may not reach systemd-resolved's socket.
-- **State:** not reported yet, 2026-12-26: the text is written, and the owner has the Launchpad account.
+- **Report:** Launchpad 2194257, against `apparmor`: it asks that the profile, or better `abstractions/nameservice-strict`, may read `/run/host/monitor/{resolv.conf,hosts,host.conf}`, where Flatpak has them. With the first two allowed, it works. Launchpad 2191741 is near it: `dig`, by the same abstraction, may not reach systemd-resolved's socket.
+- **State:** reported 2026-12-26, no fix yet.
 - **Once fixed:** the README's paragraph on it goes, once 26.04 and 26.10 have the fix.
