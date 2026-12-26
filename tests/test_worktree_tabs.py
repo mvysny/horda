@@ -13,6 +13,7 @@ from tests.desktop import Desktop, wait_until
 from tests.window import (
     bands,
     button,
+    buttons,
     close,
     focus,
     has_keys,
@@ -234,6 +235,7 @@ def test_d_deletes_the_worktree_with_all_its_tabs_once_confirmed(vm, boxes, open
     assert tab_order(window) == ["Projects", "shop", "fix", "[>_ fix]"]
     ask(window, desktop, "d")
     wait_until(lambda: button(window, "Delete").isEnabled(), 10)
+    assert buttons(window) == ["!Delete!", "Cancel"]
     button(window, "Delete").click()
     wait_until(lambda: tab_order(window) == ["Projects", "[shop]"])
     wait_until(lambda: not (shop / ".claude/worktrees/fix").exists())
@@ -280,6 +282,7 @@ def test_d_leaves_a_locked_worktree_and_closes_the_tabs_of_one_that_is_gone(
     ask(window, desktop, "d")
     wait_until(lambda: "It is locked: an agent's." in labels(window), 10)
     assert not button(window, "Delete").isEnabled()
+    assert buttons(window) == ["Delete", "Cancel"]
     desktop.press("Escape")
     closed(window)
     # Deleted elsewhere, its tabs stay until D, or Close Project.

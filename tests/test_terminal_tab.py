@@ -31,6 +31,7 @@ from tests.desktop import Desktop, wait_until
 from tests.window import (
     bands,
     button,
+    buttons,
     cell_size,
     click,
     close,
@@ -617,6 +618,7 @@ def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, deskto
     close_shown(window)
     wait_until(lambda: "Still running: sleep" in labels(window))
     assert "End the session in web on tower?" in labels(window)
+    assert buttons(window) == ["!End the session!", "Cancel"]
     # Closed before that, it would look as if the window had the keys: see U_qt_popup_focus.
     wait_until(lambda: QGuiApplication.focusWindow() not in (None, window.windowHandle()))
     button(window, "Cancel").click()

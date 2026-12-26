@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from horda.copying import Progress
-from horda.ui.rows import Button, heading, label
+from horda.ui.rows import DESTRUCTIVE, Button, destructive, heading, label
 
 WIDTH = 460
 """How wide a question is."""
@@ -55,7 +55,8 @@ class Card(QFrame):
 class Question(Card):
     """A title, a text, and buttons. The first has the keys, so Enter does it, and Escape does the
     last. With `name`, a line to type one in, which Enter in it hands to the first button; with
-    `tick`, a box to tick. The texts may be a VM's words: plain."""
+    `tick`, a box to tick. `red` names the button that loses something for good. The texts may be a
+    VM's words: plain."""
 
     def __init__(
         self,
@@ -65,6 +66,7 @@ class Question(Card):
         *,
         name: str | None = None,
         tick: str = "",
+        red: str = "",
     ) -> None:
         super().__init__(title, buttons[-1][1])
         self.setFixedWidth(WIDTH)
@@ -86,6 +88,8 @@ class Question(Card):
         self._buttons = []
         for words, act in buttons:
             button = Button(words)
+            if words == red:
+                destructive(button)
             button.clicked.connect(lambda _checked=False, act=act: act())
             line.addWidget(button)
             self._buttons.append(button)
@@ -198,6 +202,9 @@ class Cover(QFrame):
             " #cover_card QPushButton:focus { padding: 5px 17px;"
             " border: 2px solid palette(highlight); }"
             " #cover_card QPushButton:hover { background: palette(midlight); }"
+            f' #cover_card QPushButton[{DESTRUCTIVE}="true"] {{'
+            " background: #c01c28; color: white; }"
+            f' #cover_card QPushButton[{DESTRUCTIVE}="true"]:hover {{ background: #d4303c; }}'
         )
         self.card: Card | None = None
         self._grid = QGridLayout(self)

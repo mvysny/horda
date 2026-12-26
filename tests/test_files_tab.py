@@ -21,6 +21,7 @@ from tests.boxes import Boxes
 from tests.desktop import Desktop, wait_until
 from tests.window import (
     button,
+    buttons,
     click,
     focus,
     has_keys,
@@ -249,6 +250,7 @@ def test_asks_before_it_replaces_a_file_and_enter_skips(
     confirm(window, desktop, "Copy 3 files to this computer?")
     confirm(window, desktop, "a is there already")
     wait_until(lambda: "b is there already" in card(window))
+    assert buttons(window) == ["Skip", "!Replace!", "Stop"]
     question = tab.cover.card
     assert isinstance(question, Question)
     question._tick.click()
@@ -324,6 +326,8 @@ def test_renames_makes_folders_and_deletes(boxes, open_window, desktop, code_ser
     wait_until(lambda: names(tab.left) == ["docs/", "final", "taken"])
     (shop / "docs/in").touch()
     desktop.press("F8")
+    wait_until(lambda: "Delete docs in web on tower?" in card(window))
+    assert buttons(window) == ["!Delete!", "Cancel"]
     confirm(window, desktop, "Delete docs in web on tower?")
     wait_until(lambda: names(tab.left) == ["final", "taken"])
     assert not (shop / "docs").exists()

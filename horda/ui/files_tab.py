@@ -465,7 +465,7 @@ class FilesTab(QWidget):
             pane.unmark()
             self._run("Deleting", "deleted", lambda job: job.delete(side, paths))
 
-        self._ask(title, f"Gone for good. From {pane.where}", "Delete", go)
+        self._ask(title, f"Gone for good. From {pane.where}", "Delete", go, red=True)
 
     def _rename(self) -> None:
         pane, entry = self.active, self.active.current
@@ -521,12 +521,16 @@ class FilesTab(QWidget):
     def _tell(self, title: str, text: str) -> None:
         self._put(Question(title, text, [("Close", self._uncover)]))
 
-    def _ask(self, title: str, text: str, yes: str, act: Callable[[], None]) -> None:
+    def _ask(
+        self, title: str, text: str, yes: str, act: Callable[[], None], *, red: bool = False
+    ) -> None:
         def go() -> None:
             self._uncover()
             act()
 
-        self._put(Question(title, text, [(yes, go), ("Cancel", self._uncover)]))
+        self._put(
+            Question(title, text, [(yes, go), ("Cancel", self._uncover)], red=yes if red else "")
+        )
 
     def _ask_name(self, title: str, name: bytes, yes: str, act: Callable[[bytes], None]) -> None:
         def go() -> None:
@@ -598,6 +602,7 @@ class FilesTab(QWidget):
                 ("Stop", lambda: answer(Choice.STOP)),
             ],
             tick="The same for every other file",
+            red="Replace",
         )
         self._put(card)
 

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QProgressBar,
+    QPushButton,
     QScrollArea,
     QToolButton,
     QWidget,
@@ -156,6 +157,23 @@ def button(window: Window, name: str) -> QAbstractButton:
     """A visible button with this text or tooltip."""
     buttons = (w for w in widgets(window) if isinstance(w, QAbstractButton))
     return next(b for b in buttons if name in b.text() or name in tip(b))
+
+
+def buttons(window: Window) -> list[str]:
+    """Those of the dialog or card that `Cancel` or `Skip` is in, left to right, the red ones in
+    exclamation marks, as they are drawn."""
+    found = [each for each in widgets(window) if isinstance(each, QPushButton)]
+    last = next(each for each in found if each.text() in ("Cancel", "Skip"))
+    beside = [each for each in found if each.parent() is last.parent()]
+    beside.sort(key=lambda each: each.x())
+    return [f"!{each.text()}!" if _is_red(each) else each.text() for each in beside]
+
+
+def _is_red(button: QPushButton) -> bool:
+    image = button.grab().toImage()
+    # Between the edge and the words.
+    colour = image.pixelColor(image.width() // 2, image.height() // 5)
+    return colour.red() > 2 * max(colour.green(), colour.blue())
 
 
 def tip(widget: QWidget) -> str:

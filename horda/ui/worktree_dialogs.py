@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from horda import process, worktrees
-from horda.ui.rows import heading, label
+from horda.ui.rows import destructive, heading, label
 from horda.ui.terminal_tab import TerminalTab
 from horda.way import Way
 from horda.worktrees import Losses, Project, Worktree
@@ -245,6 +245,7 @@ class DeleteWorktree(QDialog):
         leave = "Cancel" if tabs else "Keep"
         cancel = buttons.addButton(leave, QDialogButtonBox.ButtonRole.RejectRole)
         self._button = buttons.addButton("Delete", QDialogButtonBox.ButtonRole.DestructiveRole)
+        destructive(self._button)
         cancel.setDefault(True)
         cancel.clicked.connect(self.reject)
         self._button.clicked.connect(self._confirm)

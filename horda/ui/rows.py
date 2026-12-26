@@ -5,7 +5,7 @@ import html
 import time
 
 from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QFont, QIcon, QKeyEvent, QMouseEvent, QPalette
+from PySide6.QtGui import QColor, QFont, QIcon, QKeyEvent, QMouseEvent, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -66,6 +66,23 @@ def heading(text: str, *, big: bool = False) -> QLabel:
         font.setPointSizeF(font.pointSizeF() * 1.3)
     shown.setFont(font)
     return shown
+
+
+DESTRUCTIVE = "destructive"
+"""The property of a button that `destructive` made red, for a style sheet that draws buttons."""
+
+
+def destructive(button: QPushButton) -> None:
+    """Red, as its press loses something for good, see D_buttons. By its palette, so that the
+    desktop's style still draws it, and one that is disabled stays as grey as any other. A style
+    sheet that sets a button's background goes over that, and needs a rule for `DESTRUCTIVE`."""
+    button.setProperty(DESTRUCTIVE, True)
+    palette = button.palette()
+    for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
+        # Darker than it shall look: Fusion, Qt's own style, draws a button paler than its colour.
+        palette.setColor(group, QPalette.ColorRole.Button, QColor("#8c0f18"))
+        palette.setColor(group, QPalette.ColorRole.ButtonText, Qt.GlobalColor.white)
+    button.setPalette(palette)
 
 
 class Button(QPushButton):

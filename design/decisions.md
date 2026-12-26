@@ -1414,6 +1414,20 @@ closed doesn't come back by opening its project, as it did, but with I.
 A VM that is off starts all the same, and the terminal waits for it (`D_vm_upkeep`). Why not the IDE
 there, which waited already: it would bring back what the choice is to avoid.
 
+## D_buttons — Why does Cancel come last on every desktop, GNOME too, and which buttons are red?
+
+The action comes first and Cancel last, in every dialog and in Files' cards: one order throughout
+Horda, whatever the desktop. It is the one that Qt has on KDE and Windows. Why not each desktop's
+own, which Qt gives to an `AcceptRole`, Cancel first on GNOME: Files' cards aren't dialogs and
+would have to copy it, and the owner wants one order to learn. So an action's button has the
+`ActionRole` or the `DestructiveRole`, which Qt puts before Cancel in GNOME's layout too; never the
+`AcceptRole`.
+
+Red is a button whose press loses something for good: it ends what runs, deletes, or replaces a
+file (`rows.destructive`). Not one that only closes, copies or moves, or red would soon say nothing.
+Its words say what it does all the same, and red changes nothing about what Enter presses. The
+owner's calls, 2026-12-26.
+
 ## D_keys — Why does Horda take Alt with the digits and the arrows, rather than Ctrl+Tab, or Alt+P for Projects?
 
 Horda takes its keys before any tab sees them, so each one is taken from code-server, from the
