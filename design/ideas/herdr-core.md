@@ -23,8 +23,12 @@ What herdr-core and a forwarded port do was tried on 2026-12-26, in throwaway VM
   Code's too, and says to close them first.
 - **Lingering is the manual's to tell, not Horda's:** the page on installing herdr-core has it as a
   step. Horda neither asks for it nor speaks of it yet.
-- **The ports and the phone's key are the manual's too.** No change to the Gateway, and nothing of
-  Horda's sets them up: documentation first, a feature later if the steps prove tedious.
+- **The phone's port is Horda's to open, later** (the owner, after the first tries): in a PR of its own,
+  `design/ideas/phone-access.md`. The manual has the port of the box's own, for whoever wants the phone in
+  without Horda running. No change to the Gateway either way.
+- **Ctrl+^ is the key that detaches, and Horda drops it,** typed or pasted, so nothing ever detaches by a
+  key: herdr-core needs one, and in Horda it is of no use.
+- **The pointer is no hand over a path while text is selected,** the price of `Q_rows`, below.
 - **`hc` 0.1.23 may be downloaded for the tests,** into throwaway VMs and in CI.
 
 ## Why
