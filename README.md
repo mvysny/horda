@@ -175,9 +175,6 @@ flatpak install --user horda.flatpak
 flatpak run io.github.mvysny.Horda
 ```
 
-**There is no release yet.** Until there is, build the file yourself, as
-[DEVELOPING.md](DEVELOPING.md#build-the-flatpak) says.
-
 The install fetches KDE's runtime from Flathub, some 1.1 GB, unless you have it. Horda is then in
 GNOME's app grid as **Horda**, and can be pinned to the dash. If it isn't there, log out and in again
 once.
