@@ -176,17 +176,22 @@ Marked as from the version that brings it, `pyproject.toml`'s. It has:
 
 `docs/index.md` and `docs/vms.md` get a line that links to it.
 
-## Open
+## The open questions, answered on 2026-12-26
 
-- `Q_rows`: can the cells be read with a history, or does the widget get its history only while the
-  user scrolls back?
-- `Q_detach_key`: Ctrl+\ detaches `hc attach` and never reaches the program, where a shell's user means
-  SIGQUIT. `detach_key` in the VM's config changes it; can Horda, for its own attach alone, without
-  touching that config?
-- `Q_test_hc`: `hc` runs as services of the user's systemd (`R_herdr_core`), and CI's Fedora is a
-  container without one, as root. Does its server run without systemd, in a folder of its own, as each
-  stand-in VM's tmux does (`tests/boxes.py`)? If not, its tests belong in the job on a real Ubuntu. And
-  as with tmux, no test may touch an `hc` of the user's own. CI's download is by its hash, never the
-  newest.
-- `Q_mark`: can `hc run` give a terminal `HORDA_TAB` in its environment, and does its list tell which
-  mark a terminal has?
+Tried with the real `hc` 0.1.23 in a VM; how is in `R_herdr_core` and `R_qtermwidget`. Nothing is built yet.
+
+- `Q_rows`: **yes, the cells can be read with a history,** a line at a time through qtermwidget's
+  selection, more surely than today, as a line that wrapped is no question any more. So the paths and
+  the rectangle work, scrolled back too, and the widget keeps its history all the time. One thing is
+  lost: while running text is selected, the pointer is no hand over a path, as reading would let go of
+  the selection. A press outside of it lets go of it anyway, so the Shift+click works.
+  - Before each attach, `CSI H CSI J CSI 3 J` from the VM empties the history, in the same stream as
+    what follows. CAN becomes `ESC \`, and the paint's two `CSI 2 J` become `CSI J`, else each attach
+    leaves two screens of blank lines in the history.
+- `Q_detach_key`: **yes,** by an `XDG_CONFIG_HOME` of that attach's own, a folder that goes with it. Some
+  Ctrl chord always detaches, though: Ctrl+^ is what the fewest programs use, but vim does.
+- `Q_test_hc`: **yes,** an `XDG_RUNTIME_DIR` of its own keeps `hc` from systemd, also as root in CI's
+  container, and each stand-in VM gets a core of its own by three folders.
+- `Q_mark`: **yes,** by `env HORDA_TAB=…` before the program, and by a label, which the whole list has,
+  though `hc ls` doesn't show it.
+- Asking a VM for its list starts a core there, so the listing looks for the core's socket first.
