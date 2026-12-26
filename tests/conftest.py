@@ -3,7 +3,7 @@ import os
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from dataclasses import replace
 from pathlib import Path
 
@@ -45,7 +45,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from horda.ui.projects_tab import SIDE_BY_SIDE  # noqa: E402
 from horda.ui.window import Window  # noqa: E402
-from tests.window import close, has_keys  # noqa: E402
+from tests.window import close, has_keys, seen  # noqa: E402
 
 # Once for all the tests, as Qt allows only one. Without the GPU, which the container has none
 # of; Chromium takes the switch only now, see horda.gpu.
@@ -57,6 +57,22 @@ def pytest_unconfigure() -> None:
     _desktop.stop()
     subprocess.run(["tmux", "kill-server"], capture_output=True)  # the run's, in _RUNS_TMUX
     shutil.rmtree(_RUNS_TMUX, ignore_errors=True)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(
+    item: pytest.Item, call: pytest.CallInfo[None]
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    """A test that fails says what its windows showed then, as a flake in CI is seen only once."""
+    report = yield
+    if report.when == "call" and report.failed:
+        for window in QApplication.topLevelWidgets():
+            if isinstance(window, Window) and window.isVisible():
+                try:
+                    report.sections.append(("The window", seen(window)))
+                except Exception as e:  # the test's own failure is what matters
+                    report.sections.append(("The window", f"couldn't be read: {e!r}"))
+    return report
 
 
 def _users_tmux() -> dict[Path, int | None]:

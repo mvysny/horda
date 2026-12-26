@@ -364,11 +364,11 @@ def test_tmux_passes_on_the_panes_title_but_never_the_host_name(attached, tmux):
 def test_hears_through_tmux_what_the_panes_program_says_it_does(attached, tmux):
     """tmux 3.9 asks the terminal whether it knows OSC 7501, and then passes on what the program
     in the pane says. One before passes on only what it is given wrapped for it, with
-    `allow-passthrough on`. See R_program_status."""
+    `allow-passthrough all`. See R_program_status."""
     if tmux_passes_status():
         enter(tmux, "printf '\\033]7501;%s\\033\\\\' state=working:app=make")
     else:
-        tmux("set", "-g", "allow-passthrough", "on")
+        tmux("set", "-g", "allow-passthrough", "all")
         wrapped = "printf '\\033Ptmux;\\033\\033]7501;%s\\033\\033\\\\\\033\\\\'"
         enter(tmux, f"{wrapped} state=working:app=make")
     wait_until(lambda: attached.status == Status("working", app="make"))

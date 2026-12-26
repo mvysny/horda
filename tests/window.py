@@ -532,6 +532,24 @@ def from_menu(window: Window, desktop: Desktop, key: str) -> None:
     menu_closed(window)
 
 
+def seen(window: Window) -> str:
+    """What the window shows and who has the keyboard, for the report of a test that failed."""
+    web = _web(window)
+    focused = focus()
+    said = {
+        "tabs": tab_order(window),
+        "menu": menu(window),
+        "keys": f"window {has_keys(window)}, Qt's {QGuiApplication.focusWindow()}, "
+        f"active {window.isActiveWindow()}, widget {focused}",
+        "windows": [w for w in QApplication.topLevelWidgets() if w.isVisible()],
+        "page": None if web is None else (web.page().title(), web.page().isLoading()),
+        "toasts": toasts(window),
+        "labels": labels_in(window),
+        "terminal": terminal(window),
+    }
+    return "\n".join(f"{name}: {what}" for name, what in said.items())
+
+
 def new_terminal(window: Window, desktop: Desktop) -> None:
     """Alt+T and then T, as a hand types them; waits until a new tab is shown and the window has
     the keys: until then, the next key would go to the menu, or to the tab before."""
