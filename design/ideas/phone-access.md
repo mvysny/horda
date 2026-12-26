@@ -16,7 +16,7 @@ phone ──Wi-Fi or a VPN──▶ the client machine:PORT ──Horda, the Gat
 - **It listens on one address that the user picks,** such as Tailscale's or the Wi-Fi's, never on all: else
   a laptop opens its VMs' sshds to every network that it joins. What passes is ssh's, but whoever reaches
   the port may try to log in, so the VM's sshd should take keys alone.
-- **Once on, Horda shows** the address and the port, the fingerprint of the VM's host key, asked in the VM,
+- **Once on, Horda shows** the address and the port, the fingerprint of the VM's own key, asked in the VM,
   and that the phone's key goes into the VM's `~/.ssh/authorized_keys` first, which stays the user's to do.
 - **Only while Horda runs and the client machine is awake;** the owner is fine with that. A port of
   the host's own, `R_port_to_vm`, works without either, and stays in the manual for whoever wants

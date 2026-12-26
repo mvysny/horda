@@ -7,7 +7,6 @@ import tempfile
 from pathlib import Path
 
 from gateway.tests.host import Host
-
 from tests.hosts import Hosts
 
 _REAL = "/usr/bin:/usr/sbin"
