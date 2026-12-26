@@ -12,7 +12,8 @@ Each VM needs:
   so a VM installed anew connects once it has the host's key again,
 - [code-server](https://github.com/coder/code-server), running as a service of the user that the
   host logs in as, with [the settings below](#code-servers-settings),
-- `tmux`, which every terminal runs in; from 3.9 on, the tabs show what an agent does,
+- `tmux`, which every terminal runs in; from 3.9 on, the tabs show what an agent does. Or
+  [herdr-core](herdr.md), from Horda 0.2 on, if you want the terminals on your phone,
 - `curl`, which tells code-server to open a file whose path you click in a terminal; most systems
   have it,
 - if you want their tabs, [lazygit](https://github.com/jesseduffield/lazygit) and
