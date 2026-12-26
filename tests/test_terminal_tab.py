@@ -617,6 +617,8 @@ def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, deskto
     close_shown(window)
     wait_until(lambda: "Still running: sleep" in labels(window))
     assert "End the session in web on tower?" in labels(window)
+    # Closed before that, it would look as if the window had the keys: see R_qt_webengine.
+    wait_until(lambda: QGuiApplication.focusWindow() not in (None, window.windowHandle()))
     button(window, "Cancel").click()
     wait_until(lambda: "Still running" not in labels(window))
     assert tab_order(window) == ["Projects", "shop", "[>_ shop]"]
