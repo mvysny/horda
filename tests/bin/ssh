@@ -58,6 +58,9 @@ for vm in "$FAKE_BOXES/$FAKE_BOX"/*/; do
     TMUX_TMPDIR="$(cat "$vm/tmux-dir")"
     export TMUX_TMPDIR
     # Without its folder, tmux would go to /tmp: the user's own server. See tests.boxes.own_tmux.
+    # And herdr-core, in the same folder, whose own runtime folder also keeps it from systemd.
+    unset HC_SOCKET HC_SESSION XDG_STATE_HOME XDG_CONFIG_HOME
+    export XDG_RUNTIME_DIR="$TMUX_TMPDIR"
     [ -d "$TMUX_TMPDIR" ] || { echo "no $TMUX_TMPDIR: its tmux would be the user's own" >&2; exit 255; }
     [ -z "$alone" ] || exit 0
     [ -z "$pass" ] || exec python3 "$fake/pass_on.py" "$pass"

@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Callable
+from typing import Generic, TypeVar
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QFont, QResizeEvent, QWheelEvent
@@ -22,6 +23,8 @@ from PySide6.QtWidgets import (
 
 from horda.first_tab import FirstTab, Kind
 from horda.gpu import Gpu
+from horda.keeper import Kept
+from horda.keeper import Kind as Keeping
 from horda.notices import Notices
 from horda.state import StateError
 from horda.tab_keys import STEPS, TabKeys
@@ -66,6 +69,18 @@ FIRST_TAB_DETAIL = (
     " others. With Terminal or Claude Code, code-server starts only when you ask for it."
 )
 
+KEEPER = "Keep terminals with"
+
+KEEPERS = {Keeping.TMUX: "tmux", Keeping.HERDR: "herdr-core"}
+
+KEEPER_DETAIL = (
+    "What keeps a terminal running in its VM while Horda isn't connected. herdr-core also lets"
+    " Herdr Mobile show the terminals; it has to be installed in each VM first. What the one kept"
+    " runs on after you pick the other, and is back once you pick the first again."
+)
+
+KEEPER_TAKEN = "Close every terminal tab first, those of lazygit and Claude Code too."
+
 NOTICES = "Show a notification when a terminal rings its bell"
 
 NOTICES_DETAIL = (
@@ -89,6 +104,8 @@ GPU_DETAIL = (
 )
 
 
+_Kind = TypeVar("_Kind")
+
 WIDTH = 660
 """How wide the preferences are, at least."""
 
@@ -105,6 +122,8 @@ class Preferences(QDialog):
         tab_keys: TabKeys,
         notices: Notices,
         first_tab: FirstTab,
+        kept: Kept,
+        terminals: bool,
         parent: QWidget,
     ) -> None:
         super().__init__(parent)
@@ -114,7 +133,9 @@ class Preferences(QDialog):
         terminal = TerminalPage(style)
         tabs = QTabWidget()
         tabs.addTab(terminal, "Terminal")
-        general = GeneralPage(gpu, tab_keys, notices, first_tab)
+        general = GeneralPage(gpu, tab_keys, notices, first_tab, kept, terminals)
+        self.terminal_opened = general.keeper.lock
+        """A terminal came meanwhile, as a VM answered: what keeps them can't change any more."""
         # As high as its texts need, which a QTabWidget doesn't ask, and cuts them off.
         scrolled = QScrollArea()
         scrolled.setWidget(general)
@@ -271,7 +292,8 @@ class _Sample(QTermView):
 
 
 class GeneralPage(QWidget):
-    """What a project opens with, see horda.first_tab; which keys go between the tabs, see
+    """What a project opens with, see horda.first_tab; what keeps the terminals, see horda.keeper,
+    which can be changed only while there are none; which keys go between the tabs, see
     horda.tab_keys; whether a bell shows a notification, and a critical one, see horda.notices;
     and whether Qt WebEngine draws the pages with the GPU, see horda.gpu.
 
@@ -287,6 +309,8 @@ class GeneralPage(QWidget):
         tab_keys: TabKeys,
         notices: Notices,
         first_tab: FirstTab,
+        kept: Kept,
+        terminals: bool,
     ) -> None:
         super().__init__()
         page = QVBoxLayout(self)
@@ -295,6 +319,11 @@ class GeneralPage(QWidget):
         lost = "This is gone once Horda ends"
         page.addWidget(heading("Projects"))
         page.addWidget(_FirstTabPicker(first_tab, lost))
+        page.addWidget(heading("Terminals"))
+        self.keeper = _KeeperPicker(kept, lost)
+        if terminals:
+            self.keeper.lock()
+        page.addWidget(self.keeper)
         page.addWidget(heading("Keys"))
         page.addWidget(
             _Switch(CTRL_TAB, CTRL_TAB_DETAIL, tab_keys.ctrl_tab, tab_keys.set_ctrl_tab, lost)
@@ -319,7 +348,7 @@ class _Setting(QWidget):
     def __init__(self, control: QWidget, detail: str, lost: str) -> None:
         super().__init__()
         self._lost = lost
-        said = label(detail, wrap=True)
+        said = self._said = label(detail, wrap=True)
         dim(said)
         # Under a switch's title rather than its box.
         said.setContentsMargins(26 if isinstance(control, QCheckBox) else 0, 0, 0, 0)
@@ -361,23 +390,52 @@ class _Choices(QComboBox):
         event.ignore()
 
 
-class _FirstTabPicker(_Setting):
-    """What a project opens with, one of FIRST_TABS."""
+class _Picker(_Setting, Generic[_Kind]):
+    """One of several, `names`, after what is picked, `title`; `keep_kind` keeps each choice."""
 
-    def __init__(self, first_tab: FirstTab, lost: str) -> None:
+    def __init__(
+        self,
+        title: str,
+        names: dict[_Kind, str],
+        detail: str,
+        picked: _Kind,
+        keep_kind: Callable[[_Kind], None],
+        lost: str,
+    ) -> None:
         kinds = _Choices()
-        for kind, name in FIRST_TABS.items():
+        for kind, name in names.items():
             kinds.addItem(name, kind)
-        kinds.setCurrentText(FIRST_TABS[first_tab.kind])
-        named = label(FIRST_TAB)
+        kinds.setCurrentText(names[picked])
+        named = label(title)
         named.setBuddy(kinds)
-        control = QWidget()
-        line = QHBoxLayout(control)
+        self._control = QWidget()
+        line = QHBoxLayout(self._control)
         line.setContentsMargins(0, 0, 0, 0)
         line.addWidget(named)
         line.addWidget(kinds)
         line.addStretch(1)
-        super().__init__(control, FIRST_TAB_DETAIL, lost)
+        super().__init__(self._control, detail, lost)
         kinds.currentIndexChanged.connect(
-            lambda at: self.keep(lambda: first_tab.set_kind(kinds.itemData(at)))
+            lambda at: self.keep(lambda: keep_kind(kinds.itemData(at)))
         )
+
+
+class _FirstTabPicker(_Picker[Kind]):
+    """What a project opens with, one of FIRST_TABS."""
+
+    def __init__(self, first_tab: FirstTab, lost: str) -> None:
+        super().__init__(
+            FIRST_TAB, FIRST_TABS, FIRST_TAB_DETAIL, first_tab.kind, first_tab.set_kind, lost
+        )
+
+
+class _KeeperPicker(_Picker[Keeping]):
+    """What keeps the terminals, one of KEEPERS."""
+
+    def __init__(self, kept: Kept, lost: str) -> None:
+        super().__init__(KEEPER, KEEPERS, KEEPER_DETAIL, kept.kind, kept.set_kind, lost)
+
+    def lock(self) -> None:
+        """A terminal is open: greyed out, and says so."""
+        self._control.setEnabled(False)
+        self._said.setText(f"{KEEPER_TAKEN} {KEEPER_DETAIL}")

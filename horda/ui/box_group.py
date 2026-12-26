@@ -11,6 +11,7 @@ from horda.boxes import VM, Box, Report
 from horda.colours import Colours
 from horda.folders import Listing
 from horda.gateway import Keys
+from horda.keeper import Kept
 from horda.ui.cpu_meter import CpuMeter
 from horda.ui.rows import Group, MenuButton, dim, label, tooltip
 from horda.ui.vm_row import VMRow
@@ -25,7 +26,7 @@ class BoxGroup(Group):
     is, its VMs, and why there is no report, if there isn't.
 
     `on_folders` is called when a VM's folders changed, or `vms`, `problems` or `looking`;
-    `on_sessions` gets a VM's tmux sessions, `on_terminal` a VM for a terminal and `on_orca` one
+    `on_sessions` gets a VM's sessions, `on_terminal` a VM for a terminal and `on_orca` one
     for its Orca, see VMRow;
     `on_remove` is called when the user wants the box gone.
     """
@@ -35,6 +36,7 @@ class BoxGroup(Group):
         box: Box,
         colours: Colours,
         keys: Keys,
+        kept: Kept,
         on_folders: Callable[[], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM], None],
@@ -45,6 +47,7 @@ class BoxGroup(Group):
         self.box = box
         self._colours = colours
         self._keys = keys
+        self._kept = kept
         self._on_folders = on_folders
         self._on_sessions = on_sessions
         self._on_terminal = on_terminal
@@ -109,6 +112,11 @@ class BoxGroup(Group):
         for row in self._rows.values():
             row.refresh()
 
+    def list_sessions(self) -> None:
+        """Asks the running VMs for their sessions anew."""
+        for row in self._rows.values():
+            row.list_sessions()
+
     def look_for_orca(self, vm: str) -> None:
         """Asks the VM of this id, if it is the box's, whether it has Orca by now."""
         for row in self._rows.values():
@@ -163,6 +171,7 @@ class BoxGroup(Group):
                     vm,
                     self._colours,
                     self._keys,
+                    self._kept,
                     self._on_folders,
                     self._on_sessions,
                     self._on_terminal,

@@ -39,9 +39,11 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
 from horda import links, themes
+from horda.herdr import DETACH_KEY
 from horda.links import Link
 from horda.terminal import (
     ModeReader,
+    PaintFilter,
     Program,
     Status,
     StatusReader,
@@ -92,6 +94,10 @@ def fitted(font: QFont, cell_width: int, pixel_ratio: float) -> QFont:
         fits.setFamilies([blocks, *font.families()])
     return fits
 
+
+WHEEL_LINES = 5
+"""How far a click of the wheel scrolls the terminal's own history: as far as tmux's, see
+R_tmux_scrolling."""
 
 RESET = (
     b"\x1b[0m\x1b7\x1b[r\x1b8\x1b[?25h\x1b[?1l\x1b>"
@@ -153,7 +159,14 @@ class QTermView(QWidget):
     instead, which Ctrl+Shift+C copies, and Ctrl+Shift+V pastes: Horda pastes, not qtermwidget, and
     nothing dropped is typed (D_qtermwidget). A drag with Ctrl as well as Shift selects a
     rectangle, qtermwidget's, whose text is Horda's, see `_rectangle_text` (D_rectangle_copy).
-    There is no scrollback of its own: tmux keeps what scrolled off, see D_terminal_tmux.
+    With no `history`, there is no scrollback of its own: tmux keeps what scrolled off, see
+    D_terminal_tmux.
+
+    With one, of so many lines, the program is herdr-core, which passes on what the program in the
+    terminal prints, and which leaves all else to the terminal, see D_herdr_core. The wheel, unless
+    the program takes the mouse, and Shift with the page keys scroll back, unless it draws on a
+    screen of its own; the mouse selects without Shift; and the key that would detach it is never
+    sent, typed or pasted.
 
     A click with Shift on a web address that the screen shows gives it to `followed`. One on a link
     that a program set behind its text, OSC 8, with no key held, spells its address out in a
@@ -179,12 +192,14 @@ class QTermView(QWidget):
     outdated = Signal()
     """tmux passes on nothing of what that program says, see StatusReader."""
 
-    def __init__(self) -> None:
+    def __init__(self, history: int = 0) -> None:
         super().__init__()
+        self._scrolls = history > 0
+        """Whether the terminal keeps what scrolled off, rather than tmux."""
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._native = QTermWidget()
         native = self._native
-        native.set_history_size(0)  # tmux keeps what scrolled off, see D_terminal_tmux
+        native.set_history_size(history)
         if not native.knows_hot_spots:
             native.turn_off_links_of_programs()  # it couldn't tell one from an address
         native.set_size_hint(False)
@@ -209,6 +224,7 @@ class QTermView(QWidget):
         self._at_line_start = True
         self._titles = TitleReader()
         self._window_ops = WindowOpsFilter()
+        self._paints = PaintFilter()
         self._modes = ModeReader()
         self._title = ""
         self._stopped = False
@@ -243,7 +259,8 @@ class QTermView(QWidget):
         self._program = Program(columns, lines, self._printed, self._exited, dropped)
         reported, outdated = (
             self._unless_stopped(self.reported),
-            self._unless_stopped(self.outdated),
+            # herdr-core passes it on without asking.
+            (lambda: None) if self._scrolls else self._unless_stopped(self.outdated),
         )
         self._statuses = StatusReader(self._program.write, reported, outdated)
         # Also without `stop`: nothing writes into the pty that Qt closed with the widget.
@@ -314,8 +331,12 @@ class QTermView(QWidget):
         self._native.select_all()
 
     def text(self) -> str:
-        """What the screen shows, a line each, without the spaces at their ends."""
-        lines = [line.rstrip() for line in self._native.text().splitlines()]
+        """What the terminal shows, a line each, without the spaces at their ends."""
+        rows = self._native.rows(self._rectangle) if self._scrolls else None
+        if rows is not None:
+            lines = ["".join(row).rstrip() for row in rows]
+        else:  # with a history, only while text is selected, and then that comes before the screen
+            lines = [line.rstrip() for line in self._native.text().splitlines()]
         return "\n".join(lines).rstrip("\n")
 
     def start(self, argv: list[str]) -> None:
@@ -434,26 +455,37 @@ class QTermView(QWidget):
             if held == CTRL | SHIFT and event.key() == Qt.Key.Key_V:
                 self.paste()
                 return True
-            own = own_key(event, self._program.extended_keys)
+            if self._scrolls and held == SHIFT and not self._modes.own_screen:
+                pages = {Qt.Key.Key_PageUp: 1, Qt.Key.Key_PageDown: -1}.get(Qt.Key(event.key()), 0)
+                if pages:
+                    self._native.scroll(pages * self._native.screen_size()[1])
+                    return True
+            # herdr-core reads no key itself; a program in it that asks for tmux's version may.
+            own = own_key(event, self._program.extended_keys and not self._scrolls)
             if own is not None:
                 self._native.send(own.decode())
                 return True
         elif kind == QEvent.Type.Wheel and isinstance(event, QWheelEvent):
             if self._mouse_to_program(event):
                 self._wheel(event)
+            elif self._scrolls and not self._modes.own_screen:
+                self._native.scroll(self._clicks(event) * WHEEL_LINES)
             return True
         elif isinstance(event, QMouseEvent) and event.button() == Qt.MouseButton.LeftButton:
             if kind == QEvent.Type.MouseButtonPress:
                 held = event.modifiers()
                 at = event.position().toPoint()
                 self._pressed = (held, at, self._native.hot_spot_at(at.x(), at.y()))
+                if self._scrolls and not self._modes.mouse:
+                    self._let_go(at)
                 self._activated = None
                 self._path = self._path_at(at) if held & SHIFT else None
                 if not self._mouse_to_program(event):
                     self._rectangle = False  # qtermwidget lets go of what was selected
                     self._dragging_rectangle = bool(held & CTRL)
-                    if held & CTRL:
-                        event.setModifiers(held | ALT)
+                    if not self._modes.mouse:
+                        held &= ~SHIFT  # which would go on from what was selected before
+                    event.setModifiers(held | ALT if held & CTRL else held)
             elif kind == QEvent.Type.MouseButtonRelease:
                 rectangle, self._dragging_rectangle = self._dragging_rectangle, False
                 self._released(event)
@@ -528,8 +560,8 @@ class QTermView(QWidget):
             self._display.setCursor(shape)
 
     def _wheel(self, event: QWheelEvent) -> None:
-        """To the program, as whole clicks of the wheel, see WheelClicks."""
-        clicks = self._wheel_clicks(event, QFontMetricsF(self._scaled()).height())
+        """To the program, as whole clicks of the wheel."""
+        clicks = self._clicks(event)
         for _ in range(abs(clicks)):
             click = QWheelEvent(
                 event.position(),
@@ -546,6 +578,10 @@ class QTermView(QWidget):
                 QGuiApplication.sendEvent(self._display, click)
             finally:
                 self._passing = False
+
+    def _clicks(self, event: QWheelEvent) -> int:
+        """See WheelClicks."""
+        return self._wheel_clicks(event, QFontMetricsF(self._scaled()).height())
 
     def _scaled(self) -> QFont:
         font = QFont(self._font)
@@ -591,6 +627,8 @@ class QTermView(QWidget):
         if self._stopped or self._native.gone:
             return
         passed = self._window_ops(data)
+        if self._scrolls:
+            passed = self._paints(passed)
         if not passed:
             return
         self._modes(passed)
@@ -624,6 +662,8 @@ class QTermView(QWidget):
             return
         try:
             while data := os.read(self._fd, 65536):
+                if self._scrolls:
+                    data = data.replace(DETACH_KEY, b"")
                 self._program.write(data)
         except BlockingIOError:
             pass
@@ -724,11 +764,13 @@ class QTermView(QWidget):
         or where qtermwidget doesn't say for sure what its cells show, see QTermWidget.rows: there
         qtermwidget's copy is what there is."""
         corners = self._native.selected()
-        rows = self._native.rows()
-        if corners is None or rows is None:
+        if corners is None:
             return None
         (top, left), (bottom, right) = corners
-        return rectangle_text(row[left : right + 1] for row in rows[top : bottom + 1])
+        rows = self._native.cells(top, bottom, rectangle=True)
+        if rows is None:
+            return None
+        return rectangle_text(row[left : right + 1] for row in rows)
 
     def _path_at(self, at: QPoint) -> Link | None:
         """The path of a file that the screen shows at this point of qtermwidget's display, where
@@ -738,15 +780,31 @@ class QTermView(QWidget):
             return None
         column = int((at.x() - MARGIN) // self.cell_width)
         line = (at.y() - MARGIN) // self.cell_height
-        rows = self._native.rows()
+        rows = self._native.rows(self._rectangle)
         if rows is None or not (0 <= line < len(rows) and 0 <= column < len(rows[line])):
             return None
         return links.path_at(lambda y: rows[y], len(rows), column, line)
 
+    def _let_go(self, at: QPoint) -> None:
+        """Lets go of what is selected, unless this point of qtermwidget's display is in it: a press
+        there does so in any case, but only later, and until then the terminal can't say what it
+        shows, see QTermWidget.cells."""
+        selected = self._native.selected()
+        if selected is None:
+            return
+        (top, left), (bottom, right) = selected
+        line = (at.y() - MARGIN) // self.cell_height + self._native.top
+        column = int((at.x() - MARGIN) // self.cell_width)
+        inside = (top, left) <= (line, column) <= (bottom, right)
+        if self._rectangle:
+            inside = top <= line <= bottom and left <= column <= right
+        if not inside:
+            self._native.let_go()
+
     def _shown(self, spot: HotSpot) -> str | None:
         """The text of the hot spot's cells, without the spaces around it; None where qtermwidget
         doesn't say for sure what its cells show, see QTermWidget.rows."""
-        rows = self._native.rows()
+        rows = self._native.rows(self._rectangle)
         if rows is None or spot.end_line >= len(rows):
             return None
         text = ""

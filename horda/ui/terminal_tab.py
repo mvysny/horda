@@ -1,4 +1,4 @@
-"""A tmux session in a VM, in a terminal."""
+"""A session in a VM, tmux's or herdr-core's, in a terminal."""
 
 import logging
 import os
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 from horda import links, opening, process, shell, ssh, wake
 from horda.apps import Apps, browse
 from horda.boxes import VM, State
+from horda.keeper import Keeper
 from horda.terminal import Status
 from horda.themes import Theme
 from horda.ui.ask_to_end import ask_to_end
@@ -73,6 +74,8 @@ class TerminalTab(QWidget):
     new session keeps `group`, the folder of the group of tabs it opens in, see shell.create. It
     goes there by `way`, and the tab holds the VM's `apps` while it is open.
 
+    The session is tmux's, or a terminal of herdr-core's, as `keeper` has it, see horda.keeper.
+
     What is typed before the first connection's ssh runs waits for it in the terminal's pty.
 
     In a VM that is off, the tab starts the VM, and says that it boots until it answers, as a
@@ -116,6 +119,7 @@ class TerminalTab(QWidget):
         program: shell.Program | None = None,
         *,
         group: str = "",
+        keeper: Keeper = shell,
     ) -> None:
         super().__init__()
         self.vm = vm
@@ -123,6 +127,8 @@ class TerminalTab(QWidget):
         self._booting = False
         """The tab started the VM, which hasn't answered since."""
         self._group = group
+        self.keeper = keeper
+        """What keeps the session, whose commands know its target, `session`."""
         self._way = way
         self._apps = apps
         self.folder = folder
@@ -135,7 +141,7 @@ class TerminalTab(QWidget):
         if listed is not None:
             self._session = listed.target
         else:
-            self._session = shell.own(self.mark or "", self.program)
+            self._session = keeper.own(self.mark or "", self.program)
         self._created = listed is not None
         self._follow = follow
         self._since = 0.0
@@ -156,7 +162,7 @@ class TerminalTab(QWidget):
         """The tab or the window was closed."""
 
         self._banner = Banner()
-        self._terminal = QTermView()
+        self._terminal = QTermView(keeper.HISTORY)
         self._terminal.exited.connect(self._ended)
         self._terminal.rang.connect(self.rang)
         self._terminal.titled.connect(self.titled)
@@ -232,7 +238,7 @@ class TerminalTab(QWidget):
 
     @property
     def session(self) -> str:
-        """The target of its tmux session, as `shell.end` takes it."""
+        """The target of its session, as `end` of its `keeper` takes it."""
         return self._session
 
     def shows(self, session: shell.Session) -> bool:
@@ -302,7 +308,7 @@ class TerminalTab(QWidget):
             self._over = True
             done(True)
 
-        ending = shell.end(self._session, whatever_runs)
+        ending = self.keeper.end(self._session, whatever_runs)
         self._way.ask_sh(ending, answered, fine=(0, shell.RUNNING))
 
     def _open_link(self, address: str) -> None:
@@ -327,7 +333,7 @@ class TerminalTab(QWidget):
         vm = self.vm.label
         files = opening.readings(texts)
         folders = [self._group, self.folder] if self._group else [self.folder]
-        command = opening.find_command(files, folders, shell.pane_folder(self._session))
+        command = opening.find_command(files, folders, self.keeper.pane_folder(self._session))
 
         def answered(answer: process.Answer) -> None:
             if self._closed:
@@ -450,7 +456,9 @@ class TerminalTab(QWidget):
     def _create(self) -> None:
         attempt = self._attempt
         assert self.mark is not None
-        command = shell.create(self.folder, self._follow, self.mark, self.program, self._group)
+        command = self.keeper.create(
+            self.folder, self._follow, self.mark, self.program, self._group
+        )
 
         def answered(answer: process.Answer) -> None:
             if attempt != self._attempt:
@@ -461,7 +469,9 @@ class TerminalTab(QWidget):
                 return
             self._booting = False
             if answer.status == shell.NO_TMUX:
-                self._say(f"{self.vm.label} has no tmux, which Horda's terminals need.")
+                self._say(
+                    f"{self.vm.label} has no {self.keeper.NAME}, which Horda's terminals need."
+                )
             elif answer.status == shell.NO_PROGRAM and self.program is not None:
                 word = self.program.value
                 said = f"{self.vm.label} has no {word} where its login shell looks."
@@ -481,7 +491,7 @@ class TerminalTab(QWidget):
         if not self._terminal.at_line_start:
             self._terminal.feed(b"\r\n")
         try:
-            self._terminal.start(self._way.login(shell.attach(self._session)))
+            self._terminal.start(self._way.login(self.keeper.attach(self._session)))
         except OSError as e:
             self._say(f"ssh doesn't start: {e}")
             return
@@ -505,7 +515,11 @@ class TerminalTab(QWidget):
             self._over = True
             self._say(f"The session in {label} is gone, as after a restart of {label}.", None)
         elif code == shell.TMUX_FAILED:
-            self._say(f"tmux in {label} couldn't attach to the session, see above.")
+            self._say(f"{self.keeper.NAME} in {label} couldn't attach to the session, see above.")
+        elif code == shell.FAILED:
+            self._over = True
+            named = PROGRAM_NAMES[self.program] if self.program is not None else "The program"
+            self._say(f"{named} in {label} failed, see above.", None)
         else:
             if time.monotonic() - self._since > STEADY_SECONDS:
                 self._failures = 0

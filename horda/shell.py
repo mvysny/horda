@@ -1,6 +1,8 @@
 """The tmux session that a terminal shows: where its shell starts in the VM, or lazygit or Claude
 Code in its place, how the terminal attaches to it again, how the next terminal finds where its
-shell went, and how it ends. And the sessions that a VM has, each a terminal's."""
+shell went, and how it ends. And the sessions that a VM has, each a terminal's. horda.herdr does the
+same with herdr-core, and has the exit statuses and what else isn't tmux's from here; horda.keeper
+picks one of the two."""
 
 import base64
 import binascii
@@ -11,12 +13,18 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
+NAME = "tmux"
+"""What the user knows it by."""
+
+HISTORY = 0
+"""How many lines that scrolled off the terminal keeps itself: none, as tmux keeps them."""
+
 MARK = "HORDA_TAB"
 """The variable in the environment of a session's shell, and of all that it starts, that says which
 terminal it belongs to."""
 
 NO_TMUX = 5
-"""`create`'s exit status when the VM has no tmux."""
+"""`create`'s exit status when the VM has no tmux, or no herdr-core."""
 NO_PROGRAM = 7
 """`create`'s exit status when the VM's login shell finds no such Program."""
 
@@ -25,8 +33,11 @@ DETACHED = 3
 GONE = 4
 """`attach`'s exit status when there is no such session, as after a restart of the VM."""
 TMUX_FAILED = 6
-"""`attach`'s exit status when tmux couldn't attach, or refused the keys; it said why in the
-terminal."""
+"""`attach`'s exit status when tmux couldn't attach, or refused the keys, or when herdr-core
+couldn't attach; it said why in the terminal."""
+FAILED = 8
+"""`attach`'s exit status when the Program that the session was made for failed, with herdr-core
+alone: tmux keeps such a session, and what the program said, in sight itself."""
 
 RUNNING = 3
 """`end`'s exit status when something still runs in the session, which goes on; it printed what."""
@@ -120,17 +131,26 @@ def parse_sessions(output: str) -> list[Session]:
         name, colon, path = rest.partition(":")
         if not (_ID.fullmatch(session_id) and created.isdigit() and colon):
             continue
-        if path == home:
-            path = ""
-        elif path.startswith(f"{home}/"):
-            path = path[len(home) + 1 :]
-        sessions.append(Session(session_id, int(created), name, path, _group(group)))
+        folder = below_home(path, home)
+        sessions.append(Session(session_id, int(created), name, folder, read_group(group)))
     return sorted(sessions, key=lambda session: (session.created, int(session.target[1:])))
 
 
-def _group(said: str) -> str | None:
-    """The folder that `create` kept as the session's group, `g` and base64; None if there is none,
-    or what is there isn't that."""
+def below_home(path: str, home: str) -> str:
+    """A path from the root as Session.folder has it; `home` without a `/` at its end."""
+    if path == home:
+        return ""
+    return path.removeprefix(f"{home}/")
+
+
+def kept_group(group: str) -> str:
+    """The folder of a session's group as `create` keeps it: `g` and base64."""
+    return f"g{base64.b64encode(os.fsencode(group)).decode()}"
+
+
+def read_group(said: str) -> str | None:
+    """The folder that `create` kept as the session's group, see `kept_group`; None if there is
+    none, or what is there isn't that."""
     if not said.startswith("g"):
         return None
     try:
@@ -146,14 +166,15 @@ def new_mark() -> str:
 
 def own(mark: str, program: Program | None = None) -> str:
     """The target of the session that `create` made for this mark: by its whole name."""
-    return f"={_name(mark, program)}"
+    return f"={session_name(mark, program)}"
 
 
-def _name(mark: str, program: Program | None) -> str:
+def session_name(mark: str, program: Program | None) -> str:
+    """What `create` names the session, which Session.mark and Session.program read."""
     return f"horda-{program.tag}-{mark}" if program else f"horda-{mark}"
 
 
-def _into(folder: str, follow: str | None) -> list[str]:
+def into(folder: str, follow: str | None) -> list[str]:
     """The steps of a `sh` command that go to `folder`, or to where the shell marked `follow` is if
     it still runs; see `create`."""
     assert follow is None or re.fullmatch("[0-9a-f]+", follow)
@@ -176,10 +197,16 @@ def whereabouts(folder: str, follow: str | None) -> str:
     steps = [
         'cd "$HOME"',
         'home="$(pwd -P)"',
-        *_into(folder, follow),
+        *into(folder, follow),
         'find "$home" "$(pwd -P)" -maxdepth 0 -print0',
     ]
     return "; ".join(steps)
+
+
+def needs(program: Program) -> str:
+    """The step of a `sh` command that ends it with NO_PROGRAM unless the login shell finds this."""
+    found = f'"$SHELL" -l -c "command -v {program.value}" >/dev/null 2>&1'
+    return f"{found} || exit {NO_PROGRAM}"
 
 
 def create(
@@ -208,19 +235,17 @@ def create(
     assert re.fullmatch("[0-9a-f]+", mark)
     steps = [f"command -v tmux >/dev/null || exit {NO_TMUX}"]
     if program:
-        found = f'"$SHELL" -l -c "command -v {program.value}" >/dev/null 2>&1'
-        steps.append(f"{found} || exit {NO_PROGRAM}")
-    steps += _into(folder, follow)
-    name = _name(mark, program)
+        steps.append(needs(program))
+    steps += into(folder, follow)
+    name = session_name(mark, program)
     new = f'exec tmux new-session -d -s {name} -c "$PWD" -e {MARK}={mark}'
     if program:
         # Several words, which tmux runs as they are, rather than one, which it gives to `$SHELL -c`
         # (R_tmux). The empty line keeps what a failed program said in sight, see R_tmux.
         run = f'"$SHELL" -l -c "echo; exec {program.value}"'
         new += f' {run} ";" set -t ={name}: remain-on-exit failed'
-    kept = base64.b64encode(os.fsencode(group)).decode()
     # A pane of the session as the target, whose session takes the option: see R_tmux.
-    new += f' ";" set -t ={name}: {GROUP} g{kept}'
+    new += f' ";" set -t ={name}: {GROUP} {kept_group(group)}'
     steps.append(new)
     return "; ".join(steps)
 

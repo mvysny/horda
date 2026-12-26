@@ -37,6 +37,7 @@ from horda.first_tab import FirstTab, Kind
 from horda.folders import Folder
 from horda.gateway import Keys
 from horda.gpu import Gpu
+from horda.keeper import Kept
 from horda.notices import Notices
 from horda.opening import File
 from horda.orca import Pairing, Where
@@ -131,6 +132,8 @@ class Window(QWidget):
         self._apps: dict[str, Apps] = {}
         """The connection that each VM's terminals share, by the VM's id."""
         self._menu: ActionMenu | None = None
+        self._preferences: Preferences | None = None
+        """Those opened last, open or not."""
         self._chosen: tuple[VM, str] | None = None
         """Projects' row that had the focus as the menu opened, which its actions are about: Qt may
         not have given the focus back to the row yet as one runs."""
@@ -180,10 +183,12 @@ class Window(QWidget):
             self._first_tab = FirstTab(state_path)
             app_id = QGuiApplication.desktopFileName()
             self._notices = Notices(state_path, app_id, self._say_unnoticed)
+            self._kept = Kept(state_path, self._keeper_changed)
             self._projects = ProjectsTab(
                 state_path,
                 self._colours,
                 self._ssh_keys,
+                self._kept,
                 self._open_project,
                 self._found,
                 self._open_terminal_in,
@@ -615,7 +620,9 @@ class Window(QWidget):
         here, and a toast says why."""
         way, apps = self._way(vm), self._apps_of(vm)
         try:
-            return TerminalTab(vm, folder, way, apps, follow, listed, program, group=group)
+            return TerminalTab(
+                vm, folder, way, apps, follow, listed, program, group=group, keeper=self._kept.by
+            )
         except RuntimeError as e:
             self._toasts.say(f"No terminal in {vm.label}: {e}", 0)
             return None
@@ -779,7 +786,8 @@ class Window(QWidget):
                 said = f"Deleted {name}. Its branch {branch} stays, as git finds it isn't merged"
                 self._toasts.say(said)
 
-        self._way(vm).ask_sh(worktrees.remove_command(worktree, sessions, force), deleted)
+        removing = worktrees.remove_command(worktree, sessions, force, self._kept.by)
+        self._way(vm).ask_sh(removing, deleted)
 
     def _open_code(self) -> None:
         """From a terminal or the files, shows its group's code-server, as after its tab was closed,
@@ -880,15 +888,22 @@ class Window(QWidget):
         self._menu = None
 
     def _show_preferences(self) -> None:
-        shown = Preferences(
+        self._preferences = Preferences(
             self._style,
             self._gpu,
             self._tab_keys,
             self._notices,
             self._first_tab,
+            self._kept,
+            any(isinstance(page.widget, TerminalTab) for page in self._tabs.pages()),
             self,
         )
-        shown.open()
+        self._preferences.open()
+
+    def _keeper_changed(self) -> None:
+        """Another program keeps the terminals from now on: those that it has in each VM get their
+        tabs. None is open, see Preferences."""
+        self._projects.list_sessions()
 
     def _found(self, vm: VM, sessions: list[Session], problem: str | None) -> None:
         """A tab for each session that has none yet, in the background, the oldest first: in the
@@ -977,6 +992,8 @@ class Window(QWidget):
             terminal.titled.connect(titled)
         self._tabs.add(page, after)
         self._paint(vm)
+        if self._preferences is not None and shiboken6.isValid(self._preferences):
+            self._preferences.terminal_opened()
         return page
 
     def _session_ended(self, page: Page) -> None:
