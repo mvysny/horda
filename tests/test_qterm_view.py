@@ -354,6 +354,26 @@ def test_the_cells_are_told_for_sure_also_scrolled_back_and_nothing_stays_select
     assert rows is not None and all(len(row) == view.screen_size[0] for row in rows)
 
 
+def test_looks_for_no_line_that_went_with_the_history(run):
+    """The display hasn't heard yet that the program emptied it, as at each attach to herdr-core:
+    qtermwidget would crash."""
+    view = run("seq 1 300; read go; sleep 60", HISTORY)
+    wait_until(lambda: view.text().endswith("\n300"))
+    native = view._native
+    top = native.top
+    assert top > 100
+    view.feed(b"\x1b[H\x1b[J\x1b[3J")
+    looked = []
+
+    def emptied() -> bool:
+        looked.append((native.top, native.rows()))
+        return native.top == 0
+
+    wait_until(emptied)
+    assert native.cells(top, top + 5) is None
+    assert native.cells(-1, 2) is None
+
+
 def test_a_path_is_found_scrolled_back_and_what_is_selected_stays_until_a_press_elsewhere(run):
     view = run(f"seq 1 100; {FAR} seq 1 40; sleep 60", HISTORY)
     wait_until(lambda: view.text().endswith("\n40"))
@@ -388,7 +408,7 @@ def test_a_rectangle_is_copied_scrolled_back_and_stays_selected_while_paths_are_
     wait_until(lambda: view.text().endswith("\n60"))
     view._native.scroll(55)
     at = line_of(view, "  one   |")
-    drag(view, (1, at), (7, at + 3), CTRL)
+    drag(view, (1, at), (6, at + 3), CTRL)
     assert copied(view) == "one\n  two\n\nthree"
     path = QPoint(9 * int(view.cell_width), (at - 6) * view.cell_height + 5)
     view._path_at(path)

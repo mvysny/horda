@@ -151,9 +151,13 @@ class RealSsh:
         if host not in self._sshds:
             self.host(host)
         key_name = f"{vm.name}.{host}"
-        # The VM's own tmux, also where the VM is this computer, with its owner's tmux.
+        # The VM's own tmux and herdr-core, also where the VM is this computer, with its owner's.
         tmux = own_tmux(Path((vm / "tmux-dir").read_text()))["TMUX_TMPDIR"]
-        environment = {"HOME": home or str(vm / "home"), "TMUX_TMPDIR": tmux}
+        environment = {
+            "HOME": home or str(vm / "home"),
+            "TMUX_TMPDIR": tmux,
+            "XDG_RUNTIME_DIR": tmux,
+        }
         self._listen(key_name, vm.name, environment, lets_in, greeting)
         (vm / "address").write_text(_THIS_COMPUTER)
         uuid = (vm / "uuid").read_text().strip()

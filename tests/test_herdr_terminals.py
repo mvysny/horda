@@ -65,6 +65,14 @@ def records(hosts: Hosts, vm: Path, *more: str) -> list[dict[str, object]]:
     return [json.loads(hosts.herdr_in(vm, "get", each["address"], "--json")) for each in listed]
 
 
+def in_front(hosts: Hosts, vm: Path) -> str:
+    """The program in front in the VM's only terminal; empty while herdr-core, which looks twice a
+    second, hasn't seen it yet."""
+    [record] = records(hosts, vm)
+    front = record.get("foreground")
+    return str(front["name"]) if isinstance(front, dict) else ""
+
+
 @pytest.fixture
 def shell(hosts, open_window, desktop, code_server, on_herdr) -> tuple[Path, Window]:
     """A terminal in the folder `work/shop` of the VM web, prompting."""
@@ -102,7 +110,7 @@ def test_closing_the_tab_asks_first_if_something_runs_and_ends_the_shell(hosts, 
     vm, window = shell
     pid = (vm / "shell").read_text().strip()
     enter(desktop, "sleep 600")
-    wait_until(lambda: records(hosts, vm)[0]["foreground"]["name"] == "sleep")
+    wait_until(lambda: in_front(hosts, vm) == "sleep")
     close_shown(window)
     wait_until(lambda: "Still running: sleep" in labels(window))
     button(window, "End the session").click()
@@ -270,7 +278,7 @@ def test_a_worktree_goes_with_its_terminals_after_saying_what_runs_there(
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     enter(desktop, "sleep 600")
-    wait_until(lambda: records(hosts, vm)[0]["foreground"]["name"] == "sleep")
+    wait_until(lambda: in_front(hosts, vm) == "sleep")
     worktree_tabs.ask(window, desktop, "d")
     wait_until(lambda: "Still running: sleep" in labels(window))
     button(window, "Delete").click()

@@ -394,7 +394,8 @@ class QTermWidget:
 
     def cells(self, first: int, last: int, rectangle: bool = False) -> list[list[str]] | None:
         """The cells of these lines, counted from the history's first. None where that can't be told
-        for sure.
+        for sure, and for lines that aren't there: as a program empties the history, `top` says for
+        a moment where the display was, and qtermwidget crashes when asked for such a line.
 
         Where nothing is kept in the history, from the text of the screen, see `screen_rows`. With a
         history, that can't tell its lines apart; there each line is selected, read, and what was
@@ -402,9 +403,10 @@ class QTermWidget:
         `rectangle`, if that is what is selected, but no selection of running text: then None."""
         width = _width()
         columns, lines = self.screen_size()
-        if width is None or not lines:
+        history = self._call("history_lines") or 0
+        if width is None or not 0 <= first <= last < history + lines:
             return None
-        if not self._call("history_lines"):
+        if not history:
             rows = screen_rows(self.text(), columns, lines, width)
             return None if rows is None else rows[first : last + 1]
         selected = self.selected() if self._text_selected() else None

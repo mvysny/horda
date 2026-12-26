@@ -169,6 +169,7 @@ those of Horda's tabs.
   [herdr-app#886](https://github.com/herdrdev/herdr-app/issues/886).
 - Herdr Mobile is closed source, so give its key to nothing but VMs. For the iPhone, Hirte is another
   client, open source and small.
+- While the VM is off, the phone waits in vain rather than being told so.
 
 ### If you lose the phone
 

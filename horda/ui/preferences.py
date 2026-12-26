@@ -75,8 +75,8 @@ KEEPERS = {Keeping.TMUX: "tmux", Keeping.HERDR: "herdr-core"}
 
 KEEPER_DETAIL = (
     "What keeps a terminal running in its VM while Horda isn't connected. herdr-core also lets"
-    " Herdr Mobile show the terminals; it has to be installed in each VM first. What the one kept"
-    " runs on after you pick the other, and is back once you pick the first again."
+    " Herdr Mobile show the terminals; it has to be installed in each VM first. After a switch, the"
+    " terminals from before run on unseen until you switch back."
 )
 
 KEEPER_TAKEN = "Close every terminal tab first, those of lazygit and Claude Code too."
