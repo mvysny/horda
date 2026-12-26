@@ -951,7 +951,7 @@ downloads, links as in `D_links`, but an app at the VM's `localhost` opens as fr
 Ctrl+T and Ctrl+W, which Orca uses, and would get the link as an argument of `xdg-open`, which the
 other users of this computer can read. The owner's call, 2026-12-25.
 
-**Why the user installs it,** with the README's commands in a terminal of the VM: it keeps them in
+**Why the user installs it,** with the manual's commands in a terminal of the VM: it keeps them in
 charge, as with code-server and tmux, and Horda would have to guess the package manager and pass on
 sudo's question (`D_vm_upkeep`). The owner's call, 2026-12-25. Those commands set `--bind 127.0.0.1`,
 as Orca listens to every machine otherwise; one that does gets the toast of `D_exposed_code_server`.
@@ -1110,7 +1110,7 @@ itself: the owner reaches the box with plain ssh.
 An agent works in its terminal for minutes and then waits for the user, for a permission or the
 next prompt, while the user is in another tab or another app. A program in the session that rings
 the bell puts a bell on its tab, after the title. Claude Code rings one when it waits only if told
-to, with `preferredNotifChannel` set to `terminal_bell` in the VM, which the README says
+to, with `preferredNotifChannel` set to `terminal_bell` in the VM, which the manual says
 (`R_claude_code_bell`).
 
 A bell only tells, as a title does, so it may reach the window (`D_terminal_escapes`). Claude

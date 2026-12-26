@@ -1,0 +1,158 @@
+---
+title: Using Horda
+nav_order: 5
+---
+
+# Using Horda
+
+## Projects and Boxes
+
+Projects and Boxes are the two parts of the first tab, side by side; in a window narrower than about
+1100 pixels, Boxes is below Projects. Projects has the search, and the matches show there; Boxes has
+the boxes and their VMs.
+
+### Find a folder
+
+Type to find a folder in any running VM. It matches the way fzf's Alt+C does: `wshop` finds
+`work/shop`, also through a link to a folder. The recent folders that match come first, under
+Recent, those in a running VM before those in one that is off. The other matches follow, projects
+first: folders with `.git` or a build tool's file, such as `pom.xml`, `build.gradle` or
+`pyproject.toml`. The folders inside a project are left out, and so are hidden folders,
+`node_modules` and `~/snap`, where Ubuntu's snaps keep their data. Click a match to open it, or use
+the [keys](keys.md).
+
+### Recent folders
+
+Recent has the last 20 folders you opened, under the search, newest first. A folder in a VM that is
+off opens all the same: its tab starts the VM, says that it boots, and shows code-server, or the
+terminal, once the VM answers. A folder that is gone, or whose VM or box is, is left out. Its `×`,
+or Delete, takes a folder off the list at once; it is back the next time you open it.
+
+### What a project opens with
+
+A project opens with its IDE, or a terminal or Claude Code alone if the preferences say so, for when
+you want to chat right away, or an IDE that starts compiling is in the way. A worktree opens with
+the same. A project that has tabs already shows its first one.
+
+## VMs
+
+- **A VM's state** is the icon in front of it: a green ▶ while it runs, a grey ■ while it is off,
+  and its name dimmed, a grey ⏸ while it is paused or shutting down.
+- **Start** a VM with the Start in its row. Its folders can be found as soon as it answers.
+- **A terminal in a VM's home folder,** for looking after the VM, such as updating it: Terminal in
+  its row, which also starts a VM that is off: the terminal says that it boots, and is there once
+  the VM answers. It opens in the VM's own group, after the projects.
+- **Shut a VM down** with Shut down: its system is asked to shut down, as by its power button,
+  and a spinner turns until the VM is off. A VM that ignores the request goes on
+  running; Shut down asks again.
+- **A colour** per VM is the band around each group of its tabs, and the group whose tab is
+  shown has its band a little deeper in it, so a glance says in which VM a tab is and which
+  project is shown. In Projects, each folder names its VM on a pill of that colour. A new
+  VM gets the colour that the fewest others have; the dot in front of its name changes it or takes
+  it away.
+
+## Tabs
+
+The tabs are in the title bar, after Horda's name, in groups: a folder's, its label first,
+such as `shop`; then its code-server, `IDE`, and its terminals, each with the title its program
+set, such as `✳ Claude Code`; lazygit's shows a branch, and Claude Code's an asterisk. A new tab
+comes right after the one you opened it from. A terminal stays in the group it was opened in,
+wherever its shell goes. The groups come in the order you opened them, and a worktree's right
+after its project's, labelled with both names. Each VM's own terminals, in its home folder, and
+its Orca come last, in a group with the VM's name. The first nine tabs after Projects show the
+digit that Alt takes to them, as `1:`. The tooltip names the VM and the whole folder. The groups
+wrap onto more rows when they don't fit, so every tab stays in sight; the window's buttons stay
+beside the first row. A click on a group's label shows its first tab, and again its next.
+
+The title bar fades while another window has the focus, as other apps' do on GNOME.
+
+### The action menu
+
+The action menu, Alt+T, opens under the tab you are in; a right click on a tab shows that tab and
+opens the menu under it. Its keys open each kind of tab: T a terminal, in the folder of the tab you
+are in, I the code-server of a terminal's project, G lazygit, C Claude Code, F [Files](files.md) and
+W a [worktree](worktrees.md). It also closes the tab or its project, deletes a worktree, goes to
+Projects and opens the preferences, each with its keys, so it reminds you of them. What the tab
+can't do is greyed out. In the menu, the last of an action's keys alone does it, with Alt held or
+without, so Alt+T twice opens a terminal, and so do Enter on a line and a click; closing the tab
+takes all of Ctrl+Alt+W, as W alone is the worktree. Any other key of Horda's closes the menu and
+does what it does elsewhere. Escape closes it.
+
+### Close a tab
+
+Close a tab with its `×`, with Ctrl+Alt+W, or click it with the middle button; a whole
+group with Close Project in the action menu. The tab before it in its project is shown then, or
+the one after it if it was the first; another project's only once its own has no tab left.
+
+### After a start of Horda
+
+Once Horda starts again, every terminal in a running VM has its tab again, and the projects they
+were opened in their `IDE` too, which loads once you look at it. A project that had only its `IDE`
+open is in Recent.
+
+## Terminals
+
+### lazygit and Claude Code
+
+Both open from the action menu, with G and C, in the folder of the tab you are in, each in a tab of
+its own, another with each C; the VM's login shell has to find them, as `~/.local/bin` is for
+Ubuntu's. Claude Code starts as it is, with the VM's own settings, and a terminal where you start it
+by hand gets its icon too, with tmux 3.9.
+
+### Working, waiting or done
+
+An icon after a terminal's title says what its program says it does, as Claude Code, OpenCode and
+Codex do with the Program Status Protocol, OSC 7501; its tooltip says it too, and what for. Done
+stays until you look at the tab, as the bell does. This needs tmux 3.9 or later in the VM, which
+passes it on; with an older one, a toast says so once.
+
+### A bell
+
+A bell on a terminal's tab, after its title, says that a program there rang the terminal's bell, as
+Claude Code does when it waits for you, once it is told to: put `"preferredNotifChannel":
+"terminal_bell"` into the VM's `~/.claude/settings.json`, or pick it in Claude Code's `/config`. The
+bell stays until you look at the tab: until it is shown while Horda's window has the focus. One rung
+while Horda was closed shows once it starts again; one rung early in a suspend is lost. While
+another app has the focus, a desktop notification tells of it too, one for each tab, titled as the
+tab is; they go once Horda has the focus again, and a click on one shows its tab. GNOME holds a
+notification back while a full-screen app, such as a video, is in front, until it leaves full
+screen; the preferences can make it a critical one, which GNOME shows over the video, and through Do
+Not Disturb.
+
+### Select a rectangle
+
+A rectangle in a terminal is selected with Ctrl+Shift and a drag, as Ctrl and a drag do in GNOME
+Terminal and Alacritty. What it copies leaves out the indent that its lines share, the spaces at
+their ends and the blank lines above and below them, so that indented code copies as it was written.
+
+## Links and paths
+
+- **A link** in code-server opens in your normal browser, also one in an extension's panel, such as
+  Claude Code's chat. A link to an app that runs in the VM, such as the `localhost:8080` that a web
+  app opens as it starts, opens there too, at a port of Horda's that leads to the app: between
+  10000 and 19999, the same one each time, and open to the other users of your computer, as with
+  `ssh -L`. A folder that code-server opens in a new window, such as a worktree's, opens in a tab of
+  its own group. A download is refused: copy the file with
+  [Files](files.md).
+- **A web address in a terminal** opens in your normal browser with Shift and a click, as in
+  Alacritty: with Shift held, the one under the pointer is underlined and the pointer becomes a
+  hand. Only `http` and `https`; a full stop or a bracket after it stays out. One at the VM's
+  `localhost`, such as the `http://localhost:5173/` that a web app's server prints, opens at a port
+  of Horda's that leads to the app, as a link from code-server does. Shift and a drag still select.
+- **A link that a program puts behind its text,** such as Claude Code's `PR #11`, is underlined
+  under the pointer without Shift. A click on it opens nothing yet: a popup spells its address
+  out, and its Open button opens it. An address with anything funny in it, such as a user name
+  before its host or characters that turn text around, opens not at all; the popup says why. With
+  Shift, a link whose text is its very address opens at once.
+- **A file's path in a terminal,** such as that of a picture Claude Code made, opens in the IDE tab
+  of the terminal's group with Shift and a click, and Horda shows that tab. The path starts at `/`
+  or `~/`, and the file can be anywhere in the VM; or it is relative, such as `src/app.py` or
+  `README.md`, to the folder that the terminal is in now or to the project's. With `:42` after it,
+  the editor goes to that line.
+
+## Preferences
+
+Preferences is the button at the bottom of Projects, or Alt+T and then `,`. They say what a project
+opens with; whether Ctrl+Tab changes the tabs in place of Alt with the arrows; whether a bell shows
+a desktop notification, and a critical one; and whether Chromium draws code-server's pages with the
+GPU, from Horda's next start, should a page glitch or the GPU's memory fill up. Escape closes them.

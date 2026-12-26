@@ -73,7 +73,8 @@ def parse_where(output: bytes) -> Where:
     said = {word: rest for word, _, rest in (line.partition(" ") for line in lines)}
     if "missing" in said:
         raise ValueError(
-            "it has no orca-ide where its login shell looks. Horda's README says how to install it"
+            "it has no orca-ide where its login shell looks. How to install it: "
+            "https://mvysny.github.io/horda/orca/"
         )
     at, _, status = said.get("server", "").rpartition(" ")
     if status in ("", "000"):  # curl's for no answer

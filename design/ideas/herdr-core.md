@@ -118,5 +118,5 @@ core does send them, so the app alone is why).
   user scrolls back?
 - `Q_lingering`: does Horda only say that it is off, with the command, or offer to run it in a
   terminal, as it takes sudo's password?
-- `Q_door_setup`: do the ports stay something that the README tells, or does the Gateway's `setup` make
+- `Q_door_setup`: do the ports stay something that the manual tells, or does the Gateway's `setup` make
   them, and `authorize-vms` hand out the phone's key?

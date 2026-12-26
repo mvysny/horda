@@ -1,6 +1,6 @@
 # Developing Horda
 
-To use Horda, install the Flatpak, as the [README](README.md#install) says. This is about working on
+To use Horda, install the Flatpak, as [its manual](https://mvysny.github.io/horda/install/) says. This is about working on
 Horda itself: running it from its checkout, testing it and building the Flatpak. Do that in a VM, as
 with any other project.
 
@@ -121,3 +121,16 @@ tests/in-flatpak
 The first starts the Flatpak and presses keys in it, in a home folder of its own, so your own Horda is
 left alone. The second runs the tests of `tests/` on the Flatpak's Python and Qt, which are older than
 Fedora's. CI does both. [RELEASING.md](RELEASING.md) has the steps of a release.
+
+## The manual
+
+`docs/` is <https://mvysny.github.io/horda/>, which `.github/workflows/pages.yml` builds with Jekyll and
+publishes at each push to master that changes it. To see it first, at <http://127.0.0.1:4000/horda/>, with
+nothing installed but podman:
+
+```
+podman run --rm -it -e BUNDLE_FROZEN=true --security-opt label=disable -v "$PWD":/horda:ro -p 127.0.0.1:4000:4000 -w /horda/docs docker.io/library/ruby:3.3 \
+    sh -c 'bundle install && bundle exec jekyll serve --host 0.0.0.0 --destination /tmp/site --disable-disk-cache'
+```
+
+The manual is of master, so what is in no release yet is marked with the version that brings it.

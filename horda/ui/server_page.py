@@ -338,7 +338,7 @@ class ServerPage(QWidget):
 class VmPage(QWebEnginePage):
     """A server's page. A window it opens is what `new_window` gives, if anything; a download
     is refused, and `warn` says so. The warnings and errors of its console are left to Qt, which
-    logs them as they are, see R_qt_webengine; the README says which one is harmless."""
+    logs them as they are, see R_qt_webengine."""
 
     def __init__(
         self,

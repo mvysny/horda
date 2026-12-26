@@ -13,5 +13,5 @@ to either name. Its `tests/test_action_menu.py` lacked the menu's new line, whic
 
 - `Q_path`: OpenCode's installer puts `~/.opencode/bin` on bash's PATH in `~/.bashrc` alone, which
   Ubuntu's reads only for an interactive shell, so the login shell that Horda asks finds no
-  `opencode` there (`R_opencode_path`). The README telling Ubuntu's users to copy the line into
+  `opencode` there (`R_opencode_path`). The manual telling Ubuntu's users to copy the line into
   `~/.profile`, or Horda looking in `~/.opencode/bin` as well?

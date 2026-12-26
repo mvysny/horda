@@ -9,3 +9,5 @@ __pycache__/
 build/
 .flatpak-builder/
 design/ideas/kotlin-app/target/
+docs/_site/
+docs/.jekyll-cache/

@@ -14,7 +14,7 @@ from horda import flatpak
 
 SKIP = "HORDA_DANGEROUSLY_SKIP_SANDBOX_CHECK"
 """Set to 1, nothing is found missing: for the tests, which run where pages have no sandbox, see
-design/testing.md. Not in the README, as there it would only hide what is wrong."""
+design/testing.md. Not in the manual, as there it would only hide what is wrong."""
 
 _NAMESPACES = {"user": "user", "pid": "PID", "net": "network"}
 """Each namespace that a page's process should have of its own: its name in /proc, and in words."""
