@@ -17,15 +17,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from horda import boxes, gateway, shell, state
-from horda.boxes import VM, Box
+from horda import gateway, hosts, shell, state
 from horda.colours import Colours
 from horda.folders import Folder, Listing
 from horda.gateway import Keys
+from horda.hosts import VM, VmHost
 from horda.keeper import Kept
-from horda.ui.add_box import AddBox
-from horda.ui.box_group import BoxGroup
+from horda.ui.add_host import AddHost
 from horda.ui.folder_list import FolderList, FolderRow
+from horda.ui.host_group import HostGroup
 from horda.ui.recent_group import RecentGroup
 from horda.ui.rows import Button, Clamp, Group, Row, heading, label, rows_in, show
 from horda.ui.vm_row import VMRow
@@ -35,30 +35,30 @@ WIDTH = 900
 across."""
 
 SIDE_BY_SIDE = 1100
-"""From this width of the tab on, the boxes go beside the projects: each column then has some 500
-pixels, as much as a box's meters and a VM's buttons need."""
+"""From this width of the tab on, the hosts go beside the projects: each column then has some 500
+pixels, as much as a host's meters and a VM's buttons need."""
 
-NEW_BOX = "Add a box: the hostname of a machine with VMs, or localhost"
+NEW_HOST = "Add a host: the hostname of a machine with VMs, or localhost"
 
 
 class ProjectsTab(QWidget):
     """Two parts, each under its heading: Projects, the search and the folders opened last; and
-    Boxes, the boxes with their VMs. The boxes are beside the projects in a tab at least
+    Hosts, the hosts with their VMs. The hosts are beside the projects in a tab at least
     SIDE_BY_SIDE wide, and below them, past a line, in a narrower one. As soon as something is
     typed, the matching folders take the place of the folders opened last, and in a narrow tab of
-    the boxes too. At the bottom, the button that opens the preferences.
+    the hosts too. At the bottom, the button that opens the preferences.
 
-    The search is under Projects, not over both parts: it finds folders, never a box or a VM. The
+    The search is under Projects, not over both parts: it finds folders, never a host or a VM. The
     folders opened last are Recent under Projects, rather than Recent projects: some are plain
     folders, such as `~/notes`.
 
     Typing anywhere in the tab goes into the search; Escape leaves it, and Tab and Shift+Tab go
-    through the tab in the order it reads: Projects, then Boxes, then the preferences' button.
+    through the tab in the order it reads: Projects, then Hosts, then the preferences' button.
     `on_open` gets the folder the user picked, `on_sessions` a VM's sessions, those of `kept`, see
     VMRow, and
     `on_terminal` a VM and a folder in it for a terminal, from a VM's Terminal button: its home
     folder, `""`; `on_orca` a VM for its Orca, from its Orca button; `on_preferences`
-    is called by the preferences' button. Keeps the boxes the user
+    is called by the preferences' button. Keeps the hosts the user
     adds, and the folders opened last, in the file at `state_path`; raises StateError if that file
     is unusable.
 
@@ -85,8 +85,8 @@ class ProjectsTab(QWidget):
         self._colours = colours
         self._keys = keys
         self._kept = kept
-        self._added = state.read(state_path).boxes
-        self._groups: list[BoxGroup] = []
+        self._added = state.read(state_path).hosts
+        self._groups: list[HostGroup] = []
         self._on_open = on_open
         self._on_sessions = on_sessions
         self._on_terminal = on_terminal
@@ -103,23 +103,23 @@ class ProjectsTab(QWidget):
         self._folders = FolderList(colours, self._open)
         self._recent = RecentGroup(state_path, colours, self._open, self._forget)
 
-        self._boxes = QVBoxLayout()
-        self._boxes.setSpacing(24)
-        self._new_box = QLineEdit(placeholderText=NEW_BOX)
-        self._new_box.returnPressed.connect(self._add_box)
-        self._new_box_problem = label(wrap=True, error=True)
-        self._new_box_problem.setVisible(False)
+        self._hosts = QVBoxLayout()
+        self._hosts.setSpacing(24)
+        self._new_host = QLineEdit(placeholderText=NEW_HOST)
+        self._new_host.returnPressed.connect(self._add_host)
+        self._new_host_problem = label(wrap=True, error=True)
+        self._new_host_problem.setVisible(False)
         add = Group()
-        add.add(self._new_box)
-        add.add(self._new_box_problem)
+        add.add(self._new_host)
+        add.add(self._new_host_problem)
         # Moves between the columns, see _arrange.
-        self._boxes_part = QWidget()
-        boxes_part = QVBoxLayout(self._boxes_part)
-        boxes_part.setContentsMargins(0, 0, 0, 0)
-        boxes_part.setSpacing(24)
-        boxes_part.addWidget(heading("Boxes", big=True))
-        boxes_part.addLayout(self._boxes)
-        boxes_part.addWidget(add)
+        self._hosts_part = QWidget()
+        hosts_part = QVBoxLayout(self._hosts_part)
+        hosts_part.setContentsMargins(0, 0, 0, 0)
+        hosts_part.setSpacing(24)
+        hosts_part.addWidget(heading("Hosts", big=True))
+        hosts_part.addLayout(self._hosts)
+        hosts_part.addWidget(add)
 
         projects_part = QWidget()
         top = QVBoxLayout(projects_part)
@@ -136,10 +136,10 @@ class ProjectsTab(QWidget):
         self._recent_column.addWidget(self._recent)
         self._recent_column.addWidget(self._below_line)
         self._recent_column.addStretch(1)
-        boxes_page = QWidget()
-        self._boxes_column = QVBoxLayout(boxes_page)
-        self._boxes_column.setContentsMargins(0, 0, 0, 0)
-        self._boxes_column.addStretch(1)
+        hosts_page = QWidget()
+        self._hosts_column = QVBoxLayout(hosts_page)
+        self._hosts_column.setContentsMargins(0, 0, 0, 0)
+        self._hosts_column.addStretch(1)
 
         # Each list scrolls on its own, and from anywhere beside it, out to the window's edge: its
         # content leans towards the middle of the tab.
@@ -158,14 +158,14 @@ class ProjectsTab(QWidget):
         projects_column.addWidget(self._top)
         projects_column.addWidget(self._pages, 1)
         self._between_line = _line(Qt.Orientation.Vertical)
-        boxes_clamp = Clamp(boxes_page, WIDTH)
-        boxes_clamp.lean(Qt.AlignmentFlag.AlignLeft)
-        self._boxes_page = _scrolled(boxes_clamp)
+        hosts_clamp = Clamp(hosts_page, WIDTH)
+        hosts_clamp.lean(Qt.AlignmentFlag.AlignLeft)
+        self._hosts_page = _scrolled(hosts_clamp)
         columns = QHBoxLayout()
         columns.setSpacing(24)
         columns.addWidget(self._projects_column, 1)
         columns.addWidget(self._between_line)
-        columns.addWidget(self._boxes_page, 1)
+        columns.addWidget(self._hosts_page, 1)
 
         self._preferences = Button("Preferences")
         self._preferences.clicked.connect(on_preferences)
@@ -178,8 +178,8 @@ class ProjectsTab(QWidget):
         self._wide = False
         self._arrange()  # until the tab has its width
 
-        for box in self._added:
-            self._show_box(box)
+        for host in self._added:
+            self._show_host(host)
 
     @property
     def search(self) -> QLineEdit:
@@ -233,25 +233,25 @@ class ProjectsTab(QWidget):
             self._arrange()
 
     def _arrange(self) -> None:
-        """The boxes beside the projects, or below them, past a line. The focus stays where it
-        was, also in a box."""
+        """The hosts beside the projects, or below them, past a line. The focus stays where it
+        was, also in a host."""
         focus = QApplication.focusWidget()
         if self._wide:
-            self._boxes_column.insertWidget(0, self._boxes_part)
+            self._hosts_column.insertWidget(0, self._hosts_part)
         else:
-            self._recent_column.insertWidget(2, self._boxes_part)  # after the line
-        self._boxes_part.show()  # as a widget that moves is hidden
+            self._recent_column.insertWidget(2, self._hosts_part)  # after the line
+        self._hosts_part.show()  # as a widget that moves is hidden
         self._below_line.setVisible(not self._wide)
         self._between_line.setVisible(self._wide)
-        self._boxes_page.setVisible(self._wide)
-        towards_the_boxes = Qt.AlignmentFlag.AlignRight if self._wide else None
+        self._hosts_page.setVisible(self._wide)
+        towards_the_hosts = Qt.AlignmentFlag.AlignRight if self._wide else None
         for clamp in (self._top, self._recent_clamp, self._folders_clamp):
-            clamp.lean(towards_the_boxes)
-        if focus is not None and self._boxes_part.isAncestorOf(focus):
+            clamp.lean(towards_the_hosts)
+        if focus is not None and self._hosts_part.isAncestorOf(focus):
             focus.setFocus()
 
     def stop(self) -> None:
-        """The window closed: the boxes are no longer watched. Needs no widget, as those may be gone
+        """The window closed: the hosts are no longer watched. Needs no widget, as those may be gone
         by then."""
         for group in self._groups:
             group.stop()
@@ -281,10 +281,10 @@ class ProjectsTab(QWidget):
 
     def focusNextPrevChild(self, next: bool) -> bool:
         """Tab and Shift+Tab go in the order the tab reads, not the order Qt made the widgets
-        in: rows come and go. Projects first, then Boxes, also beside it, then the preferences'
+        in: rows come and go. Projects first, then Hosts, also beside it, then the preferences'
         button."""
         window = self.window()
-        parts = (self._projects_column, self._boxes_page, self._preferences)
+        parts = (self._projects_column, self._hosts_page, self._preferences)
 
         def place(widget: QWidget) -> tuple[int, int, int]:
             mine = (n for n, it in enumerate(parts) if it is widget or it.isAncestorOf(widget))
@@ -315,9 +315,9 @@ class ProjectsTab(QWidget):
         show(target)
         return True
 
-    def _show_box(self, box: Box) -> None:
-        group = BoxGroup(
-            box,
+    def _show_host(self, host: VmHost) -> None:
+        group = HostGroup(
+            host,
             self._colours,
             self._keys,
             self._kept,
@@ -325,52 +325,52 @@ class ProjectsTab(QWidget):
             self._on_sessions,
             lambda vm: self._on_terminal(vm, ""),
             self._on_orca,
-            self._remove_box,
+            self._remove_host,
         )
         self._groups.append(group)
-        self._boxes.addWidget(group)
+        self._hosts.addWidget(group)
         self._folders_changed()  # its folders are to come
 
-    def _add_box(self) -> None:
-        """Asks about the box in a dialog, and adds it once its Gateway answered."""
+    def _add_host(self) -> None:
+        """Asks about the host in a dialog, and adds it once its Gateway answered."""
         problem = ""
         try:
-            box = boxes.at(self._new_box.text())
-            if "@" in self._new_box.text():
+            host = hosts.at(self._new_host.text())
+            if "@" in self._new_host.text():
                 raise ValueError(
-                    f"A box is a hostname alone: Horda always logs in as {gateway.USER}"
+                    f"A host is a hostname alone: Horda always logs in as {gateway.USER}"
                 )
-            if box in self._added:
-                raise ValueError(f"{box.name} is in the list already")
+            if host in self._added:
+                raise ValueError(f"{host.name} is in the list already")
         except ValueError as e:
             problem = str(e)
         else:
-            dialog = AddBox(box, self._keys, self)
-            dialog.added.connect(lambda: self._keep_box(box))
+            dialog = AddHost(host, self._keys, self)
+            dialog.added.connect(lambda: self._keep_host(host))
             dialog.open()
-        self._complain_of_new_box(problem)
+        self._complain_of_new_host(problem)
 
-    def _keep_box(self, box: Box) -> None:
-        added = [*self._added, box]
+    def _keep_host(self, host: VmHost) -> None:
+        added = [*self._added, host]
         try:
-            state.update(self._state_path, lambda saved: replace(saved, boxes=added))
+            state.update(self._state_path, lambda saved: replace(saved, hosts=added))
         except OSError as e:
-            self._complain_of_new_box(str(e))
+            self._complain_of_new_host(str(e))
             return
-        self._added.append(box)
-        self._show_box(box)
-        self._new_box.clear()
+        self._added.append(host)
+        self._show_host(host)
+        self._new_host.clear()
         self._search.setFocus()
 
-    def _complain_of_new_box(self, problem: str) -> None:
-        self._new_box_problem.setText(problem)
-        self._new_box_problem.setVisible(bool(problem))
+    def _complain_of_new_host(self, problem: str) -> None:
+        self._new_host_problem.setText(problem)
+        self._new_host_problem.setVisible(bool(problem))
 
-    def _remove_box(self, group: BoxGroup) -> None:
-        left = [box for box in self._added if box != group.box]
-        state.update(self._state_path, lambda saved: replace(saved, boxes=left))
+    def _remove_host(self, group: HostGroup) -> None:
+        left = [host for host in self._added if host != group.host]
+        state.update(self._state_path, lambda saved: replace(saved, hosts=left))
         self._added = left
-        self._keys.forget(group.box)
+        self._keys.forget(group.host)
         self._groups.remove(group)
         group.stop()
         group.hide()
@@ -435,7 +435,7 @@ class ProjectsTab(QWidget):
         self.regrouped.emit()
 
     def _show_problems(self) -> None:
-        """Next to the matches, what may be missing from them; the boxes say it themselves."""
+        """Next to the matches, what may be missing from them; the hosts say it themselves."""
         problems = [problem for group in self._groups for problem in group.problems]
         self._problems.setText("\n".join(problems))
         searching = self._pages.currentWidget() is self._folders_page

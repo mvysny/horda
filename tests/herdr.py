@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from tests.boxes import HERDR_CORE
+from tests.hosts import HERDR_CORE
 
 REQUIRED = "HORDA_TESTS_NEED_HERDR_CORE"
 """Set where its absence is a mistake, as in CI: a skipped test would hide it."""

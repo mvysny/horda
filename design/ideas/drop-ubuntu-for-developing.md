@@ -6,6 +6,6 @@ other job runs the tests on the Flatpak's, whose Qt is older than Fedora's too (
 
 What would go: `tests/in-container ubuntu`, Ubuntu's part of `DEVELOPING.md`, its AppArmor profile
 among it, and what the code does for qtermwidget 2.3.0, which has no links that programs set and no
-colour for its cursor. Ubuntu in the VMs and on the boxes stays, and so does the Flatpak there.
+colour for its cursor. Ubuntu in the VMs and on the hosts stays, and so does the Flatpak there.
 
 `Q_ubuntu`: does it go?

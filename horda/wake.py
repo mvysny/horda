@@ -1,4 +1,5 @@
-"""When this computer woke up from a suspend, and whether a connection still answers after it."""
+"""When the client machine woke up from a suspend, and whether a connection still answers after
+it."""
 
 import logging
 from collections.abc import Callable
@@ -11,8 +12,8 @@ _LOGIND = "org.freedesktop.login1"
 
 
 def watch(on_woken: Callable[[], None]) -> Callable[[], None]:
-    """Calls `on_woken` each time this computer has woken up, on the main loop, as logind tells of
-    it. Returns what stops it. Without logind, as in a container, it never calls."""
+    """Calls `on_woken` each time the client machine has woken up, on the main loop, as logind tells
+    of it. Returns what stops it. Without logind, as in a container, it never calls."""
     try:
         bus = dbus.shared("SYSTEM")
     except OSError as e:
@@ -29,9 +30,9 @@ def watch(on_woken: Callable[[], None]) -> Callable[[], None]:
 
 
 class Quiet:
-    """Whether a connection still answers after this computer woke up: `woken` gives it `seconds`,
-    unless it has them already, and `heard`, which its next line calls, ends them; once they
-    passed with nothing heard, `on_quiet` is called, to make the connection anew. A connection
+    """Whether a connection still answers after the client machine woke up: `woken` gives it
+    `seconds`, unless it has them already, and `heard`, which its next line calls, ends them; once
+    they passed with nothing heard, `on_quiet` is called, to make the connection anew. A connection
     that died in the suspend would otherwise keep those that wait for it until ssh noticed, 15
     seconds (R_ssh_master). Every callback is on the main loop."""
 

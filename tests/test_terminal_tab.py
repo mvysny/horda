@@ -26,8 +26,8 @@ from horda.ui.link_popup import LinkPopup
 from horda.ui.qterm_view import QTermView
 from horda.ui.title_bar import CHANGING_WIDTH
 from horda.ui.window import Window
-from tests.boxes import Boxes, tmux_passes_status
 from tests.desktop import Desktop, wait_until
+from tests.hosts import Hosts, tmux_passes_status
 from tests.window import (
     bands,
     button,
@@ -104,8 +104,8 @@ def close_shown(window: Window) -> None:
     window.tabs.close_page(shown)
 
 
-def test_opens_a_shell_in_the_folder_right_after_the_tab(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop", "work/api")
+def test_opens_a_shell_in_the_folder_right_after_the_tab(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop", "work/api")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -133,9 +133,9 @@ def test_opens_a_shell_in_the_folder_right_after_the_tab(boxes, open_window, des
 
 
 def test_without_qtermwidget_a_toast_says_why_there_is_no_terminal_and_so_do_the_preferences(
-    boxes, open_window, desktop, code_server, monkeypatch
+    hosts, open_window, desktop, code_server, monkeypatch
 ):
-    code_server(boxes.vm("tower", "web", "work/shop"))
+    code_server(hosts.vm("tower", "web", "work/shop"))
     monkeypatch.setattr(qtermwidget, "_loaded", "no such file")
     window = open_window()
     open_shop(window, desktop)
@@ -151,12 +151,12 @@ def test_without_qtermwidget_a_toast_says_why_there_is_no_terminal_and_so_do_the
 
 
 def test_the_preferences_open_also_where_a_terminal_gets_no_pty(
-    boxes, open_window, desktop, monkeypatch
+    hosts, open_window, desktop, monkeypatch
 ):
     def no_pty(fd: int) -> None:
         raise OSError(errno.EMFILE, "Too many open files")
 
-    boxes.vm("tower", "web")
+    hosts.vm("tower", "web")
     window = open_window()
     monkeypatch.setattr(tty, "setraw", no_pty)
     open_preferences(window, desktop)
@@ -165,9 +165,9 @@ def test_the_preferences_open_also_where_a_terminal_gets_no_pty(
 
 
 def test_the_shells_end_closes_its_tab_whatever_tmux_is_told(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     # The user's own: a session's end moves its terminal to another session.
     (vm / "home/.tmux.conf").write_text("set -g detach-on-destroy off\n")
     code_server(vm)
@@ -180,15 +180,15 @@ def test_the_shells_end_closes_its_tab_whatever_tmux_is_told(
     enter(desktop, "exit")
     wait_until(lambda: len(tab_order(window)) == 3)
     # The other terminal still shows its own session, and nothing else does.
-    sessions = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
+    sessions = hosts.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
     assert len(sessions) == 1
-    assert boxes.tmux_in(vm, "list-clients", "-F", "#{session_name}").split() == sessions
+    assert hosts.tmux_in(vm, "list-clients", "-F", "#{session_name}").split() == sessions
 
 
 def test_a_terminal_from_a_terminal_starts_where_its_shell_is(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop/src")
+    vm = hosts.vm("tower", "web", "work/shop/src")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -204,10 +204,10 @@ def test_a_terminal_from_a_terminal_starts_where_its_shell_is(
     assert shown_tooltip(window) == "web on tower\n~/work/shop"
 
 
-def test_what_is_typed_before_ssh_runs_reaches_the_shell(boxes, open_window, desktop, code_server):
+def test_what_is_typed_before_ssh_runs_reaches_the_shell(hosts, open_window, desktop, code_server):
     """Right after Alt+T and then T, while ssh connects, which it takes a second for here: a
     terminal without a pty would drop the keys."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -217,9 +217,9 @@ def test_what_is_typed_before_ssh_runs_reaches_the_shell(boxes, open_window, des
     wait_until(lambda: "\nahead\n" in terminal(window), 10)
 
 
-def test_what_is_typed_while_it_connects_again_never_runs(boxes, open_window, desktop, code_server):
+def test_what_is_typed_while_it_connects_again_never_runs(hosts, open_window, desktop, code_server):
     """Once connected, it would run long after it was typed, and after what the banner said."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -237,15 +237,15 @@ def test_what_is_typed_while_it_connects_again_never_runs(boxes, open_window, de
 
 
 def test_a_terminal_whose_shell_is_gone_passes_on_its_folder(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
     (vm / "refuses-login").touch()
     new_terminal(window, desktop)
-    wait_until(lambda: "web doesn't let this box in" in labels(window))
+    wait_until(lambda: "web doesn't let this host in" in labels(window))
     (vm / "refuses-login").unlink()
     new_terminal(window, desktop)
     wait_until(lambda: tab_order(window)[1:] == ["shop", ">_ shop", "[>_ shop]"])
@@ -255,9 +255,9 @@ def test_a_terminal_whose_shell_is_gone_passes_on_its_folder(
 
 
 def test_a_terminal_starts_in_the_folder_that_the_page_went_to(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -270,9 +270,9 @@ def test_a_terminal_starts_in_the_folder_that_the_page_went_to(
     wait_until(lambda: f"\n{vm / 'home/work'}\n" in terminal(window))
 
 
-def test_a_folder_name_is_never_a_command(boxes, open_window, desktop, code_server):
+def test_a_folder_name_is_never_a_command(hosts, open_window, desktop, code_server):
     name = 'it\'s $(touch pwned) `touch pwned` \\ "x"'
-    vm = boxes.vm("tower", "web", f"work/{name}")
+    vm = hosts.vm("tower", "web", f"work/{name}")
     code_server(vm)
     window = open_window(wide=True)  # the whole folder fits in a line of the terminal
     open_folder(window, desktop, "pwned")
@@ -285,8 +285,8 @@ def test_a_folder_name_is_never_a_command(boxes, open_window, desktop, code_serv
     assert not list(vm.rglob("pwned"))
 
 
-def test_a_terminal_has_the_colour_of_its_vm(boxes, open_window, desktop, code_server):
-    code_server(boxes.vm("tower", "web", "work/shop"))
+def test_a_terminal_has_the_colour_of_its_vm(hosts, open_window, desktop, code_server):
+    code_server(hosts.vm("tower", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
     new_terminal(window, desktop)
@@ -298,11 +298,11 @@ def test_a_terminal_has_the_colour_of_its_vm(boxes, open_window, desktop, code_s
 
 
 def test_the_title_that_a_program_sets_takes_the_place_of_the_folders_name(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
     """As text, never markup, and at the end of the tooltip. The tab is as wide whatever its title
     says, so that the tabs after it stay where they are."""
-    code_server(boxes.vm("tower", "web", "work/shop"))
+    code_server(hosts.vm("tower", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
     new_terminal(window, desktop)
@@ -326,9 +326,9 @@ def test_the_title_that_a_program_sets_takes_the_place_of_the_folders_name(
     assert (tip(shown), shown.width()) == ("web on tower\n~/work/shop", width)
 
 
-def test_alt_t_t_in_the_search_opens_no_terminal(boxes, open_window, desktop):
+def test_alt_t_t_in_the_search_opens_no_terminal(hosts, open_window, desktop):
     """T is greyed out there, so it does nothing, and Alt+T again only closes the menu."""
-    boxes.vm("tower", "web", "work/shop")
+    hosts.vm("tower", "web", "work/shop")
     window = open_window()
     wait_until(lambda: "web" in rows(window))
     open_menu(window, desktop)
@@ -343,9 +343,9 @@ def test_alt_t_t_in_the_search_opens_no_terminal(boxes, open_window, desktop):
 
 
 def test_a_vms_terminal_button_opens_its_home_folder_in_the_vms_group_after_the_projects(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    web = boxes.vm("tower", "web", "work/shop")
+    web = hosts.vm("tower", "web", "work/shop")
     code_server(web)
     window = open_window()
     open_shop(window, desktop)
@@ -361,12 +361,12 @@ def test_a_vms_terminal_button_opens_its_home_folder_in_the_vms_group_after_the_
 
 
 def test_alt_t_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
     """On a VM's row in its home folder, in the VM's own group; on a folder's in that folder, in
     its group. A paused VM gets none, and Horda says why."""
-    web = boxes.vm("tower", "web", "work/shop", "work/api")
-    boxes.vm("tower", "phone", state="paused")
+    web = hosts.vm("tower", "web", "work/shop", "work/api")
+    hosts.vm("tower", "phone", state="paused")
     code_server(web)
     window = open_window()
     open_shop(window, desktop)
@@ -402,9 +402,9 @@ def test_alt_t_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
 
 
 def test_the_terminal_button_of_a_vm_that_is_off_starts_it_and_the_tab_waits_until_it_booted(
-    boxes, open_window, desktop
+    hosts, open_window, desktop
 ):
-    web = boxes.vm("tower", "web", state="off")
+    web = hosts.vm("tower", "web", state="off")
     address = (web / "address").read_text()
     (web / "address").write_text("")  # it boots, and has none yet
     window = open_window("tower")
@@ -420,7 +420,7 @@ def test_the_terminal_button_of_a_vm_that_is_off_starts_it_and_the_tab_waits_unt
     # sshd's turn to refuse, as before anybody may log in.
     (web / "refuses-login").touch()
     (web / "address").write_text(address)
-    wait_until(lambda: "booting up…\nweb doesn't let this box in" in labels(window), 10)
+    wait_until(lambda: "booting up…\nweb doesn't let this host in" in labels(window), 10)
     (web / "refuses-login").unlink()
     wait_until(lambda: prompted(window), 10)
     assert "booting" not in labels(window)
@@ -433,8 +433,8 @@ def test_the_terminal_button_of_a_vm_that_is_off_starts_it_and_the_tab_waits_unt
     wait_until(lambda: prompted(window))
 
 
-def test_a_terminal_says_why_its_vm_does_not_start_and_starts_it_again(boxes, open_window, desktop):
-    web = boxes.vm("tower", "web", state="off")
+def test_a_terminal_says_why_its_vm_does_not_start_and_starts_it_again(hosts, open_window, desktop):
+    web = hosts.vm("tower", "web", state="off")
     (web / "cannot-start").touch()
     window = open_window()
     wait_until(lambda: rows(window) == {"web": "Off"})
@@ -447,8 +447,8 @@ def test_a_terminal_says_why_its_vm_does_not_start_and_starts_it_again(boxes, op
     assert "Try again" not in labels(window) and "start" not in labels(window)
 
 
-def test_a_tab_that_waits_for_its_vm_closes_at_once(boxes, open_window, desktop):
-    web = boxes.vm("tower", "web", state="off")
+def test_a_tab_that_waits_for_its_vm_closes_at_once(hosts, open_window, desktop):
+    web = hosts.vm("tower", "web", state="off")
     (web / "address").write_text("")
     window = open_window()
     wait_until(lambda: rows(window) == {"web": "Off"})
@@ -460,34 +460,34 @@ def test_a_tab_that_waits_for_its_vm_closes_at_once(boxes, open_window, desktop)
     assert not toasts(window)
 
 
-def test_says_when_ssh_fails_and_connects_again(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_says_when_ssh_fails_and_connects_again(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
     (vm / "refuses-login").touch()
     new_terminal(window, desktop)
-    wait_until(lambda: "web doesn't let this box in" in labels(window))
+    wait_until(lambda: "web doesn't let this host in" in labels(window))
     # With how to repair the login, and it tries again by itself.
     assert "Put its key into ~/.ssh/authorized_keys of " in labels(window)
     assert "Connecting again…" in labels(window)
     (vm / "refuses-login").unlink()
     button(window, "Connect again").click()
     wait_until(lambda: prompted(window))
-    wait_until(lambda: "let this box in" not in labels(window))
+    wait_until(lambda: "let this host in" not in labels(window))
 
 
-def cut(boxes: Boxes, vm: Path) -> None:
-    """Ends the terminals' connections to the VM, as a suspend of this computer would."""
+def cut(hosts: Hosts, vm: Path) -> None:
+    """Ends the terminals' connections to the VM, as a suspend of the client machine would."""
     (vm / "cut").touch()
-    for client in boxes.tmux_in(vm, "list-clients", "-F", "#{client_name}").split():
-        boxes.tmux_in(vm, "detach-client", "-t", client)
+    for client in hosts.tmux_in(vm, "list-clients", "-F", "#{client_name}").split():
+        hosts.tmux_in(vm, "detach-client", "-t", client)
 
 
 def test_a_lost_connection_comes_back_to_the_session_as_it_was(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -496,7 +496,7 @@ def test_a_lost_connection_comes_back_to_the_session_as_it_was(
     enter(desktop, "echo before")
     wait_until(lambda: "\nbefore\n" in terminal(window))
     shell = (vm / "shell").read_text()
-    cut(boxes, vm)
+    cut(hosts, vm)
     wait_until(lambda: len((vm / "terminals").read_text().split()) == 2)
     wait_until(lambda: "\nbefore\n" in terminal(window) and prompted(window))
     enter(desktop, "echo after")
@@ -505,25 +505,25 @@ def test_a_lost_connection_comes_back_to_the_session_as_it_was(
     assert "The connection to web on tower ended." not in labels(window)
 
 
-def test_keeps_trying_until_it_connects(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_keeps_trying_until_it_connects(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     (vm / "refuses-login").touch()
-    cut(boxes, vm)
+    cut(hosts, vm)
     # At once, after a second, after two more, and so on.
-    wait_until(lambda: "web doesn't let this box in" in labels(window))
+    wait_until(lambda: "web doesn't let this host in" in labels(window))
     assert "Connecting again…" in labels(window)
     assert len((vm / "terminals").read_text().split()) == 1
     (vm / "refuses-login").unlink()
     wait_until(lambda: prompted(window) and "Connecting again" not in labels(window), 10)
 
 
-def test_connects_again_on_waking_up(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_connects_again_on_waking_up(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -538,15 +538,15 @@ def test_connects_again_on_waking_up(boxes, open_window, desktop, code_server):
     assert (vm / "shell").read_text() == shell
 
 
-def test_says_when_detached(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_says_when_detached(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
-    for client in boxes.tmux_in(vm, "list-clients", "-F", "#{client_name}").split():
-        boxes.tmux_in(vm, "detach-client", "-t", client)
+    for client in hosts.tmux_in(vm, "list-clients", "-F", "#{client_name}").split():
+        hosts.tmux_in(vm, "detach-client", "-t", client)
     wait_until(
         lambda: "Detached from the session in web on tower, which goes on." in labels(window)
     )
@@ -554,8 +554,8 @@ def test_says_when_detached(boxes, open_window, desktop, code_server):
     wait_until(lambda: prompted(window) and "Detached" not in labels(window))
 
 
-def test_says_when_the_session_is_gone(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_says_when_the_session_is_gone(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -567,10 +567,10 @@ def test_says_when_the_session_is_gone(boxes, open_window, desktop, code_server)
     # right, and its client, stopped, can't either.
     (vm / "slow").touch()
     (vm / "cut").touch()
-    clients = [int(pid) for pid in boxes.tmux_in(vm, "list-clients", "-F", "#{client_pid}").split()]
+    clients = [int(pid) for pid in hosts.tmux_in(vm, "list-clients", "-F", "#{client_pid}").split()]
     for client in clients:
         os.kill(client, signal.SIGSTOP)
-    os.kill(int(boxes.tmux_in(vm, "display-message", "-p", "#{pid}")), signal.SIGKILL)
+    os.kill(int(hosts.tmux_in(vm, "display-message", "-p", "#{pid}")), signal.SIGKILL)
     for client in clients:
         os.kill(client, signal.SIGKILL)
     wait_until(lambda: "The session in web on tower is gone" in labels(window), 10)
@@ -590,8 +590,8 @@ def runs(pid: str) -> bool:
     return stat.rpartition(")")[2].split()[0] != "Z"
 
 
-def test_closing_the_tab_ends_the_shell(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_closing_the_tab_ends_the_shell(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -602,11 +602,11 @@ def test_closing_the_tab_ends_the_shell(boxes, open_window, desktop, code_server
     desktop.press("Ctrl+Alt+w")
     wait_until(lambda: page(window) == "/home/work/shop:")
     wait_until(lambda: not runs(shell))
-    assert boxes.tmux_in(vm, "list-sessions") == ""
+    assert hosts.tmux_in(vm, "list-sessions") == ""
 
 
-def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_closing_the_tab_asks_first_if_something_runs(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -614,7 +614,7 @@ def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, deskto
     wait_until(lambda: prompted(window))
     shell = (vm / "shell").read_text().strip()
     enter(desktop, "sleep 600")
-    wait_until(lambda: "sleep" in boxes.tmux_in(vm, "list-panes", "-F", "#{pane_current_command}"))
+    wait_until(lambda: "sleep" in hosts.tmux_in(vm, "list-panes", "-F", "#{pane_current_command}"))
     close_shown(window)
     wait_until(lambda: "Still running: sleep" in labels(window))
     assert "End the session in web on tower?" in labels(window)
@@ -635,10 +635,10 @@ def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, deskto
 
 
 def test_alt_t_i_shows_the_code_server_of_the_terminals_group(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
     """Its folder's, wherever the terminal's shell went."""
-    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
+    code_server(hosts.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     open_shop(window, desktop)
     new_terminal(window, desktop)
@@ -661,9 +661,9 @@ def test_alt_t_i_shows_the_code_server_of_the_terminals_group(
 
 
 def test_alt_t_i_knows_that_the_vm_runs_also_after_the_tab_that_started_it(
-    boxes, open_window, desktop, code_server, state_path
+    hosts, open_window, desktop, code_server, state_path
 ):
-    web = boxes.vm("tower", "web", "work/shop", state="off")
+    web = hosts.vm("tower", "web", "work/shop", state="off")
     code_server(web)
     state.update(
         state_path,
@@ -695,11 +695,11 @@ def test_alt_t_i_knows_that_the_vm_runs_also_after_the_tab_that_started_it(
 
 
 def test_alt_t_i_says_why_not_from_a_terminal_outside_the_home(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
-    boxes.tmux_in(vm, "new-session", "-d", "-s", "elsewhere", "-c", str(vm))
+    hosts.tmux_in(vm, "new-session", "-d", "-s", "elsewhere", "-c", str(vm))
     window = open_window()
     wait_until(lambda: len(tab_order(window)) == 2, 10)
     desktop.press("Alt+Right")
@@ -709,8 +709,8 @@ def test_alt_t_i_says_why_not_from_a_terminal_outside_the_home(
     assert len(tab_order(window)) == 2
 
 
-def test_closing_horda_leaves_the_session(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_closing_horda_leaves_the_session(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -718,21 +718,21 @@ def test_closing_horda_leaves_the_session(boxes, open_window, desktop, code_serv
     wait_until(lambda: prompted(window))
     shell = (vm / "shell").read_text().strip()
     # The tab bar lists the sessions, and the wheel scrolls back.
-    session = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
+    session = hosts.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
     assert session.startswith("horda-")
-    assert boxes.tmux_in(vm, "show-options", "-v", "-t", session, "status") == "off\n"
-    assert boxes.tmux_in(vm, "show-options", "-v", "-t", session, "mouse") == "on\n"
-    assert boxes.tmux_in(vm, "show-options", "-v", "-t", session, "detach-on-destroy") == "on\n"
+    assert hosts.tmux_in(vm, "show-options", "-v", "-t", session, "status") == "off\n"
+    assert hosts.tmux_in(vm, "show-options", "-v", "-t", session, "mouse") == "on\n"
+    assert hosts.tmux_in(vm, "show-options", "-v", "-t", session, "detach-on-destroy") == "on\n"
     close(window)
-    wait_until(lambda: boxes.tmux_in(vm, "list-clients") == "")
+    wait_until(lambda: hosts.tmux_in(vm, "list-clients") == "")
     assert runs(shell)
-    assert boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip() == session
+    assert hosts.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip() == session
 
 
 def test_a_touchpad_scrolls_back_about_as_far_as_the_fingers_moved(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -742,17 +742,17 @@ def test_a_touchpad_scrolls_back_about_as_far_as_the_fingers_moved(
     wait_until(lambda: "\n300\n" in terminal(window))
     desktop.point()
     desktop.scroll(-100)
-    wait_until(lambda: scrolled(boxes, vm) > 0)
+    wait_until(lambda: scrolled(hosts, vm) > 0)
     later = time.monotonic() + 0.5
     wait_until(lambda: time.monotonic() > later)
     # A click of the wheel for every line's height of the finger, as VTE does, about 6 for 100 px:
     # the first starts copy mode, and each other one scrolls 5 lines. Each pixel a click would be
     # 495.
-    assert 0 < scrolled(boxes, vm) <= 50
+    assert 0 < scrolled(hosts, vm) <= 50
 
 
-def test_tmuxs_own_keys_are_off_the_users_too(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_tmuxs_own_keys_are_off_the_users_too(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop")
     # The user's own: Ctrl+Space and then C opens a window, Alt+Up shows the session before.
     (vm / "home/.tmux.conf").write_text(
         "set -g prefix C-Space\nbind c new-window\nbind -n M-Up switch-client -p\n"
@@ -762,16 +762,16 @@ def test_tmuxs_own_keys_are_off_the_users_too(boxes, open_window, desktop, code_
     open_shop(window, desktop)
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
-    session = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
-    boxes.tmux_in(vm, "new-session", "-d", "-s", "mine")
+    session = hosts.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
+    hosts.tmux_in(vm, "new-session", "-d", "-s", "mine")
     # The shell gets them all, and then this.
     press_slowly(desktop, "Ctrl+ ", "c", "Ctrl+b", "c", "Alt+Up", "Ctrl+c")
     wait_until(lambda: "^C" in terminal(window) and prompted(window))
     enter(desktop, "echo still here")
     wait_until(lambda: "\nstill here\n" in terminal(window))
-    windows = boxes.tmux_in(vm, "list-windows", "-a", "-F", "#{session_name}").split()
+    windows = hosts.tmux_in(vm, "list-windows", "-a", "-F", "#{session_name}").split()
     assert sorted(windows) == sorted([session, "mine"])
-    assert boxes.tmux_in(vm, "list-clients", "-F", "#{client_session}").split() == [session]
+    assert hosts.tmux_in(vm, "list-clients", "-F", "#{client_session}").split() == [session]
 
 
 # Says which keys it got, on a screen of its own, as an editor has one.
@@ -789,9 +789,9 @@ print("got", repr(got.decode()))
 
 
 def test_shift_page_up_scrolls_back_unless_the_program_has_a_screen_of_its_own(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     (vm / "home/keys.py").write_text(KEYS_PROGRAM)
     code_server(vm)
     window = open_window()
@@ -801,20 +801,20 @@ def test_shift_page_up_scrolls_back_unless_the_program_has_a_screen_of_its_own(
     enter(desktop, "for i in {1..300}; do echo $i; done")
     wait_until(lambda: "\n300\n" in terminal(window))
     desktop.press("Shift+PageUp")
-    wait_until(lambda: scrolled(boxes, vm) > 0)
-    page = scrolled(boxes, vm)
+    wait_until(lambda: scrolled(hosts, vm) > 0)
+    page = scrolled(hosts, vm)
     desktop.press("Shift+PageUp")
-    wait_until(lambda: scrolled(boxes, vm) == 2 * page)
+    wait_until(lambda: scrolled(hosts, vm) == 2 * page)
     desktop.press("Shift+PageDown")
-    wait_until(lambda: scrolled(boxes, vm) == page)
+    wait_until(lambda: scrolled(hosts, vm) == page)
     # Scrolled to the end, back at the shell.
     desktop.press("Shift+PageDown")
-    wait_until(lambda: scrolled(boxes, vm) == -1)
+    wait_until(lambda: scrolled(hosts, vm) == -1)
     enter(desktop, "python3 ~/keys.py")
     wait_until(lambda: terminal(window).strip() == "ready")
     desktop.press("Shift+PageUp")
     wait_until(lambda: "got '\\x1b[5;2~'" in terminal(window))
-    assert scrolled(boxes, vm) == -1
+    assert scrolled(hosts, vm) == -1
 
 
 def slow_escape(vm: Path) -> None:
@@ -832,8 +832,8 @@ def escape_comes_at_once(window: Window, desktop: Desktop) -> None:
         wait_until(lambda: "got '\\x1b'" in terminal(window) and prompted(window))
 
 
-def test_tmux_never_holds_escape_back(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_tmux_never_holds_escape_back(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop")
     slow_escape(vm)
     code_server(vm)
     window = open_window()
@@ -843,15 +843,15 @@ def test_tmux_never_holds_escape_back(boxes, open_window, desktop, code_server):
     escape_comes_at_once(window, desktop)
 
 
-def scrolled(boxes: Boxes, vm: Path) -> int:
+def scrolled(hosts: Hosts, vm: Path) -> int:
     """How many lines tmux's copy mode is scrolled back in the VM's one session, -1 if not in it."""
-    session = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
+    session = hosts.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
     lines = "#{?pane_in_mode,#{scroll_position},-1}"
-    return int(boxes.tmux_in(vm, "display-message", "-p", "-t", session, lines))
+    return int(hosts.tmux_in(vm, "display-message", "-p", "-t", session, lines))
 
 
-def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop", "work/api")
+def test_every_session_has_a_tab_once_horda_starts_again(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop", "work/api")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -861,7 +861,7 @@ def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, des
     wait_until(lambda: "\nbefore\n" in terminal(window))
     close(window)
     # And one made by hand, whose name and folder are the VM's words.
-    boxes.tmux_in(vm, "new-session", "-d", "-s", "<b>mine", "-c", str(vm / "home/work/api"))
+    hosts.tmux_in(vm, "new-session", "-d", "-s", "<b>mine", "-c", str(vm / "home/work/api"))
     window = open_window()
     # With the code-server of the project that came back, but not for the one made by hand.
     order = ["[Projects]", "shop", ">_ shop", ">_ api"]
@@ -880,15 +880,15 @@ def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, des
     wait_until(lambda: tab_order(window)[3] == "[>_ shop]" and prompted(window))
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{vm / 'home/work/api'}\n" in terminal(window))
-    assert len(boxes.tmux_in(vm, "list-sessions").splitlines()) == 3
+    assert len(hosts.tmux_in(vm, "list-sessions").splitlines()) == 3
     assert len(tab_order(window)) == 5
 
 
 def test_every_session_has_a_tab_also_if_the_folders_can_not_be_listed(
-    boxes, open_window, monkeypatch
+    hosts, open_window, monkeypatch
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
-    boxes.tmux_in(vm, "new-session", "-d", "-s", "mine", "-c", str(vm / "home/work/shop"))
+    vm = hosts.vm("tower", "web", "work/shop")
+    hosts.tmux_in(vm, "new-session", "-d", "-s", "mine", "-c", str(vm / "home/work/shop"))
     monkeypatch.setattr(folders, "MOST_LISTED", 10)
     window = open_window()
     wait_until(lambda: "so Horda stopped it" in rows(window).get("web", ""))
@@ -896,9 +896,9 @@ def test_every_session_has_a_tab_also_if_the_folders_can_not_be_listed(
 
 
 def test_code_server_comes_back_with_its_projects_terminals_and_loads_once_shown(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop", "work/api", "work/docs")
+    vm = hosts.vm("tower", "web", "work/shop", "work/api", "work/docs")
     server = code_server(vm)
     window = open_window()
     # docs has no terminal, and the VM's own group no folder to open.
@@ -929,9 +929,9 @@ def test_code_server_comes_back_with_its_projects_terminals_and_loads_once_shown
 
 
 def test_code_server_comes_back_also_where_no_terminal_can_be_drawn(
-    boxes, open_window, desktop, code_server, monkeypatch
+    hosts, open_window, desktop, code_server, monkeypatch
 ):
-    code_server(boxes.vm("tower", "web", "work/shop", "work/api"))
+    code_server(hosts.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     for name in ("shop", "api"):
         open_folder(window, desktop, name)
@@ -949,10 +949,10 @@ def test_code_server_comes_back_also_where_no_terminal_can_be_drawn(
 
 
 def test_code_server_does_not_come_back_beside_the_tab_that_is_there(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
     """Opened before the VM said which sessions it has."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -971,10 +971,10 @@ def test_code_server_does_not_come_back_beside_the_tab_that_is_there(
 
 
 def test_a_terminal_whose_group_moves_keeps_its_connection(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
     """As another group comes before it: here a project's before the VM's own."""
-    vm = boxes.vm("tower", "web", "work/shop", "work/api")
+    vm = hosts.vm("tower", "web", "work/shop", "work/api")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -996,8 +996,8 @@ def test_a_terminal_whose_group_moves_keeps_its_connection(
     assert "ended" not in labels(window)
 
 
-def test_copies_and_pastes_with_ctrl_shift(boxes, open_window, desktop, code_server):
-    code_server(boxes.vm("tower", "web", "work/shop"))
+def test_copies_and_pastes_with_ctrl_shift(hosts, open_window, desktop, code_server):
+    code_server(hosts.vm("tower", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
     new_terminal(window, desktop)
@@ -1040,12 +1040,12 @@ def drag_rectangle(window: Window, desktop: Desktop) -> None:
 
 
 def test_a_drag_with_ctrl_and_shift_copies_a_rectangle_without_its_margins(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
     # As VTE and Alacritty select one with Ctrl, with Shift as tmux takes the mouse: its lines
     # without the indent that they share, the spaces at their ends and the blank lines around them.
     # See D_rectangle_copy.
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     (vm / "home/work/shop/block.txt").write_text(BLOCK)
     code_server(vm)
     window = open_window()
@@ -1088,10 +1088,10 @@ def shift_click(desktop: Desktop, shell: QTermView) -> None:
         wait_until(lambda: time.monotonic() > later)
 
 
-def test_shift_click_opens_a_link_in_the_normal_browser(boxes, open_window, desktop, code_server):
+def test_shift_click_opens_a_link_in_the_normal_browser(hosts, open_window, desktop, code_server):
     # As in Alacritty under tmux, which takes the mouse: with Shift. The address as the screen shows
     # it, without the full stop after it. See D_terminal_links.
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     (vm / "home/work/shop/links.txt").write_text("Docs at https://example.com/docs?a=1&b=2.\n")
     code_server(vm)
     window = open_window()
@@ -1110,15 +1110,15 @@ def test_shift_click_opens_a_link_in_the_normal_browser(boxes, open_window, desk
     wait_until(lambda: time.monotonic() > later)
     assert pointer(shell) == ARROW
     shift_click(desktop, shell)
-    opened = boxes.root / "opened"
+    opened = hosts.root / "opened"
     wait_until(opened.exists)
     assert opened.read_text() == "open https://example.com/docs?a=1&b=2\n"
     wait_until(lambda: pointer(shell) == ARROW)
 
 
 @needs_links_of_programs  # and a qtermwidget without them follows an address at the press
-def test_a_drag_from_a_link_selects_and_opens_nothing(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_a_drag_from_a_link_selects_and_opens_nothing(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop")
     (vm / "home/work/shop/links.txt").write_text("Docs at https://example.com/docs\n")
     code_server(vm)
     window = open_window()
@@ -1145,15 +1145,15 @@ def test_a_drag_from_a_link_selects_and_opens_nothing(boxes, open_window, deskto
 
     wait_until(lambda: selected() == "mpl", instead=selected)
     pause(0.5)
-    assert not (boxes.root / "opened").exists()
+    assert not (hosts.root / "opened").exists()
 
 
 def test_a_link_to_an_app_in_the_vm_opens_at_a_port_of_horda_s_own(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
     # As a web app being written says where it is: at the VM's localhost, which the normal browser
     # reaches at a port that Horda forwards to it, as a link from code-server. See D_app_ports.
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     server = code_server(vm)
     shown = f"  Local:   http://localhost:{server.port}/app/?x=1#top\n"
     (vm / "home/work/shop/links.txt").write_text(shown)
@@ -1171,7 +1171,7 @@ def test_a_link_to_an_app_in_the_vm_opens_at_a_port_of_horda_s_own(
     enter(desktop, "cat links.txt")
     wait_until(lambda: "Local:" in terminal(window))
     shift_click(desktop, point_at_text(window, desktop, "localhost"))
-    opened = boxes.root / "opened"
+    opened = hosts.root / "opened"
     wait_until(opened.exists)
     address = opened.read_text().removeprefix("open ").strip()
     here = urlsplit(address)
@@ -1189,9 +1189,9 @@ def test_a_link_to_an_app_in_the_vm_opens_at_a_port_of_horda_s_own(
 
 
 def test_says_why_a_link_to_an_app_in_the_vm_does_not_open(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     (vm / "home/work/shop/links.txt").write_text("at http://127.0.0.1:5173/\n")
     code_server(vm)
     window = open_window()
@@ -1203,9 +1203,9 @@ def test_says_why_a_link_to_an_app_in_the_vm_does_not_open(
     # The terminal's own connection stays; the app's is a new one.
     (vm / "refuses-login").touch()
     shift_click(desktop, point_at_text(window, desktop, "127.0.0.1"))
-    said = "The app at port 5173 of web on tower didn't open: web doesn't let this box in"
+    said = "The app at port 5173 of web on tower didn't open: web doesn't let this host in"
     wait_until(lambda: said in labels(window))
-    assert not (boxes.root / "opened").exists()
+    assert not (hosts.root / "opened").exists()
 
 
 PR = "https://example.com/pull/11"
@@ -1302,9 +1302,9 @@ def asks_before_a_link_opens(
 
 @needs_links_of_programs
 def test_a_link_that_a_program_set_spells_its_address_out_before_it_opens(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     (vm / "home/work/shop/set-links.txt").write_text(SET_LINKS)
     code_server(vm)
     window = open_window()
@@ -1321,16 +1321,16 @@ def test_a_link_that_a_program_set_spells_its_address_out_before_it_opens(
         desktop.button(True)
         desktop.button(False)
 
-    asks_before_a_link_opens(window, desktop, boxes.root / "opened", click_link)
+    asks_before_a_link_opens(window, desktop, hosts.root / "opened", click_link)
     # tmux passed the links on, underlined under the pointer with no key held.
     shell = point_at_text(window, desktop, "PR #11")
     wait_until(lambda: pointer(shell) == HAND)
 
 
 def test_keys_that_move_the_focus_elsewhere_stay_in_the_terminal(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("tower", "web", "work/shop"))
+    code_server(hosts.vm("tower", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
     new_terminal(window, desktop)
@@ -1345,8 +1345,8 @@ def test_keys_that_move_the_focus_elsewhere_stay_in_the_terminal(
     assert focus() is shell
 
 
-def test_a_terminal_zooms_with_the_pages(boxes, open_window, desktop, code_server):
-    code_server(boxes.vm("tower", "web", "work/shop"))
+def test_a_terminal_zooms_with_the_pages(hosts, open_window, desktop, code_server):
+    code_server(hosts.vm("tower", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
     desktop.press("Ctrl+=")
@@ -1367,9 +1367,9 @@ def test_a_terminal_zooms_with_the_pages(boxes, open_window, desktop, code_serve
 
 
 def test_every_terminal_has_the_colours_that_the_user_picks(
-    boxes, open_window, desktop, code_server, state_path
+    hosts, open_window, desktop, code_server, state_path
 ):
-    code_server(boxes.vm("tower", "web", "work/shop"))
+    code_server(hosts.vm("tower", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
     new_terminal(window, desktop)
@@ -1426,9 +1426,9 @@ MONOSPACE = ("Adwaita Mono", "DejaVu Sans Mono", "Ubuntu Sans Mono")
 
 
 def test_every_terminal_has_the_font_that_the_user_picks(
-    boxes, open_window, desktop, code_server, state_path
+    hosts, open_window, desktop, code_server, state_path
 ):
-    code_server(boxes.vm("tower", "web", "work/shop"))
+    code_server(hosts.vm("tower", "web", "work/shop"))
     window = open_window()
     open_shop(window, desktop)
     new_terminal(window, desktop)
@@ -1521,42 +1521,42 @@ def background(view: QWidget) -> str:
     return image.pixelColor(image.width() - 1, image.height() - 1).name()
 
 
-def ring(boxes: Boxes, vm: Path) -> None:
+def ring(hosts: Hosts, vm: Path) -> None:
     """Rings the bell in the VM's only session, as Claude Code does when it waits for the user;
     and then prints 42, which comes after the bell. Not sooner after another than qtermwidget
     tells of a second one (R_qtermwidget)."""
     pause(0.6)
-    (session,) = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
-    boxes.tmux_in(vm, "send-keys", "-t", f"={session}:", "-l", "printf '\\a'; echo $((6 * 7))")
-    boxes.tmux_in(vm, "send-keys", "-t", f"={session}:", "Enter")
+    (session,) = hosts.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
+    hosts.tmux_in(vm, "send-keys", "-t", f"={session}:", "-l", "printf '\\a'; echo $((6 * 7))")
+    hosts.tmux_in(vm, "send-keys", "-t", f"={session}:", "Enter")
 
 
-def ring_unheard(boxes: Boxes, vm: Path) -> None:
+def ring_unheard(hosts: Hosts, vm: Path) -> None:
     """Rings the bell in the VM's only session once nothing is attached to it, as after Horda
     closed, and waits until tmux has it."""
-    wait_until(lambda: boxes.tmux_in(vm, "list-clients") == "")
-    ring(boxes, vm)
-    wait_until(lambda: "\n42" in boxes.tmux_in(vm, "capture-pane", "-p"))
+    wait_until(lambda: hosts.tmux_in(vm, "list-clients") == "")
+    ring(hosts, vm)
+    wait_until(lambda: "\n42" in hosts.tmux_in(vm, "capture-pane", "-p"))
 
 
-def report(boxes: Boxes, vm: Path, body: str, count: int) -> None:
+def report(hosts: Hosts, vm: Path, body: str, count: int) -> None:
     """Says in the VM's only session what its program does, OSC 7501 with `body`, as Claude Code
     does: wrapped for tmux to pass it on as it is, as tmux 3.9 passes it on by itself, and older
     ones not at all (R_program_status). Then prints `reported:` and `count`, which come after it.
     `all`, as with `on` tmux drops it while it has yet to redraw the terminal."""
-    boxes.tmux_in(vm, "set", "-g", "allow-passthrough", "all")
-    (session,) = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
+    hosts.tmux_in(vm, "set", "-g", "allow-passthrough", "all")
+    (session,) = hosts.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
     wrapped = "printf '\\033Ptmux;\\033\\033]7501;%s\\033\\033\\\\\\033\\\\' "
     command = f"{wrapped}'{body}'; echo reported:$(({count}))"
-    boxes.tmux_in(vm, "send-keys", "-t", f"={session}:", "-l", command)
-    boxes.tmux_in(vm, "send-keys", "-t", f"={session}:", "Enter")
+    hosts.tmux_in(vm, "send-keys", "-t", f"={session}:", "-l", command)
+    hosts.tmux_in(vm, "send-keys", "-t", f"={session}:", "Enter")
 
 
 def test_the_tab_shows_whether_its_program_works_or_waits_and_that_it_is_done_until_seen(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
     """What the program says it does, with OSC 7501, as Claude Code does. See D_program_status."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -1564,49 +1564,49 @@ def test_the_tab_shows_whether_its_program_works_or_waits_and_that_it_is_done_un
     wait_until(lambda: prompted(window))
     shown = tab(window, ">_ shop")
     assert shown.status == ""
-    report(boxes, vm, "state=working:app=claude-code", 1)
+    report(hosts, vm, "state=working:app=claude-code", 1)
     wait_until(lambda: shown.status == "working")
     assert tip(shown).splitlines() == ["web on tower", "~/work/shop", "Working"]
     # Why it waits, and the program's own words, as text.
     asked = base64.b64encode(b"approve Bash: <b>ls</b>").decode()
-    report(boxes, vm, f"state=blocked:kind=permission:app=claude-code:msg={asked}", 2)
+    report(hosts, vm, f"state=blocked:kind=permission:app=claude-code:msg={asked}", 2)
     wait_until(lambda: shown.status == "blocked")
     said = "Waiting for your permission: approve Bash: <b>ls</b>"
     assert tip(shown).splitlines() == ["web on tower", "~/work/shop", said]
     # Done where the user looks: seen already.
-    report(boxes, vm, "state=done:app=claude-code", 3)
+    report(hosts, vm, "state=done:app=claude-code", 3)
     wait_until(lambda: shown.status == "")
     assert tip(shown) == "web on tower\n~/work/shop"
     # Done in another tab: until that one is shown.
-    report(boxes, vm, "state=working:app=claude-code", 4)
+    report(hosts, vm, "state=working:app=claude-code", 4)
     wait_until(lambda: shown.status == "working")
     desktop.press("Alt+1")
     wait_until(lambda: tab_order(window)[1] == "[shop]")
-    report(boxes, vm, "state=done:app=claude-code", 5)
+    report(hosts, vm, "state=done:app=claude-code", 5)
     wait_until(lambda: shown.status == "done")
     assert tip(shown).splitlines()[-1] == "Done"
     desktop.press("Alt+2")
     wait_until(lambda: tab_order(window)[2] == "[>_ shop]")
     wait_until(lambda: shown.status == "")
     # Idle is no news, and nothing is left once it clears.
-    report(boxes, vm, "state=working:app=claude-code", 6)
+    report(hosts, vm, "state=working:app=claude-code", 6)
     wait_until(lambda: shown.status == "working")
-    report(boxes, vm, "state=idle:app=claude-code", 7)
+    report(hosts, vm, "state=idle:app=claude-code", 7)
     wait_until(lambda: shown.status == "")
-    report(boxes, vm, "state=blocked:app=claude-code", 8)
+    report(hosts, vm, "state=blocked:app=claude-code", 8)
     wait_until(lambda: shown.status == "blocked")
-    report(boxes, vm, "state=clear", 9)
+    report(hosts, vm, "state=clear", 9)
     wait_until(lambda: shown.status == "")
     wait_until(lambda: "\nreported:9" in terminal(window))
 
 
 def test_an_old_tmux_says_once_a_run_that_the_tabs_cant_show_whether_an_agent_works(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
     """In a toast, for the first terminal whose tmux is older than 3.9. See D_program_status."""
     if tmux_passes_status():
         pytest.skip("this tmux passes on what a program says it does")
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -1626,9 +1626,9 @@ def test_an_old_tmux_says_once_a_run_that_the_tabs_cant_show_whether_an_agent_wo
 
 
 def test_a_bell_marks_the_tab_until_it_is_seen_whatever_tmux_is_told(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     # The user's own, which would keep the bell from the terminal.
     (vm / "home/.tmux.conf").write_text(
         "set -g bell-action none\nset -g visual-bell on\nsetw -g monitor-bell off\n"
@@ -1639,13 +1639,13 @@ def test_a_bell_marks_the_tab_until_it_is_seen_whatever_tmux_is_told(
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     # Where the user types, it is seen already.
-    ring(boxes, vm)
+    ring(hosts, vm)
     wait_until(lambda: "\n42" in terminal(window))
     assert ringing(window) == []
     # In another tab, until that one is shown.
     desktop.press("Alt+1")
     wait_until(lambda: tab_order(window)[1] == "[shop]")
-    ring(boxes, vm)
+    ring(hosts, vm)
     wait_until(lambda: ringing(window) == [">_ shop"])
     desktop.press("Alt+2")
     wait_until(lambda: tab_order(window)[2] == "[>_ shop]")
@@ -1654,7 +1654,7 @@ def test_a_bell_marks_the_tab_until_it_is_seen_whatever_tmux_is_told(
     other = QWidget()
     other.show()
     wait_until(lambda: QGuiApplication.focusWindow() is other.windowHandle())
-    ring(boxes, vm)
+    ring(hosts, vm)
     wait_until(lambda: ringing(window) == [">_ shop"])
     other.close()
     wait_until(lambda: has_keys(window))
@@ -1662,9 +1662,9 @@ def test_a_bell_marks_the_tab_until_it_is_seen_whatever_tmux_is_told(
 
 
 def test_a_bell_rung_while_horda_was_closed_marks_the_tab_once_it_starts(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     # The user's own: Horda had it on for the session since it first attached.
     (vm / "home/.tmux.conf").write_text("setw -g monitor-bell off\n")
     code_server(vm)
@@ -1673,7 +1673,7 @@ def test_a_bell_rung_while_horda_was_closed_marks_the_tab_once_it_starts(
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     close(window)
-    ring_unheard(boxes, vm)
+    ring_unheard(hosts, vm)
     window = open_window()
     wait_until(lambda: tab_order(window) == ["[Projects]", "shop", ">_ shop"], 10)
     wait_until(lambda: ringing(window) == [">_ shop"])
@@ -1681,9 +1681,9 @@ def test_a_bell_rung_while_horda_was_closed_marks_the_tab_once_it_starts(
     wait_until(lambda: prompted(window) and ringing(window) == [])
     # Told once: the next start has nothing to tell.
     close(window)
-    wait_until(lambda: boxes.tmux_in(vm, "list-clients") == "")
+    wait_until(lambda: hosts.tmux_in(vm, "list-clients") == "")
     window = open_window()
     wait_until(lambda: len(tab_order(window)) == 3, 10)
-    wait_until(lambda: boxes.tmux_in(vm, "list-clients") != "")
-    ended = boxes.tmux_in(vm, "display-message", "-p", "#{window_bell_flag}")
+    wait_until(lambda: hosts.tmux_in(vm, "list-clients") != "")
+    ended = hosts.tmux_in(vm, "display-message", "-p", "#{window_bell_flag}")
     assert (ended, ringing(window)) == ("0\n", [])

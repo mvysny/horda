@@ -5,11 +5,11 @@ nav_order: 5
 
 # Using Horda
 
-## Projects and Boxes
+## Projects and Hosts
 
-Projects and Boxes are the two parts of the first tab, side by side; in a window narrower than about
-1100 pixels, Boxes is below Projects. Projects has the search, and the matches show there; Boxes has
-the boxes and their VMs.
+Projects and Hosts are the two parts of the first tab, side by side; in a window narrower than about
+1100 pixels, Hosts is below Projects. Projects has the search, and the matches show there; Hosts has
+the hosts and their VMs.
 
 ### Find a folder
 
@@ -25,7 +25,7 @@ the [keys](keys.md).
 
 Recent has the last 20 folders you opened, under the search, newest first. A folder in a VM that is
 off opens all the same: its tab starts the VM, says that it boots, and shows code-server, or the
-terminal, once the VM answers. A folder that is gone, or whose VM or box is, is left out. Its `×`,
+terminal, once the VM answers. A folder that is gone, or whose VM or host is, is left out. Its `×`,
 or Delete, takes a folder off the list at once; it is back the next time you open it.
 
 ### What a project opens with
@@ -130,7 +130,7 @@ their ends and the blank lines above and below them, so that indented code copie
 - **A link** in code-server opens in your normal browser, also one in an extension's panel, such as
   Claude Code's chat. A link to an app that runs in the VM, such as the `localhost:8080` that a web
   app opens as it starts, opens there too, at a port of Horda's that leads to the app: between
-  10000 and 19999, the same one each time, and open to the other users of your computer, as with
+  10000 and 19999, the same one each time, and open to the other users of the client machine, as with
   `ssh -L`. A folder that code-server opens in a new window, such as a worktree's, opens in a tab of
   its own group. A download is refused: copy the file with
   [Files](files.md).

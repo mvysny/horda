@@ -1,5 +1,5 @@
-"""A port of this computer that leads to one in a VM, until the VM is lost: horda/listen.py listens
-at it, and asks the VM's Gateway for each connection."""
+"""A port of the client machine that leads to one in a VM, until the VM is lost: horda/listen.py
+listens at it, and asks the VM's Gateway for each connection."""
 
 import sys
 from collections.abc import Callable
@@ -8,8 +8,8 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 
 from horda import gateway, process, ssh
-from horda.boxes import Box
 from horda.gateway import GatewayError, Keys
+from horda.hosts import VmHost
 
 WATCH = ssh.in_sh("cat /proc/sys/kernel/random/boot_id; while echo ready; do sleep 5; done")
 """What runs in the VM beside a port that leads there: it says which start of the VM's this
@@ -23,18 +23,19 @@ AGAIN_SECONDS = 1
 
 
 class Listening:
-    """A port of this computer at which horda/listen.py listens, and what watches the VM meanwhile.
+    """A port of the client machine at which horda/listen.py listens, and what watches the VM
+    meanwhile.
 
-    A connection to the box that drops, as in a suspend, ends every connection through the port, but
-    not the port: `on_end` waits for PATIENCE_SECONDS, in which the VM may answer again, and whoever
-    has a page open there connects again by itself. It is called at once if the Gateway refuses, if
-    the VM was started anew meanwhile, or if the port is lost: then what listened in the VM is gone,
-    or another program may take the port here.
+    A connection to the host that drops, as in a suspend, ends every connection through the port,
+    but not the port: `on_end` waits for PATIENCE_SECONDS, in which the VM may answer again, and
+    whoever has a page open there connects again by itself. It is called at once if the Gateway
+    refuses, if the VM was started anew meanwhile, or if the port is lost: then what listened in the
+    VM is gone, or another program may take the port here.
     """
 
     def __init__(
         self,
-        box: Box,
+        host: VmHost,
         keys: Keys,
         port: int,
         connection: list[str],
@@ -42,9 +43,9 @@ class Listening:
         on_ready: Callable[[int], None],
         on_end: Callable[[str], None],
     ) -> None:
-        """`connection` and `watch` are the command lines that ask the box's Gateway for a
+        """`connection` and `watch` are the command lines that ask the host's Gateway for a
         connection and to run WATCH."""
-        self._box = box
+        self._host = host
         self._keys = keys
         self._port = port
         self._watch_argv = watch
@@ -129,8 +130,8 @@ class Listening:
     def _lost(self, reason: str) -> None:
         """The watch ended, and so did the connections, as they share its way."""
         reason = reason or "the connection ended"
-        refused = not self._reached and gateway.refused(self._box, reason)
-        said = reason if self._reached else self._keys.advice(self._box, reason)
+        refused = not self._reached and gateway.refused(self._host, reason)
+        said = reason if self._reached else self._keys.advice(self._host, reason)
         self._why = self._refusal or said
         # A key that was refused isn't tried again in a moment, see `gateway.Keys.refused`.
         if not self._ready or refused:

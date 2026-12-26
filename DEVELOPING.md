@@ -78,7 +78,7 @@ not as `python3 bin/horda`.
 half months after Chrome. Ubuntu doesn't: its Qt WebEngine is in `universe`, and 26.04's hasn't
 changed since February, so it has none of Chrome's fixes since 2026-01-20. A newer Ubuntu comes with a
 newer one and then keeps it as it is, and no PPA has a newer one for 26.04. A checkout's Horda runs on
-Ubuntu, and its tests pass there, but there your computer is less out of a VM's reach.
+Ubuntu, and its tests pass there, but there the client machine is less out of a VM's reach.
 
 **The desktop entry:** at every start, Horda writes
 `~/.local/share/applications/local.Horda.desktop`, through which GNOME shows Horda's icon and has Horda in
@@ -86,8 +86,8 @@ its app grid. If you move the checkout, start `bin/horda` from its new place onc
 the profile again from there.
 
 **Beside the Flatpak:** the checkout's Horda keeps its state and its key apart, in
-`~/.local/state/horda/`, so each box has to be given this key too. GNOME calls both Horda. Don't run
-both at once: they take the same port on your computer for a VM's code-server.
+`~/.local/state/horda/`, so each host has to be given this key too. GNOME calls both Horda. Don't run
+both at once: they take the same port on the client machine for a VM's code-server.
 
 **A line in the terminal that begins with `js:`** is a warning or an error from a code tab's page, as a
 browser's console shows them, and not from Horda. This one is nothing to worry about:
@@ -98,8 +98,8 @@ js: An iframe which has both allow-scripts and allow-same-origin for its sandbox
 
 It is about how code-server shows an extension's panel, such as Claude Code's chat: the panel isn't
 closed off from the rest of code-server's page. Both are the same VM's, and the sandbox that keeps
-the page away from your computer is another one, Chromium's own. Horda passes these lines on just
-as the page wrote them, so what they say is the VM's word.
+the page away from the client machine is another one, Chromium's own. Horda passes these lines on
+just as the page wrote them, so what they say is the VM's word.
 
 ## Build the Flatpak
 

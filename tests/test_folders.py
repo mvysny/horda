@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 
-from horda.boxes import VM, State, at
 from horda.folders import (
     LIST_COMMAND,
     MOST_FOUND,
@@ -15,6 +14,7 @@ from horda.folders import (
     parse_listing,
     search,
 )
+from horda.hosts import VM, State, at
 from tests.desktop import wait_until
 
 WEB, PHONE = (VM(at("tower"), f"0-{name}", name, State.RUNNING) for name in ("web", "phone"))

@@ -13,8 +13,8 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 import yaml
 
-from horda.boxes import VM
 from horda.folders import Folder
+from horda.hosts import VM
 from horda.server import Server
 from horda.way import Way
 
@@ -123,8 +123,8 @@ def _ports(name: str, first: int, count: int) -> Iterator[int]:
 
 
 def local_port(vm: VM, taken: Collection[int] = ()) -> int:
-    """A port on this computer for the VM, the same one for the same VM unless another VM has it
-    already; then the next free one. Window keeps it once given.
+    """A port on the client machine for the VM, the same one for the same VM unless another VM has
+    it already; then the next free one. Window keeps it once given.
 
     The page keeps its layout and its open files under its address, and the port is part of that.
     """
@@ -135,7 +135,7 @@ def local_port(vm: VM, taken: Collection[int] = ()) -> int:
 
 
 def app_port(vm: VM, port: int, free: Callable[[int], bool]) -> int:
-    """A port on this computer for the app at `port` in the VM: the same one each time, so the
+    """A port on the client machine for the app at `port` in the VM: the same one each time, so the
     browser keeps what the app stores under its address, unless it isn't `free`; then the next free
     one. Never the app's own port, see D_app_ports."""
     for here in _ports(f"{vm.id} {port}", FIRST_APP_PORT, APP_PORTS):
@@ -145,7 +145,7 @@ def app_port(vm: VM, port: int, free: Callable[[int], bool]) -> int:
 
 
 def can_listen(port: int) -> bool:
-    """Whether a program could listen on this computer's `port` now."""
+    """Whether a program could listen on the client machine's `port` now."""
     try:
         with socket.create_server(("127.0.0.1", port)):
             return True
@@ -159,8 +159,8 @@ the path away before the app gets it, `/absproxy/<port>/` leaves it. See R_code_
 
 
 class CodeServer:
-    """A VM's code-server, at the port `port` of this computer, see `server`. Which app's page it
-    passes on at an address, `app_at`; horda.apps opens it, see D_app_ports."""
+    """A VM's code-server, at the port `port` of the client machine, see `server`. Which app's page
+    it passes on at an address, `app_at`; horda.apps opens it, see D_app_ports."""
 
     def __init__(self, way: Way, port: int) -> None:
         self.port = port

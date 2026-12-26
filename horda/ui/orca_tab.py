@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from horda import links, orca, process, ssh
 from horda.apps import Apps, browse
-from horda.boxes import VM
+from horda.hosts import VM
 from horda.orca import Pairing, Where
 from horda.sandbox import Problem
 from horda.server import Server

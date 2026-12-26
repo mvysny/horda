@@ -18,7 +18,7 @@ flatpak install --user horda.flatpak
 flatpak run io.github.mvysny.Horda
 ```
 
-Before it installs, `flatpak` lists what Horda may reach on your computer:
+Before it installs, `flatpak` lists what Horda may reach on the client machine:
 [What Horda may reach](#what-horda-may-reach) explains each word of it.
 
 The install fetches KDE's runtime from Flathub, some 1.1 GB, unless you have it. Horda is then in
@@ -28,13 +28,14 @@ once.
 ## Update
 
 **Install each new release soon.** A code tab's page is the VM's to write, and Horda's own Chromium
-draws it on your computer, so Chromium's security fixes are part of what keeps the VM out. They come
-with Horda's releases alone, weeks or more after Chrome's, and nothing tells you of one, or installs it,
-by itself: on GitHub, choose Watch, Custom, Releases. Then quit Horda and run the same three commands:
-the new Horda replaces the old one and keeps its state. `flatpak update` updates the runtime, not Horda.
+draws it on the client machine, so Chromium's security fixes are part of what keeps the VM out. They
+come with Horda's releases alone, weeks or more after Chrome's, and nothing tells you of one, or
+installs it, by itself: on GitHub, choose Watch, Custom, Releases. Then quit Horda and run the same
+three commands: the new Horda replaces the old one and keeps its state. `flatpak update` updates the
+runtime, not Horda.
 
-**Read an update before you run it,** or have an agent read it. Horda runs on the host and can
-reach every VM, so it is the one program an attacker in a VM would like to change. A release is a
+**Read an update before you run it,** or have an agent read it. Horda runs on the client machine and
+can reach every VM, so it is the one program an attacker in a VM would like to change. A release is a
 tag, so in a clone of [Horda's repository](https://github.com/mvysny/horda) `git log -p 0.1..0.2` is all that
 changed in Horda between those two.
 
@@ -60,19 +61,19 @@ another folder too, such as `~/music`:
 flatpak override --user --filesystem=~/music io.github.mvysny.Horda
 ```
 
-There is no config file. Horda remembers the boxes you add, the port on your computer and the colour
-it gave each VM, the port at which it paired a VM's Orca, how far the pages are zoomed, the
-terminals' theme and font, the folder of this computer that Files showed last, and the folders you
-opened last, in `state.json` in `~/.var/app/io.github.mvysny.Horda/.local/state/horda/`. Beside it
-are Horda's own key, `id_ed25519`, and the keys of the boxes that you accepted, `known_boxes`.
+There is no config file. Horda remembers the hosts you add, the port on the client machine and the
+colour it gave each VM, the port at which it paired a VM's Orca, how far the pages are zoomed, the
+terminals' theme and font, the folder of the client machine that Files showed last, and the folders
+you opened last, in `state.json` in `~/.var/app/io.github.mvysny.Horda/.local/state/horda/`. Beside
+it are Horda's own key, `id_ed25519`, and the keys of the hosts that you accepted, `known_hosts`.
 Horda's key has no passphrase, so whoever reads that folder gets into all of your VMs. To end that,
-take the key out of each box's list, as [the Gateway's README](https://github.com/mvysny/horda-gateway#readme) says. Which user a VM is logged in to
-is up to the Gateway's settings on its box.
+take the key out of each host's list, as [the Gateway's README](https://github.com/mvysny/horda-gateway#readme) says. Which user a VM is logged in to
+is up to the Gateway's settings on its host.
 
 ## What Horda may reach
 
-A Flatpak runs in a sandbox: it reaches nothing of your computer but what it names, and `flatpak`
-shows you those names before you say yes. For Horda it prints this:
+A Flatpak runs in a sandbox: it reaches nothing of the client machine but what it names, and
+`flatpak` shows you those names before you say yes. For Horda it prints this:
 
 ```
 io.github.mvysny.Horda permissions:
@@ -87,12 +88,12 @@ The numbers only point to the lines below them. Horda needs each of them:
 
 | It says | What that is | What Horda does with it |
 |---|---|---|
-| `network` | your network and the internet | reaches your boxes over ssh, and through them the VMs. Flatpak can't allow only some addresses, so this is all of the network, with the servers on your own computer |
+| `network` | your network and the internet | reaches your hosts over ssh, and through them the VMs. Flatpak can't allow only some addresses, so this is all of the network, with the servers on the client machine |
 | `wayland` | the way to show a window | shows its window. It can't see your other windows or type into them |
 | `dri` | the graphics card | draws code-server's pages with it, which is faster; not your camera or other devices |
 | `xdg-download` | your `~/Downloads`, to read and to write | Files copies to and from there |
 | `org.freedesktop.Notifications` | your desktop's notifications | tells you that a terminal rang its bell, as when Claude Code waits for you |
-| `org.freedesktop.login1` | the system's service for logins, suspend and shutdown | hears that your computer woke up, and then checks its connections at once. The permission would let it ask for a suspend or a shutdown too; Horda never does |
+| `org.freedesktop.login1` | the system's service for logins, suspend and shutdown | hears that the client machine woke up, and then checks its connections at once. The permission would let it ask for a suspend or a shutdown too; Horda never does |
 
 Horda 0.1 lists four more, `xdg-config/kdeglobals:ro`, `com.canonical.AppMenu.Registrar`,
 `org.kde.KGlobalSettings` and `org.kde.kconfig.notify`. They are for KDE's colours, fonts and menu bar,
@@ -104,8 +105,8 @@ versions refuse them.
 may, ask the desktop to do a thing for it, which is how a link opens in your browser.
 
 **What isn't in the list, Horda can't reach:** the rest of your files, `~/.ssh` and ssh's agent among
-them, your microphone and camera, and the programs on your computer, which it can't start. What it
-does reach is your VMs, as that is what it is for.
+them, your microphone and camera, and the programs on the client machine, which it can't start. What
+it does reach is your VMs, as that is what it is for.
 
 The last lines are about the install itself: `stable` is the version's branch, `i` means install,
 `horda-origin` is the name that Flatpak gives to where the app came from, here your file, and the

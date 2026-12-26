@@ -1,4 +1,4 @@
-"""How much of its processors a box uses."""
+"""How much of its processors a host uses."""
 
 from PySide6.QtGui import QColor, QPaintEvent, QPalette
 from PySide6.QtWidgets import QProgressBar, QStyle, QStyleOptionProgressBar, QStylePainter
@@ -12,8 +12,8 @@ PALE = 0.3
 
 
 class CpuMeter(QProgressBar):
-    """The share of all its cores that a box uses, as a solid bar, and before it a pale one that is
-    full at one core's worth of work, whichever cores do it: a stray process on a box of 24 cores
+    """The share of all its cores that a host uses, as a solid bar, and before it a pale one that is
+    full at one core's worth of work, whichever cores do it: a stray process on a host of 24 cores
     is 4% of them, which the solid bar alone hardly shows. See D_cpu_meter."""
 
     def __init__(self) -> None:
@@ -25,14 +25,14 @@ class CpuMeter(QProgressBar):
         self.clear()
 
     def clear(self) -> None:
-        """Nothing is known of the box."""
+        """Nothing is known of the host."""
         self._pale = 0.0
         self.setValue(0)  # with no value, it would show no text at all
         self.setFormat("CPU")
         self.update()
 
     def show_use(self, used: float, cores: int) -> None:
-        """`used` of the box's `cores` are busy: 1.0 is one at work all the time, or two half of
+        """`used` of the host's `cores` are busy: 1.0 is one at work all the time, or two half of
         it."""
         self._pale = min(used, 1.0)
         self.setValue(round(used / cores * FULL))

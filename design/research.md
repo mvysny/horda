@@ -181,8 +181,8 @@ as they change by the week.
 - `QWebEnginePage.renderProcessPid()` is 0 as a page's first load starts, and the page's process once the load ended; `renderProcessPidChanged` didn't come. **[verified 2026-12-17, PySide6 6.10.2]**
 - A later page's load may start in a process that Chromium had ready, whose pid it gives already: that process may not have seccomp's filters on yet, which it has once the load ended. **[verified 2026-12-17, Qt WebEngine 6.10.2, Horda's test of the check, 1 run in about 20]**
 - On Fedora 45 a page's process has a user, a PID and a network namespace of its own, and its root in an empty folder; `chrome://sandbox` says "Layer 1 Sandbox: Namespace" and "You are adequately sandboxed." **[verified 2026-12-17, Qt WebEngine 6.140.0, the Fedora 45 VM with SELinux enforcing, as a user]**
-- On Ubuntu 26.04 a page's process shares the app's namespaces and root: `chrome://sandbox` says "Layer 1 Sandbox: None", no PID or network namespaces, the seccomp sandbox yes, and "You are NOT adequately sandboxed." **[verified 2026-12-17, Qt WebEngine 6.10.2, on the dev box and in the Ubuntu VM]**
-- That is AppArmor: Ubuntu sets `kernel.apparmor_restrict_unprivileged_userns` to 1, and it is the app's own process, `python3`, that makes the namespaces. AppArmor moves it to the profile `unprivileged_userns`, "Userns create - transitioning profile", and denies it `sys_admin` there. The profile Ubuntu ships for `QtWebEngineProcess`, unconfined with `userns`, isn't the process that makes them. **[verified 2026-12-17, the kernel's log on the dev box; `/etc/apparmor.d/QtWebEngineProcess` of Ubuntu 26.04's apparmor]**
+- On Ubuntu 26.04 a page's process shares the app's namespaces and root: `chrome://sandbox` says "Layer 1 Sandbox: None", no PID or network namespaces, the seccomp sandbox yes, and "You are NOT adequately sandboxed." **[verified 2026-12-17, Qt WebEngine 6.10.2, on the dev machine and in the Ubuntu VM]**
+- That is AppArmor: Ubuntu sets `kernel.apparmor_restrict_unprivileged_userns` to 1, and it is the app's own process, `python3`, that makes the namespaces. AppArmor moves it to the profile `unprivileged_userns`, "Userns create - transitioning profile", and denies it `sys_admin` there. The profile Ubuntu ships for `QtWebEngineProcess`, unconfined with `userns`, isn't the process that makes them. **[verified 2026-12-17, the kernel's log on the dev machine; `/etc/apparmor.d/QtWebEngineProcess` of Ubuntu 26.04's apparmor]**
 - A profile with `flags=(unconfined)` and `userns,`, for the path of the script that starts the app, brings the namespaces back when the script is run by that path: "Namespace", "adequately sandboxed". Run as `python3 <script>`, the profile isn't attached, and they are gone again. **[verified 2026-12-17, the Ubuntu VM, the profile loaded with `apparmor_parser -r`]**
 - Chromium refuses to start as root with its sandbox: "Running as root without --no-sandbox is not supported". `QTWEBENGINE_DISABLE_SANDBOX=1` turns it off. **[verified 2026-12-15, Qt WebEngine 6.140.0 in podman as root]**
 
@@ -597,11 +597,11 @@ as they change by the week.
 - `virsh list --all --uuid --name` prints a UUID, a space and the name per VM, then an empty line. **[verified 2026-12-13, libvirt 12.6.0, its test driver]**
 - `--inactive` and `--state-running` narrow the list down; with `--uuid` alone there is nothing to translate in it, unlike the state in the usual table. **[verified 2026-12-13, same]**
 - If it can't reach libvirt it prints an empty line and `error:` lines to stderr, and exits with 1. **[verified 2026-12-13, same]**
-- `virsh domifaddr` prints a table with addresses like `192.168.122.3/24`. `--source lease` knows only addresses that libvirt gave out, `--source arp` any that the box has seen, with `/0`. **[verified 2026-09-21, in the virtui project]**
+- `virsh domifaddr` prints a table with addresses like `192.168.122.3/24`. `--source lease` knows only addresses that libvirt gave out, `--source arp` any that the host has seen, with `/0`. **[verified 2026-09-21, in the virtui project]**
 - `virsh domhostname <vm> --source agent` asks the VM's guest agent, `--source lease` libvirt's DHCP leases; each prints the hostname and an empty line. The lease's is the Hostname column of `virsh net-dhcp-leases default`, the name that the VM sent when it asked for its address. **[verified 2026-12-14, libvirt 12.6.0, a VM on the network `default` with a guest agent]**
 - For a VM that is off it prints `error: failed to get hostname` and the reason to stderr, and exits with 1. **[verified 2026-12-14, libvirt 12.0.0]**
 - `virsh domstats --cpu-total --list-running` prints, for each running VM, `Domain: '<name>'`, a line `  cpu.time=<n>` among others, and an empty line; with no VM running, an empty line alone. The time is in nanoseconds: a VM with one process that never sleeps gained 0.99 to 1.0 s in each second, an idle one 0.01 to 0.07 s. **[verified 2026-12-18, libvirt 12.6.0, Fedora 45 in a VM]**
-- All that a box is asked for its report, once, takes 80 ms of its CPU time, libvirt's daemons' included, 20 ms of it for `domstats`, `/proc/uptime` and the count of cores: at one report every two seconds, 0.04 of a core. **[verified 2026-12-18, same, on a computer that is a VM itself]**
+- All that a host is asked for its report, once, takes 80 ms of its CPU time, libvirt's daemons' included, 20 ms of it for `domstats`, `/proc/uptime` and the count of cores: at one report every two seconds, 0.04 of a core. **[verified 2026-12-18, same, on a computer that is a VM itself]**
 
 ## R_virsh_shutdown — What does `virsh shutdown` do to a VM?
 
@@ -609,7 +609,7 @@ as they change by the week.
 - Without `--mode`, the hypervisor picks how it asks, among them ACPI's power button and the guest agent. **[docs, virsh(1), libvirt 12.0.0]**
 - It prints `Domain '<vm>' is being shutdown` and an empty line, and exits with 0. A VM that doesn't run makes it print `error: Failed to shutdown domain` and the reason to stderr, and exit with 1. **[verified 2026-12-14, libvirt 12.0.0, its test driver]**
 
-## R_qemu_ga_files — Can a box read a file in its VM through the VM's guest agent?
+## R_qemu_ga_files — Can a host read a file in its VM through the VM's guest agent?
 
 - The agent's `guest-file-open`, given a `path` and the `mode` `r`, answers a handle; `guest-file-read`, given the handle and a `count`, answers the bytes in base64 as `buf-b64`, with `count` and `eof`; `guest-file-close` lets the handle go. **[verified 2026-12-14, qemu-guest-agent 11.1.3 on Fedora 45 and 10.2.1 on Ubuntu 26.04, on a socket of its own rather than a VM's port]**
 - Neither blocks any of the agent's commands as shipped: Fedora's `/etc/sysconfig/qemu-ga` has its `--block-rpcs` line for the file commands commented out, and Ubuntu's service starts `qemu-ga` without arguments. Both read `/etc/ssh/ssh_host_{ed25519,ecdsa,rsa}_key.pub`, and open the private key as readily. **[verified 2026-12-14, same, as root and without SELinux]**
@@ -621,37 +621,37 @@ as they change by the week.
 
 ## R_libvirt_spoofing — Can a VM take another VM's address on libvirt's network, and what does `clean-traffic` stop?
 
-- On the network `default` without a filter, a VM that adds another VM's address to its interface and announces it by gratuitous ARP moves the box's ARP entry for that address to its own MAC, and ssh from the box to the address reaches it. **[verified 2026-12-15, libvirt 12.0.0 and Linux 7.0 on the box, Fedora 45's and Ubuntu 26.04's cloud images]**
+- On the network `default` without a filter, a VM that adds another VM's address to its interface and announces it by gratuitous ARP moves the host's ARP entry for that address to its own MAC, and ssh from the host to the address reaches it. **[verified 2026-12-15, libvirt 12.0.0 and Linux 7.0 on the host, Fedora 45's and Ubuntu 26.04's cloud images]**
 - `clean-traffic` drops what the VM's port sends from a MAC other than the VM's, an IPv4 packet or an ARP whose sender address isn't in `$IP`, and any frame but IPv4 and ARP, IPv6 among them. It lets UDP from `0.0.0.0` out, as DHCP requests are, and has no rule about answering DHCP. **[src: `/usr/share/libvirt/nwfilter/clean-traffic.xml` and the filters it names, libvirt 12.0.0]**
 - `virsh update-device <vm> <file> --live`, with the interface's XML and a `<filterref>` in it, puts the filter on a running VM. **[verified 2026-12-15, same]**
-- Without `<parameter name='IP' value='…'/>`, `$IP` is the first IPv4 address the port sends from once it is made, at the VM's start or a hot-plug. libvirt takes one that another VM's filter has, learned or given: a VM started with another VM's address got it, and ssh from the box to that address reached it. **[verified 2026-12-15, same]**
+- Without `<parameter name='IP' value='…'/>`, `$IP` is the first IPv4 address the port sends from once it is made, at the VM's start or a hot-plug. libvirt takes one that another VM's filter has, learned or given: a VM started with another VM's address got it, and ssh from the host to that address reached it. **[verified 2026-12-15, same]**
 - That first address can come from the initramfs: Ubuntu 26.04's cloud image takes a DHCP lease there, before the system's own network settings, and the filter then drops whatever the system sends from another address. **[verified 2026-12-15, same]**
-- With the `IP` given, a VM that announces another VM's address, from its own MAC or from the other VM's, moves neither the box's ARP entry nor the bridge's entry for that MAC (`bridge fdb show`). **[verified 2026-12-15, same]**
+- With the `IP` given, a VM that announces another VM's address, from its own MAC or from the other VM's, moves neither the host's ARP entry nor the bridge's entry for that MAC (`bridge fdb show`). **[verified 2026-12-15, same]**
 - libvirt takes an `IP` that another port's filter has already: with the same `IP` on two ports, either VM may use the address. **[verified 2026-12-15, same]**
 - `virsh nwfilter-binding-list` prints a `Port Dev` and a `Filter` column, a line per filtered port. `virsh nwfilter-binding-dumpxml <port>` gives the owner's name and UUID, the MAC and the parameters: the `IP` if it was given, never a learned one. **[verified 2026-12-15, same]**
 - The list's first two lines are its head and a line of dashes, and its last is empty, also when no port is filtered. A filter given two `IP`s lists a parameter for each. **[verified 2026-12-15, same]**
-- `ip -j link show` prints each of the box's links as JSON; each port of a bridge has `master`, the bridge's name, and the bridge itself and a link of no bridge have none. **[verified 2026-12-15, iproute2 6.19.0]**
+- `ip -j link show` prints each of the host's links as JSON; each port of a bridge has `master`, the bridge's name, and the bridge itself and a link of no bridge have none. **[verified 2026-12-15, iproute2 6.19.0]**
 - `virsh domstats --interface --list-running` prints, for each running VM, `Domain: '<name>'` and a line `net.<n>.name=<port>` for each of its ports, in one call. **[verified 2026-12-15, libvirt 12.0.0]**
 - A running VM's XML names its port, `vnet<n>`, and its bridge, `<source network='default' bridge='virbr0'/>`; the port gets a new number at each start and hot-plug. `/sys/class/net/<bridge>/brif/` lists the bridge's ports. **[verified 2026-12-15, same]**
 - A VM can get a lease from dnsmasq under another VM's MAC through `clean-traffic`, which doesn't look inside a DHCP request. **[unverified]**
 
 ## R_vm_spoofing_by_hand — How do the test VMs pose as each other, get a port without a restart, or boot from another address?
 
-What the checks of `R_libvirt_spoofing` took, on two VMs of the dev box's own `qemu:///system`, both on `default`, with the dev box as their box.
+What the checks of `R_libvirt_spoofing` took, on two VMs of the dev machine's own `qemu:///system`, both on `default`, with the dev machine as their host.
 
 - Ubuntu 26.04's cloud image has no `arping`: a few lines of Python as root send the gratuitous ARP from a raw socket (`AF_PACKET`). In the background of an ssh command it dies with the session; in its foreground it runs. **[verified 2026-12-15, Ubuntu 26.04's cloud image]**
-- Which VM answers at an address: `ssh <address> hostname` from the box, with `/dev/null` for the known_hosts files, beside `ip neigh show <address> dev virbr0`. **[verified 2026-12-15, same]**
+- Which VM answers at an address: `ssh <address> hostname` from the host, with `/dev/null` for the known_hosts files, beside `ip neigh show <address> dev virbr0`. **[verified 2026-12-15, same]**
 - `virsh attach-device --live` with a NIC of a fixed MAC adds a port to a running VM. Ubuntu's networkd takes such a NIC by DHCP at once, through dracut's `zzzz-dracut-default.network`, unless a `.network` with `Unmanaged=yes` for that MAC is there first. `virsh detach-interface --mac` takes it away; `detach-device` with the same XML finds two matches. **[verified 2026-12-15, libvirt 12.0.0, same]**
 - Ubuntu's initramfs takes a lease before the system's own network settings. Without networking in it (`omit_dracutmodules+=" systemd-networkd network systemd-network-management dyn-netconf net-lib "`, then `dracut -f`), and with the address in a `.network` under `/etc/systemd/network/` that sorts before netplan's, the VM's first packet comes from that address. It then has no address to ssh to; `virsh qemu-agent-command` with `guest-exec` still reaches it. **[verified 2026-12-15, same]**
 - `virsh snapshot-revert` to a snapshot of a VM that is off reverts its definition too: a filter added with `--config` is gone after it. **[verified 2026-12-15]**
 
-## R_ssh_jump — How does ssh reach a VM through its box?
+## R_ssh_jump — How does ssh reach a VM through its host?
 
 - `-J tower` starts a second ssh for `tower` and passes neither `BatchMode` nor `ConnectTimeout` on to it, so that one may still ask for a password. **[verified 2026-12-13, OpenSSH 10.6p1]**
 - The same through `ProxyCommand=ssh … -W '[%h]:%p' -- tower` works with fish as the login shell on both, and `%h` is the `HostName` given with `-o`. **[verified 2026-12-13, same]**
 - With `HostKeyAlias`, ssh looks up the key under that name and not under the address, and refuses a machine there that has another key. **[verified 2026-12-13, same]**
 - With `LogLevel=ERROR` the greeting that the other side can send before the login isn't printed, but a refused key or login still is. **[verified 2026-12-13, same]**
-- The `ProxyCommand`'s ssh has only its own options: with `StrictHostKeyChecking=no` and `/dev/null` for the files on the outer ssh, the inner one still refuses a changed key of the box, and the outer one ends with it. **[verified 2026-12-15, OpenSSH 10.2p1]**
+- The `ProxyCommand`'s ssh has only its own options: with `StrictHostKeyChecking=no` and `/dev/null` for the files on the outer ssh, the inner one still refuses a changed key of the host, and the outer one ends with it. **[verified 2026-12-15, OpenSSH 10.2p1]**
 - ssh's last argument has no port: `ssh -G tower:8500` gives `hostname tower:8500` and `port 22`. `-p 8500` gives the port, over a `Port` of the config's `Host tower`, and `-J` does take `dev@tower:8500`. **[verified 2026-12-21, OpenSSH 10.2p1, `ssh -G`]**
 
 ## R_ssh_known_hosts — Under which name does ssh look a key up, and how can a script do the same?
@@ -670,7 +670,7 @@ What the checks of `R_libvirt_spoofing` took, on two VMs of the dev box's own `q
 ## R_ssh_escape — What does ssh make of a `~` in what it gets to send?
 
 - With a terminal, a `~` right after a newline is ssh's own: `~.` ends the connection, `~C` opens ssh's command line. **[docs, ssh(1); verified 2026-12-14, OpenSSH 10.6p1]**
-- With `EnableEscapeCommandline` and `PermitLocalCommand` in the config, `!` on that command line runs a command on this computer, through `/bin/sh` and Horda's PATH. **[verified 2026-12-14, same]**
+- With `EnableEscapeCommandline` and `PermitLocalCommand` in the config, `!` on that command line runs a command on the client machine, through `/bin/sh` and Horda's PATH. **[verified 2026-12-14, same]**
 - The newline that ends a line of the command line is read there, so the next `~` doesn't start a line for ssh. **[verified 2026-12-14, same]**
 - `-o EscapeChar=none` passes every `~` on as it is. **[verified 2026-12-14, same]**
 
@@ -703,7 +703,7 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 
 - In Ubuntu 26.04's cloud image, sshd takes connections before anybody may log in: until `systemd-user-sessions` has run, `/run/nologin` exists, and a login ends in the VM's log with `fatal: Access denied for user <user> by PAM account configuration [preauth]`. With `BatchMode=yes` and `LogLevel=ERROR`, ssh prints nothing for it. **[verified 2026-12-15, Ubuntu 26.04's cloud image, OpenSSH 10.2p1]**
 - After refused logins, sshd shuts out the address they came from: it logs `srclimit_penalise: <address>/32: activating ipv4 penalty of 20 seconds for penalty: failed authentication`, 20 seconds after two refusals here, and drops that address's connections until then, which ssh reports as `kex_exchange_identification: read: Connection reset by peer`. **[verified 2026-12-15, same]**
-- The address is the box's own on the VM's network, `192.168.123.1` here, where the box itself connected. Through `ssh -W` it is the same, as the box's sshd makes the connection, so a penalty earned by one computer holds for every computer that goes through that box. **[unverified]**
+- The address is the host's own on the VM's network, `192.168.123.1` here, where the host itself connected. Through `ssh -W` it is the same, as the host's sshd makes the connection, so a penalty earned by one computer holds for every computer that goes through that host. **[unverified]**
 
 ## R_flatpak_localhost — Does a program in a Flatpak know `localhost`?
 
@@ -754,7 +754,7 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 
 ## R_vscode_remote_ssh — What runs where with VS Code's Remote - SSH, and what may the remote do?
 
-- It installs the VS Code Server on the remote machine, and most extensions run there; the window, and the extensions that change it such as themes, run on this computer. **[docs, code.visualstudio.com/docs/remote/ssh, 2026-12-14]**
+- It installs the VS Code Server on the remote machine, and most extensions run there; the window, and the extensions that change it such as themes, run on the client machine. **[docs, code.visualstudio.com/docs/remote/ssh, 2026-12-14]**
 - Microsoft's own security note: "A compromised remote could use the VS Code Remote connection to execute code on your local machine." It says to connect only to machines you trust. **[docs, the extension's Marketplace page, 2026-12-14]**
 - The Remote Development extensions and the VS Code Server are not open source, and the server is "not intended or licensed for use by other clients". **[docs, code.visualstudio.com/docs/remote/faq, 2026-12-14]**
 
@@ -767,12 +767,12 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 - It forwards the ports it sees listening on the machine. **[docs, same]**
 - Besides terminals it has an editor (Monaco), a diff viewer, a chat with the agent, and a git worktree per agent. **[docs, orca.dev/docs and its README, 2026-12-14]**
 - A worktree can start an environment of its own, a cloud sandbox, a VM or a Docker container, from a recipe in the repository, through the user's account at a provider. **[docs, orca.dev/docs/ways-to-run, 2026-12-14]**
-- Its docs don't say what a taken-over machine could do to this computer through Orca. **[docs, orca.dev/docs/ssh and orca.dev/docs/bots/security, 2026-12-14]**
+- Its docs don't say what a taken-over machine could do to the client machine through Orca. **[docs, orca.dev/docs/ssh and orca.dev/docs/bots/security, 2026-12-14]**
 - It releases about every day: v1.4.305 to v1.4.310 came out from 11 to 14 December 2026, and its README says "We ship daily". **[docs, its releases page, 2026-12-14]**
 
 ## R_orca_status — How does Orca tell whether an agent in a terminal works or waits?
 
-- It installs hooks into each agent it knows, Claude Code's into a plugin of its own, and they post what happens to a server of Orca's on this computer, with a port and a token from the pane's environment; on a remote machine it writes the hooks' scripts there over SFTP. **[src, github.com/stablyai/orca at e0c59e6: `src/main/agent-hooks/README.md`, `src/main/claude/hooks/claude-hook-plugin.ts`, `src/main/agent-hooks/installation/scripts/managed-script-write-remote.ts`, 2026-12-17]**
+- It installs hooks into each agent it knows, Claude Code's into a plugin of its own, and they post what happens to a server of Orca's on the client machine, with a port and a token from the pane's environment; on a remote machine it writes the hooks' scripts there over SFTP. **[src, github.com/stablyai/orca at e0c59e6: `src/main/agent-hooks/README.md`, `src/main/claude/hooks/claude-hook-plugin.ts`, `src/main/agent-hooks/installation/scripts/managed-script-write-remote.ts`, 2026-12-17]**
 - For Claude Code it hooks SessionStart, UserPromptSubmit, Stop, StopFailure, SubagentStart, SubagentStop, TeammateIdle, PreToolUse, PostToolUse, PostToolUseFailure, PermissionRequest and PostCompact, and SessionEnd and Elicitation from the versions where they arrive reliably; a comment says that PreCompact can come on an abort, so taking it for work left a pane stuck. **[src, `src/main/claude/hooks/claude-managed-hook-events.ts`, same]**
 - The hooks win; OSC 7501 (`R_program_status`) fills in where they are off, not installed, as on a fresh ssh host or for an agent started by hand, or silent for 2 minutes on a state the program has left. **[src, `src/main/agent-hooks/README.md`, same]**
 - It also reads the agents' titles, by their glyphs: Claude Code's `✳` for idle, braille or a quarter circle for work. A comment says that Claude Code 2.1.228's change from braille to quarter circles once looked like the agent had ended (its issue 13889). **[src, `src/shared/agent-status/title/agent-title-glyphs.ts`, same]**
@@ -803,15 +803,15 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 ## R_devpod — What does DevPod do with a remote machine?
 
 - It is a desktop app on Tauri, for macOS, Windows and Linux. **[docs, github.com/loft-sh/devpod, 2026-12-14]**
-- It needs no server of its own. It makes a dev container on this computer's Docker, on a machine over ssh or in Kubernetes, or creates a cloud VM for it, and calls itself "the glue that connects your local IDE to a machine". **[docs, same, and devpod.sh/docs/managing-providers/what-are-providers]**
-- It opens VS Code or a JetBrains IDE on this computer; any other connects over ssh. **[docs, devpod.sh/docs/what-is-devpod, 2026-12-14]**
+- It needs no server of its own. It makes a dev container on the client machine's Docker, on a machine over ssh or in Kubernetes, or creates a cloud VM for it, and calls itself "the glue that connects your local IDE to a machine". **[docs, same, and devpod.sh/docs/managing-providers/what-are-providers]**
+- It opens VS Code or a JetBrains IDE on the client machine; any other connects over ssh. **[docs, devpod.sh/docs/what-is-devpod, 2026-12-14]**
 - That VS Code reaches the container through Remote - SSH: **[unverified]**
 
 ## R_coder_desktop — What does Coder Desktop need?
 
 - It runs on macOS and Windows; its docs name no Linux version. **[docs, coder.com/docs/user-guides/desktop, 2026-12-14]**
 - It needs a Coder deployment, v2.20.0 or later, and reaches its workspaces through a VPN tunnel, each as `<name>.coder`. **[docs, same]**
-- A workspace opens in VS Code or Cursor on this computer through Coder's extension, in a JetBrains IDE through Toolbox or Gateway, in any IDE over ssh, or in code-server in the browser. **[docs, coder.com/docs/user-guides/workspace-access, 2026-12-14]**
+- A workspace opens in VS Code or Cursor on the client machine through Coder's extension, in a JetBrains IDE through Toolbox or Gateway, in any IDE over ssh, or in code-server in the browser. **[docs, coder.com/docs/user-guides/workspace-access, 2026-12-14]**
 
 ## R_vmforai — What does vmforai do with libvirt VMs?
 
@@ -839,7 +839,8 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 ## R_agentmux — What does AgentMux do on a remote host?
 
 - It is a desktop app in Go, on Wails 3 and React, for macOS, Windows and Linux; a server build serves the same UI to a browser. **[docs, github.com/tan-zhuo/AgentMux and its author's post of 2026-08-16, read 2026-12-14]**
-- It reaches hosts over ssh, through jump hosts too, and works on this computer as well. **[docs, same]**
+- It reaches hosts over ssh, through jump hosts too, and works on the client machine as well.
+  **[docs, same]**
 - Each agent runs in tmux on its host, so it outlives the app, a sleep and a lost connection. **[docs, same]**
 - Its editor is Monaco, over SFTP, where VS Code's extensions don't run; its author suggests code-server on the host, kept alive in tmux, for those. **[docs, the post]**
 - It starts no VMs and claims no sandbox: an agent runs as the user on its host. It pins the hosts' ssh keys, and keeps credentials encrypted with a key in the OS's keychain. **[docs, its README, 2026-12-14]**
@@ -847,10 +848,10 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 ## R_agent_session_manager — What does agent-session-manager-desktop do?
 
 - It is a desktop app in Go, on Wails 2, Svelte and xterm.js, for Linux, macOS and Windows. **[docs, github.com/izll/agent-session-manager-desktop, 2026-12-14]**
-- A session is a tmux session, on this computer or on a server over ssh, where it installs a helper of its own, `asmgrd`, at the first connection. **[docs, same]**
+- A session is a tmux session, on the client machine or on a server over ssh, where it installs a helper of its own, `asmgrd`, at the first connection. **[docs, same]**
 - A session has tabs, agents and shells, each a tmux window with a folder of its own; sessions outlive the app. **[docs, same]**
 - Its editor is CodeMirror 6, beside a file browser. **[docs, same]**
-- It starts no VMs; agents run as the user, on this computer or on the server. It refuses a server whose ssh key changed. **[docs, same]**
+- It starts no VMs; agents run as the user, on the client machine or on the server. It refuses a server whose ssh key changed. **[docs, same]**
 
 ## R_herdr — How does Herdr tell whether an agent in a pane works or waits?
 
@@ -878,12 +879,12 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 - `detach_key` is one of Ctrl with a letter or `@[\]^_`, and can't be none; `hc attach` looks for its byte in all that is typed, a paste too. It reads the config of its own `XDG_CONFIG_HOME`: with a folder there that has `detach_key = "ctrl+^"`, for that attach alone, Ctrl+\ reached the program as SIGQUIT and Ctrl+^ detached. **[verified 2026-12-26, same; src, `config.rs`, `attach.rs`]** The user's `socket` in the config then goes unread too, and `HC_SOCKET` has to say it. **[src, `paths.rs`]**
 - With an `XDG_RUNTIME_DIR` other than `/run/user/<uid>`, it uses no systemd: the core is an ordinary process, its state below `XDG_STATE_HOME`. As root in a Fedora container without systemd, two such cores ran side by side, each with its own `t1`, and `hc server stop` left no process. **[verified 2026-12-26, hc 0.1.23, Fedora 45 container; src, `platform/systemd.rs` `manager`]**
 - A paint starts with CAN and `CSI ? 47 l CSI H CSI 2 J`; the history follows, then as many line feeds as the screen has lines, `CSI H CSI 2 J` and the screen. A core keeps 5 MB of history a terminal (`history_mb`), some 2,900 lines at 200 columns, 270 kB in a paint, which came within 0.02 s in the VM. **[verified 2026-12-26, same; src, `ghostty-vt/src/lib.rs` `paint`]**
-- `hc machine add --via 'ssh horda@tower run <uuid>'` joins a VM's core through the Gateway as it is: the terminals of two VMs were in one `hc ls`, with their statuses, as `web/t1`, and a VM that went off and on was there again by itself. **[verified 2026-12-26, hc 0.1.23 as a user of its own on the box, horda-gateway of that day]**
+- `hc machine add --via 'ssh horda@tower run <uuid>'` joins a VM's core through the Gateway as it is: the terminals of two VMs were in one `hc ls`, with their statuses, as `web/t1`, and a VM that went off and on was there again by itself. **[verified 2026-12-26, hc 0.1.23 as a user of its own on the host, horda-gateway of that day]**
 - A release is a tar with one program of 8.6 MB, and its SHA-256 is on the same server, unsigned. **[verified 2026-12-26; docs, `docs/security.md`]**
 
-## R_port_to_vm — What does it take for a box to pass a port on to a VM's sshd?
+## R_port_to_vm — What does it take for a host to pass a port on to a VM's sshd?
 
-- `systemd-socket-proxyd`, started by a socket unit, passes a port of the box's on to `<the VM's address>:22`: an ssh to that port ends in the VM, with the VM's own host key, and the box sees only ciphertext. libvirt's `clean-traffic` on the VM is no hindrance, and after the VM was off and on, the port works again by itself. **[verified 2026-12-26, a Fedora 45 box with SELinux enforcing, two VMs]**
+- `systemd-socket-proxyd`, started by a socket unit, passes a port of the host's on to `<the VM's address>:22`: an ssh to that port ends in the VM, with the VM's own host key, and the host sees only ciphertext. libvirt's `clean-traffic` on the VM is no hindrance, and after the VM was off and on, the port works again by itself. **[verified 2026-12-26, a Fedora 45 host with SELinux enforcing, two VMs]**
 - SELinux refuses it at first: it takes `setsebool systemd_socket_proxyd_bind_any=on systemd_socket_proxyd_connect_any=on`, and a unit without `DynamicUser=yes`, whose `NoNewPrivileges` keeps the proxy out of its own domain. **[verified 2026-12-26, same]**
 - While the VM is off, a connection hangs rather than being refused: 40 s and more. **[verified 2026-12-26, same]**
 - `tailscale serve --tcp 2201 tcp://<the VM's address>:22` takes another machine's address as its target. **[src, tailscale's `serve_v2.go` and `ipn/serve.go` on master, 2026-12-26; unverified that it works]**

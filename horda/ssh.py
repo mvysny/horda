@@ -1,4 +1,4 @@
-"""What Horda's ways to ssh have in common: the connection to a box that the others share, and a
+"""What Horda's ways to ssh have in common: the connection to a host that the others share, and a
 command that means the same in any login shell. The command line itself is `gateway.Keys.ask`'s."""
 
 import hashlib
@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths
 
-from horda.boxes import Box
+from horda.hosts import VmHost
 
 FAILED = 255
 """ssh's exit status when it fails itself, or loses the connection; any other is the command's."""
@@ -27,17 +27,17 @@ def through(control: str) -> list[str]:
     return ["-o", "ControlMaster=no", "-S", control]
 
 
-def box_socket(box: Box) -> Path:
-    """Where the master of the box's connections listens: its report's connection, see
+def host_socket(host: VmHost) -> Path:
+    """Where the master of the host's connections listens: its report's connection, see
     D_shared_connections. In a folder of this user's runtime folder, apart for each Horda, and
     short, as a socket's path has room for about a hundred bytes. See `fresh_socket`."""
-    digest = hashlib.sha256(box.host.encode()).hexdigest()[:16]
+    digest = hashlib.sha256(host.name.encode()).hexdigest()[:16]
     runtime = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.RuntimeLocation)
     return Path(runtime, "horda", f"{os.getpid()}-{digest}")
 
 
 def fresh_socket(path: Path) -> None:
-    """Makes the folder of a box's socket, only the user's, and takes away a socket left behind
+    """Makes the folder of a host's socket, only the user's, and takes away a socket left behind
     there by an ssh that was killed: a master would run without one (R_ssh_master). Raises OSError
     if the folder can't be made."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

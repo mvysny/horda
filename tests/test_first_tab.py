@@ -42,17 +42,17 @@ def picker(window: Window, desktop: Desktop) -> QComboBox:
     wait_until(lambda: dialog.isActiveWindow() and dialog.isAncestorOf(focus() or window))
     desktop.press("Ctrl+Tab")
     wait_until(lambda: preferences.FIRST_TAB in labels(window))
-    boxes = (w for w in widgets(dialog) if isinstance(w, QComboBox))
-    found = next(w for w in boxes if w.findText("Claude Code") >= 0)
+    combos = (w for w in widgets(dialog) if isinstance(w, QComboBox))
+    found = next(w for w in combos if w.findText("Claude Code") >= 0)
     found.setFocus()
     wait_until(lambda: focus() is found)
     return found
 
 
 def test_with_claude_code_picked_a_project_opens_with_it_alone(
-    boxes, open_window, desktop, code_server, state_path
+    hosts, open_window, desktop, code_server, state_path
 ):
-    vm = boxes.vm("tower", "web", "work/shop", claude=True)
+    vm = hosts.vm("tower", "web", "work/shop", claude=True)
     server = code_server(vm)
     window = open_window()
     chosen = picker(window, desktop)
@@ -90,11 +90,11 @@ def test_with_claude_code_picked_a_project_opens_with_it_alone(
 
 
 def test_with_terminal_picked_a_worktree_opens_with_one_but_code_servers_own_window_is_its(
-    boxes, open_window, desktop, code_server, state_path
+    hosts, open_window, desktop, code_server, state_path
 ):
     FirstTab(state_path).set_kind(Kind.TERMINAL)
-    vm = boxes.vm("tower", "web")
-    boxes.repository(vm, "work/shop")
+    vm = hosts.vm("tower", "web")
+    hosts.repository(vm, "work/shop")
     code_server(vm)
     window = open_window()
     open_folder(window, desktop, "shop")
@@ -120,9 +120,9 @@ def test_with_terminal_picked_a_worktree_opens_with_one_but_code_servers_own_win
 
 
 def test_a_project_with_tabs_shows_its_first_whatever_it_opens_with(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    code_server(boxes.vm("tower", "web", "work/shop"))
+    code_server(hosts.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: page(window) == "/home/work/shop:")
@@ -140,10 +140,10 @@ def test_a_project_with_tabs_shows_its_first_whatever_it_opens_with(
 
 
 def test_a_project_of_a_paused_vm_gets_no_terminal_and_horda_says_why(
-    boxes, open_window, desktop, state_path
+    hosts, open_window, desktop, state_path
 ):
     FirstTab(state_path).set_kind(Kind.CLAUDE)
-    vm = boxes.vm("tower", "web", "work/shop", claude=True)
+    vm = hosts.vm("tower", "web", "work/shop", claude=True)
     window = open_window()
     open_folder(window, desktop, "shop")
     wait_until(lambda: "claude in shop" in terminal(window))
@@ -161,8 +161,8 @@ def test_a_project_of_a_paused_vm_gets_no_terminal_and_horda_says_why(
     assert tab_order(window) == ["[Projects]"]
 
 
-def test_the_preferences_cut_no_text_off(boxes, open_window, desktop):
-    boxes.vm("tower", "web")
+def test_the_preferences_cut_no_text_off(hosts, open_window, desktop):
+    hosts.vm("tower", "web")
     window = open_window()
     picker(window, desktop)
     dialog = preferences_dialog(window)
@@ -178,8 +178,8 @@ def test_the_preferences_cut_no_text_off(boxes, open_window, desktop):
     assert area.verticalScrollBar().maximum() == 0
 
 
-def test_says_when_the_choice_can_not_be_kept(boxes, open_window, desktop, code_server, state_path):
-    code_server(boxes.vm("tower", "web", "work/shop"))
+def test_says_when_the_choice_can_not_be_kept(hosts, open_window, desktop, code_server, state_path):
+    code_server(hosts.vm("tower", "web", "work/shop"))
     window = open_window()
     wait_until(lambda: rows(window).get("web") == "Running · 2 folders")
     state_path.with_suffix(".new").mkdir(parents=True)

@@ -1,4 +1,4 @@
-"""The command line that reaches a box, read back by the real ssh: `ssh -G` says what it would do
+"""The command line that reaches a host, read back by the real ssh: `ssh -G` says what it would do
 with it."""
 
 import shutil
@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from horda.boxes import VM, State, at
 from horda.gateway import Keys, watch
-from horda.ssh import box_socket
+from horda.hosts import VM, State, at
+from horda.ssh import host_socket
 from horda.way import Way
 
 TOWER = at("tower")
@@ -32,7 +32,7 @@ def every_way(keys: Keys) -> list[list[str]]:
 
 
 @needs_ssh
-def test_a_box_gets_nothing_to_reach_out_with(tmp_path):
+def test_a_host_gets_nothing_to_reach_out_with(tmp_path):
     for argv in every_way(Keys(tmp_path)):
         options = understood(argv)
         assert options["forwardagent"] == options["forwardx11"] == "no"
@@ -48,7 +48,7 @@ def test_only_hordas_own_key_and_the_keys_the_user_accepted_count(tmp_path):
     for argv in every_way(Keys(tmp_path)):
         options = understood(argv)
         assert options["stricthostkeychecking"] == "true"
-        assert options["userknownhostsfile"] == str(tmp_path / "known_boxes")
+        assert options["userknownhostsfile"] == str(tmp_path / "known_hosts")
         assert options["globalknownhostsfile"] == "/dev/null"
         assert (options["user"], options["identityfile"]) == ("horda", str(tmp_path / "id_ed25519"))
         assert options["identitiesonly"] == "yes" and options["identityagent"] == "none"
@@ -63,24 +63,24 @@ def test_only_a_login_gets_a_terminal(tmp_path):
 
 
 @needs_ssh
-def test_all_go_through_the_connection_of_the_boxs_reports(tmp_path):
+def test_all_go_through_the_connection_of_the_hosts_reports(tmp_path):
     """And alone while it is down: see D_shared_connections."""
-    socket = str(box_socket(TOWER))
+    socket = str(host_socket(TOWER))
     report, *others = map(understood, every_way(Keys(tmp_path)))
     assert (report["controlmaster"], report["controlpath"]) == ("true", socket)
     assert report["controlpersist"] == "no"  # it would outlive Horda
     for options in others:
         assert (options["controlmaster"], options["controlpath"]) == ("false", socket)
-    assert box_socket(at("attic")) != box_socket(TOWER)
+    assert host_socket(at("attic")) != host_socket(TOWER)
 
 
 @needs_ssh
-def test_a_boxs_port_goes_apart_from_its_name(tmp_path):
+def test_a_hosts_port_goes_apart_from_its_name(tmp_path):
     """ssh would take `tower:8500` for a name, of a machine that isn't there."""
     options = understood(Keys(tmp_path).ask(at("tower:8500"), "report"))
     assert (options["hostname"], options["port"]) == ("tower", "8500")
-    # Two tunnels that end on this computer lead to two boxes.
-    assert box_socket(at("localhost:8500")) != box_socket(at("localhost:8501"))
+    # Two tunnels that end on this computer lead to two hosts.
+    assert host_socket(at("localhost:8500")) != host_socket(at("localhost:8501"))
 
 
 def test_a_folder_with_a_percent_sign_is_no_option_of_sshs():

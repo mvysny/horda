@@ -23,7 +23,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
 
 from horda import sandbox
-from horda.boxes import VM, State
+from horda.hosts import VM, State
 from horda.sandbox import Problem
 from horda.server import Server
 from horda.tab_keys import MENU

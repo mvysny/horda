@@ -1,5 +1,5 @@
-"""The apps in a VM, such as a web app being written, in the normal browser of this computer: each
-at a port of Horda's that leads to the app's port in the VM. See D_app_ports.
+"""The apps in a VM, such as a web app being written, in the normal browser of the client machine:
+each at a port of Horda's that leads to the app's port in the VM. See D_app_ports.
 """
 
 from collections.abc import Callable
@@ -15,10 +15,10 @@ from horda.way import Way
 
 @dataclass(frozen=True)
 class _App:
-    """The forward of an app's port in the VM to one on this computer."""
+    """The forward of an app's port in the VM to one on the client machine."""
 
     here: int
-    """The port on this computer."""
+    """The port on the client machine."""
     stop: Callable[[], None]
     ready: bool = False
     """Whether the port leads there yet."""

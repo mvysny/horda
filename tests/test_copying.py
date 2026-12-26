@@ -1,5 +1,5 @@
-"""Copying between this computer and a VM, and inside one, without a window: the VM is this
-computer's own sftp-server and sh, the other side of the tests' ssh. And a VM that lies."""
+"""Copying between the client machine and a VM, and inside one, without a window: the VM is the
+client machine's own sftp-server and sh, the other side of the tests' ssh. And a VM that lies."""
 
 import gc
 import os
@@ -86,7 +86,7 @@ def vm():
 
 @pytest.fixture
 def sides(tmp_path) -> tuple[bytes, bytes]:
-    """A folder of this computer's, and one of the VM's."""
+    """A folder of the client machine's, and one of the VM's."""
     for name in ("here", "there"):
         (tmp_path / name).mkdir()
     return os.fsencode(tmp_path / "here"), os.fsencode(tmp_path / "there")

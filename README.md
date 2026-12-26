@@ -3,8 +3,8 @@
 # Horda
 
 Horda is for programming in safe environments, above all with AI coding agents: code, build tools
-and agents stay inside virtual machines, so a rogue build script or a misled agent can't reach the
-rest of your computer. It opens your projects as tabs of one window, whichever VM they live in. A
+and agents stay inside virtual machines, so a rogue build script or a misled agent can't reach
+anything else. It opens your projects as tabs of one window, whichever VM they live in. A
 tab shows a VM's code-server, a terminal or the VM's files, and every connection into a VM is ssh.
 Horda owns the window, the list of projects and the connections; ssh, code-server and tmux do the
 rest.
@@ -23,10 +23,10 @@ pick their font, and their colours among alacritty-theme's themes.
 
 Horda isn't one. It has no editor, no agent chat and no diff viewer: the IDE is the code-server in
 each VM, with the extensions installed there, the agents run in tmux there, and Horda puts them side
-by side in one window. What it adds is what is around them: the VMs of all your boxes in one list,
-buttons that start and shut down each one, a search for a folder in all of them at once, and a host
-that none of them can reach. It is Python, installed as its source, and an update is a diff that you,
-or an agent of yours, can read before you run it.
+by side in one window. What it adds is what is around them: the VMs of all your hosts in one list,
+buttons that start and shut down each one, a search for a folder in all of them at once, and a
+client machine that none of them can reach. It is Python, installed as its source, and an update is a
+diff that you, or an agent of yours, can read before you run it.
 
 Nor does it manage VMs. You create them, with whatever tool you like; Horda starts them, shuts them
 down, and installs nothing of its own in them.
@@ -44,15 +44,17 @@ flatpak install --user horda.flatpak
 flatpak run io.github.mvysny.Horda
 ```
 
-It needs VMs that are set up for it, on this computer or on others. Nothing tells you of a new release,
-and Chromium's security fixes come with those alone, so read [Update](https://mvysny.github.io/horda/install/#update) too.
+It needs VMs that are set up for it, on the *client machine*, the computer that Horda runs on, or on
+others. Nothing tells you of a new release, and Chromium's security fixes come with those alone, so
+read [Update](https://mvysny.github.io/horda/install/#update) too.
 
 ## The manual
 
 It is at **https://mvysny.github.io/horda/**: how to [install](https://mvysny.github.io/horda/install/) and update Horda, what
-your [boxes](https://mvysny.github.io/horda/boxes/) and [VMs](https://mvysny.github.io/horda/vms/) need,
-[how to use it](https://mvysny.github.io/horda/use/), all its [keys](https://mvysny.github.io/horda/keys/), and
-[what to do about the bugs of others](https://mvysny.github.io/horda/troubleshooting/).
+your [hosts](https://mvysny.github.io/horda/hosts/) and [VMs](https://mvysny.github.io/horda/vms/)
+need, [how to use it](https://mvysny.github.io/horda/use/), all its
+[keys](https://mvysny.github.io/horda/keys/), and [what to do about the bugs of
+others](https://mvysny.github.io/horda/troubleshooting/).
 
 ## Develop
 

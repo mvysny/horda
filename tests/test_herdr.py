@@ -18,9 +18,9 @@ from horda import herdr, shell
 from horda.shell import MARK, Program, Session
 from horda.ssh import in_sh
 from horda.terminal import PaintFilter
-from tests.boxes import HERDR_CORE, own_herdr
 from tests.desktop import wait_until
 from tests.herdr import needs_herdr
+from tests.hosts import HERDR_CORE, own_herdr
 
 SHELLS = ["bash", "fish"]
 

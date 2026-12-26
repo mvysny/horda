@@ -1,15 +1,15 @@
 # Horda as a Flatpak
 
 How Horda is installed (owner, 2026-12-25): one package with Qt, Qt WebEngine and the rest inside, on
-any distribution, and a Horda that reaches less of the computer it runs on. The checkout is for
+any distribution, and a Horda that reaches less of the client machine. The checkout is for
 developing it, which `DEVELOPING.md` is about. 0.1 came out on 2026-12-26. What is left is
 what "Left to do" lists; then this file graduates.
 
 ## Decided (owner, 2026-12-22)
 
-- **VMs on this computer cost the isolation, and that is accepted.** Whoever controls the system's
-  libvirt is as good as root there, as a VM can be given any of the host's disks. No way of
-  packaging changes that. With boxes reached over ssh alone, the isolation is real.
+- **VMs on the client machine cost the isolation, and that is accepted.** Whoever controls the
+  system's libvirt is as good as root there, as a VM can be given any of the host's disks. No way of
+  packaging changes that. With hosts reached over ssh alone, the isolation is real.
 - **A build is acceptable where the manifest names its sources by hash:** Horda is open source, and
   the user can check out the commit that the manifest names and read it. What that proves and what
   it doesn't is under "What the hash proves".
@@ -24,7 +24,7 @@ what "Left to do" lists; then this file graduates.
 - **Less within reach of a page that breaks out.** Chromium's browser side, its network service and
   the GPU's work run in Horda's own process (`R_qt_webengine_sandbox`). A page that gets there has
   all of the user's files today; in a Flatpak, only what the manifest shares. It still has Horda's
-  connections, so the boxes and the VMs are no safer than before.
+  connections, so the hosts and the VMs are no safer than before.
 - **Ubuntu gets a page engine with fixes:** Flathub's Qt WebEngine is 6.11.3, with Chrome's up to
   2026-10-15, where 26.04's own stops at 2026-01-20 (`R_qt_webengine_updates`).
 - **No AppArmor profile to set up on Ubuntu:** verified. Flatpak's own bubblewrap makes the
@@ -39,9 +39,9 @@ what "Left to do" lists; then this file graduates.
   can add others with `flatpak override`. In the home folder, which looks empty, the pane says which
   folders the Flatpak sees (`horda.flatpak.hides`).
 - **ssh:** OpenSSH's client is in the freedesktop runtime. Nothing of `~/.ssh` and no agent, as Horda
-  has a key of its own and keeps the boxes' keys itself, both in the app's own folder
+  has a key of its own and keeps the hosts' keys itself, both in the app's own folder
   (`D_own_key`).
-- **Network:** all or nothing. Flatpak has no "localhost only", and ssh has to reach the boxes, so
+- **Network:** all or nothing. Flatpak has no "localhost only", and ssh has to reach the hosts, so
   Horda gets the network. Horda could keep its *pages* to the port of their own code-server; that
   would hold a page that behaves, not an engine that was taken over, and doesn't need a Flatpak.
 - **The screen:** Wayland alone, without X11 as a fallback (owner, 2026-12-23), as X11 lets a program
@@ -92,12 +92,12 @@ Flatpak's page has one barrier fewer than from a checkout on Fedora, or on Ubunt
 and more of them than on Ubuntu without it. A shim of ours, or a Chromium built by us, would be too
 much to keep up.
 
-## VMs on this computer
+## VMs on the client machine
 
-This computer is the box `localhost`, over ssh (owner, 2026-12-23), so nothing of libvirt is in the
-bundle. An ordinary login there would bypass the sandbox altogether, so it goes through the Gateway,
-which does five things and no more: `gateway/README.md`. Neither `~/.ssh` nor the agent is shared, as Horda
-has a key of its own.
+The client machine is the host `localhost`, over ssh (owner, 2026-12-23), so nothing of libvirt is in
+the bundle. An ordinary login there would bypass the sandbox altogether, so it goes through the
+Gateway, which does five things and no more: `gateway/README.md`. Neither `~/.ssh` nor the agent is
+shared, as Horda has a key of its own.
 
 ## What the hash proves
 
@@ -182,19 +182,19 @@ that manifest by hand, from the needs listed here and not from the one that an a
 - `horda/desktop_entry.py`: done. The package brings the entry and the icon, so none is written, and
   the app id is the package's, `io.github.mvysny.Horda` (`horda/flatpak.py`).
 - The bundle: qtermwidget, fzf, jeepney and PyYAML; Python, OpenSSH and Qt are there.
-- Terminals run ssh alone, so nothing needs a shell on the host, and the permission to start
-  programs there, `org.freedesktop.Flatpak`, stays out: it would undo the sandbox.
+- Terminals run ssh alone, so nothing needs a shell on the client machine, and the permission to
+  start programs there, `org.freedesktop.Flatpak`, stays out: it would undo the sandbox.
 
 ## The experiment (2026-12-22)
 
 Horda at 6db3ae0, unchanged, as a Flatpak on `io.qt.PySide.BaseApp` 6.11, built on Ubuntu 26.04 and
 run there and on Fedora 45 with SELinux enforcing, in VMs, on a headless weston.
-The VM played the box, with a stand-in for `virsh`, and, at its own address through the box, the
+The VM played the host, with a stand-in for `virsh`, and, at its own address through the host, the
 VM; code-server was the tests' stand-in. Its manifest has since grown into
 `flatpak/io.github.mvysny.Horda.yml`.
 
 1. **Does a page have its whole sandbox? All but the network namespace,** see "The page's sandbox".
-2. **Does ssh do with `config`, `known_hosts` and the agent? Yes:** the box, the VM through it, the
+2. **Does ssh do with `config`, `known_hosts` and the agent? Yes:** the host, the VM through it, the
    search, a code tab and a terminal, with the key in the agent alone. The two files are read-only
    there, and nothing else of `~/.ssh` is seen.
 3. **Does qtermwidget load from the bundle? Yes,** 2.5.0 through ctypes, unpatched, and it draws a

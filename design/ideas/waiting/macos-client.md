@@ -1,4 +1,4 @@
-# Horda on a Mac, as the host
+# Horda on a Mac, as the client machine
 
 **Waits for a way to run Horda in a sandbox on a Mac,** as the Flatpak is on Linux, and for a need.
 The owner dropped the Mac on 2026-12-23 (`D_linux_alone`). What it had is in commit f1d7dea, the last
@@ -15,18 +15,18 @@ For CI, a Mac came to be a trouble of its own: GitHub had none to spare for 7 of
 2026, cancelled the job after 15 minutes, and the whole run counted as failed. It belongs in a
 workflow apart from the gate.
 
-Only the host would change. Boxes and VMs stay Linux with `virsh`, as the README asks, and a Mac
-reaches them over ssh just as a Linux host does. The Mac itself is no box.
+Only the client machine would change. Hosts and VMs stay Linux with `virsh`, as the README asks, and
+a Mac reaches them over ssh just as a Linux client machine does. The Mac itself is no host.
 
 ## Decided (2026-12-20)
 
-- **v1 controls remote Linux boxes only,** each with `virsh` and its VMs, as the README asks of a
-  box today. A Mac user without such a box gets nothing from Horda; that is accepted. The Mac
-  itself is no box, as the Gateway needs `/proc`.
+- **v1 controls remote Linux hosts only,** each with `virsh` and its VMs, as the README asks of a
+  host today. A Mac user without such a host gets nothing from Horda; that is accepted. The Mac
+  itself is no host, as the Gateway needs `/proc`.
 - **v2, if it proves feasible: ssh into VMs that UTM runs on the Mac itself.** UTM has no `virsh`,
   so it needs another way to list, start and shut down its VMs, and to find their addresses:
   UTM's `utmctl`, perhaps. That is research for v2, and an idea file of its own once v1 is done.
-- **In v1, Horda ignores the Mac itself completely:** not a box, no VMs, nothing looked for there.
+- **In v1, Horda ignores the Mac itself completely:** not a host, no VMs, nothing looked for there.
 - **The owner has a Mac and tries Horda there by hand.** Only the automated tests lack a Mac:
   `Q_mac_tests`.
 - **The experiments run in a macOS VM in UTM, on the owner's Mac** (owner, 2026-12-20). Apple's
@@ -64,10 +64,10 @@ reaches them over ssh just as a Linux host does. The Mac itself is no box.
   goes through `horda.host.HOST`, `horda.linux.Linux` or `horda.mac.Mac` (`D_host`). The Mac's is
   a skeleton, never run on a Mac: the next session tries it in the macOS VM, see "A way in".
 - **The first trial** (owner, 2026-12-21): Horda ran on macOS 27.3 in UTM, from Homebrew's PySide
-  and a venv, with its ssh, OpenSSH 10.6p1. A box added as `localhost:8500`, the end of a tunnel
-  to the dev box, showed its VMs, and a folder opened in code-server and a terminal, both working.
-  Option's keys typed characters in place of Horda's, which brought the keys below. Whether the
-  pages are drawn with the GPU is still open: Activity Monitor's GPU Time of QtWebEngineProcess
+  and a venv, with its ssh, OpenSSH 10.6p1. A host added as `localhost:8500`, the end of a tunnel
+  to the dev machine, showed its VMs, and a folder opened in code-server and a terminal, both
+  working. Option's keys typed characters in place of Horda's, which brought the keys below. Whether
+  the pages are drawn with the GPU is still open: Activity Monitor's GPU Time of QtWebEngineProcess
   would tell.
 - **Keys** (owner, 2026-12-21): a Mac's own, ⌘ where Linux has Alt, in `horda.tab_keys.MAC`,
   and why in `D_keys`. ⌘ with a digit, ⌘0 and ⌘⇧ with a bracket work there, by the `kVK_` codes
@@ -117,8 +117,8 @@ The event loop, once the worst, is no blocker any more: Horda runs on Qt's alone
    which is Qt 5's, while Horda loads `libqtermwidget6.so.2`, built for Qt 6. pyte isn't in
    Homebrew either: MacPorts has `py-pyte` 0.8.2, and PyPI has it. So a Mac gets Horda's own
    drawing, `TerminalView`, and pyte has to come from somewhere outside Homebrew. See `Q_pyte`.
-2. **Calls that only Linux has, on the host:** behind `horda.host` now (`D_host`), so that a
-   Mac never makes them, and the gate's mypy as on a Mac finds one that strays outside it.
+2. **Calls that only Linux has, on the client machine:** behind `horda.host` now (`D_host`), so that
+   a Mac never makes them, and the gate's mypy as on a Mac finds one that strays outside it.
    `memfd_create` gave way to `tempfile`'s file with no name; `pidfd_open` is `Linux.watch_end`,
    and `Mac.watch_end` waits on a kqueue instead; jeepney and D-Bus load only on Linux; `/proc`'s
    sandbox check is `Linux.sandbox_problem`, and a Mac says nothing yet (`Q_sandbox_check`).
@@ -138,7 +138,7 @@ The event loop, once the worst, is no blocker any more: Horda runs on Qt's alone
    knows. A MacBook has no Home, Page Up, Page Down or Insert key, and its F-keys are media keys
    unless Fn is held, which hits Files' F3–F8 and Insert. macOS also keeps ⌃← and ⌃→ for Spaces
    and ⌃↑ for Mission Control. See `Q_keys`.
-5. **Few automated tests on a Mac.** The owner tries it there by hand, but the dev box is Linux,
+5. **Few automated tests on a Mac.** The owner tries it there by hand, but the dev machine is Linux,
    macOS runs legally only on Apple's hardware, and the tests stand on mutter's RemoteDesktop over
    D-Bus, with Linux key codes (`tests/desktop.py`). CI's macOS job runs `tests_mac/` on
    Homebrew's packages: `horda.mac`'s guesses, the pty, and the window opening, with no VM and no
@@ -228,7 +228,7 @@ A Mac needs `pyside` and `fzf` from Homebrew, and pyte and PyYAML from elsewhere
    `QtWebEngineProcess`, Homebrew's, with the GPU on, as Horda's pages are by default, in
    GitHub's VM (same **[verified]** as above). Left for the VM, by hand:
    - `bin/horda` run by Homebrew's Python, whose `#!/usr/bin/python3` is Apple's (PATH, above),
-     and a code tab, a terminal tab and Files on a real box's VM over ssh.
+     and a code tab, a terminal tab and Files on a real host's VM over ssh.
    - `fallback_font`: Menlo 12 against Monospace 10 on Linux, in size.
    - Whether a tab's resize reaches the VM's tmux through ssh, as it reaches a local program.
 3. **What only a Mac needs**: the frame, the keys, the bundle, the notifications.
@@ -257,7 +257,7 @@ A Mac needs `pyside` and `fzf` from Homebrew, and pyte and PyYAML from elsewhere
   - Can Qt WebEngine run its network service in a process of its own, as Electron does?
     `QTWEBENGINE_CHROMIUM_FLAGS` turning off `NetworkServiceInProcess2` might; unverified. Its GPU
     thread is probably tied to Qt's own drawing.
-  - How fast pyte is, measured on the dev box with Python 3.14.4 and a 200×50 screen
+  - How fast pyte is, measured on the dev machine with Python 3.14.4 and a 200×50 screen
     (2026-12-20): 1.9 to 2.0 MB/s, for plain lines, coloured ones and full redraws as tmux sends
     them alike, so 5.5 ms for a whole screen. Slow for a raw stream, but a terminal shows a VM's
     tmux, which stops writing to a terminal that falls behind and later redraws it whole

@@ -1,5 +1,5 @@
-"""What adding a box asks: that the Gateway is set up there, and whether the key that answers is the
-box's."""
+"""What adding a host asks: that the Gateway is set up there, and whether the key that answers is
+the host's."""
 
 from collections.abc import Callable
 from getpass import getuser
@@ -18,8 +18,8 @@ from PySide6.QtWidgets import (
 )
 
 from horda import gateway
-from horda.boxes import Box
-from horda.gateway import BoxKey, Keys
+from horda.gateway import HostKey, Keys
+from horda.hosts import VmHost
 from horda.ui.rows import Button, heading, label
 
 WIDTH = 620
@@ -27,28 +27,29 @@ WIDTH = 620
 PASTE = "Or paste here what the setup printed, and Horda compares"
 
 
-class AddBox(QDialog):
-    """Says how to set the Gateway up on the box, with Horda's own key, and shows the key that the
-    box answers with. Once the user says that it is the box's, or pasted what the setup printed and
-    it is the same, Horda keeps it, logs in and looks for the Gateway. Enter presses the button only
-    once something is pasted: the Enter that opened the dialog may come twice. `added` says that it
-    answered; until then the dialog stays, with what is wrong, and tries again when asked. Never by
-    itself: sshd shuts out for a while whoever comes again and again with a key it doesn't take.
+class AddHost(QDialog):
+    """Says how to set the Gateway up on the host, with Horda's own key, and shows the key that the
+    host answers with. Once the user says that it is the host's, or pasted what the setup printed
+    and it is the same, Horda keeps it, logs in and looks for the Gateway. Enter presses the button
+    only once something is pasted: the Enter that opened the dialog may come twice. `added` says
+    that it answered; until then the dialog stays, with what is wrong, and tries again when asked.
+    Never by itself: sshd shuts out for a while whoever comes again and again with a key it doesn't
+    take.
 
-    Cancelled, it forgets the box's key again.
+    Cancelled, it forgets the host's key again.
     """
 
     added = Signal()
 
-    def __init__(self, box: Box, keys: Keys, parent: QWidget) -> None:
+    def __init__(self, host: VmHost, keys: Keys, parent: QWidget) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Add a box")
+        self.setWindowTitle("Add a host")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setMinimumWidth(WIDTH)
-        self._box = box
+        self._host = host
         self._keys = keys
-        self._key: BoxKey | None = None
-        """What answered at the box's address."""
+        self._key: HostKey | None = None
+        """What answered at the host's address."""
         self._accepted = False
         self._stop: Callable[[], None] = lambda: None
         """What ends the login under way."""
@@ -60,7 +61,7 @@ class AddBox(QDialog):
         command = QHBoxLayout()
         command.addWidget(self._command, 1)
         command.addWidget(copy)
-        self._shown = label(f"Asking {box.name}…", wrap=True)
+        self._shown = label(f"Asking {host.name}…", wrap=True)
         self._shown.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._pasted = QLineEdit(placeholderText=PASTE)
         self._pasted.textChanged.connect(self._typed)
@@ -78,10 +79,10 @@ class AddBox(QDialog):
         lines = QVBoxLayout(self)
         lines.setContentsMargins(24, 24, 24, 18)
         lines.setSpacing(12)
-        lines.addWidget(heading(f"Add {box.name}"))
+        lines.addWidget(heading(f"Add {host.name}"))
         lines.addWidget(
             _text(
-                f"1. Set the Gateway up on {box.name}, unless it is, in a terminal there, from the"
+                f"1. Set the Gateway up on {host.name}, unless it is, in a terminal there, from the"
                 " checkout of it. The first word after setup is your login in the VMs."
             )
         )
@@ -96,28 +97,28 @@ class AddBox(QDialog):
         self._look_up()
 
     def _look_up(self) -> None:
-        """Asks the box for its key, once Horda has its own: without that there is no command to
+        """Asks the host for its key, once Horda has its own: without that there is no command to
         show, and nothing to log in with."""
-        self._busy(f"Asking {self._box.name} for its key…")
+        self._busy(f"Asking {self._host.name} for its key…")
         self._keys.public(self._show_command, self._no_key)
 
     def _show_command(self, public: str) -> None:
         if shiboken6.isValid(self):
             self._command.setText(f"sudo ./setup {getuser()} '{public}'")
             self._command.setCursorPosition(0)
-            gateway.look_up(self._box, self._found, self._no_answer)
+            gateway.look_up(self._host, self._found, self._no_answer)
 
     def _no_key(self, problem: str) -> None:
         if shiboken6.isValid(self):
-            self._shown.setText(f"Horda didn't ask {self._box.name} yet.")
+            self._shown.setText(f"Horda didn't ask {self._host.name} yet.")
             self._fail(problem)
 
     def _no_answer(self, problem: str) -> None:
         if shiboken6.isValid(self):
-            self._shown.setText(f"{self._box.name} doesn't answer yet.")
+            self._shown.setText(f"{self._host.name} doesn't answer yet.")
             self._fail(problem)
 
-    def _found(self, key: BoxKey) -> None:
+    def _found(self, key: HostKey) -> None:
         if not shiboken6.isValid(self):
             return
         self._key = key
@@ -132,7 +133,7 @@ class AddBox(QDialog):
         self._button.setDefault(bool(self._pasted.text().strip()))
 
     def _go_on(self) -> None:
-        """The button: the key is the box's, or what failed is to be tried again."""
+        """The button: the key is the host's, or what failed is to be tried again."""
         if self._key is None:
             self._look_up()
             return
@@ -140,15 +141,15 @@ class AddBox(QDialog):
         try:
             if pasted and not self._key.is_said_by(pasted):
                 raise ValueError(
-                    f"That is another key: what answers as {self._box.name} may not be it."
+                    f"That is another key: what answers as {self._host.name} may not be it."
                 )
-            self._keys.accept(self._box, self._key)
+            self._keys.accept(self._host, self._key)
         except (ValueError, OSError) as e:
             self._complain(str(e))
             return
         self._accepted = True
-        self._busy(f"Logging in to {self._box.name}…")
-        self._stop = gateway.check(self._keys, self._box, self._good, self._fail)
+        self._busy(f"Logging in to {self._host.name}…")
+        self._stop = gateway.check(self._keys, self._host, self._good, self._fail)
 
     def _good(self) -> None:
         self.accept()
@@ -157,7 +158,7 @@ class AddBox(QDialog):
     def _ended(self, result: int) -> None:
         self._stop()
         if self._accepted and result != QDialog.DialogCode.Accepted:
-            self._keys.forget(self._box)
+            self._keys.forget(self._host)
 
     def _busy(self, doing: str | None) -> None:
         self._said.setText(doing or "")

@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from horda.boxes import VM, Report, State, at
+from horda.hosts import VM, Report, State, at
 
 TOWER = at("tower")
 WEB, PHONE, OLD = (
@@ -37,7 +37,7 @@ def test_a_vms_cpu_is_the_cores_it_used_between_two_reports():
 
 
 @pytest.mark.parametrize(
-    ("host", "address"),
+    ("name", "address"),
     [
         ("tower", ("tower", None)),
         ("dev@tower.lan", ("dev@tower.lan", None)),
@@ -53,43 +53,43 @@ def test_a_vms_cpu_is_the_cores_it_used_between_two_reports():
         ("fd00::ab", ("fd00::ab", None)),
     ],
 )
-def test_takes_a_hostname_and_a_port_after_it(host, address):
-    """The port is part of the box's name: two tunnels on one computer lead to two boxes."""
-    assert at(host).host == host.strip().lower()
-    assert at(host).address == address
+def test_takes_a_hostname_and_a_port_after_it(name, address):
+    """The port is part of the host's name: two tunnels on one computer lead to two hosts."""
+    assert at(name).name == name.strip().lower()
+    assert at(name).address == address
 
 
-def test_the_case_of_a_boxs_name_does_not_count():
+def test_the_case_of_a_hosts_name_does_not_count():
     """Nor does it for ssh, which says `tower` and looks for tower's key."""
     assert at("Tower.LAN:8500") == at("tower.lan:8500")
     assert at("Tower").name == "tower"
 
 
-@pytest.mark.parametrize("host", ["", "-oProxyCommand=x", "a b", "tower;reboot", "$(id)", "%h"])
-def test_refuses_what_is_not_a_hostname(host):
+@pytest.mark.parametrize("name", ["", "-oProxyCommand=x", "a b", "tower;reboot", "$(id)", "%h"])
+def test_refuses_what_is_not_a_hostname(name):
     with pytest.raises(ValueError, match="not a hostname"):
-        at(host)
+        at(name)
 
 
-@pytest.mark.parametrize("host", ["tower:", "tower:ssh", "tower:0", "tower:65536", "dev@tower:-1"])
-def test_refuses_what_is_not_a_port(host):
+@pytest.mark.parametrize("name", ["tower:", "tower:ssh", "tower:0", "tower:65536", "dev@tower:-1"])
+def test_refuses_what_is_not_a_port(name):
     with pytest.raises(ValueError, match="no port after its colon"):
-        at(host)
+        at(name)
 
 
-def test_a_vm_says_which_box_it_is_on():
+def test_a_vm_says_which_host_it_is_on():
     assert WEB.label == "web on tower"
 
 
-def test_a_copy_of_a_vm_on_another_box_is_another_vm():
-    copies = [replace(WEB, box=box) for box in (at("localhost"), TOWER, at("attic"))]
+def test_a_copy_of_a_vm_on_another_host_is_another_vm():
+    copies = [replace(WEB, host=host) for host in (at("localhost"), TOWER, at("attic"))]
     assert len({vm.id for vm in copies}) == 3
     assert all("/" not in vm.id and not vm.id.startswith(".") for vm in copies)
 
 
-def test_a_vm_asked_after_its_box_has_stopped_leaves_the_users_tmux_alone(boxes):
+def test_a_vm_asked_after_its_host_has_stopped_leaves_the_users_tmux_alone(hosts):
     # As by a terminal that was closed while it still made its session.
-    vm = boxes.vm("tower", "web")
-    boxes.stop()
-    boxes.tmux_in(vm, "new-session", "-d", "-s", "late")
-    assert boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}") == "late\n"
+    vm = hosts.vm("tower", "web")
+    hosts.stop()
+    hosts.tmux_in(vm, "new-session", "-d", "-s", "late")
+    assert hosts.tmux_in(vm, "list-sessions", "-F", "#{session_name}") == "late\n"

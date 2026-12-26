@@ -5,8 +5,8 @@ from pathlib import Path
 
 from horda.ui.terminal_tab import claude_icon, terminal_icon
 from horda.ui.window import Window
-from tests.boxes import Boxes
 from tests.desktop import Desktop, wait_until
+from tests.hosts import Hosts
 from tests.test_terminal_tab import report
 from tests.window import (
     button,
@@ -42,14 +42,14 @@ def started(vm: Path) -> list[list[str]]:
     return [line.split() for line in said.read_text().splitlines()] if said.exists() else []
 
 
-def sessions(boxes: Boxes, vm: Path) -> list[str]:
-    return boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
+def sessions(hosts: Hosts, vm: Path) -> list[str]:
+    return hosts.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
 
 
 def test_c_in_the_menu_opens_claude_code_in_the_folder_another_each_time_after_the_tab(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop", claude=True)
+    vm = hosts.vm("tower", "web", "work/shop", claude=True)
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -63,8 +63,8 @@ def test_c_in_the_menu_opens_claude_code_in_the_folder_another_each_time_after_t
     assert shown.icon is claude_icon()
     # Claude Code itself is the session's program, with no shell around it, and the session is
     # marked as Claude Code's.
-    assert boxes.tmux_in(vm, "list-panes", "-a", "-F", "#{pane_pid}").split() == [pid]
-    assert sessions(boxes, vm) == [f"horda-claude-{mark}"]
+    assert hosts.tmux_in(vm, "list-panes", "-a", "-F", "#{pane_pid}").split() == [pid]
+    assert sessions(hosts, vm) == [f"horda-claude-{mark}"]
     # A terminal from it comes right after it, and another Claude Code from the first one right
     # after that one, before the terminal.
     new_terminal(window, desktop)
@@ -79,28 +79,28 @@ def test_c_in_the_menu_opens_claude_code_in_the_folder_another_each_time_after_t
     wait_until(lambda: "claude in shop" in terminal(window))
     desktop.press("Ctrl+d")
     wait_until(lambda: tab_order(window)[1:] == ["shop", "[✳ shop]", ">_ shop"])
-    assert len(sessions(boxes, vm)) == 2
+    assert len(sessions(hosts, vm)) == 2
 
 
-def test_says_when_the_vm_has_no_claude_and_tries_again(boxes, open_window, desktop, code_server):
-    vm = boxes.vm("tower", "web", "work/shop")
+def test_says_when_the_vm_has_no_claude_and_tries_again(hosts, open_window, desktop, code_server):
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
     open_claude(window, desktop)
     wait_until(lambda: "web on tower has no claude where its login shell looks." in labels(window))
     assert tab_order(window) == ["Projects", "shop", "[✳ shop]"]
-    assert boxes.tmux_in(vm, "list-sessions") == ""
-    boxes.add_program(vm, "claude")
+    assert hosts.tmux_in(vm, "list-sessions") == ""
+    hosts.add_program(vm, "claude")
     button(window, "Try again").click()
     wait_until(lambda: "claude in shop" in terminal(window))
     wait_until(lambda: "has no claude" not in labels(window))
 
 
 def test_a_claude_code_tab_is_claude_codes_again_once_horda_starts_again(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
-    vm = boxes.vm("tower", "web", "work/shop", claude=True)
+    vm = hosts.vm("tower", "web", "work/shop", claude=True)
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -113,11 +113,11 @@ def test_a_claude_code_tab_is_claude_codes_again_once_horda_starts_again(
 
 
 def test_a_terminal_has_claude_codes_icon_while_claude_code_says_it_runs_there(
-    boxes, open_window, desktop, code_server
+    hosts, open_window, desktop, code_server
 ):
     """As a Claude Code started by hand does, with OSC 7501; a program's name gives only an icon
     of Horda's own. See D_claude and D_program_status."""
-    vm = boxes.vm("tower", "web", "work/shop")
+    vm = hosts.vm("tower", "web", "work/shop")
     code_server(vm)
     window = open_window()
     open_shop(window, desktop)
@@ -125,11 +125,11 @@ def test_a_terminal_has_claude_codes_icon_while_claude_code_says_it_runs_there(
     wait_until(lambda: prompted(window))
     shown = tab(window, ">_ shop")
     assert shown.page.icon is terminal_icon()
-    report(boxes, vm, "state=idle:app=make", 1)
+    report(hosts, vm, "state=idle:app=make", 1)
     wait_until(lambda: "\nreported:1" in terminal(window))
     assert shown.page.icon is terminal_icon()
-    report(boxes, vm, "state=working:app=claude-code", 2)
+    report(hosts, vm, "state=working:app=claude-code", 2)
     wait_until(lambda: shown.page.icon is claude_icon())
     assert shown.status == "working"
-    report(boxes, vm, "state=clear", 3)
+    report(hosts, vm, "state=clear", 3)
     wait_until(lambda: shown.page.icon is terminal_icon())

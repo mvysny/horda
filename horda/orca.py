@@ -9,8 +9,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from horda import ssh, state
-from horda.boxes import VM
 from horda.code_server import app_port, can_listen
+from horda.hosts import VM
 from horda.server import Server
 from horda.way import Way
 
@@ -114,8 +114,8 @@ def advice_for(vm: VM, where: Where) -> str | None:
 
 
 def server(way: Way) -> Server[Where]:
-    """The way to the VM's Orca, at the port of this computer that an app at Orca's would get, see
-    D_app_ports: the same one each time, unless another program has it."""
+    """The way to the VM's Orca, at the port of the client machine that an app at Orca's would get,
+    see D_app_ports: the same one each time, unless another program has it."""
     return Server(
         way, _WHERE_COMMAND, parse_where, lambda where: app_port(way.vm, where.port, can_listen)
     )
@@ -123,7 +123,7 @@ def server(way: Way) -> Server[Where]:
 
 def link_command(here: int) -> str:
     """A `sh` command that asks the VM's Orca for a link that pairs a page at the port `here` of
-    this computer: the page connects to the address in its link, wherever it came from."""
+    the client machine: the page connects to the address in its link, wherever it came from."""
     return f'"$SHELL" -l -c "orca-ide pair --address 127.0.0.1:{here:d} --json"'
 
 
@@ -170,8 +170,8 @@ def stays_paired(chromium: str) -> bool:
 
 
 class Pairing:
-    """At which port of this computer the VM's page was paired with its Orca, kept in the file at
-    `state_path`: the page keeps its key under its address, and the port is part of that. Whether
+    """At which port of the client machine the VM's page was paired with its Orca, kept in the file
+    at `state_path`: the page keeps its key under its address, and the port is part of that. Whether
     Orca still lets it in, only the page knows."""
 
     def __init__(self, vm: VM, state_path: Path) -> None:

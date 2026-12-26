@@ -11,8 +11,8 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-from horda import boxes
-from horda.boxes import Box
+from horda import hosts
+from horda.hosts import VmHost
 from horda.recent import Opened
 
 COLOUR = re.compile(r"#[0-9a-f]{6}")
@@ -27,13 +27,13 @@ class Saved:
     """What the file keeps, each under its field's name; what a file of the first versions lacks
     is as the defaults say."""
 
-    boxes: list[Box] = field(default_factory=list)
-    """The boxes the user added, in the order they were added."""
+    hosts: list[VmHost] = field(default_factory=list)
+    """The hosts the user added, in the order they were added."""
     ports: dict[str, int] = field(default_factory=dict)
-    """The port on this computer that each VM got, by the VM's id."""
+    """The port on the client machine that each VM got, by the VM's id."""
     orca_pages: dict[str, int] = field(default_factory=dict)
-    """The port on this computer at which the page of each VM's Orca was paired, by the VM's id, see
-    horda.orca.Pairing."""
+    """The port on the client machine at which the page of each VM's Orca was paired, by the VM's
+    id, see horda.orca.Pairing."""
     colours: dict[str, str | None] = field(default_factory=dict)
     """The colour of each VM's tabs, by the VM's id: `#rrggbb`, or None if the user wants none."""
     zoom: float = 1.0
@@ -46,8 +46,8 @@ class Saved:
     recent: list[Opened] = field(default_factory=list)
     """The folders opened last, see horda.recent."""
     files_here: str | None = None
-    """The folder of this computer that a Files tab showed last, as os.fsdecode() has it; None until
-    then."""
+    """The folder of the client machine that a Files tab showed last, as os.fsdecode() has it; None
+    until then."""
     first_tab: str = "ide"
     """What a project opens with, by its name, see horda.first_tab."""
     terminals_in: str = "tmux"
@@ -77,14 +77,16 @@ def read(path: Path) -> Saved:
     unusable."""
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
-        added = list(dict.fromkeys(boxes.at(_host(host)) for host in saved["boxes"]))
+        # As the file of an older Horda, 0.1 too, calls them.
+        named = saved["boxes"] if "hosts" not in saved else saved["hosts"]
+        added = list(dict.fromkeys(hosts.at(_name(name)) for name in named))
         # The first versions had none of these.
-        given, painted = _boxed(saved.get("ports", {})), _boxed(saved.get("colours", {}))
+        given, painted = _by_id(saved.get("ports", {})), _by_id(saved.get("colours", {}))
         orca_pages = saved.get("orca_pages", {})
         level, theme, font = saved.get("zoom", 1), saved.get("theme"), saved.get("font")
         # A folder's "digit", from the Horda whose Alt and a digit went to a folder, is left out.
-        recent = [Opened(_on_a_box(each["vm"]), each["path"]) for each in saved.get("recent", [])]
-        opened = list(dict.fromkeys(recent))  # as two boxes may have become one
+        recent = [Opened(_on_a_host(each["vm"]), each["path"]) for each in saved.get("recent", [])]
+        opened = list(dict.fromkeys(recent))  # as two hosts may have become one
         files_here = saved.get("files_here")
         first_tab = saved.get("first_tab", _DEFAULTS.first_tab)
         terminals_in = saved.get("terminals_in", _DEFAULTS.terminals_in)
@@ -118,7 +120,7 @@ def read(path: Path) -> Saved:
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise StateError(f"Can't read {path}: {e!r}") from e
     return Saved(
-        boxes=added,
+        hosts=added,
         ports=dict(given),
         orca_pages=dict(orca_pages),
         colours=dict(painted),
@@ -133,21 +135,21 @@ def read(path: Path) -> Saved:
     )
 
 
-def _host(host: str) -> str:
-    """The name of a box. An older Horda took it as user@host, in any case; the user is always the
-    Gateway's now, and the case doesn't count, see `boxes.at`."""
-    return host.rpartition("@")[2].lower()
+def _name(name: str) -> str:
+    """The name of a host. An older Horda took it as user@host, in any case; the user is always the
+    Gateway's now, and the case doesn't count, see `hosts.at`."""
+    return name.rpartition("@")[2].lower()
 
 
-def _on_a_box(vm: str) -> str:
-    """The id of a VM, see `VM.id`. An older Horda's own computer was no box, and its VMs' ids had
-    none; see `_host` for the others."""
-    uuid, _, host = vm.partition("@")
-    return f"{uuid}@{_host(host) or 'localhost'}"
+def _on_a_host(vm: str) -> str:
+    """The id of a VM, see `VM.id`. An older Horda's client machine was no host, and its VMs' ids
+    had none; see `_name` for the others."""
+    uuid, _, name = vm.partition("@")
+    return f"{uuid}@{_name(name) or 'localhost'}"
 
 
-def _boxed(by_vm: dict[str, Any]) -> dict[str, Any]:
-    return {_on_a_box(vm): value for vm, value in by_vm.items()}
+def _by_id(by_vm: dict[str, Any]) -> dict[str, Any]:
+    return {_on_a_host(vm): value for vm, value in by_vm.items()}
 
 
 def rename_older(folder: Path) -> None:
@@ -156,7 +158,7 @@ def rename_older(folder: Path) -> None:
     if not folder.is_dir():
         return
     for each in list(folder.iterdir()):
-        now = folder / _on_a_box(each.name)
+        now = folder / _on_a_host(each.name)
         if not now.exists():
             try:
                 each.rename(now)
@@ -176,7 +178,7 @@ def _write(path: Path, saved: Saved) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     new = path.with_suffix(".new")
     text = {each.name: getattr(saved, each.name) for each in fields(saved)}
-    text["boxes"] = [box.host for box in saved.boxes]
+    text["hosts"] = [host.name for host in saved.hosts]
     text["recent"] = [{"vm": each.vm, "path": each.path} for each in saved.recent]
     new.write_text(json.dumps(text, indent=2), encoding="utf-8")
     os.replace(new, path)

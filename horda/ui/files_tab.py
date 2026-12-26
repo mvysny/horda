@@ -1,5 +1,5 @@
-"""A commander between this computer and a VM: two panes of files, and the keys that copy from one
-to the other."""
+"""A commander between the client machine and a VM: two panes of files, and the keys that copy from
+one to the other."""
 
 import logging
 import os
@@ -15,7 +15,6 @@ from PySide6.QtGui import QCloseEvent, QIcon, QKeyEvent, QResizeEvent, QShowEven
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from horda import flatpak, process, shell, state, wake
-from horda.boxes import VM
 from horda.copying import Answer, Choice, Job, Progress, Stopped, TooMany
 from horda.files import (
     Entry,
@@ -32,6 +31,7 @@ from horda.files import (
     start_of,
     to_edit,
 )
+from horda.hosts import VM
 from horda.sftp import There
 from horda.state import StateError
 from horda.ui.ask_to_end import ask_to_end
@@ -64,11 +64,11 @@ def files_icon() -> QIcon:
 
 
 class FilesTab(QWidget):
-    """This computer's files beside a VM's, to copy them both ways, as Krusader does: lists of names
-    and the F keys. The left pane is always the VM's, and the right one turns to it and back. The
-    VM's starts in `folder`, below the home folder there or from the root if it starts with `/`, or
-    where the shell of the terminal marked `follow` is; this computer's where it was last. See
-    D_files_tab.
+    """The client machine's files beside a VM's, to copy them both ways, as Krusader does: lists of
+    names and the F keys. The left pane is always the VM's, and the right one turns to it and back.
+    The VM's starts in `folder`, below the home folder there or from the root if it starts with `/`,
+    or where the shell of the terminal marked `follow` is; the client machine's where it was last.
+    See D_files_tab.
 
     It goes there by `way`, and connects again by itself. Whatever waits for a disk or the VM does
     so on a thread of the tab's own, one thing after the other. While a copy is under way the panes
@@ -335,7 +335,7 @@ class FilesTab(QWidget):
         self._other(self.active).setFocus(Qt.FocusReason.TabFocusReason)
 
     def _turn(self) -> None:
-        """The right pane to the VM, where the left one is, or back to this computer."""
+        """The right pane to the VM, where the left one is, or back to the client machine."""
         pane = self.right
         self._asked[pane] = self._asked.get(pane, 0) + 1
         if not pane.remote:
@@ -357,7 +357,7 @@ class FilesTab(QWidget):
                 pane.belongs_to("This computer", os.fsencode(Path.home()), None)
 
     def _last_here(self) -> bytes:
-        """Where this computer's pane was last, or else in Downloads, or the home folder."""
+        """Where the client machine's pane was last, or else in Downloads, or the home folder."""
         downloads = QStandardPaths.writableLocation(
             QStandardPaths.StandardLocation.DownloadLocation
         )

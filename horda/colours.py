@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from horda import state
-from horda.boxes import VM
+from horda.hosts import VM
 
 PALETTE = ("#3584e4", "#ed5b00", "#3a944a", "#9141ac", "#c88800", "#e62d42", "#2190a4", "#d56199")
 """libadwaita's accent colours, made to read in the light style and the dark one, but not its slate,

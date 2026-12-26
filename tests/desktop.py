@@ -103,7 +103,7 @@ class Desktop:
         self._folder.cleanup()
 
     def wake(self) -> None:
-        """Says what logind says once this computer woke up from a suspend."""
+        """Says what logind says once the client machine woke up from a suspend."""
         if self._logind is None:
             self._logind = open_dbus_connection(os.environ["DBUS_SYSTEM_BUS_ADDRESS"])
             self._logind.send_and_get_reply(message_bus.RequestName(_LOGIND), timeout=5)

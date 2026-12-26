@@ -6,8 +6,8 @@ The first version is there: `D_files_tab`, `R_sftp`, `horda/ui/files_tab.py`.
 
 - **Typing in a terminal lags while a big file is copied:** not measured, the owner's call,
   2026-12-18. The copy shares one connection with the VM's terminals, and one of its own would help
-  only in part, as all of a box's go through the box's (`D_shared_connections`). Fewer requests under
-  way (`sftp.AHEAD`), or a limit to the speed, come first.
+  only in part, as all of a host's go through the host's (`D_shared_connections`). Fewer requests
+  under way (`sftp.AHEAD`), or a limit to the speed, come first.
 - **Many small files are slow over a slow network:** each takes about four round trips, one after
   the other.
 - **A file copied loses its time,** and has the time of the copy.

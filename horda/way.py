@@ -1,5 +1,5 @@
 """The way into a VM: how a command, a terminal, the VM's files and a port there are reached, all of
-them through the Gateway of its box."""
+them through the Gateway of its host."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from PySide6.QtCore import QTimer
 
 from horda import gateway, process, ssh, tunnel
-from horda.boxes import VM
 from horda.gateway import GatewayError, Keys
+from horda.hosts import VM
 
 _SFTP_SERVERS = " ".join(
     f"/usr/{folder}/sftp-server"
@@ -26,11 +26,11 @@ _LOCALHOSTS = ("localhost", "127.0.0.1", "[::1]")
 
 @dataclass(frozen=True)
 class Way:
-    """To a VM that its box's Gateway finds and logs in to: each request on its own, over the
-    connection to the box that all share. What a connection to the VM costs, the Gateway keeps, so
+    """To a VM that its host's Gateway finds and logs in to: each request on its own, over the
+    connection to the host that all share. What a connection to the VM costs, the Gateway keeps, so
     there is nothing here to hold or to end.
 
-    A box that refused Horda's key a moment ago isn't asked, see `gateway.Keys.refused`: `reach`,
+    A host that refused Horda's key a moment ago isn't asked, see `gateway.Keys.refused`: `reach`,
     `ask` and `dig` say why. Every callback is on the main loop, and never at once."""
 
     vm: VM
@@ -57,7 +57,7 @@ class Way:
             else:
                 on_problem(answer.error)
 
-        refusal = self.keys.refused.get(self.vm.box)
+        refusal = self.keys.refused.get(self.vm.host)
         if sure:
             self.ask("true", answered)
         elif refusal is not None:
@@ -68,12 +68,12 @@ class Way:
     def command(self, command: str) -> list[str]:
         """The command line that runs a command in the VM, by its login shell. A line of the
         Gateway's comes before what the VM says, see `gateway.parse`; `ask` takes it off itself."""
-        return self.keys.ask(self.vm.box, f"run {self.vm.uuid} {command}")
+        return self.keys.ask(self.vm.host, f"run {self.vm.uuid} {command}")
 
     def login(self, command: str) -> list[str]:
         """The command line for a terminal: `command`, for `sh`, has it."""
         request = f"run {self.vm.uuid} exec {ssh.in_sh(command)}"
-        return self.keys.ask(self.vm.box, request, terminal=True)
+        return self.keys.ask(self.vm.host, request, terminal=True)
 
     def sftp(self) -> list[str]:
         """The command line that runs the VM's SFTP server, which horda.sftp talks to, after a line
@@ -91,7 +91,7 @@ class Way:
         """Runs a command in the VM to its end, by its login shell, as `process.ask` does. If it
         never ran, or the connection was lost, the answer's status is None or ssh.FAILED, and its
         error says why; with advice only if the Gateway wasn't reached, see `gateway.advice`."""
-        refusal = self.keys.refused.get(self.vm.box)
+        refusal = self.keys.refused.get(self.vm.host)
         if refusal is not None:
             QTimer.singleShot(0, lambda: on_answer(process.Answer(b"", refusal, None)))
             return
@@ -123,35 +123,35 @@ class Way:
         except GatewayError as e:
             return process.Answer(b"", e.message, None)
         except ValueError as e:
-            return process.Answer(b"", f"{self.vm.box.name}: {e}", None)
+            return process.Answer(b"", f"{self.vm.host.name}: {e}", None)
         return process.Answer(rest, answer.error, answer.status)
 
     def dig(
         self,
         port: int,
-        host: str,
+        address: str,
         number: int,
         on_ready: Callable[[int], None],
         on_end: Callable[[str], None],
     ) -> Callable[[], None]:
-        """Leads `port` of this computer to `number` in the VM, where `host` is how the VM reaches
-        it. Calls `on_ready` with the port once it does; `on_end` with why not, or later with why
-        the VM was lost. Returns what ends it, after which nothing is called any more. Raises
-        ValueError if it can't be."""
-        if host not in _LOCALHOSTS:
+        """Leads `port` of the client machine to `number` in the VM, where `address` is how the VM
+        reaches it. Calls `on_ready` with the port once it does; `on_end` with why not, or later
+        with why the VM was lost. Returns what ends it, after which nothing is called any more.
+        Raises ValueError if it can't be."""
+        if address not in _LOCALHOSTS:
             raise ValueError(
-                f"code-server listens on {host}, and Horda reaches only the VM's own localhost:"
+                f"code-server listens on {address}, and Horda reaches only the VM's own localhost:"
                 " set the address of its bind-addr to 127.0.0.1"
             )
-        refusal = self.keys.refused.get(self.vm.box)
+        refusal = self.keys.refused.get(self.vm.host)
         if refusal is not None:
             raise ValueError(refusal)
-        connection = self.keys.ask(self.vm.box, f"port {self.vm.uuid} {number}")
+        connection = self.keys.ask(self.vm.host, f"port {self.vm.uuid} {number}")
         watch = self.command(tunnel.WATCH)
         return tunnel.Listening(
-            self.vm.box, self.keys, port, connection, watch, on_ready, on_end
+            self.vm.host, self.keys, port, connection, watch, on_ready, on_end
         ).stop
 
     def advice(self, error: str) -> str:
         """What ssh said when it never reached the Gateway, with how to repair that."""
-        return self.keys.advice(self.vm.box, error)
+        return self.keys.advice(self.vm.host, error)

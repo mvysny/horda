@@ -26,7 +26,7 @@ cleanup: [/include, /lib/cmake, /lib/pkgconfig, /share/cmake]
 finish-args:
   # Nothing that KDE's runtime would add by itself, all of it for KDE's look and its menu bar.
   - --no-inherit-permissions
-  # The boxes, over ssh. Nothing of ~/.ssh and no agent: Horda has a key of its own.
+  # The hosts, over ssh. Nothing of ~/.ssh and no agent: Horda has a key of its own.
   - --share=network
   # Wayland alone: with X11, a page that broke out could watch and type into the other windows.
   - --socket=wayland

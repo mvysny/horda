@@ -2,5 +2,5 @@
 # Stands in for the normal browser, which Qt would start through xdg-open: `DEFAULT_BROWSER`, which
 # Qt takes before anything else, names this, see tests/conftest.py.
 # In one step, as a test may read the file as soon as it is there.
-opened="$FAKE_BOXES/opened"
+opened="$FAKE_HOSTS/opened"
 { [ ! -e "$opened" ] || cat "$opened"; echo "open $*"; } > "$opened.$$" && mv "$opened.$$" "$opened"

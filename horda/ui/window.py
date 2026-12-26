@@ -30,13 +30,13 @@ from PySide6.QtWidgets import QApplication, QGridLayout, QRhiWidget, QVBoxLayout
 
 from horda import desktop_entry, flatpak, orca, process, state, tab_keys, worktrees
 from horda.apps import Apps
-from horda.boxes import VM, State
 from horda.code_server import CodeServer, local_port
 from horda.colours import Colours
 from horda.first_tab import FirstTab, Kind
 from horda.folders import Folder
 from horda.gateway import Keys
 from horda.gpu import Gpu
+from horda.hosts import VM, State
 from horda.keeper import Kept
 from horda.notices import Notices
 from horda.opening import File
@@ -199,9 +199,9 @@ class Window(QWidget):
             self._tabs.emptied.connect(self._offer_to_delete)
             self._tabs.shown.connect(self._left_terminal)
         except StateError as e:
-            # Never start without the boxes: adding one would then overwrite the file.
+            # Never start without the hosts: adding one would then overwrite the file.
             self._tabs.addWidget(
-                _status_page("Which boxes were there?", f"{e}\nRepair the file or delete it.")
+                _status_page("Which hosts were there?", f"{e}\nRepair the file or delete it.")
             )
             return
         # Pinned: always the first tab, and it can't be closed. In the text's colour, see
@@ -315,9 +315,9 @@ class Window(QWidget):
         self.activateWindow()
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        """Ends every page, then the profiles they used, and stops watching the boxes, but only once
+        """Ends every page, then the profiles they used, and stops watching the hosts, but only once
         what was being copied has cleaned up after itself: the connections to the VMs go through
-        those to their boxes. A terminal only detaches from its session. The notifications of the
+        those to their hosts. A terminal only detaches from its session. The notifications of the
         bells go too."""
         if self._watching:
             self._notices.end()
@@ -653,9 +653,9 @@ class Window(QWidget):
         self._open_terminal(Program.CLAUDE)
 
     def _open_files(self) -> None:
-        """Alt+T's F alone: this computer's files beside the VM's, in the folder where a terminal
-        would open, right after the tab that is shown; or from Projects, where a VM's row gives its
-        home folder. See D_files_tab."""
+        """Alt+T's F alone: the client machine's files beside the VM's, in the folder where a
+        terminal would open, right after the tab that is shown; or from Projects, where a VM's row
+        gives its home folder. See D_files_tab."""
         shown = self._tabs.selected()
         if shown is None:
             return

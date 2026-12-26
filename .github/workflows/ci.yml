@@ -47,7 +47,7 @@ jobs:
     # a container, so with Ubuntu's kernel and AppArmor. See "The Flatpak" in design/testing.md.
     runs-on: ubuntu-26.04
     steps:
-    # What builds the Flatpak, and then what plays the desktop, the boxes and the VMs. No Qt and no
+    # What builds the Flatpak, and then what plays the desktop, the hosts and the VMs. No Qt and no
     # PySide: those come from the Flatpak. elfutils is only a recommendation of flatpak-builder's,
     # which fails without it.
     - name: Install Ubuntu's packages

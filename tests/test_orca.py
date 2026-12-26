@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from horda import state
-from horda.boxes import VM, State, at
+from horda.hosts import VM, State, at
 from horda.orca import (
     Pairing,
     Where,
@@ -140,7 +140,7 @@ def test_says_why_there_is_no_link(said, problem):
 
 def test_remembers_at_which_port_each_vm_s_page_was_paired(tmp_path):
     path = tmp_path / "state.json"
-    web, phone = Pairing(WEB, path), Pairing(VM(WEB.box, "2", "phone", State.RUNNING), path)
+    web, phone = Pairing(WEB, path), Pairing(VM(WEB.host, "2", "phone", State.RUNNING), path)
     assert not web.at(12345)
     web.keep(12345)
     phone.keep(12346)
@@ -151,12 +151,12 @@ def test_remembers_at_which_port_each_vm_s_page_was_paired(tmp_path):
 
 
 def phone_id() -> str:
-    return VM(WEB.box, "2", "phone", State.RUNNING).id
+    return VM(WEB.host, "2", "phone", State.RUNNING).id
 
 
 @pytest.mark.parametrize("pages", ['{"0-web@tower": "1"}', "[]", '{"0-web@tower": true}'])
 def test_a_port_that_is_none_makes_the_state_unusable(tmp_path: Path, pages):
     path = tmp_path / "state.json"
-    path.write_text(f'{{"boxes": [], "orca_pages": {pages}}}')
+    path.write_text(f'{{"hosts": [], "orca_pages": {pages}}}')
     with pytest.raises(StateError):
         state.read(path)

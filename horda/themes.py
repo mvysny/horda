@@ -2,9 +2,9 @@
 whose files are in `alacritty-themes/` as they were at its commit 52d0530, under the Apache License
 beside them.
 
-Copied rather than cloned when Horda runs, so the host needs no git and no network for them, and an
-update brings new ones to be read like any other change. To update them, copy the folder `themes` of
-a fresh clone over them.
+Copied rather than cloned when Horda runs, so the client machine needs no git and no network for
+them, and an update brings new ones to be read like any other change. To update them, copy the
+folder `themes` of a fresh clone over them.
 """
 
 import re

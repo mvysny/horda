@@ -483,8 +483,8 @@ def _name(path: bytes) -> str:
 
 
 def _checked(each: Entry) -> Entry:
-    """Refuses a name that no file can have: on this computer it would lead out of the folder that
-    the user copies to; or names of half a MiB each would fill the memory."""
+    """Refuses a name that no file can have: on the client machine it would lead out of the folder
+    that the user copies to; or names of half a MiB each would fill the memory."""
     if len(each.name) > LONGEST_NAME:
         start, size = readable(each.name[:50]), len(each.name)
         raise FilesError(

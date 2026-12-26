@@ -13,9 +13,9 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from horda import opening
 from horda.apps import Apps, browse
-from horda.boxes import VM, State
 from horda.code_server import CodeServer, Settings, advice_for
 from horda.folders import Folder
+from horda.hosts import VM, State
 from horda.opening import File
 from horda.sandbox import Problem
 from horda.ui.server_page import ServerPage, VmPage
