@@ -316,7 +316,7 @@ def test_a_key_before_the_menu_has_the_keyboard_waits_for_it(
     boxes, open_window, desktop, code_server, monkeypatch
 ):
     """As typed quickly while Horda is busy. A menu closed before Qt's focus is there may leave the
-    window without the keyboard: see R_qt_webengine."""
+    window without the keyboard: see U_qt_popup_focus."""
     code_server(boxes.vm("tower", "web", "work/shop"))
     window = open_window()
     open_folder(window, desktop, "shop")

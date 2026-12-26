@@ -415,7 +415,7 @@ def pick(window: Window, desktop: Desktop, opener_name: str, item: str) -> None:
     shown = opener.menu()
     assert shown is not None
     # Until it has the keyboard: see Desktop.press, and closed before that, it would leave the
-    # window without: see R_qt_webengine.
+    # window without: see U_qt_popup_focus.
     desktop.press(
         " ",
         until=lambda: shown.isVisible() and QGuiApplication.focusWindow() is shown.windowHandle(),

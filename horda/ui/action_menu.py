@@ -14,7 +14,7 @@ KEYS_BACK = 1000
 """ms that a picked action waits at the most for the window to have the keyboard again."""
 
 KEYS_COME = 1000
-"""ms that a key waits at the most for the menu to have the keyboard."""
+"""ms that a key waits at the most for the menu to have the keyboard, see U_qt_popup_focus."""
 
 MODIFIERS = (
     Qt.Key.Key_Alt,
@@ -67,7 +67,7 @@ class ActionMenu(QMenu):
         self._elsewhere = elsewhere
         self._picked: Run | None = None
         self._early: list[QKeyEvent] = []
-        """The keys that wait for the menu to have the keyboard."""
+        """The keys that wait for the menu to have the keyboard, see U_qt_popup_focus."""
         self._keys: dict[Qt.Key, Run] = {}
         self._whole: dict[tuple[Qt.Key, Qt.KeyboardModifier], Run | None] = {}
         """By all of an action's keys, for those with some to hold."""

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 import shiboken6
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt
 from PySide6.QtGui import (
     QClipboard,
     QFont,
@@ -29,6 +29,7 @@ from PySide6.QtWidgets import QWidget
 
 from horda import shell, themes
 from horda.terminal import Status
+from horda.ui import qtermwidget
 from horda.ui.block_font import BLOCKS
 from horda.ui.qterm_view import QTermView
 from horda.ui.qtermwidget import screen_rows
@@ -237,6 +238,23 @@ def test_its_program_ends_with_qtermwidget_also_without_a_stop(run):
     assert not view.running
     later = time.monotonic() + 0.6
     wait_until(lambda: time.monotonic() > later)
+
+
+def test_a_terminal_is_no_leftover_that_pyside_keeps_for_its_address(monkeypatch):
+    """PySide has an object there already, of what was there: see U_pyside_leftover_wrapper."""
+    calls = qtermwidget._library().calls
+    create, left = calls["create"], []
+
+    def create_where_something_was(*args: object) -> int:
+        part = create(*args)
+        left.append(shiboken6.wrapInstance(qtermwidget._whole(part), QObject))
+        return part
+
+    monkeypatch.setitem(calls, "create", create_where_something_was)
+    view = QTermView()
+    assert left and view._native.widget is not left[0]
+    assert isinstance(view._native.widget, QWidget)
+    shiboken6.delete(view)
 
 
 @pytest.mark.parametrize("bold", ["", "\\033[1m"], ids=["regular", "bold"])

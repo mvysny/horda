@@ -243,6 +243,16 @@ def _whole(part: int) -> int:
     return part + ctypes.c_ssize_t.from_address(vtable - 2 * ctypes.sizeof(_P)).value
 
 
+def _wrapped(address: int) -> QWidget:
+    """PySide's object for a widget that qtermwidget made just now. PySide may still keep one for
+    another that was there before and is gone, and would give that: so what it gives first is let
+    go, whichever it was. See U_pyside_leftover_wrapper."""
+    shiboken6.invalidate(shiboken6.wrapInstance(address, QWidget))
+    widget = shiboken6.wrapInstance(address, QWidget)
+    assert isinstance(widget, QWidget)
+    return widget
+
+
 class QTermWidget:
     """A QTermWidget, as `widget`, the QWidget that PySide knows it as, which a layout then
     takes, and Qt deletes with its parent; its signals are Qt's, connected by name. Its pty runs
@@ -263,8 +273,7 @@ class QTermWidget:
         # called on, and none is there yet. It gives the QTermWidgetInterface part of the new one.
         this = _whole(self._calls["create"](None, 0))
         self._this = this
-        widget = shiboken6.wrapInstance(this, QWidget)
-        assert isinstance(widget, QWidget)
+        widget = _wrapped(this)
         self.widget = widget
         self.gone = False
         """Whether Qt deleted it, and its pty, `slave_fd` too."""
@@ -273,7 +282,7 @@ class QTermWidget:
         if display is None:
             shiboken6.delete(widget)
             raise RuntimeError("qtermwidget has no widget that draws the terminal")
-        self.display: QWidget = display
+        self.display = _wrapped(shiboken6.getCppPointer(display)[0])
         """qtermwidget's own widget that paints, takes the keys and the mouse, and the drops."""
         self.slave_fd: int = self._calls["slave_fd"](this)
 
