@@ -28,8 +28,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from horda import sandbox
-from tests.hosts import make
 from tests.desktop import KEYS, Desktop, wait_until
+from tests.hosts import make
 from tests.sshd import RealSsh
 
 STEPS = ("wait", "type", "press", "show", "shot")
