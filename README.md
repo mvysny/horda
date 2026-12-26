@@ -165,12 +165,13 @@ project. The less a VM holds, the less an accident in it can cost.
 
 Horda is a Flatpak, for any distribution with GNOME on Wayland: one file with Qt, Chromium and the
 rest inside, which sees none of your files but `~/Downloads`. Fedora Workstation has `flatpak`; on
-Ubuntu, `sudo apt install flatpak` brings it.
+Ubuntu, `sudo apt install flatpak curl` brings it, with `curl` for the download.
 
-Get `horda.flatpak` from [the newest release](https://github.com/mvysny/horda/releases), then install
-and start it:
+Download `horda.flatpak`, 195 MB, from [the newest release](https://github.com/mvysny/horda/releases/latest)
+on GitHub, install it and start it:
 
 ```
+curl -fLO https://github.com/mvysny/horda/releases/latest/download/horda.flatpak
 flatpak install --user horda.flatpak
 flatpak run io.github.mvysny.Horda
 ```
@@ -182,8 +183,8 @@ once.
 **Install each new release soon.** A code tab's page is the VM's to write, and Horda's own Chromium
 draws it on your computer, so Chromium's security fixes are part of what keeps the VM out. They come
 with Horda's releases alone, weeks or more after Chrome's, and nothing tells you of one, or installs it,
-by itself: on GitHub, choose Watch, Custom, Releases. Installing the new file replaces the old Horda
-and keeps its state. `flatpak update` updates the runtime, not Horda.
+by itself: on GitHub, choose Watch, Custom, Releases. Then quit Horda and run the same three commands:
+the new Horda replaces the old one and keeps its state. `flatpak update` updates the runtime, not Horda.
 
 **Read an update before you run it,** or have an agent read it. Horda runs on the host and can
 reach every VM, so it is the one program an attacker in a VM would like to change. A release is a

@@ -8,3 +8,4 @@ __pycache__/
 .venv/
 build/
 .flatpak-builder/
+design/ideas/kotlin-app/target/
