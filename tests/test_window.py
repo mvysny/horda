@@ -727,7 +727,7 @@ def test_a_folder_name_is_never_markup(boxes, open_window, desktop, code_server)
     wait_until(lambda: "<b>bold & co" in labels(window))
     desktop.press("Enter")
     wait_until(lambda: titles(window) == ["<b>bold & co"])
-    assert tip(tab(window, "<b>bold & co")) == "<i>web on tower · ~/work/<b>bold & co"
+    assert tip(tab(window, "<b>bold & co")) == "<i>web on tower\n~/work/<b>bold & co"
     desktop.press("Alt+Home")
     wait_until(lambda: "<b>bold & co" in rows(window))
     forget = tip(button(window, "Forget <b>bold"))

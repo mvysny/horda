@@ -89,7 +89,7 @@ class OrcaTab(QWidget):
 
     @property
     def tab_tooltip(self) -> str:
-        return f"{self.vm.label} · Orca"
+        return f"{self.vm.label}\nOrca"
 
     @property
     def tab_icon(self) -> QIcon | None:

@@ -101,8 +101,8 @@ class CodeTab(QWidget):
 
     @property
     def tab_tooltip(self) -> str:
-        """The VM and the folder, as the tab's tooltip says them."""
-        return f"{self.vm.label} · ~/{self._folder.path}"
+        """The VM and the folder, a line each, as the tab's tooltip says them."""
+        return f"{self.vm.label}\n~/{self._folder.path}"
 
     @property
     def tab_icon(self) -> QIcon | None:

@@ -201,7 +201,7 @@ def test_a_terminal_from_a_terminal_starts_where_its_shell_is(
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{vm / 'home/work/shop/src'}\n" in terminal(window))
     # Its title names the folder where the first one started, and so does its tooltip.
-    assert shown_tooltip(window) == "web on tower · ~/work/shop"
+    assert shown_tooltip(window) == "web on tower\n~/work/shop"
 
 
 def test_what_is_typed_before_ssh_runs_reaches_the_shell(boxes, open_window, desktop, code_server):
@@ -315,15 +315,15 @@ def test_the_title_that_a_program_sets_takes_the_place_of_the_folders_name(
     # Short enough to fit whole in any font the tests' window may have, see design/testing.md.
     enter(desktop, "printf '\\033]2;Fix <b>cart</b>\\007'")
     wait_until(lambda: shown.text == "Fix <b>cart</b>")
-    assert tip(shown).splitlines() == ["web on tower · ~/work/shop", "Fix <b>cart</b>"]
+    assert tip(shown).splitlines() == ["web on tower", "~/work/shop", "Fix <b>cart</b>"]
     assert shown.width() == width
     enter(desktop, "printf '\\033]2;%s\\007' 'and a title far too long to fit in the tab'")
     wait_until(lambda: shown.text.startswith("and a title") and shown.text.endswith("…"))
-    assert tip(shown).splitlines()[1] == "and a title far too long to fit in the tab"
+    assert tip(shown).splitlines()[2] == "and a title far too long to fit in the tab"
     assert shown.width() == width
     enter(desktop, "printf '\\033]2;\\007'")
     wait_until(lambda: shown.text == "shop")
-    assert (tip(shown), shown.width()) == ("web on tower · ~/work/shop", width)
+    assert (tip(shown), shown.width()) == ("web on tower\n~/work/shop", width)
 
 
 def test_alt_t_t_in_the_search_opens_no_terminal(boxes, open_window, desktop):
@@ -355,7 +355,7 @@ def test_a_vms_terminal_button_opens_its_home_folder_in_the_vms_group_after_the_
     desktop.press("Enter")
     wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ ~]"] and prompted(window))
     wait_until(lambda: bands(window) == ["shop | IDE", "🖥 web on tower | [>_ ~]"])
-    assert shown_tooltip(window) == "web on tower · ~"
+    assert shown_tooltip(window) == "web on tower\n~"
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{web / 'home'}\n" in terminal(window))
 
@@ -385,7 +385,7 @@ def test_alt_t_t_in_projects_opens_a_terminal_at_the_row_that_has_the_focus(
     wait_until(lambda: focus() is row(window, "web"))
     new_terminal(window, desktop)
     wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ ~]"] and prompted(window))
-    assert shown_tooltip(window) == "web on tower · ~"
+    assert shown_tooltip(window) == "web on tower\n~"
     enter(desktop, "pwd")
     wait_until(lambda: f"\n{web / 'home'}\n" in terminal(window))
     # A match of the search, in its folder.
@@ -866,7 +866,7 @@ def test_every_session_has_a_tab_once_horda_starts_again(boxes, open_window, des
     # With the code-server of the project that came back, but not for the one made by hand.
     order = ["[Projects]", "shop", ">_ shop", ">_ api"]
     wait_until(lambda: tab_order(window) == order, 10)
-    assert window.tabs.pages()[3].tooltip == "web on tower · ~/work/api"
+    assert window.tabs.pages()[3].tooltip == "web on tower\n~/work/api"
     # The title bar shows a tab a moment after its page is there.
     wait_until(lambda: tabs(window) == [(title, PALETTE[0]) for title in order[1:]])
     # The same shell as before.
@@ -1566,17 +1566,17 @@ def test_the_tab_shows_whether_its_program_works_or_waits_and_that_it_is_done_un
     assert shown.status == ""
     report(boxes, vm, "state=working:app=claude-code", 1)
     wait_until(lambda: shown.status == "working")
-    assert tip(shown).splitlines() == ["web on tower · ~/work/shop", "Working"]
+    assert tip(shown).splitlines() == ["web on tower", "~/work/shop", "Working"]
     # Why it waits, and the program's own words, as text.
     asked = base64.b64encode(b"approve Bash: <b>ls</b>").decode()
     report(boxes, vm, f"state=blocked:kind=permission:app=claude-code:msg={asked}", 2)
     wait_until(lambda: shown.status == "blocked")
     said = "Waiting for your permission: approve Bash: <b>ls</b>"
-    assert tip(shown).splitlines() == ["web on tower · ~/work/shop", said]
+    assert tip(shown).splitlines() == ["web on tower", "~/work/shop", said]
     # Done where the user looks: seen already.
     report(boxes, vm, "state=done:app=claude-code", 3)
     wait_until(lambda: shown.status == "")
-    assert tip(shown) == "web on tower · ~/work/shop"
+    assert tip(shown) == "web on tower\n~/work/shop"
     # Done in another tab: until that one is shown.
     report(boxes, vm, "state=working:app=claude-code", 4)
     wait_until(lambda: shown.status == "working")

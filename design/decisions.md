@@ -1145,9 +1145,9 @@ of logind's, and a user who wakes the computer looks through the tabs anyway (th
 The bell on a tab tells only a user who looks at Horda's window, and an agent waits while the user
 is in another app (`D_bell`). So a bell rung while Horda's window, or a dialog or menu of it,
 doesn't have the focus shows a desktop notification too: titled as the tab is, with the tab's
-tooltip under it, which names the VM and the folder. While the window has the focus, the tab's
-bell is enough. On until the user turns it off in the preferences: a user whose agent rings wants
-to hear of it.
+tooltip under it, on one line, which names the VM and the folder. While the window has the focus,
+the tab's bell is enough. On until the user turns it off in the preferences: a user whose agent
+rings wants to hear of it.
 
 One for each tab, however often it rang, as the tab has one bell. All go once Horda's window has
 the focus again, whichever tab it shows: the user is back, and the tabs show the bells. Taking one

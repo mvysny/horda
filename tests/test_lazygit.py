@@ -52,7 +52,7 @@ def test_g_in_the_menu_opens_lazygit_in_the_folder_right_after_the_tab_and_q_clo
     folder, mark, pid = started(vm)
     assert folder == str(vm / "home/work/shop")
     shown = window.tabs.selected()
-    assert shown is not None and shown.tooltip == "web on tower · ~/work/shop · lazygit"
+    assert shown is not None and shown.tooltip == "web on tower\n~/work/shop\nlazygit"
     # lazygit itself is the session's program, with no shell around it, and the session is marked.
     assert boxes.tmux_in(vm, "list-panes", "-a", "-F", "#{pane_pid}").split() == [pid]
     assert boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split() == [

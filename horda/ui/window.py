@@ -991,11 +991,12 @@ class Window(QWidget):
     def _rang(self, page: Page, terminal: TerminalTab) -> None:
         """A bell in a terminal: on its tab until it is seen, see TabView.ring; and while the window
         doesn't have the focus, in a desktop notification too, titled as the tab is, with its
-        tooltip under it, until it has the focus again. See D_bell_notices."""
+        tooltip under it on one line, until it has the focus again. See D_bell_notices."""
         self._tabs.ring(page)
         if not self._focused():
             title = page.subtitle or terminal.name
-            self._notices.send(page, title, page.tooltip, partial(self._show_rung, page))
+            where = page.tooltip.replace("\n", " · ")
+            self._notices.send(page, title, where, partial(self._show_rung, page))
 
     def _show_rung(self, page: Page, token: str) -> None:
         """A click on the notification of a tab's bell: the tab, if it is still there, in front."""

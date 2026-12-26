@@ -165,7 +165,7 @@ class FilesTab(QWidget):
 
     @property
     def tab_tooltip(self) -> str:
-        return f"{self.vm.label} · Files"
+        return f"{self.vm.label}\nFiles"
 
     @property
     def tab_icon(self) -> QIcon:

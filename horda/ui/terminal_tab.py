@@ -200,9 +200,9 @@ class TerminalTab(QWidget):
     @property
     def tab_tooltip(self) -> str:
         """The VM and the folder, as the tab's tooltip says them, and the program its session was
-        made for, if any."""
+        made for, if any, a line each."""
         named = PROGRAM_NAMES.get(self.program) if self.program is not None else None
-        return f"{self.vm.label} · {self.where}" + (f" · {named}" if named else "")
+        return f"{self.vm.label}\n{self.where}" + (f"\n{named}" if named else "")
 
     @property
     def tab_icon(self) -> QIcon:

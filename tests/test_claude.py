@@ -59,7 +59,7 @@ def test_c_in_the_menu_opens_claude_code_in_the_folder_another_each_time_after_t
     ((folder, mark, pid),) = started(vm)
     assert folder == str(vm / "home/work/shop")
     shown = window.tabs.selected()
-    assert shown is not None and shown.tooltip == "web on tower · ~/work/shop · Claude Code"
+    assert shown is not None and shown.tooltip == "web on tower\n~/work/shop\nClaude Code"
     assert shown.icon is claude_icon()
     # Claude Code itself is the session's program, with no shell around it, and the session is
     # marked as Claude Code's.

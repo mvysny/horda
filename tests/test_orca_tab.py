@@ -48,7 +48,7 @@ def test_the_button_opens_the_page_paired_in_the_vm_s_own_group(boxes, open_wind
     open_orca(window)
     assert tab_order(window) == ["Projects", "[Orca]"]
     selected = window.tabs.selected()
-    assert selected is not None and selected.tooltip == "web on tower · Orca"
+    assert selected is not None and selected.tooltip == "web on tower\nOrca"
     # The link is for Horda's own port, not Orca's.
     [address] = server.links
     here = int(address.removeprefix("127.0.0.1:"))
