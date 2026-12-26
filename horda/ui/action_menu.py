@@ -48,7 +48,7 @@ class ActionMenu(QMenu):
     moment too long, does no action of it.
 
     A key waits until Qt's focus window is the menu, KEYS_COME at the most: closed before that, the
-    menu would leave the window without the keyboard for good, a bug of Qt's; see R_qt_webengine.
+    menu would leave the window without the keyboard for good, a bug of Qt's; see U_qt_popup_focus.
     Should mutter close the menu meanwhile, as it does where it refuses it the keyboard, the first
     key that does something still does it.
 

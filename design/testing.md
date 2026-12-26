@@ -172,7 +172,7 @@ A window just opened has the keyboard only up to 120 ms after Qt's `isActiveWind
 (2026-12-23): `open_window` waits for `has_keys`, which looks at the focus window.
 
 A menu that a key closes before Qt's focus is in it may leave the window without the keyboard for
-good, a bug of Qt's (`R_qt_webengine`), probably most of what the list below saw until 2026-12-26.
+good, a bug of Qt's (`U_qt_popup_focus`), probably most of what the list below saw until 2026-12-26.
 So Alt+T's menu keeps a key until it has the focus (`horda/ui/action_menu.py`), and `pick` in
 `tests/window.py` waits for that in any other menu. To bring such a flake back, run a file of tests
 in more containers side by side than the computer has cores for: two, each with 0.9 of a CPU, didn't
@@ -187,7 +187,7 @@ in between, the menu sometimes closed with nothing picked and the next key went 
 the keyboard for a key that is up again (`R_qt_webengine`), which is probably why.
 
 PySide crashed now and then in `QTimer.singleShot`, so `wait_until` has a timer of its own
-(`R_qt_webengine`). To find out where a crash was, have CI keep the core inside the checkout, as the
+(`U_pyside_singleshot`). To find out where a crash was, have CI keep the core inside the checkout, as the
 Flatpak's `/var/tmp` is another: `kernel.core_pattern=$PWD/core.%p`, `ulimit -c unlimited`, and gdb with a
 sysroot of the runtime's files as `usr` and the app's as `app`.
 

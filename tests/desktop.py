@@ -239,7 +239,7 @@ def wait_until(
     was `instead`, if given. Long by default, as only a test that fails waits for all of it: on half
     a CPU, a page took 5.6 seconds to come. Qt's loop, a few milliseconds at a time: so Qt also
     deletes what was deleted later. One timer for the whole wait, and not QTimer.singleShot, in
-    which PySide crashes once in a great many: see R_qt_webengine."""
+    which PySide crashes once in a great many: see U_pyside_singleshot."""
     # Only here, as the smoke tests, which have no Qt, press keys too.
     from PySide6.QtCore import QEventLoop, QTimer
 
