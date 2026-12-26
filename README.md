@@ -241,12 +241,12 @@ shows you those names before you say yes. For Horda it prints this:
 io.github.mvysny.Horda permissions:
     network      wayland      dri      file access [1]      dbus access [2]      system dbus access [3]
 
-    [1] xdg-config/kdeglobals:ro, xdg-download
-    [2] com.canonical.AppMenu.Registrar, org.freedesktop.Notifications, org.kde.KGlobalSettings, org.kde.kconfig.notify
+    [1] xdg-download
+    [2] org.freedesktop.Notifications
     [3] org.freedesktop.login1
 ```
 
-The numbers only point to the lines below them. **These are what Horda needs:**
+The numbers only point to the lines below them. Horda needs each of them:
 
 | It says | What that is | What Horda does with it |
 |---|---|---|
@@ -257,14 +257,10 @@ The numbers only point to the lines below them. **These are what Horda needs:**
 | `org.freedesktop.Notifications` | your desktop's notifications | tells you that a terminal rang its bell, as when Claude Code waits for you |
 | `org.freedesktop.login1` | the system's service for logins, suspend and shutdown | hears that your computer woke up, and then checks its connections at once. The permission would let it ask for a suspend or a shutdown too; Horda never does |
 
-**The other four come with KDE's runtime,** the libraries that Horda is built on: every app on it gets
-them. Horda itself uses none of them, and on GNOME there is usually nothing behind them:
-
-| It says | What that is |
-|---|---|
-| `xdg-config/kdeglobals:ro` | KDE's file of colours, fonts and the like, `~/.config/kdeglobals`; `ro` is read-only |
-| `org.kde.KGlobalSettings`, `org.kde.kconfig.notify` | how KDE tells its apps that such a setting changed |
-| `com.canonical.AppMenu.Registrar` | how an app shows its menus in a bar at the top of the screen, as KDE can; Horda has no such menus |
+Horda 0.1 lists four more, `xdg-config/kdeglobals:ro`, `com.canonical.AppMenu.Registrar`,
+`org.kde.KGlobalSettings` and `org.kde.kconfig.notify`. They are for KDE's colours, fonts and menu bar,
+and came with KDE's runtime, the libraries that Horda is built on; Horda never used them, and later
+versions refuse them.
 
 `dbus` is how programs on Linux talk to each other: `dbus access` is to those of your desktop, and
 `system dbus access` to those of the system. Horda may talk to the ones named and, as every Flatpak

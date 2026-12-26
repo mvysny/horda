@@ -17,8 +17,8 @@ Flatpak. By the file, which Flatpak alone puts there, as any shell can set the v
 
 def shared() -> list[str]:
     """The folders of this computer that the Flatpak may reach, as the user would name them, such as
-    `~/Downloads`; what Flatpak calls `host` or `home` as it is. Without the settings that a runtime
-    shares, such as KDE's `xdg-config/kdeglobals`."""
+    `~/Downloads`; what Flatpak calls `host` or `home` as it is. Without settings,
+    such as KDE's `xdg-config/kdeglobals`, which a user may share with all apps."""
     info = ConfigParser(interpolation=None)
     info.read(INFO)
     said = info.get("Context", "filesystems", fallback="").split(";")

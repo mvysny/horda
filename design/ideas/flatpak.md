@@ -48,6 +48,10 @@ what "Left to do" lists; then this file graduates.
   watch the other X11 windows and type into them. In a session on X11 Horda doesn't start.
 - **D-Bus:** notifications on the session bus, logind's `PrepareForSleep` on the system bus. Links
   go through the desktop's portal.
+- **Nothing that KDE's runtime adds** (owner, 2026-12-26): `kdeglobals` and three names on the session
+  bus, for KDE's look and its menu bar, which `flatpak build-finish` copies into every app on it.
+  `--no-inherit-permissions` refuses them, and any that the runtime adds later. The smoke test passed
+  without them on Fedora, on a headless GNOME; not tried on KDE.
 
 ## The page's sandbox
 
