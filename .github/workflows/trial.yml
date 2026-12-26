@@ -24,8 +24,7 @@ jobs:
         - 10
     steps:
     - name: Install Ubuntu's packages
-      run: "sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends flatpak flatpak-builder elfutils python3-pytest python3-jeepney mutter dbus-daemon openssh-server openssh-client fzf\
-        \ tmux fish fonts-dejavu-mono fonts-ubuntu adwaita-icon-theme\n gdb"
+      run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends flatpak flatpak-builder elfutils python3-pytest python3-jeepney mutter dbus-daemon openssh-server openssh-client fzf tmux fish fonts-dejavu-mono fonts-ubuntu adwaita-icon-theme gdb
     - uses: actions/checkout@v7
       with:
         submodules: true
@@ -53,8 +52,7 @@ jobs:
 
         ln -s usr/lib root/lib; ln -s usr/lib64 root/lib64
 
-        for c in /var/tmp/core.*; do sudo chmod a+r $c; gdb -batch -ex "set sysroot $PWD/root" -ex "file $(ls root/usr/bin/python3.[0-9]* | head -1)" -ex "core $c" -ex bt -ex "info threads" 2>&1 | tail
-        -150; done | tee bt.txt'
+        for c in /var/tmp/core.*; do sudo chmod a+r $c; gdb -batch -ex "set sysroot $PWD/root" -ex "file $(ls root/usr/bin/python3.[0-9]* | head -1)" -ex "core $c" -ex bt -ex "info threads" 2>&1 | tail -150; done | tee bt.txt'
     - uses: actions/upload-artifact@v4
       if: failure()
       with:
