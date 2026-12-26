@@ -16,6 +16,12 @@ build-options:
     BASEAPP_DISABLE_NUMPY: '1'
 cleanup-commands:
   - /app/cleanup-BaseApp.sh
+  # The BaseApps' own files, which `cleanup` doesn't reach. The spelling dictionaries, 300 MB: Qt
+  # WebEngine checks no spelling unless it is told to, and Horda never does.
+  - rm -r /app/qtwebengine_dictionaries /app/share/locale/*/qtwebengine_dictionaries
+  # What makes Python bindings, which nothing does here, and LLVM and Clang, 150 MB, for it alone.
+  - rm -r /app/bin/shiboken6* /app/lib/python3*/site-packages/shiboken6_generator*
+  - rm /app/lib/libLLVM* /app/lib/libclang*
 cleanup: [/include, /lib/cmake, /lib/pkgconfig, /share/cmake]
 finish-args:
   # The boxes, over ssh. Nothing of ~/.ssh and no agent: Horda has a key of its own.
