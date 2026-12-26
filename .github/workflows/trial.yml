@@ -20,8 +20,6 @@ jobs:
         - 6
         - 7
         - 8
-        - 9
-        - 10
     steps:
     - name: Install Ubuntu's packages
       run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends flatpak flatpak-builder elfutils python3-pytest python3-jeepney mutter dbus-daemon openssh-server openssh-client fzf tmux fish fonts-dejavu-mono fonts-ubuntu adwaita-icon-theme gdb
@@ -35,11 +33,7 @@ jobs:
     - run: ./build.sh --unpacked
     - run: flatpak install --user --noninteractive "$PWD/build/repo" io.github.mvysny.Horda
     - name: suite
-      run: 'sudo sysctl -w kernel.core_pattern=/var/tmp/core.%p; ulimit -c unlimited
-
-        rm tests/test_tmp_menu.py
-
-        sed -i ''s/--env=QTWEBENGINE_DISABLE_SANDBOX=1/& --env=WAYLAND_DEBUG=client/'' tests/in-flatpak
+      run: 'sudo sysctl -w kernel.core_pattern=/var/tmp/core.%p; ulimit -c unlimited; uname -r
 
         tests/in-flatpak >log 2>&1; s=$?; grep -E "FAILED|passed|Fatal|green" log || true; exit $s'
     - name: core
@@ -62,6 +56,34 @@ jobs:
           bt.txt
 
           '
+  fedora:
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+    - name: Install Fedora's packages
+      run: 'dnf -y install --setopt=install_weak_deps=False python3-gobject python3-pyside6 qt6-qtwayland python3-pyyaml qtermwidget openssh-clients fzf python3-jeepney openssh-server python3-pytest python3-mypy ruff mutter dbus-daemon curl git-core findutils diffutils fish procps-ng tmux ncurses adwaita-mono-fonts dejavu-sans-mono-fonts adwaita-icon-theme
+
+        '
+    - name: Let the tests log in to this container with a key, as sshd refuses a locked account
+      run: usermod -p '*' root
+    - uses: actions/checkout@v7
+      with:
+        submodules: true
+    - name: Trust the checkout, which belongs to another user than the container's
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+    - run: python3 -m pytest -q
+    strategy:
+      fail-fast: false
+      matrix:
+        again:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
 'on':
   push:
     branches:
