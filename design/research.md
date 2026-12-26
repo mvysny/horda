@@ -857,3 +857,23 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 - Hooks decide the state for pi, oh-my-pi, Mastra Code, OpenCode, Kilo Code and Kimi Code. Its hooks for Claude Code report only the session's id, for resuming it, and Claude Code's state comes from the screen. **[src, `src/detect/mod.rs` and `src/integration/assets/claude/herdr-agent-state.sh`]**
 - Its changelog: hooks for Claude Code once reported state, until a subagent's end or a delayed event made an idle pane look busy, and a cancel left one busy; 0.6.7 (2026-06-03) cut Claude Code's, Codex's, Copilot's and others' hooks to the session's id, as Copilot's "do not provide complete lifecycle coverage". 0.9.5 (2026-10-14) dropped Codex's turn hooks once more. **[docs, its CHANGELOG.md]**
 - It reads OSC 7501 (`R_program_status`) as well, and answers its probe. **[src, `src/pane/osc.rs` and `src/pane/terminal.rs`]**
+
+## R_herdr_core — How does herdr-core keep a terminal, and what does it tell of it?
+
+- `hc`, a server for each user, listens on a Unix socket and on no TCP port. A client elsewhere runs `herdr-core connect` over ssh and speaks JSON-RPC over stdin and stdout, a message a line, or framed after `hello`. **[docs, github.com/herdrdev/herdr-core at b7a5ad1, `docs/security.md`, `schema/README.md`; verified 2026-12-26, hc 0.1.23, Fedora 45, over a plain ssh]**
+- It runs as services of the user's systemd, so all its terminals end some 10 s after the user's last login does, unless `loginctl enable-linger` is on; with it they go on. tmux 3.8, started over ssh, goes on without. **[verified 2026-12-26, both, 40 s after the last logout]** `hc` warns of it, and `server status` has `keeps_running_after_logout`, but that said false for a core that ran since before lingering was turned on, though its terminals lived. **[verified 2026-12-26]**
+- `events.subscribe` gives every terminal at once, then each change: made and ended, title, labels, size, the program in front with its folder, and its OSC 7501 status, with `kind` and `msg` (`R_program_status`). It answers a program's probe for OSC 7501. **[verified 2026-12-26, a script that asks and reports as Claude Code does; not Claude Code itself]**
+- `hc attach` draws on the normal screen, never the alternate one of its own, and passes title, OSC 7501 and OSC 8 on, the title and the status also at the attach. `--history N` prints the last N lines first, so that they scroll into the terminal's own history: of 500 lines all came. **[verified 2026-12-26]**
+- A bell reaches only a client that is attached. One rung before is in no event and no field, and doesn't ring at the attach. **[verified 2026-12-26; src, no word of a bell in it]**
+- A terminal has the size of the viewer that came or typed last: a laptop's of 120 by 40 was 60 by 24 while a phone's was attached, and 120 by 40 again once that left. **[verified 2026-12-26]**
+- After a restart of the machine, a terminal made with `--keep` is there again with a new shell; all others are listed as finished, `stopped_by_restart`. **[verified 2026-12-26]**
+- Ctrl+\ detaches `hc attach`; `detach_key` in the VM's config changes that. **[verified 2026-12-26; src, `config.rs`]**
+- `hc machine add --via 'ssh horda@tower run <uuid>'` joins a VM's core through the Gateway as it is: the terminals of two VMs were in one `hc ls`, with their statuses, as `web/t1`, and a VM that went off and on was there again by itself. **[verified 2026-12-26, hc 0.1.23 as a user of its own on the box, horda-gateway of that day]**
+- A release is a tar with one program of 8.6 MB, and its SHA-256 is on the same server, unsigned. **[verified 2026-12-26; docs, `docs/security.md`]**
+
+## R_port_to_vm — What does it take for a box to pass a port on to a VM's sshd?
+
+- `systemd-socket-proxyd`, started by a socket unit, passes a port of the box's on to `<the VM's address>:22`: an ssh to that port ends in the VM, with the VM's own host key, and the box sees only ciphertext. libvirt's `clean-traffic` on the VM is no hindrance, and after the VM was off and on, the port works again by itself. **[verified 2026-12-26, a Fedora 45 box with SELinux enforcing, two VMs]**
+- SELinux refuses it at first: it takes `setsebool systemd_socket_proxyd_bind_any=on systemd_socket_proxyd_connect_any=on`, and a unit without `DynamicUser=yes`, whose `NoNewPrivileges` keeps the proxy out of its own domain. **[verified 2026-12-26, same]**
+- While the VM is off, a connection hangs rather than being refused: 40 s and more. **[verified 2026-12-26, same]**
+- `tailscale serve --tcp 2201 tcp://<the VM's address>:22` takes another machine's address as its target. **[src, tailscale's `serve_v2.go` and `ipn/serve.go` on master, 2026-12-26; unverified that it works]**

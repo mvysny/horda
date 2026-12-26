@@ -1,236 +1,122 @@
 # herdr-core keeps the terminals, and a phone reaches them
 
 The owner's hunch, 2026-12-24: let herdr-core keep the terminals alive in the VMs in place of tmux,
-run one more that joins them all beside the Gateway, and get "Horda Mobile" for free from Herdr
-Mobile, with the security of the owner's post, https://mvysny.github.io/the-world-has-changed/:
-such software runs in a VM, a sandbox, "or under heavily restricted single-purpose user *only*".
+and get "Horda Mobile" for free from Herdr Mobile, with the security of the owner's post,
+https://mvysny.github.io/the-world-has-changed/: such software runs in a VM, a sandbox, "or under
+heavily restricted single-purpose user *only*".
 
-Read, not run: everything here is from docs, source and issues of 2026-12-24, herdr-core at b7a5ad1
-(0.1.23), herdr-app at 3178841. Nothing was installed. Paused there, to be thought through without a
-rush (owner, 2026-12-24).
+What herdr-core and a forwarded port do was tried on 2026-12-26, in throwaway VMs, and is in
+`R_herdr_core` and `R_port_to_vm`. **Not tried: a real phone, and Claude Code itself.**
 
-## In short
+## Decided (owner, 2026-12-26)
 
-- They are three ideas, and each can be had without the others: herdr-core in place of tmux, one
-  core that joins the VMs' cores (the hub), and a client on the phone.
-- **Why at all (owner): a standard piece grows by itself.** Others write clients for herdr-core,
-  and Horda gets them without writing any; Hirte, below, is one already. Nobody writes one for
-  Horda's tmux sessions.
-- **The phone is the prize, tmux's lines are not:** about 1 % of Horda would go.
-- **The hub must not run as the box's user `horda`,** as its API is a shell. As a user of its own,
-  shut in, it is one more Client of the Gateway, which, by the source, needs no change for it.
-- **Herdr Mobile can't use a hub today** (the bugs below). A door for each VM might do without one.
-- First step: the experiment at the end, which changes nothing in Horda.
+- **herdr-core runs in the VMs alone,** and the phone reaches each VM's by a port of the box's that
+  goes to that VM's sshd. No herdr-core on the box: the hub, below, is what is left if that fails.
+- **Horda supports both, tmux and herdr-core,** by one switch for all of Horda, never a mix. tmux is
+  for users who don't care, or run neither Herdr nor Orca, so it is the default.
+- **The user ends all terminals before the switch is flipped.** Horda lists only the kind that it is
+  set to: what was left behind runs on in its VM, unseen, and is there again after flipping back.
 
-## What may be lost, and what may not
+## Why
 
-The Gateway's own docs have this now: "What may be lost, and to whom" in its `design/architecture.md`,
-`D_one_user`, and in its README what to keep out of a VM. For the hub it means that a bad client or a
-bad `hc` may cost the VMs, but never the box, nor the user's own computer; and that a hole in `hc`,
-which joins the VMs, is the one way from a bad VM to the others.
-
-Nobody can read all the software they run any more, now that agents rewrite a program in a day, so a
-client is trusted a little and shut in. An established project means no harm; a stolen account or a
-poisoned update of it is the likelier way in. So `hc` stays at a version that the user picked, and a
-new one waits a couple of weeks, as others often notice by then. That is what open source still
-gives: others may look, also where the user doesn't.
-
-## What herdr-core is
-
-`hc`, Apache-2.0, in Rust: a server for each user that keeps programs in terminals, draws nothing,
-and is reached at a Unix socket, or through `ssh web herdr-core connect` over stdin and stdout. It is
-what the Herdr desktop app stands on, and not the Herdr of `R_herdr`, a TUI with a server of its own.
-
-- JSON-RPC, described by a schema in its repository; terminals are streams of the program's own
-  bytes. "Preview", 0.x, but a test of theirs fails on any change that would break a client.
-- **Statuses are OSC 7501 alone:** it stores what the program says and never reads the screen, just
-  as `D_program_status` has it.
-- `hc machine add` joins another machine's core: its terminals are in the same list, as `web/t3`,
-  and calls for them are passed on. The way there is ssh, or any command given with `--via`.
-- **A client needs no other API for them.** `terminal.attach web/t3` is as `t3`, and their news comes
-  in the same `events.subscribe`; only another core is told of a core's own terminals alone, against
-  echoes (`here_only` in `events.rs`). What a client does have to ask each machine for is the layout:
-  the spaces and tabs are a document on every machine, `doc.get` with `on`, in the desktop app's own
-  format, which isn't promised to stay (herdr-app#43).
-- **No port forwarding over ssh.** Its `stream.open` does TCP, but only between members of a "Herdr
-  Network", its own mesh over iroh with relays at herdr.dev. So code-server, the apps' pages and
-  Files stay with Horda and the Gateway's `port` and `run`, as the owner thought.
-
-## 1. herdr-core in place of tmux
-
-### What Horda would gain
-
+- **A standard piece grows by itself (owner).** Others write clients for herdr-core, and Horda gets
+  them without writing any. Nobody writes one for Horda's tmux sessions.
+- **The phone sees only what herdr-core keeps,** so the phone needs the switch: an agent in tmux
+  isn't there.
 - **Statuses on every distribution.** tmux passes OSC 7501 on only from 3.9, which neither Ubuntu
-  26.04 and 26.10 nor Fedora 45 has. This is the best reason.
-- News instead of questions: `events.subscribe` tells of terminals made and ended, of titles,
-  statuses, and the program in front with its folder.
-- Labels for a tab's group in place of `@horda_group`, and no key table to keep tmux's keys away.
-- `--keep`: after a restart of the VM, a new shell in the same folder, with the last screen above it.
-- The same terminals are there for the Herdr desktop app, `hc attach` in any terminal, and a phone.
+  26.04 and 26.10 nor Fedora 45 has.
+- News instead of questions: titles, statuses, the program in front and its folder come as events.
 
-### How many lines it saves
+It saves no lines. What is tmux's own is `horda/shell.py` and `horda/tmux.conf`; with both kept,
+herdr-core's part comes on top.
 
-Horda has 17,200 lines in `horda/`. What is tmux's own is `horda/shell.py`, 310 lines with its doc
-comments, `horda/tmux.conf`, 27, and a few dozen in `terminal_tab.py`, `window.py` and `vm_row.py`.
-But a terminal still has to be made in the right folder, listed, attached to, asked what runs in it,
-and ended, only with other commands. An estimate: **150 to 250 lines fewer, and about as many in the
-tests.** Connecting again, the banners, the two drawings, links, paths and themes all stay. Keeping
-the terminal alive is not what costs Horda its lines; showing it is.
-
-Keeping both, tmux and herdr-core, would add lines instead.
-
-### What it costs
-
-- **Scrolling back becomes Horda's.** tmux keeps what scrolled off and the wheel asks tmux;
-  herdr-core passes the raw bytes and expects the terminal to keep them (`hc attach --history N`
-  only fills it at the start). qtermwidget can, its history is merely off. So would selecting past the screen's edge.
-- **It is in no distribution.** tmux is an apt or dnf away; `hc` is a `curl | sh`, or a binary whose
-  SHA-256 comes from the same server, without a signature of its own (their `docs/security.md`). In
-  a VM the harm ends at the VM, which is what the VM is for, but it is a new thing to install and
-  update in each, every week or two: 0.1.10 to 0.1.23 took from 2026-10-23 to 2026-12-01.
-- Sessions made by hand in tmux would get no tab.
-- Ctrl+\ detaches in `hc attach`, and never reaches the program. The key is a setting in the VM; or
-  Horda speaks the framed protocol itself, which is more lines again.
-- "Nothing of Horda's is installed in a VM" still holds: `hc` would be the user's tool, as tmux is.
-
-## 2. The hub: one core that joins the VMs' cores
-
-herdr-core has no rights to give out: "Anyone who can connect to its API can run commands, read and
-change files" as its user, on its own machine as on every one it joined. A `ForceCommand` that allows
-`herdr-core connect` alone holds nothing back, as `terminal.run` is one of the calls that go through
-it. So the question is whose shell the phone gets, and where:
-
-- **As the user `horda` on the box: no.** `horda` is in the group `libvirt`, as good as root, since
-  it may give a VM any of the host's disks; and it owns the box's key, which every VM lets in. That
-  is bearable only because the Gateway is all that a login as `horda` can run, with its five
-  requests (`D_script_of_sshd`, `D_forced_user`, both the Gateway's). herdr-core beside it, for the
-  same user, would be a way around that wall: a bug in a closed app, a bad update of `hc` or
-  a VM that finds a hole in it would have the box, and with it every VM.
-- **As another user on the box, without `libvirt`:** much better, and what the post allows. Its key
-  for the Gateway opens the VMs, as the hub's does anywhere. What is left is a shell on the box,
-  one hole in the kernel or in a setuid program away from root, and a big, young program that reads
-  on the box what the VMs send, where the Gateway only passes it on. systemd could take most of the
-  rest of the box away from it.
-- **In a VM of its own:** the same, but the shell is in a VM that holds nothing. It costs some memory
-  and one more system to keep up to date.
-- A filter before the core's socket, which lets through only calls for joined terminals, would do
-  for any of the three. It would be ours to write and to keep in step with their API.
-
-**A user of its own on the box** (owner, 2026-12-24), which the Gateway's `setup` could make beside
-`horda`, if asked to; that is a change in the Gateway's repository. Making the user is the small part.
-"The box: never" also asks that what the core starts is shut in (`Q_hub_shut_in`), that a login as
-this user runs `herdr-core connect` whatever the client asked for, and that it can't start a core
-outside of its sandbox, as `hc` does by itself when none runs. The experiment may still use a VM, as
-that needs none of this.
-
-Either way the hub is a Client of the Gateway, as Horda on a laptop is, with a key of its own in the
-box's list:
+## The way in for a phone: a port for each VM
 
 ```
-phone ──ssh──▶ hub: herdr-core ──ssh, Gateway's `run <uuid>`──▶ VM `web`: herdr-core
-laptop, Horda ──────────────ssh, Gateway─────────────────────────▶ VM `web`: the same terminals
+phone ──tailnet──▶ tower:2201 ──TCP──▶ web:22 ──▶ herdr-core connect, in web
 ```
 
-On the hub, once for each VM:
+- **herdr-core has no port to forward.** The phone logs in with ssh and runs `herdr-core connect`, so
+  what is forwarded is the VM's sshd. That also goes around herdr-app#1702, that the phone doesn't
+  show machines joined with `--via`: each VM is a machine of its own.
+- **The box is out of the phone's reach.** The phone has no login there, and the box passes on
+  ciphertext; the phone knows each VM by the VM's own key. It opens the whole VM, not its terminals
+  alone, and that is what a VM is for.
+- **It works, with a stand-in for the phone** that sends what herdr#6514 recorded of the real one:
+  through a box with SELinux and `clean-traffic`, two VMs at two ports, with their terminals, their
+  statuses and what was typed.
+- **What it costs:** the phone's key in every VM, which the owner was wary of on 2026-12-24; and each
+  sshd is open to whatever the tailnet's rules let through, so with keys only. The VM needs an
+  address that stays.
+- **The Gateway needs no change,** if the box's admin sets the port up: by `tailscale serve`, or by
+  systemd, which on SELinux takes two booleans (`R_port_to_vm`).
 
-```
-hc machine add --name web --via 'ssh horda@tower run 6f1c…'
-```
+### Herdr Mobile's bugs that may be in the way
 
-`--via` gets a line for a shell as its last argument, `sh -c '… herdr-core connect'`, which is what
-`run` takes. The Gateway's first line, `{"ok": true}`, should do no harm: the core skips every line
-until the reply to its `hello` (`dial` in their `machines.rs`). So the Gateway should need no change.
+- **herdr#6514, open: on Android a machine shows as offline though the core answered well.** The
+  reporter's sshd has a forced command, which this way doesn't need, but nothing says that this is
+  why.
+- **herdr-app#886, open: iOS refuses a second user at an address it has.** Perhaps a second port too,
+  and then a second VM. A maintainer, 2026-11-12: "it'll be in the next update".
+- For it: on herdr-app#1702 somebody has a container of theirs on Android over Tailscale, at a second
+  sshd on port 2222 (2026-12-25).
+- herdr-app#1223, open: **the phone apps are closed source.** All the more reason that a phone's key
+  opens nothing but VMs. **Hirte**, for the iPhone, is Apache-2.0, small, and another client.
 
-- **Can a VM reach the others through the hub?** By the source, hardly: the hub dials, never the VM,
-  and over that line a VM may only send to, read, get and wait for those terminals on the hub that
-  started one in this VM (`CALLS_BACK`, `from_machine` in `remote.rs`). So nobody starts agents from
-  a terminal on the hub.
-- **What a hub that was taken over can do:** all that its key may, which is every VM of the box, on
-  and off too. `waiting/gateway-several-users.md` would narrow that.
-- The Herdr Network stays unused: no login, no invitation, no relay.
-- **Horda doesn't go through the hub.** It reaches each VM's core by the Gateway as today: one hop
-  less, and no terminal is lost with the hub. The hub is for those who can't speak to the Gateway.
+## What Horda has to do for the switch
 
-## 3. The phone
+A terminal is made, listed, attached to, asked what runs in it, and ended by commands that
+`horda/shell.py` makes; herdr-core's are others with the same jobs: `hc run --bg --cwd … --label`,
+`hc ls --json`, `hc attach --history`, `hc kill`. The group of tabs is a label. In Horda's own widget,
+lazygit, the title, the status and the bell of an attached terminal worked at once. What doesn't come
+by itself:
 
-### Herdr Mobile's bugs that are in the way
+- **Scrolling back becomes Horda's,** the most work. qtermwidget keeps the lines once its history is
+  on, but:
+  - Horda drops the wheel where no program takes the mouse, as tmux always did; it and
+    Shift+Page Up have to scroll the widget.
+  - **The path under the pointer and the copy of a rectangle stop working:** both read the screen's
+    cells with `rows`, which knows them only while there is no history.
+  - Each new connection prints the history again: after one, every line was there twice. The widget's
+    has to be emptied first.
+  - The first byte of a paint, CAN, is drawn as `▒` and ends up as the history's first line.
+- **Lingering has to be on in each VM,** else closing Horda ends every terminal soon after: the box
+  holds its connection to a VM for five minutes, and then the last login is gone. Horda has to say so
+  before it makes the first terminal, not after one is lost.
+- **A bell rung while nobody is attached is lost,** unlike tmux's (`D_bell`). A status isn't: it is
+  there at the attach, and says more.
+- **A VM without `hc`** is told as one without tmux is.
+- **The phone and Horda share a terminal's size:** while the phone shows one, it is small in Horda.
+  tmux does the same with two clients.
 
-- **herdr-app#1702, open, "Mobile: machines the host's herdr-core reaches over a custom command
-  (distrobox, `--via`) don't appear": the one the owner meant.** The phone shows the terminals of
-  the core that it logs in to, and not those of the machines joined to it with `--via`, though that
-  core lists them and the desktop app shows them. For another machine the phone wants an ssh login
-  of its own. The API isn't why: by #6514's recording the phone subscribes to everything, so the hub
-  should send it `web/t3` too. Two guesses at a closed app: it leaves out what has a machine in its
-  address, so as not to show twice what it also reaches itself; or it doesn't ask for the layout of
-  the joined machines. Either would be mended in the app alone. Three people have it. Nothing says
-  that a fix is planned: the label "bug" is the reporter's own, nobody is assigned, and no
-  maintainer has answered.
-- **herdr-app#870, open: no jump hosts (`ProxyJump`),** so it can't get to a VM behind the box by
-  itself either. #1133, the same for iOS, was closed in its favour by a maintainer.
-- herdr-app#886, open: iOS refuses a second user at an address it has. A maintainer, 2026-11-12:
-  "it'll be in the next update".
-- herdr#6514, open: on Android a machine shows as offline though the core answered well. **The
-  reporter's sshd has a forced command, which is what the door below needs.**
-- herdr-app#1223, open: **the phone apps are closed source,** unlike the core and the desktop app,
-  and nobody has said why. All the more reason that a phone's key opens nothing but terminals.
+**Installing `hc` is the user's,** as with tmux: "Nothing of Horda's is installed in a VM" still
+holds. It is in no distribution, so it is one more download to trust and to update, in each VM. Nobody
+can read all the software they run any more; a stolen account or a poisoned update is the likelier way
+in. So it stays at a version that the user picked, and a new one waits a couple of weeks.
 
-### Without a hub: a door for each VM
+## What is left if the ports fail: a hub
 
-#1702 asks for one ssh login per machine, so give it one. An sshd, on the hub's VM or as a feature
-of the Gateway's, has a user or a port for each VM, and a `ForceCommand` that hands the phone's
-command to the Gateway's `run <uuid>` and drops the first line of the answer. The phone sees `web`
-as a machine of its own and ends up in that VM, never on the box. It waits for no bug but, on iOS,
-perhaps #886. As the phone may send any command, the door opens the whole VM, not its terminals
-alone, and that is what a VM is for.
+One herdr-core more, which joins the VMs' cores with `--via` through the Gateway's `run`, so that a
+client logs in once and sees all. **It works with the Gateway as it is** (`R_herdr_core`), but Herdr
+Mobile doesn't show joined machines (#1702: three people have it, no maintainer has answered; the
+core does send them, so the app alone is why).
 
-### Other clients for the same core
-
-- **Hirte**, for the iPhone, Apache-2.0, in Swift: over ssh, with the key in the Secure Enclave. Its
-  source knows addresses such as `machine/t7`, so it may show a hub's VMs already. Small: 10 stars,
-  last pushed 2026-11-10. Open, so what is missing for a hub could be sent to it, as it can't be to
-  Herdr Mobile.
-- **Ovis**, MIT, a web app with apps for Android and the iPhone: runs beside the core, a chat for
-  Claude Code, approvals with a tap, push. It has accounts, a relay and usage counts, the last on
-  by default; it does without the first two. Much to trust, so on the hub if anywhere.
-- **The Herdr desktop app** shows machines joined with `--via`, as #1702 says, so it could reach the
-  VMs through the Gateway with a key in the box's list, and no hub.
-- **A web app of Horda's own,** a page on the hub with xterm.js: the most work, the login and the
-  notifications above all, and only if none of these will do. The API makes it smaller than it would
-  be over tmux.
+- **Never as the box's user `horda`,** which is as good as root there: herdr-core's API is a shell.
+  As a user of its own, outside of `libvirt`, it is one more Client of the Gateway, but a shell on the
+  box all the same, to be shut in by systemd or podman; or in a VM of its own.
+- A hub that was taken over has all that its key opens: every VM of the box.
+- A hole in `hc`, which joins the VMs, would be the one way from a bad VM to the others. The ports
+  have no such place.
 
 ## Open
 
-- `Q_scrollback`: is qtermwidget's own history good enough with raw bytes, and does Horda's own
-  drawing get one, or go? This decides whether part 1 saves anything.
-- `Q_trust`: who reads `hc`'s updates, and is a build from its source, pinned by its commit, bearable
-  in each VM? It needs Rust and Zig 0.16.
-- `Q_hub_or_doors`: doors work around #1702, a hub waits for it. Hirte may make the hub useful first.
-  The owner, 2026-12-24: no rush, so rather wait for clients that talk to the hub alone, which passes
-  all on to the VMs' cores. The core does that already, and the desktop app uses it; only the phone
-  is missing. VMs on a bridge to the LAN, for the phone to reach directly: hardly, as each would be
-  one more machine of the LAN, with the phone's key to hand out to every one.
-- `Q_hub_shut_in`: how is the hub's user on the box shut in, so that a shell of its own is worth
-  nothing there? A service that systemd ties down, or a container of rootless podman with nothing of
-  the box's in it but the key for the Gateway.
-- `Q_hub_install`: where does `hc` on the box come from, which version, and who updates it? The setup
-  downloads nothing today.
-- `Q_door_place`: in the Gateway, which would then know of phones, or on a VM of its own, which
-  keeps the Gateway as it is?
-- `Q_phone_network`: how the phone gets to the box or the hub at all, from outside: a VPN, or a port
-  open to the world.
-- `Q_bell`: does a bell rung while nobody is attached still reach the tab, as with tmux?
-- `Q_both`: tmux is in every distribution, so is `hc` in place of it, or a choice for each VM, which
-  costs lines instead of saving them?
-
-## The experiment, before any code
-
-On VMs of `vm.sh`'s, which hold nothing private, with the phone as the only new device:
-
-1. herdr-core in two VMs, and a third VM as the hub, joined with `--via` through the Gateway as
-   above. Does it connect, and connect again after a VM's restart?
-2. Claude Code in an `hc` terminal: does its status show in `hc ls` on the hub?
-3. A door for one VM, and Herdr Mobile on it: does #6514 strike? Then Hirte on the hub.
-4. `hc attach` in a Horda terminal, by hand: scrolling, lazygit, links, the bell.
-
-If 3 works, the phone is there without a line of Horda's, tmux can stay, and part 1 is a question of
-its own: worth it for the statuses, unless tmux 3.9 reaches the distributions first.
+- `Q_real_phone`: does Herdr Mobile show two VMs at two ports of one address, with the statuses of
+  Claude Code? Only the owner can try it, on a box in the tailnet. It comes before any code: without
+  the phone, the switch gains only the statuses, which tmux 3.9 brings too.
+- `Q_flip`: does Horda refuse the switch while a terminal is open, or only say what the user should do?
+- `Q_rows`: can the cells be read with a history, or does the widget get its history only while the
+  user scrolls back?
+- `Q_lingering`: does Horda only say that it is off, with the command, or offer to run it in a
+  terminal, as it takes sudo's password?
+- `Q_door_setup`: do the ports stay something that the README tells, or does the Gateway's `setup` make
+  them, and `authorize-vms` hand out the phone's key?
