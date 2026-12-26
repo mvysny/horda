@@ -27,6 +27,7 @@ rest.
 | `RELEASING.md` | the steps of a release, by hand | — |
 | `design/decisions.md` | why this and not that — `D_` entries, FAQ-shaped | lazy |
 | `design/research.md` | what Qt WebEngine, qtermwidget, ssh, virsh and fzf actually do, and the tools nearest to Horda — `R_` entries, each claim with provenance | lazy |
+| `design/upstream-bugs.md` | bugs of Qt, PySide and the like that we found and no release has fixed yet — `U_` entries: what to report where or to wait for, what Horda does meanwhile, and what goes once it is fixed | lazy |
 | `design/testing.md` | running the gate and the tests away from CI's Fedora, what their surroundings lack that a desktop has, pictures and mockups of the window, the box with VMs of its own | lazy |
 | `design/ideas/` | what comes next, one file per idea, deleted on graduation | transient |
 | `gateway/README.md`, `gateway/design/` | the Gateway's own: what a box needs, its setup and who has access; the protocol, what goes on at the box and why. Not told again here | lazy |

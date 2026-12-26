@@ -112,7 +112,8 @@ class Desktop:
 
     def press(self, combination: str, until: Callable[[], object] | None = None) -> None:
         """Presses keys together, as in "Alt+2"; and holds them down `until` that holds, as a hand
-        does while a menu opens. mutter refuses a menu the keyboard for a key that is up again."""
+        does while a menu opens. mutter refuses a menu the keyboard for a key that is up again, so
+        hold it until the menu has the keyboard, not only until it shows."""
         keys = combination.split("+")
         for key in keys:
             self._key(key, True)
@@ -237,16 +238,19 @@ def wait_until(
     """Runs the main loop until the condition holds; fails if it never does, saying what there
     was `instead`, if given. Long by default, as only a test that fails waits for all of it: on half
     a CPU, a page took 5.6 seconds to come. Qt's loop, a few milliseconds at a time: so Qt also
-    deletes what was deleted later."""
+    deletes what was deleted later. One timer for the whole wait, and not QTimer.singleShot, in
+    which PySide crashes once in a great many: see U_pyside_singleshot."""
     # Only here, as the smoke tests, which have no Qt, press keys too.
     from PySide6.QtCore import QEventLoop, QTimer
 
+    loop, timer = QEventLoop(), QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(loop.quit)
     deadline = time.monotonic() + seconds
     while not condition():
         if time.monotonic() >= deadline:
             raise AssertionError(
                 "waited in vain" if instead is None else f"waited in vain, there was {instead()!r}"
             )
-        loop = QEventLoop()
-        QTimer.singleShot(5, loop.quit)
+        timer.start(5)
         loop.exec()

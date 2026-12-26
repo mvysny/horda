@@ -36,7 +36,7 @@ LATER = "paired before" if STAYS_PAIRED else "paired by a link"
 def open_orca(window, says: str = "paired by a link") -> None:
     wait_until(lambda: shown(window, "Orca"))
     button(window, "Orca").click()
-    wait_until(lambda: page(window) == says and takes_keys(window), 10)
+    wait_until(lambda: page(window) == says and takes_keys(window))
 
 
 def test_the_button_opens_the_page_paired_in_the_vm_s_own_group(boxes, open_window, desktop, orca):

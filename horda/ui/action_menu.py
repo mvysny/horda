@@ -13,6 +13,9 @@ Run = Callable[[], object]
 KEYS_BACK = 1000
 """ms that a picked action waits at the most for the window to have the keyboard again."""
 
+KEYS_COME = 1000
+"""ms that a key waits at the most for the menu to have the keyboard, see U_qt_popup_focus."""
+
 MODIFIERS = (
     Qt.Key.Key_Alt,
     Qt.Key.Key_AltGr,
@@ -44,6 +47,11 @@ class ActionMenu(QMenu):
     closes the menu. A held key's repeats pick nothing, so that the key that opened the menu, held a
     moment too long, does no action of it.
 
+    A key waits until Qt's focus window is the menu, KEYS_COME at the most: closed before that, the
+    menu would leave the window without the keyboard for good, a bug of Qt's; see U_qt_popup_focus.
+    Should mutter close the menu meanwhile, as it does where it refuses it the keyboard, the first
+    key that does something still does it.
+
     What was picked runs once the menu is closed and the window has the keyboard again, see
     `_WhenKeysBack`, so that it may move the focus, as a new tab does, or open a dialog.
     """
@@ -58,6 +66,8 @@ class ActionMenu(QMenu):
         self._window = parent.window()
         self._elsewhere = elsewhere
         self._picked: Run | None = None
+        self._early: list[QKeyEvent] = []
+        """The keys that wait for the menu to have the keyboard, see U_qt_popup_focus."""
         self._keys: dict[Qt.Key, Run] = {}
         self._whole: dict[tuple[Qt.Key, Qt.KeyboardModifier], Run | None] = {}
         """By all of an action's keys, for those with some to hold."""
@@ -77,6 +87,9 @@ class ActionMenu(QMenu):
         first = next((line for line in self.actions() if line.isEnabled()), None)
         if first is not None:
             self.setActiveAction(first)
+        app = QGuiApplication.instance()
+        assert isinstance(app, QGuiApplication)
+        app.focusWindowChanged.connect(self._focused)
 
     def lines(self) -> list[tuple[str, str, bool]]:
         """Each line's title, its keys, and whether it can be picked."""
@@ -86,19 +99,49 @@ class ActionMenu(QMenu):
 
     def press(self, event: QKeyEvent) -> None:
         """A key that came to the window, as before the menu has the keyboard."""
-        if not self._pressed(event) and event.key() == Qt.Key.Key_Escape:
-            self.close()
+        self.keyPressEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         # Alt on its own would close a QMenu, as a menu bar's would, and the key after it, such as
         # the 0 of Alt+0, would go nowhere.
         if event.key() in MODIFIERS:
             return
+        if self._has_keys() and not self._early:
+            self._take(event)
+            return
+        if not self._early:
+            QTimer.singleShot(KEYS_COME, self, self._take_early)
+        # A copy, as Qt's own is gone after this; whole, as Horda's keys go by the scan code too.
+        copy = QKeyEvent(
+            event.type(), event.key(), event.modifiers(), event.nativeScanCode(),
+            event.nativeVirtualKey(), event.nativeModifiers(), event.text(), event.isAutoRepeat(),
+        )  # fmt: skip
+        self._early.append(copy)
+
+    def _has_keys(self) -> bool:
+        return QGuiApplication.focusWindow() is self.windowHandle()
+
+    def _focused(self, _window: QWindow | None = None) -> None:
+        """Not at once: Qt says so in the middle of moving the focus."""
+        if self._early and self._has_keys():
+            QTimer.singleShot(0, self, self._take_early)
+
+    def _take_early(self) -> None:
+        """The keys that waited, in their order, until one closes the menu."""
+        early, self._early = self._early, []
+        for event in early:
+            if self.isVisible():
+                self._take(event)
+
+    def _take(self, event: QKeyEvent) -> None:
         if not self._pressed(event):
             super().keyPressEvent(event)  # such as Down and Enter; Escape closes the menu
 
     def hideEvent(self, event: QHideEvent) -> None:
         super().hideEvent(event)
+        early, self._early = self._early, []
+        if self._picked is None:
+            any(self._pressed(each) for each in early)  # hidden already, so it runs by itself
         picked, self._picked = self._picked, None
         if picked is not None:
             _WhenKeysBack(self._window, picked)

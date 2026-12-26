@@ -613,9 +613,12 @@ def test_closing_the_tab_asks_first_if_something_runs(boxes, open_window, deskto
     wait_until(lambda: prompted(window))
     shell = (vm / "shell").read_text().strip()
     enter(desktop, "sleep 600")
+    wait_until(lambda: "sleep" in boxes.tmux_in(vm, "list-panes", "-F", "#{pane_current_command}"))
     close_shown(window)
     wait_until(lambda: "Still running: sleep" in labels(window))
     assert "End the session in web on tower?" in labels(window)
+    # Closed before that, it would look as if the window had the keys: see U_qt_popup_focus.
+    wait_until(lambda: QGuiApplication.focusWindow() not in (None, window.windowHandle()))
     button(window, "Cancel").click()
     wait_until(lambda: "Still running" not in labels(window))
     assert tab_order(window) == ["Projects", "shop", "[>_ shop]"]
@@ -1537,8 +1540,9 @@ def ring_unheard(boxes: Boxes, vm: Path) -> None:
 def report(boxes: Boxes, vm: Path, body: str, count: int) -> None:
     """Says in the VM's only session what its program does, OSC 7501 with `body`, as Claude Code
     does: wrapped for tmux to pass it on as it is, as tmux 3.9 passes it on by itself, and older
-    ones not at all (R_program_status). Then prints `reported:` and `count`, which come after it."""
-    boxes.tmux_in(vm, "set", "-g", "allow-passthrough", "on")
+    ones not at all (R_program_status). Then prints `reported:` and `count`, which come after it.
+    `all`, as with `on` tmux drops it while it has yet to redraw the terminal."""
+    boxes.tmux_in(vm, "set", "-g", "allow-passthrough", "all")
     (session,) = boxes.tmux_in(vm, "list-sessions", "-F", "#{session_name}").split()
     wrapped = "printf '\\033Ptmux;\\033\\033]7501;%s\\033\\033\\\\\\033\\\\' "
     command = f"{wrapped}'{body}'; echo reported:$(({count}))"

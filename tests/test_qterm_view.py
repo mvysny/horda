@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 import shiboken6
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt
 from PySide6.QtGui import (
     QClipboard,
     QFont,
@@ -29,6 +29,7 @@ from PySide6.QtWidgets import QWidget
 
 from horda import shell, themes
 from horda.terminal import Status
+from horda.ui import qtermwidget
 from horda.ui.block_font import BLOCKS
 from horda.ui.qterm_view import QTermView
 from horda.ui.qtermwidget import screen_rows
@@ -239,6 +240,23 @@ def test_its_program_ends_with_qtermwidget_also_without_a_stop(run):
     wait_until(lambda: time.monotonic() > later)
 
 
+def test_a_terminal_is_no_leftover_that_pyside_keeps_for_its_address(monkeypatch):
+    """PySide has an object there already, of what was there: see U_pyside_leftover_wrapper."""
+    calls = qtermwidget._library().calls
+    create, left = calls["create"], []
+
+    def create_where_something_was(*args: object) -> int:
+        part = create(*args)
+        left.append(shiboken6.wrapInstance(qtermwidget._whole(part), QObject))
+        return part
+
+    monkeypatch.setitem(calls, "create", create_where_something_was)
+    view = QTermView()
+    assert left and view._native.widget is not left[0]
+    assert isinstance(view._native.widget, QWidget)
+    shiboken6.delete(view)
+
+
 @pytest.mark.parametrize("bold", ["", "\\033[1m"], ids=["regular", "bold"])
 @pytest.mark.parametrize("family", ["Monospace", "DejaVu Sans Mono", "Noto Sans Mono"])
 def test_blocks_have_no_lines_between_them_and_text_ends_with_its_cells(run, family, bold):
@@ -364,11 +382,11 @@ def test_tmux_passes_on_the_panes_title_but_never_the_host_name(attached, tmux):
 def test_hears_through_tmux_what_the_panes_program_says_it_does(attached, tmux):
     """tmux 3.9 asks the terminal whether it knows OSC 7501, and then passes on what the program
     in the pane says. One before passes on only what it is given wrapped for it, with
-    `allow-passthrough on`. See R_program_status."""
+    `allow-passthrough all`. See R_program_status."""
     if tmux_passes_status():
         enter(tmux, "printf '\\033]7501;%s\\033\\\\' state=working:app=make")
     else:
-        tmux("set", "-g", "allow-passthrough", "on")
+        tmux("set", "-g", "allow-passthrough", "all")
         wrapped = "printf '\\033Ptmux;\\033\\033]7501;%s\\033\\033\\\\\\033\\\\'"
         enter(tmux, f"{wrapped} state=working:app=make")
     wait_until(lambda: attached.status == Status("working", app="make"))

@@ -414,7 +414,12 @@ def pick(window: Window, desktop: Desktop, opener_name: str, item: str) -> None:
     wait_until(lambda: focus() is opener)
     shown = opener.menu()
     assert shown is not None
-    desktop.press(" ", until=shown.isVisible)  # see Desktop.press
+    # Until it has the keyboard: see Desktop.press, and closed before that, it would leave the
+    # window without: see U_qt_popup_focus.
+    desktop.press(
+        " ",
+        until=lambda: shown.isVisible() and QGuiApplication.focusWindow() is shown.windowHandle(),
+    )
 
     def active() -> str:
         line = shown.activeAction()
@@ -518,11 +523,17 @@ def terminal(window: Window) -> str:
 
 
 def open_menu(window: Window, desktop: Desktop) -> None:
-    """Alt+T, held until the menu is open, as a hand holds it; see Desktop.press. Not over a page
+    """Alt+T, held until the menu has the keyboard, as a hand holds it: let go of earlier, mutter
+    may not have seen yet that the menu asks for it, and refuse; see Desktop.press. Not over a page
     that still loads, where the window may not get the keyboard back: see "Flakes" in
     design/testing.md."""
     wait_until(lambda: _web(window) is None or loaded(window), 10)
-    desktop.press("Alt+t", until=lambda: menu(window))
+    desktop.press("Alt+t", until=lambda: _menu_has_keys(window))
+
+
+def _menu_has_keys(window: Window) -> bool:
+    shown = next((w for w in widgets(window) if isinstance(w, ActionMenu)), None)
+    return shown is not None and QGuiApplication.focusWindow() is shown.windowHandle()
 
 
 def from_menu(window: Window, desktop: Desktop, key: str) -> None:
@@ -530,6 +541,24 @@ def from_menu(window: Window, desktop: Desktop, key: str) -> None:
     open_menu(window, desktop)
     desktop.press(key)
     menu_closed(window)
+
+
+def seen(window: Window) -> str:
+    """What the window shows and who has the keyboard, for the report of a test that failed."""
+    web = _web(window)
+    focused = focus()
+    said = {
+        "tabs": tab_order(window),
+        "menu": menu(window),
+        "keys": f"window {has_keys(window)}, Qt's {QGuiApplication.focusWindow()}, "
+        f"active {window.isActiveWindow()}, widget {focused}",
+        "windows": [w for w in QApplication.topLevelWidgets() if w.isVisible()],
+        "page": None if web is None else (web.page().title(), web.page().isLoading()),
+        "toasts": toasts(window),
+        "labels": labels_in(window),
+        "terminal": terminal(window),
+    }
+    return "\n".join(f"{name}: {what}" for name, what in said.items())
 
 
 def new_terminal(window: Window, desktop: Desktop) -> None:
