@@ -16,6 +16,9 @@ What herdr-core and a forwarded port do was tried on 2026-12-26, in throwaway VM
   for users who don't care, or run neither Herdr nor Orca, so it is the default.
 - **The user ends all terminals before the switch is flipped.** Horda lists only the kind that it is
   set to: what was left behind runs on in its VM, unseen, and is there again after flipping back.
+- **It is built without trying a real phone first:** Herdr Mobile talks to each VM's herdr-core
+  directly, the port only passes it on, and that herdr-core has the terminals itself. What the phone
+  then shows wrong is a bug of the app's, below, and changes nothing that Horda does.
 
 ## Why
 
@@ -110,9 +113,6 @@ core does send them, so the app alone is why).
 
 ## Open
 
-- `Q_real_phone`: does Herdr Mobile show two VMs at two ports of one address, with the statuses of
-  Claude Code? Only the owner can try it, on a box in the tailnet. It comes before any code: without
-  the phone, the switch gains only the statuses, which tmux 3.9 brings too.
 - `Q_flip`: does Horda refuse the switch while a terminal is open, or only say what the user should do?
 - `Q_rows`: can the cells be read with a history, or does the widget get its history only while the
   user scrolls back?
