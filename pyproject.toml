@@ -6,7 +6,7 @@
 name = "horda"
 # Between releases the one to come, with .dev0, as Python writes what Gradle calls -SNAPSHOT. A
 # release takes that away: RELEASING.md.
-version = "0.1"
+version = "0.2.dev0"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]

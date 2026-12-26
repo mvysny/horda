@@ -35,8 +35,7 @@ what Gradle calls `-SNAPSHOT`. Here, `0.1` is released and `0.2` is next.
    gh run list --commit $(git rev-parse HEAD)
    ```
 
-3. In `pyproject.toml`, change `0.1.dev0` to `0.1`. For 0.1 alone, delete "There is no release yet" and
-   what follows it in that paragraph from `README.md` too. Commit it, and don't push yet:
+3. In `pyproject.toml`, change `0.1.dev0` to `0.1`, and commit it. Don't push yet:
 
    ```
    git commit -am "Horda 0.1"

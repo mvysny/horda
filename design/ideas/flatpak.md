@@ -2,8 +2,8 @@
 
 How Horda is installed (owner, 2026-12-25): one package with Qt, Qt WebEngine and the rest inside, on
 any distribution, and a Horda that reaches less of the computer it runs on. The checkout is for
-developing it, which `DEVELOPING.md` is about. What is left is the first release, and what "Left to
-do" lists; then this file graduates.
+developing it, which `DEVELOPING.md` is about. 0.1 came out on 2026-12-26. What is left is
+what "Left to do" lists; then this file graduates.
 
 ## Decided (owner, 2026-12-22)
 
@@ -211,7 +211,6 @@ barrier that one flag upstream would bring.
 On the owner's desktop the Flatpak passed its trial (owner, 2026-12-25): the GPU draws the pages, and
 links and notifications work. What is left:
 
-- **The first release,** 0.1. The README then loses "There is no release yet".
 - **A wake from a suspend** wasn't tried: do the connections come back at once?
 - **The missing flag** for the page's network, which the owner reports to Flathub.
 
