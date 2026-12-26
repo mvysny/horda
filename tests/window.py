@@ -414,9 +414,12 @@ def pick(window: Window, desktop: Desktop, opener_name: str, item: str) -> None:
     wait_until(lambda: focus() is opener)
     shown = opener.menu()
     assert shown is not None
-    desktop.press(" ", until=shown.isVisible)  # see Desktop.press
-    # Closed before that, it would leave the window without the keyboard: see R_qt_webengine.
-    wait_until(lambda: QGuiApplication.focusWindow() is shown.windowHandle())
+    # Until it has the keyboard: see Desktop.press, and closed before that, it would leave the
+    # window without: see R_qt_webengine.
+    desktop.press(
+        " ",
+        until=lambda: shown.isVisible() and QGuiApplication.focusWindow() is shown.windowHandle(),
+    )
 
     def active() -> str:
         line = shown.activeAction()
@@ -520,11 +523,17 @@ def terminal(window: Window) -> str:
 
 
 def open_menu(window: Window, desktop: Desktop) -> None:
-    """Alt+T, held until the menu is open, as a hand holds it; see Desktop.press. Not over a page
+    """Alt+T, held until the menu has the keyboard, as a hand holds it: let go of earlier, mutter
+    may not have seen yet that the menu asks for it, and refuse; see Desktop.press. Not over a page
     that still loads, where the window may not get the keyboard back: see "Flakes" in
     design/testing.md."""
     wait_until(lambda: _web(window) is None or loaded(window), 10)
-    desktop.press("Alt+t", until=lambda: menu(window))
+    desktop.press("Alt+t", until=lambda: _menu_has_keys(window))
+
+
+def _menu_has_keys(window: Window) -> bool:
+    shown = next((w for w in widgets(window) if isinstance(w, ActionMenu)), None)
+    return shown is not None and QGuiApplication.focusWindow() is shown.windowHandle()
 
 
 def from_menu(window: Window, desktop: Desktop, key: str) -> None:

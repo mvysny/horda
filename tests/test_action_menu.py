@@ -3,7 +3,7 @@
 import time
 from dataclasses import replace
 
-from PySide6.QtGui import QGuiApplication, QHideEvent, QShowEvent
+from PySide6.QtGui import QGuiApplication, QHideEvent, QKeyEvent, QShowEvent
 
 from horda import state
 from horda.recent import Opened
@@ -342,6 +342,30 @@ def test_a_key_before_the_menu_has_the_keyboard_waits_for_it(
     menu_closed(window)
     desktop.type("web")
     wait_until(lambda: searched(window) == "web")
+
+
+def test_a_key_that_waited_does_its_action_also_if_the_menu_is_closed_meanwhile(
+    boxes, open_window, desktop, code_server, monkeypatch
+):
+    """As mutter closes one that it refuses the keyboard."""
+    code_server(boxes.vm("tower", "web", "work/shop"))
+    window = open_window()
+    open_folder(window, desktop, "shop")
+    wait_until(lambda: page(window) == "/home/work/shop:")
+
+    class Refused(ActionMenu):
+        def showEvent(self, event: QShowEvent) -> None:
+            super().showEvent(event)
+            desktop.press("0")
+            time.sleep(0.2)
+
+        def keyPressEvent(self, event: QKeyEvent) -> None:
+            super().keyPressEvent(event)
+            self.close()
+
+    monkeypatch.setattr("horda.ui.window.ActionMenu", Refused)
+    desktop.press("Alt+t")
+    wait_until(lambda: tab_order(window) == ["[Projects]", "shop"])
 
 
 def test_alt_t_twice_opens_a_terminal_as_alt_t_and_then_t_does(

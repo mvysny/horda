@@ -181,6 +181,16 @@ in 120 tries. With `-e WAYLAND_DEBUG=client` for podman, a test that fails has t
 A few of those were Horda's own, fixed since: an action picked in the menu on Projects looked for the
 row with the focus only as it ran, found none and did nothing.
 
+A menu's key is held until the menu has the keyboard (`open_menu`), not only until it shows: let go of
+in between, the menu sometimes closed with nothing picked and the next key went to the page, in some
+12 of 145 runs of four files, three side by side on CI's 4 cores (2026-12-26). mutter refuses a menu
+the keyboard for a key that is up again (`R_qt_webengine`), which is probably why.
+
+PySide crashed now and then in `QTimer.singleShot`, so `wait_until` has a timer of its own
+(`R_qt_webengine`). To find out where a crash was, have CI keep the core inside the checkout, as the
+Flatpak's `/var/tmp` is another: `kernel.core_pattern=$PWD/core.%p`, `ulimit -c unlimited`, and gdb with a
+sysroot of the runtime's files as `usr` and the app's as `app`.
+
 A test that fails says what its window showed then, under "The window": see `tests/conftest.py`.
 
 tmux with `allow-passthrough on` drops what it is to pass on while it has yet to redraw the
