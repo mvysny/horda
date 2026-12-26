@@ -456,9 +456,9 @@ class QTermView(QWidget):
                 self.paste()
                 return True
             if self._scrolls and held == SHIFT and not self._modes.own_screen:
-                pages = {Qt.Key.Key_PageUp: 1, Qt.Key.Key_PageDown: -1}.get(Qt.Key(event.key()), 0)
-                if pages:
-                    self._native.scroll(pages * self._native.screen_size()[1])
+                page = self._native.screen_size()[1]
+                if event.key() in (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown):
+                    self._native.scroll(page if event.key() == Qt.Key.Key_PageUp else -page)
                     return True
             # herdr-core reads no key itself; a program in it that asks for tmux's version may.
             own = own_key(event, self._program.extended_keys and not self._scrolls)
@@ -483,7 +483,7 @@ class QTermView(QWidget):
                 if not self._mouse_to_program(event):
                     self._rectangle = False  # qtermwidget lets go of what was selected
                     self._dragging_rectangle = bool(held & CTRL)
-                    if not self._modes.mouse:
+                    if self._scrolls and not self._modes.mouse:
                         held &= ~SHIFT  # which would go on from what was selected before
                     event.setModifiers(held | ALT if held & CTRL else held)
             elif kind == QEvent.Type.MouseButtonRelease:
