@@ -191,6 +191,17 @@ reach every VM, so it is the one program an attacker in a VM would like to chang
 tag, so in a clone of this repository `git log -p 0.1..0.2` is all that changed in Horda between
 those two.
 
+**Check the file, if you like.** From 0.2 on, GitHub lets nobody change a release's files or its tag
+once it is out, and signs what they were. With [gh](https://cli.github.com/), logged in, this says
+whether yours is the newest release's:
+
+```
+gh release verify-asset horda.flatpak -R mvysny/horda
+```
+
+It doesn't say that the file was built from the tag's source: it is built on the maintainer's
+computer. To be sure of that, build it yourself, see [DEVELOPING.md](DEVELOPING.md#build-the-flatpak).
+
 **A toast at each start** says that a page shares Horda's network namespace. So it is in every
 Flatpak, until Flathub's Chromium changes. The page sees none of your files, and Chromium's own
 filters keep it off the network; what is missing is the barrier behind them.

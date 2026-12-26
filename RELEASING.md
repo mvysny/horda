@@ -73,6 +73,15 @@ what Gradle calls `-SNAPSHOT`. Here, `0.1` is released and `0.2` is next.
    Write the notes yourself: GitHub adds only the pull requests, and neither what went straight to
    master nor a newer Chromium is one.
 
+   From then on GitHub lets nobody change the file or the tag, you included, as the repository has
+   immutable releases on (`D_release_trust`). Something wrong with it is fixed by the next version.
+   Check that the setting is still on, and that GitHub vouches for the file:
+
+   ```
+   gh api repos/mvysny/horda/immutable-releases
+   gh release verify-asset 0.1 build/horda.flatpak
+   ```
+
 7. In `pyproject.toml`, change `0.1` to `0.2.dev0`, commit it and push:
 
    ```

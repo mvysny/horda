@@ -98,6 +98,24 @@ distribution; and a build whose sources nobody can name.
 What it keeps: the less code stands between the VMs and the host, the
 better (`D_own_launcher`), as a measure of what a VM can reach, not of what a person can read.
 
+## D_release_trust — Why are releases immutable on GitHub, but neither signed with PGP nor built and attested by GitHub Actions?
+
+GitHub itself is trusted, as it has the source too. What is feared is a stolen account or token of
+the owner's. Immutable releases, on since 2026-12-26, keep such a thief from replacing what is out:
+neither a release's file nor its tag can change, and GitHub signs the file's hash, which
+`gh release verify-asset` checks. It costs one setting and no key. It doesn't cover 0.1, which was
+out before, nor keep the thief from publishing a new release.
+
+Why not PGP: a signature with a key kept off GitHub would catch that new release too, but only for
+a user who had the key from before and checks. Against that stands a key to guard, back up and
+revoke. It is worth it with a Flatpak repository of our own, where Flatpak checks by itself.
+
+Why not a build in GitHub Actions with an attestation (owner, 2026-12-26): a thief with the account
+pushes a poisoned commit and runs the release, and the attestation is then genuine. What it would
+add is that the poison has to be in a public commit, where `D_reviewable`'s reader can find it, and
+that the owner's computer is no longer trusted to build what the tag says. Until then nothing but
+building it oneself ties the file to the source.
+
 ## D_python — Why Python rather than JavaScript, Vala, Kotlin or Ruby?
 
 The program is mostly glue between ssh, the VMs and its window, so a high-level language fits, and
