@@ -190,6 +190,27 @@ def test_says_why_a_box_can_not_be_asked(tower, open_window, desktop):
     assert why[0].count("getaddrinfo") == 1
 
 
+def test_a_name_that_ssh_keyscan_can_not_look_up(tower, boxes, open_window, desktop, state_path):
+    """As in a Flatpak on Ubuntu, whose AppArmor keeps it from resolv.conf."""
+    keyscan = boxes.bin / "ssh-keyscan"
+    real = keyscan.resolve()
+    keyscan.unlink()
+    keyscan.write_text(
+        "#!/bin/bash\n"
+        f'[ "${{@: -1}}" != 127.0.0.1 ] || exec {real} "$@"\n'
+        'echo "getaddrinfo ${@: -1}: Temporary failure in name resolution" >&2; exit 1\n'
+    )
+    keyscan.chmod(0o755)
+    window = open_window()
+    host = f"127.1:{tower.port}"  # which is looked up, and needs no DNS
+    dialog = ask_for(window, desktop, host)
+    assert tower.fingerprint.split()[1] in said(dialog)
+    tower.set_up(public_key(dialog))
+    say_same(dialog, desktop)
+    wait_until(lambda: closed(window), 10)
+    assert (state_path.parent / "known_boxes").read_text().split()[0] == host
+
+
 def test_localhost_is_added_by_its_name(tower, open_window, desktop, state_path):
     window = open_window()
     host = f"localhost:{tower.port}"

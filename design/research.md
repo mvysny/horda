@@ -707,6 +707,14 @@ How many sessions and logins at once an sshd takes is in `gateway/design/researc
 - Only if the computer's `/etc/hosts` has it, which the sandbox gets, or its DNS says it. The KDE runtime 6.11 asks `files myhostname resolve dns`, but has no `libnss_myhostname`, which answers for the name elsewhere. With neither, `getaddrinfo` fails with `Temporary failure in name resolution`, while `127.0.0.1` works. **[verified 2026-12-23, Flatpak 1.16.6]**
 - systemd-resolved's stub answers for `localhost`, `::1` first. **[verified 2026-12-23, systemd of Ubuntu 26.04]**
 - `ssh-keyscan` then ends with 1, as where nothing listens, and says the reason on stderr once for each kind of key; where nothing listens it says nothing. **[verified 2026-12-23, OpenSSH 10.2p1]**
+- On Ubuntu, `ssh-keyscan` fails with the same words for every name, whatever `/etc/hosts` has: `R_apparmor_ssh_keyscan`.
+
+## R_apparmor_ssh_keyscan — Why can't ssh-keyscan look up a name in a Flatpak on Ubuntu, where getent can?
+
+- Ubuntu's `apparmor` has a profile for `/usr/bin/ssh-keyscan`, and its profiles for Flatpak's `bwrap` have `allow pix /**`: a program in the sandbox that has a profile of its own, by its path there, runs under that. `getent` and `ssh` have none. **[src, the packages of 26.04, 5.0.2, and of 26.10, 6.0.0~alpha1-0ubuntu4.1]**
+- That profile allows `/etc/resolv.conf` and `/etc/hosts`, but Flatpak makes them links into `/run/host/monitor/`, which it doesn't, nor systemd-resolved's socket. glibc then knows no DNS server, and says `Temporary failure in name resolution`. The kernel's log has `apparmor="DENIED" operation="open" profile="ssh-keyscan" name="/run/host/monitor/resolv.conf"`, and the same for `hosts`. **[verified 2026-12-26, Ubuntu 26.04, kernel 7.0.0-48, in a `bwrap` with `/etc` laid out as Flatpak does]**
+- An address works, as does a copy of the program at another path; so does a name outside a sandbox. **[verified 2026-12-26, same]**
+- In Horda's Flatpak on 26.10, `getent` found a name and `ssh-keyscan` failed so, in the same sandbox. **[verified 2026-12-26, Ubuntu 26.10, kernel 7.3.0-15]**
 
 ## R_flatpak_getaddrinfo — Why does a Flatpak abort in `getaddrinfo` on Ubuntu 26.10?
 

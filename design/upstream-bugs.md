@@ -43,3 +43,12 @@ An entry goes once Horda's Flatpak has the fix and the workaround is gone; what 
 - **Report:** ask that `destroy` hold a reference to the object until it is done with it. To bugreports.qt.io, project PYSIDE, or the mailing list, lists.qt-project.org/listinfo/pyside. Missing: a small program that crashes; 2.6 million timers alone didn't. The backtrace, from the top: `BindingManager::releaseWrapper(SbkObject*)`, `Shiboken::Object::destroy(SbkObject*, void*)`, `~QTimerWrapper`, `QObject::event`, `QCoreApplicationPrivate::sendPostedEvents`, `QEventLoop::exec`.
 - **State:** not reported, 2026-12-26: the tracker refused to create an issue, "You are not authorized to perform this operation. Please log in", to an owner who was logged in. The mailing list not tried.
 - **Once fixed:** nothing has to go; the tests may use `QTimer.singleShot` again.
+
+## U_apparmor_ssh_keyscan — In a Flatpak on Ubuntu, ssh-keyscan can't look up a name
+
+- **Upstream:** Ubuntu's `apparmor`, 5.0.2-0ubuntu1~26.04.1 and 6.0.0~alpha1-0ubuntu4.1 of 26.10: its profile `ssh-keyscan`. How: `R_apparmor_ssh_keyscan`.
+- **Seen:** adding any box by a name fails with "Nothing answers ssh at tower, port 22: getaddrinfo tower: Temporary failure in name resolution"; by its address it works.
+- **Horda meanwhile:** `getent` looks up the name, and `ssh-keyscan` gets the address: `look_up` in `horda/gateway.py`.
+- **Report:** on Launchpad, against `apparmor`: ask that the profile, or `abstractions/nameservice-strict`, may read `/run/host/monitor/{resolv.conf,hosts}`, where Flatpak has them. Launchpad 2191741 is near it: `dig`, by the same abstraction, may not reach systemd-resolved's socket.
+- **State:** not reported, 2026-12-26.
+- **Once fixed:** `look_up` gives `ssh-keyscan` the name again, once no Ubuntu that Horda runs on has the old profile.
