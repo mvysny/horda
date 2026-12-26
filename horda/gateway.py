@@ -196,18 +196,9 @@ class Keys:
 
 def look_up(box: Box, on_key: Callable[[BoxKey], None], on_problem: Callable[[str], None]) -> None:
     """Asks whatever answers at the box's address for its key. Nobody has checked it yet: that is
-    the user's part.
-
-    getent looks up the name, as Ubuntu's AppArmor keeps ssh-keyscan from it in a Flatpak
-    (U_apparmor_ssh_keyscan)."""
+    the user's part."""
     host, port = box.address
-
-    def looked_up(answer: process.Answer) -> None:
-        # The best address comes first. Without any, ssh-keyscan gets the name, and says why not.
-        found = answer.output.decode(errors="replace").split()
-        argv = ["ssh-keyscan", "-T", "5", "-t", "ed25519,ecdsa,rsa"]
-        argv += [] if port is None else ["-p", port]
-        process.ask([*argv, "--", found[0] if found else host], answered, fine=(0, 1))
+    argv = ["ssh-keyscan", "-T", "5", "-t", "ed25519,ecdsa,rsa"]
 
     def answered(answer: process.Answer) -> None:
         keys = _scanned(answer.output.decode(errors="replace"))
@@ -219,7 +210,7 @@ def look_up(box: Box, on_key: Callable[[BoxKey], None], on_problem: Callable[[st
         nothing = f"Nothing answers ssh at {host}, port {port or 22}"
         on_problem(answer.error or (f"{nothing}: {why}" if why else nothing))
 
-    process.ask(["getent", "ahosts", "--", host], looked_up)
+    process.ask([*argv, *([] if port is None else ["-p", port]), "--", host], answered, fine=(0, 1))
 
 
 def _scanned(output: str) -> list[BoxKey]:

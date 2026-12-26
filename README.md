@@ -209,6 +209,11 @@ computer. To be sure of that, build it yourself, see [DEVELOPING.md](DEVELOPING.
 Flatpak, until Flathub's Chromium changes. The page sees none of your files, and Chromium's own
 filters keep it off the network; what is missing is the barrier behind them.
 
+**On Ubuntu, add a box by its address, not its name,** such as `192.168.1.20`, or what `tailscale ip -4`
+says on the box. By a name it fails, with `Temporary failure in name resolution`: in a Flatpak, a rule
+of Ubuntu's AppArmor keeps `ssh-keyscan`, which asks a box for its key, from looking names up. So it is
+on 26.04 and 26.10. `localhost` works, as Horda needs no lookup for it.
+
 **On Ubuntu 26.10, Horda may vanish as a code tab opens,** with `Fatal glibc error: getaddrinfo.c` in
 the terminal it was started from. That is a bug of Ubuntu's kernel 7.3.0-23, of December 2026, which
 ends Firefox and Thunderbird the same way:

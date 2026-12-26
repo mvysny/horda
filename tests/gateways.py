@@ -26,7 +26,7 @@ class GatewayBox:
         self._authorized.touch()
         self.port = self.box.listen(self._authorized)
         self.host = f"127.0.0.1:{self.port}"
-        for tool in ("getent", "ssh-keygen", "ssh-keyscan"):
+        for tool in ("ssh-keygen", "ssh-keyscan"):
             found = shutil.which(tool, path=_REAL)
             assert found is not None, f"the tests need {tool}"
             (boxes.bin / tool).symlink_to(found)
