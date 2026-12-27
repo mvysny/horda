@@ -25,8 +25,8 @@ LABEL, GROUP, PROGRAM = "horda", "horda_group", "horda_program"
 """The labels of a terminal that `create` made: its mark; the folder of its group of tabs, see
 shell.kept_group; and the Program that it runs in place of a shell, if any.
 
-horda-herdr, which shows the terminals on a phone, reads the last two: their names and their formats
-change there too."""
+https://github.com/mvysny/horda-herdr, which shows the terminals on a phone, reads the last two:
+their names and their formats change there too."""
 
 DETACH_KEY = b"\x1e"
 """Ctrl+^, which herdr-core would take for leaving the terminal: it needs a key for that. The

@@ -1,12 +1,17 @@
 # A phone reaches all of a host's VMs with one key, by horda-herdr
 
 The owner's idea, 2026-12-27: a program on the host that a phone with Herdr Mobile takes for herdr-core, and
-that passes on what the VMs' cores say. It is a repository of its own, `horda-herdr`, not published yet, and a
-Client of the Gateway as Horda is; why it is so, and what it still needs, is told there. A first version worked
+that passes on what the VMs' cores say. It is a repository of its own,
+[horda-herdr](https://github.com/mvysny/horda-herdr), and a Client of the Gateway as Horda is; why it is so,
+and what it still needs, is told there. A first version worked
 on 2026-12-27 with an iPhone and a throwaway host with two VMs.
 
 The gain over a port for each VM: one key, one address, one fingerprint, a lost phone is one line; and it
 works while the client machine sleeps. The price: an app that is closed source gets all VMs with one key.
+
+**Horda's own part is paused (the owner, 2026-12-27),** with the terminals on herdr-core, `D_herdr_core`: that is
+built, and waits in the branch `worktree-herdr`, PR 34. The phone's part goes on in horda-herdr. Until Horda's is
+merged, its terminals are tmux's, which no phone shows: there are only those that the user starts with `hc`.
 
 ## What is left to do in Horda
 
