@@ -19,8 +19,12 @@ phone ─ssh─▶ the user horda-phone on tower, tied to the shim ─ssh─▶ 
   What a terminal prints passes unread.
 - **It answers a list of methods and no others:** no `machine.*`, `file.*`, `server.stop`. That isn't a
   wall, as whoever types into a terminal has a shell in the VM. The host is closed by the `ForceCommand`.
-- **It makes the layout, the document `herdr-app`:** a space `web: shop` for each folder whose terminals
-  the VM's own document has in no space. Else a new space made on the phone hides all others.
+- **It makes the layout, the document `herdr-app`:** a space `web: shop` for each of Horda's groups of
+  tabs, by the label `horda_group`, whose terminals the VM's own document has in no space. Else a new
+  space made on the phone hides all others. What the phone writes goes into the documents of the VMs
+  that it changed.
+- **A folder is shown with its VM before it,** `/web/home/alice/projects/shop`, which says where a new
+  terminal goes.
 
 The gain over a port for each VM: one key, one address, one fingerprint, a lost phone is one line; and it
 works while the client machine sleeps. The price: a protocol to keep up with, 0.x but said only to
@@ -35,11 +39,17 @@ the terminals and their statuses, an answer from the Inbox, typing, terminals ma
 coming back by itself after a minute locked and after going from Wi-Fi to cellular. Spaces written into
 the document by hand, named `web: shop`, were on the phone at once. What the app does is in `R_herdr_core`.
 
+The same day, the same phone, on the first version of the shim itself, `horda-phone`, with two VMs that both
+have a project `shop`: answers from the Inbox to both, new terminals, tabs and spaces in the right VM, and
+a space that goes with its last terminal. By a script in the phone's place: a VM that is shut down takes
+its terminals off the list, and they are back once it has booted.
+
 ## Open
 
-- **Which VM does a new terminal go to?** The app offers the folders that terminals are in, so a folder
-  shown as `/web/home/alice/projects/shop` would say it. Not tried.
-- **Where does a layout go that the phone writes?** Perhaps each VM's part into that VM's own document.
-- Which methods does the app call? Only its ssh command was recorded, not what went through it.
-- A VM that goes off or comes on while the phone is connected: `removed` and `created` for its terminals.
+- **It is 966 lines, for a program that opens every VM.** What can go, before it is on a real host?
+- **No tests** but scripts that need a host with two VMs.
+- Terminals that Horda made: the label is read, but none had it yet.
+- The app killed and started again, and a phone that sleeps for hours.
+- A pane of the VM's own document that shows a terminal of a machine joined to its core is lost once the
+  phone writes the layout.
 - What Android does: herdr#6514 was behind a forced command too, and wasn't met on the iPhone.
