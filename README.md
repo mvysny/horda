@@ -15,6 +15,10 @@ tab; a terminal in the same VM and folder goes next to it, in a tmux session tha
 connection and the window, and is a tab again when Horda starts. The folders you opened last come
 first, also those in a VM that is off.
 
+From 0.2 on, [herdr-core](https://mvysny.github.io/horda/herdr/) can keep the terminals in place of tmux. Then
+your phone has them too: [horda-herdr](https://mvysny.github.io/horda-herdr/) shows Herdr Mobile the
+terminals of all VMs of a host.
+
 The window is Qt 6, and code-server's pages are drawn by Qt WebEngine, which is Chromium, the engine
 VS Code is made for. The terminals are drawn by qtermwidget, LXQt's terminal widget. The preferences
 pick their font, and their colours among alacritty-theme's themes.

@@ -117,6 +117,11 @@ class HostGroup(Group):
         for row in self._rows.values():
             row.list_sessions()
 
+    def look_for_sessions(self) -> None:
+        """Asks the running VMs whether they have more sessions by now."""
+        for row in self._rows.values():
+            row.look_for_sessions()
+
     def look_for_orca(self, vm: str) -> None:
         """Asks the VM of this id, if it is the host's, whether it has Orca by now."""
         for row in self._rows.values():

@@ -209,6 +209,11 @@ class ProjectsTab(QWidget):
         for group in self._groups:
             group.list_sessions()
 
+    def look_for_sessions(self) -> None:
+        """Asks every running VM whether it has more sessions by now, such as a phone's."""
+        for group in self._groups:
+            group.look_for_sessions()
+
     def look_for_orca(self, vm: str) -> None:
         """Asks the VM of this id whether it has Orca by now, so that its row gets the button."""
         for group in self._groups:

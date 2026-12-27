@@ -809,6 +809,13 @@ is off has none, as they ended with it, so none is started for this. A session t
 make is named by its id, which only tmux gives out; its name and its folder are the VM's words, shown
 as text. At most 30 a VM: a VM could make Horda unusable with thousands.
 
+The same goes for a session made elsewhere while Horda runs, as on a phone (`D_herdr_core`): Horda lists
+them again as its window gets the focus back after more than a second, and as Projects is shown. That
+is when the user is back from where they made it. Why not all the time, or herdr-core's events: a
+question to each VM every few seconds, or a connection to each that stays, for what happens a few times
+a day; and it would be herdr-core's alone. A session gets one tab in a run of Horda's: a list may be
+older than the closing of a tab, whose session it still has.
+
 Closing the tab ends the session, after asking if something other than its shell still runs in it;
 quitting Horda only detaches. Before shutting a VM down, the owner closes its tabs, and sees on the
 way what still runs. Why not detach on close: the close button would close nothing, and
@@ -839,7 +846,7 @@ program says it does on every distribution, where tmux does from 3.9 on alone (`
 **tmux is the default,** for whoever needs neither: a distribution packages it, while herdr-core is one
 more download to trust, in each VM, signed by nobody (`R_herdr_core`). Installing it is the user's, at
 a version that the user picks, as nothing of Horda's is installed in a VM; the manual has the steps,
-and that `loginctl enable-linger` is one of them. Horda doesn't speak of it yet.
+and that `loginctl enable-linger` is one of them.
 
 **One switch for all of Horda, never a mix,** and it can be turned only while no terminal is open: a tab
 belongs to the program that keeps its session, and a list of both would show the user two kinds of
@@ -870,12 +877,18 @@ is, and Horda drops the key, typed or pasted.
 program that ends without taking its status back leaves it on its tab until the next one or the next
 attach: herdr-core drops it, but tells no terminal.
 
-herdr-core runs in the VMs alone, and the phone logs in to each VM, by a port that its host passes on
-(`R_port_to_vm`). Why not one herdr-core more, a hub on the host that joins the VMs' cores through the
-Gateway, so that a phone logs in once: it works (`R_herdr_core`), but Herdr Mobile doesn't show the
-terminals of joined machines; its API is a shell, so as the user `horda` it would be as good as root on
-the host; one that was taken over has every VM that its key opens; and it would be the one place where a
-bad VM could reach the others.
+herdr-core runs in the VMs alone. The phone gets to all of a host's VMs by horda-herdr, a program on the
+host that is a Client of the Gateway of its own, as Horda is; why it is so, and not a herdr-core on the
+host that joins the VMs', nor a port for each VM, nor a port that Horda opens, is in its repository,
+https://github.com/mvysny/horda-herdr, `design/decisions.md`. **Why doesn't Horda reach the VMs through it
+as well:** Horda is in each VM through the Gateway already, and needs more there than terminals:
+code-server, files, worktrees; and horda-herdr would no longer be optional. The two meet in the VM's
+core alone, and in the labels of a terminal that Horda made (`horda/herdr.py`), by which the phone's
+spaces are Horda's groups of tabs.
+
+**Lingering is the user's to turn on, and Horda says so** where it is off, once for each VM as it makes a
+terminal there: else the terminals end soon after Horda does (`R_herdr_core`), which is what a keeper is
+there to prevent. Why doesn't Horda turn it on: it takes root on Fedora, and is a change of the VM.
 
 ## D_terminal_folder — Why does a new terminal look in the VM for its folder rather than hear it from the shell?
 

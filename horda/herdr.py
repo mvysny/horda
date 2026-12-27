@@ -43,6 +43,9 @@ the machine's name before it, and is none of Horda's."""
 _OWN = re.compile(r"=horda-(?:(?:git|claude)-)?([0-9a-f]+)")
 """What shell.own gives, with the mark in it."""
 
+_ENDS_AT_LOGOUT = "horda: ends at logout"
+"""What `create` prints where the VM's systemd ends the terminals with the user's last login."""
+
 # The installer's folder last, as sshd's PATH may lack it: Ubuntu's ~/.profile, which adds it, is
 # read by a login shell alone.
 _FIND = 'PATH="$PATH:$HOME/.local/bin"'
@@ -140,7 +143,9 @@ def create(
 
     The mark is in the environment of the shell alone, and of all that it starts, and in the
     terminal's label. The first program is the login shell in any case, which then gives its place
-    to `env`: herdr-core names a terminal after it, for a phone and for `hc ls`."""
+    to `env`: herdr-core names a terminal after it, for a phone and for `hc ls`.
+
+    Prints what `ends_at_logout` reads."""
     assert re.fullmatch("[0-9a-f]+", mark)
     steps = [f"command -v herdr-core >/dev/null || exit {shell.NO_TMUX}"]
     labels = [f"{LABEL}={mark}", f"{GROUP}={shell.kept_group(group)}"]
@@ -152,9 +157,17 @@ def create(
     else:
         run = f'"$SHELL" -c "{marked} \\"$SHELL\\" -l"'
     steps += shell.into(folder, follow)
+    lingers = 'loginctl show-user "$(id -u)" --property=Linger --value 2>/dev/null'
+    steps.append(f'[ "$({lingers})" != no ] || echo "{_ENDS_AT_LOGOUT}"')
     labelled = " ".join(f"--label {label}" for label in labels)
     steps.append(f'exec herdr-core run --bg --cwd "$PWD" {labelled} -- {run}')
     return _sh("\n".join(steps))
+
+
+def ends_at_logout(output: str) -> bool:
+    """Whether `create` printed that the VM's systemd ends the terminal soon after the user's last
+    login does, as lingering is off for them (R_herdr_core): so, soon after Horda ends."""
+    return _ENDS_AT_LOGOUT in output.splitlines()
 
 
 def attach(target: str) -> str:

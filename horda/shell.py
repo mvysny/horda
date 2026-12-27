@@ -105,6 +105,12 @@ class Session:
     D_tab_groups."""
 
     @property
+    def key(self) -> str:
+        """What no other session of the VM has, nor had: its mark, or for one that `create` didn't
+        make its id and when it was made, as a keeper that starts anew gives out the ids again."""
+        return self.mark or f"{self.target} {self.created}"
+
+    @property
     def mark(self) -> str | None:
         """The mark of its shell, or of its Program, if `create` made it."""
         made = _NAME.fullmatch(self.name)
@@ -157,6 +163,12 @@ def read_group(said: str) -> str | None:
         return os.fsdecode(base64.b64decode(said[1:], validate=True))
     except binascii.Error:
         return None
+
+
+def ends_at_logout(output: str) -> bool:
+    """Whether `create` printed that the session ends with the user's last login: never, as tmux
+    goes on (R_herdr_core)."""
+    return False
 
 
 def new_mark() -> str:

@@ -207,6 +207,41 @@ def test_every_terminal_has_a_tab_once_horda_starts_again(hosts, open_window, de
     wait_until(lambda: "\nbefore-again\n" in terminal(window))
 
 
+@needs_herdr
+def test_a_terminal_that_a_phone_starts_gets_a_tab_and_one_that_it_ends_loses_its(
+    hosts, desktop, shell
+):
+    vm, window = shell
+    [mine] = records(hosts, vm)
+    hosts.herdr_in(vm, "run", "--bg", "--name", "phone", "--cwd", str(vm / "home/work/api"))
+    desktop.press("Alt+0")
+    order = ["[Projects]", "shop", ">_ shop", ">_ api"]
+    wait_until(lambda: tab_order(window) == order, instead=lambda: tab_order(window))
+    hosts.herdr_in(vm, "kill", str(mine["address"]))
+    wait_until(lambda: tab_order(window) == ["[Projects]", "shop", ">_ api"])
+
+
+@needs_herdr
+@pytest.mark.parametrize("lingers", ["yes", "no"])
+def test_says_once_that_terminals_end_with_horda_where_lingering_is_off(
+    hosts, open_window, desktop, code_server, on_herdr, lingers
+):
+    vm = hosts.vm("tower", "web", "work/shop")
+    code_server(vm)
+    loginctl = vm / "home/.local/bin/loginctl"
+    loginctl.parent.mkdir(parents=True, exist_ok=True)
+    loginctl.write_text(f"#!/bin/sh\necho {lingers}\n")
+    loginctl.chmod(0o755)
+    window = open_window()
+    open_shop(window, desktop)
+    for _ in range(2):
+        new_terminal(window, desktop)
+        wait_until(lambda: prompted(window))
+    said = [each for each in toasts(window) if "enable-linger" in each]
+    assert len(said) == (1 if lingers == "no" else 0)
+    assert all(each.startswith("The terminals in web on tower end soon after") for each in said)
+
+
 AGENT = r"""printf '\033]2;Fix cart\007\033]7501;state=working:app=claude-code\033\\'
 read go; printf '\033]7501;state=blocked:kind=question:app=claude-code\033\\'
 read go; printf '\a'

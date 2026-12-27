@@ -107,6 +107,8 @@ class TerminalTab(QWidget):
     titled = Signal(str)
     reported = Signal(object)
     outdated = Signal()
+    fleeting = Signal()
+    """The session that the tab made ends soon after Horda does, see `Keeper.ends_at_logout`."""
 
     def __init__(
         self,
@@ -138,6 +140,8 @@ class TerminalTab(QWidget):
         """What marks the session's shell, see `shell.create`; None in one made by hand."""
         self.program = program if listed is None else listed.program
         """What the session runs rather than a shell, if anything."""
+        self.key = self.mark or "" if listed is None else listed.key
+        """The session's, see `shell.Session.key`."""
         if listed is not None:
             self._session = listed.target
         else:
@@ -240,10 +244,6 @@ class TerminalTab(QWidget):
     def session(self) -> str:
         """The target of its session, as `end` of its `keeper` takes it."""
         return self._session
-
-    def shows(self, session: shell.Session) -> bool:
-        """Whether this is the tab of a session that the VM listed."""
-        return self._session in (session.target, f"={session.name}")
 
     def text(self) -> str:
         """What the terminal shows."""
@@ -482,6 +482,8 @@ class TerminalTab(QWidget):
                 self._created = True
                 self._banner.hide()
                 self._start()
+                if self.keeper.ends_at_logout(answer.output.decode(errors="replace")):
+                    self.fleeting.emit()
 
         self._way.ask_sh(command, answered)
 

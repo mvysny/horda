@@ -50,9 +50,9 @@ class VMRow(Row):
     something runs, this says where.
 
     `on_folders` is called whenever `listing` or `problem` changed. `on_sessions` gets the VM's
-    sessions, those that `kept` says, and what was wrong with them, once: when it first answered,
-    and again after `list_sessions`. They are asked for before the folders, so that they get their
-    tabs also if the folders can't be listed. `stop` ends what the row asks.
+    sessions, those that `kept` says, and what was wrong with them: when it first answered, and
+    again after `list_sessions` and `look_for_sessions`. They are asked for before the folders, so
+    that they get their tabs also if the folders can't be listed. `stop` ends what the row asks.
     """
 
     def __init__(
@@ -79,6 +79,7 @@ class VMRow(Row):
         self._kept = kept
         self._asked = kept.by
         """What keeps the sessions that the VM was asked for last."""
+        self._looking_for_sessions = False
         self._has_orca = False
         self._orca_asked = False
         """Whether the VM answered whether it has Orca since it was last seen to change."""
@@ -190,6 +191,26 @@ class VMRow(Row):
         is being asked, if anything."""
         self._sessions_known = False
         self.refresh()
+
+    def look_for_sessions(self) -> None:
+        """Asks a running VM whether it has more sessions by now, such as one that a phone started.
+        `on_sessions` gets them all; nothing is said of a VM that doesn't answer. Not before it
+        first said which it has, as it is being asked that anyway."""
+        known = self._sessions_known and not self._looking_for_sessions
+        if self.vm.state is not State.RUNNING or self._stopped or not known:
+            return
+        self._looking_for_sessions = True
+        keeper = self._kept.by
+
+        def answered(answer: process.Answer) -> None:
+            self._looking_for_sessions = False
+            if self._stopped or answer.error is not None or keeper is not self._kept.by:
+                return
+            if self.vm.state is State.RUNNING:
+                sessions = keeper.parse_sessions(answer.output.decode(errors="replace"))
+                self._on_sessions(self.vm, sessions, None)
+
+        self._way.ask_sh(keeper.LIST_COMMAND, answered)
 
     def look_for_orca(self) -> None:
         """Asks a running VM whether it has Orca, unless it is known to: the user may have installed
