@@ -432,7 +432,7 @@ stays.
 
 ## D_page_stays — Why does a page stay when the connection drops, through a program of Horda's that listens, rather than end with an ssh that forwards?
 
-The Gateway lets nobody forward (`gateway/setup`), so each connection to a port is a
+The Gateway lets nobody forward (`gateway/sshd.conf`), so each connection to a port is a
 request of its own, and something here has to listen and make them. That something needn't end with
 any ssh, so a page outlives a lost connection: code-server's waits for its server and goes on where it
 was, with what was typed in it, where a new page has to load and log in. The port stays Horda's all
