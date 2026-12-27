@@ -69,8 +69,8 @@ tab says so.
 
 ## Your agents on your phone
 
-**Nobody has tried this with a real phone yet.** The steps below were tried with a program that logs in
-as Herdr Mobile does. If you try it, tell us how it went, in an
+**Nobody has tried these steps with a real phone yet,** only with a program that logs in as Herdr Mobile
+does. The app itself was tried on an iPhone, by another way into the VM, and worked. If you try them, tell us how it went, in an
 [issue](https://github.com/mvysny/horda/issues).
 
 The phone logs in to each VM by ssh, and starts herdr-core there. The VM has no address of its own on
@@ -163,6 +163,9 @@ those of Horda's tabs.
 
 - **The phone and Horda share a terminal's size,** that of whoever typed or opened it last: while the
   phone shows one, it is small in Horda. It is as wide as before once you type in Horda.
+- **"New space" hides your other terminals from Spaces:** from then on, the app shows there only what was
+  put into a space on the phone. The others run on, stay in Horda, and are in the Inbox when they need you.
+- **It sends no notifications yet:** you have to look.
 - **If a machine shows as offline on Android** though the port works, it may be
   [herdr#6514](https://github.com/herdrdev/herdr/issues/6514).
 - **On an iPhone, a second VM may be refused,** as it is at the same address:

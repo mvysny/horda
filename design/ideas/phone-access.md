@@ -1,5 +1,7 @@
 # Horda opens a port for a phone
 
+**Waits on `phone-shim.md`,** which would take its place (2026-12-27).
+
 The owner's decision, 2026-12-26, in place of "the ports are the manual's": Horda itself leads a port of
 the client machine to a VM's sshd, so that Herdr Mobile reaches the VM's herdr-core without anything
 set up on the host. After the terminals on herdr-core, in a PR of its own. Not tried yet.
