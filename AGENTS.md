@@ -31,7 +31,7 @@ rest.
 | `design/upstream-bugs.md` | bugs of Qt, PySide and the like that we found and no release has fixed yet — `U_` entries: what to report where or to wait for, what Horda does meanwhile, and what goes once it is fixed | lazy |
 | `design/testing.md` | running the gate and the tests away from CI's Fedora, what their surroundings lack that a desktop has, pictures and mockups of the window, the host with VMs of its own | lazy |
 | `design/ideas/` | what comes next, one file per idea, deleted on graduation | transient |
-| `gateway/README.md`, `gateway/design/` | the Gateway's own: what a host needs, its setup and who has access; the protocol, what goes on at the host and why. Not told again here | lazy |
+| `gateway/docs/`, `gateway/design/` | the Gateway's own: its manual, https://mvysny.github.io/horda-gateway/, with what a host needs, its setup and who has access; the protocol, what goes on at the host and why. Not told again here | lazy |
 | doc comments | what one symbol does and why it is shaped so | at the symbol |
 
 Every fact lives in exactly one of these; the others link to it.
