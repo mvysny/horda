@@ -25,7 +25,7 @@ from horda.ui import qtermwidget
 from horda.ui.link_popup import LinkPopup
 from horda.ui.qterm_view import QTermView
 from horda.ui.title_bar import CHANGING_WIDTH
-from horda.ui.window import Window
+from horda.ui.window import AWAY_SECONDS, Window
 from tests.desktop import Desktop, wait_until
 from tests.hosts import Hosts, tmux_passes_status
 from tests.window import (
@@ -882,6 +882,38 @@ def test_every_session_has_a_tab_once_horda_starts_again(hosts, open_window, des
     wait_until(lambda: f"\n{vm / 'home/work/api'}\n" in terminal(window))
     assert len(hosts.tmux_in(vm, "list-sessions").splitlines()) == 3
     assert len(tab_order(window)) == 5
+
+
+def test_a_session_made_elsewhere_gets_a_tab_once_the_user_comes_back(
+    hosts, open_window, desktop, code_server
+):
+    vm = hosts.vm("tower", "web", "work/shop", "work/api")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    other = QWidget()
+    other.show()
+    wait_until(lambda: QGuiApplication.focusWindow() is other.windowHandle())
+    hosts.tmux_in(vm, "new-session", "-d", "-c", str(vm / "home/work/api"))
+    pause(AWAY_SECONDS + 0.5)
+    assert tab_order(window) == ["Projects", "shop", "[>_ shop]"]
+    other.close()
+    wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", ">_ api"])
+    # And as Projects is shown, where the one from before doesn't come twice.
+    hosts.tmux_in(vm, "new-session", "-d", "-c", str(vm / "home"))
+    desktop.press("Alt+0")
+    wait_until(lambda: len(tab_order(window)) == 5, instead=lambda: tab_order(window))
+    # One whose tab was closed has none again.
+    desktop.press("Alt+2")
+    wait_until(lambda: prompted(window) and has_keys(window))
+    close_shown(window)
+    wait_until(lambda: ">_ shop" not in str(tab_order(window)))
+    order = tab_order(window)
+    desktop.press("Alt+0")
+    pause(2)
+    assert [each.strip("[]") for each in tab_order(window)] == [each.strip("[]") for each in order]
 
 
 def test_every_session_has_a_tab_also_if_the_folders_can_not_be_listed(

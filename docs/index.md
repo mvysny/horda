@@ -31,6 +31,7 @@ build tools and AI coding agents stay inside VMs. What it is and why is in its
 | [Worktrees](worktrees.md) | an agent on a branch of its own |
 | [Files](files.md) | copying between a VM and the client machine |
 | [Orca](orca.md) | Orca in a VM, and its page in a tab |
+| [herdr-core](herdr.md) | herdr-core instead of tmux, and your agents on your phone |
 | [Keys](keys.md) | all of Horda's keys |
 | [Troubleshooting](troubleshooting.md) | Ubuntu's bugs, the toast at each start |
 | [Compared to other tools](compared.md) | agent apps, sandboxes for agents, VS Code with Remote - SSH |

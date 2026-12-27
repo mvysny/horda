@@ -105,13 +105,13 @@ RAW = "stty -echo -icanon; echo ready; exec cat -v"
 
 
 @pytest.fixture
-def run() -> Iterator[Callable[[str], QTermView]]:
+def run() -> Iterator[Callable[..., QTermView]]:
     """A QTermView of its own, shown, with a shell script running in it, without ssh or tmux in
     between: what it prints reaches qtermwidget as a VM's program may print it."""
     views: list[QTermView] = []
 
-    def run_script(script: str) -> QTermView:
-        view = QTermView()
+    def run_script(script: str, history: int = 0) -> QTermView:
+        view = QTermView(history)
         view.resize(640, 400)
         view.show()
         view.start(["sh", "-c", script])
@@ -134,14 +134,14 @@ def display(view: QTermView) -> QWidget:
     return shown
 
 
-def wheel(view: QTermView) -> None:
-    """One click of the wheel, up."""
+def wheel(view: QTermView, clicks: int = 1) -> None:
+    """One click of the wheel, up, or down with -1."""
     at = QPointF(20, 20)
     click = QWheelEvent(
         at,
         at,
         QPoint(),
-        QPoint(0, 120),
+        QPoint(0, 120 * clicks),
         Qt.MouseButton.NoButton,
         Qt.KeyboardModifier.NoModifier,
         Qt.ScrollPhase.NoScrollPhase,
@@ -215,6 +215,214 @@ def test_the_wheel_goes_to_a_program_that_takes_the_mouse_and_types_no_arrows_el
     wait_until(lambda: "ready" in taking.text())
     wheel(taking)
     wait_until(lambda: "^[[M" in taking.text())
+
+
+def held_key(view: QTermView, key: Qt.Key, held: Qt.KeyboardModifier) -> None:
+    QGuiApplication.sendEvent(display(view), QKeyEvent(QEvent.Type.KeyPress, key, held))
+
+
+def mouse(
+    view: QTermView,
+    kind: QEvent.Type,
+    column: float,
+    line: float,
+    held: Qt.KeyboardModifier = Qt.KeyboardModifier.NoModifier,
+) -> None:
+    """The left button, or a move with it down, in the middle of a cell of what the terminal shows;
+    halfway between two with half a column."""
+    at = QPointF(1 + (column + 0.5) * view.cell_width, 1 + (line + 0.5) * view.cell_height)
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+    button = none if kind == QEvent.Type.MouseMove else left
+    down = none if kind == QEvent.Type.MouseButtonRelease else left
+    event = QMouseEvent(kind, at, display(view).mapToGlobal(at), button, down, held)
+    QGuiApplication.sendEvent(display(view), event)
+
+
+def drag(
+    view: QTermView,
+    start: tuple[float, float],
+    end: tuple[float, float],
+    held: Qt.KeyboardModifier = Qt.KeyboardModifier.NoModifier,
+) -> None:
+    mouse(view, QEvent.Type.MouseButtonPress, *start, held)
+    mouse(view, QEvent.Type.MouseMove, *end, held)
+    mouse(view, QEvent.Type.MouseButtonRelease, *end, held)
+
+
+def copied(view: QTermView) -> str:
+    QGuiApplication.clipboard().setText("")
+    view.copy()
+    return QGuiApplication.clipboard().text()
+
+
+def line_of(view: QTermView, text: str) -> int:
+    """The line of what the terminal shows that is this text."""
+    return view.text().split("\n").index(text)
+
+
+HISTORY = 200
+
+
+def test_a_terminal_with_a_history_scrolls_by_the_wheel_and_shift_with_the_page_keys(run):
+    """As under herdr-core, which leaves that to the terminal: see D_herdr_core. While the program
+    prints, it stays where it was scrolled to, and a key typed goes back to the end."""
+    view = run("stty -echo -icanon; seq 1 300; head -c 1 >/dev/null; echo more; " + RAW, HISTORY)
+    wait_until(lambda: view.text().endswith("\n300"))
+    first = int(view.text().split()[0])
+    wheel(view)
+    assert view.text().split()[0] == str(first - 5)
+    wheel(view, -1)
+    assert view.text().split()[0] == str(first)
+    lines = view.screen_size[1]
+    held_key(view, Qt.Key.Key_PageUp, SHIFT)
+    held_key(view, Qt.Key.Key_PageUp, SHIFT)
+    assert view.text().split()[0] == str(first - 2 * lines)
+    view._program.write(b"x")  # as the program goes on by itself: typed, a key would scroll
+    later = time.monotonic() + 0.5
+    wait_until(lambda: time.monotonic() > later)
+    assert view.text().split()[0] == str(first - 2 * lines)
+    held_key(view, Qt.Key.Key_PageDown, SHIFT)
+    held_key(view, Qt.Key.Key_PageDown, SHIFT)
+    held_key(view, Qt.Key.Key_PageDown, SHIFT)
+    wait_until(lambda: "300\nmore\nready" in view.text())
+    held_key(view, Qt.Key.Key_PageUp, SHIFT)
+    typed(view, "typed")
+    assert "more\nready\ntyped" in view.text()
+    assert "^[" not in view.text()
+
+
+def test_a_program_on_a_screen_of_its_own_gets_shift_with_the_page_keys(run):
+    view = run(r"seq 1 100; printf '\033[?1049h\033[H'; " + RAW, HISTORY)
+    wait_until(lambda: view.text() == "ready")
+    held_key(view, Qt.Key.Key_PageUp, SHIFT)
+    wheel(view)
+    wait_until(lambda: view.text() == "ready\n^[[5;2~")
+
+
+def test_the_key_that_would_detach_never_gets_to_the_program(run):
+    """Typed or pasted, and only where it would: tmux takes it for any other key."""
+    for history, came in ((HISTORY, "ab"), (0, "a^^b")):
+        view = run(RAW, history)
+        wait_until(lambda view=view: "ready" in view.text())
+        QGuiApplication.clipboard().setText("a\x1eb")
+        view.paste()
+        wait_until(lambda view=view, came=came: came in view.text())
+        event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_6, CTRL | SHIFT, "\x1e")
+        QGuiApplication.sendEvent(display(view), event)
+        QGuiApplication.clipboard().setText("c")
+        view.paste()
+        wait_until(lambda view=view: view.text().endswith("c"))
+        assert view.text().count("^^") == (0 if history else 2)
+
+
+def test_escape_is_escape_to_a_program_in_herdr_core_that_asks_for_the_terminals_version(run):
+    """Claude Code asks it too, and isn't tmux, which reads another form of the key."""
+    view = run(r"printf '\033[>q'; " + RAW, HISTORY)
+    wait_until(lambda: "ready" in view.text())
+    held_key(view, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)
+    typed(view, "after")
+    assert "^[after" in view.text()
+
+
+FAR = "echo; echo 'see src/shop.py:42 there'; printf 'x%.0s' $(seq 1 200); echo; echo a漢b; "
+"""Some lines, and among them one that wraps: where the text alone doesn't say where a line is."""
+
+
+def test_the_cells_are_told_for_sure_also_scrolled_back_and_nothing_stays_selected(run):
+    view = run(f"seq 1 50; {FAR} seq 1 100; sleep 60", HISTORY)
+    wait_until(lambda: view.text().endswith("\n100"))
+    native = view._native
+    columns, lines = view.screen_size
+    for back in (0, 80, 1000):
+        native.scroll(back)
+        rows = native.rows()
+        assert rows is not None and len(rows) == lines
+        assert all(len(row) == columns for row in rows)
+        assert native.selected() is None and copied(view) == ""
+    native.scroll(-1000)
+    native.scroll(90)
+    rows = native.rows()
+    assert rows is not None
+    [wide] = [row for row in rows if row[1] == "漢"]
+    assert wide[:5] == ["a", "漢", "", "b", " "]
+    whole = [row for row in rows if set(row) == {"x"}]
+    assert len(whole) == 200 // columns
+    # Narrower, a line of the history is as long as it was, and shown cut off.
+    view.resize(view.width() // 2, view.height())
+    wait_until(lambda: view.screen_size[0] < columns)
+    rows = native.rows()
+    assert rows is not None and all(len(row) == view.screen_size[0] for row in rows)
+
+
+def test_looks_for_no_line_that_went_with_the_history(run):
+    """The display hasn't heard yet that the program emptied it, as at each attach to herdr-core:
+    qtermwidget would crash."""
+    view = run("seq 1 300; read go; sleep 60", HISTORY)
+    wait_until(lambda: view.text().endswith("\n300"))
+    native = view._native
+    top = native.top
+    assert top > 100
+    view.feed(b"\x1b[H\x1b[J\x1b[3J")
+    looked = []
+
+    def emptied() -> bool:
+        looked.append((native.top, native.rows()))
+        return native.top == 0
+
+    wait_until(emptied)
+    assert native.cells(top, top + 5) is None
+    assert native.cells(-1, 2) is None
+
+
+def test_a_path_is_found_scrolled_back_and_what_is_selected_stays_until_a_press_elsewhere(run):
+    view = run(f"seq 1 100; {FAR} seq 1 40; sleep 60", HISTORY)
+    wait_until(lambda: view.text().endswith("\n40"))
+    pointed: list[tuple[str, ...]] = []
+    view.pointed.connect(pointed.append)
+    view._native.scroll(30)
+    at = line_of(view, "see src/shop.py:42 there")
+
+    def click(column: int, line: int) -> None:
+        mouse(view, QEvent.Type.MouseButtonPress, column, line, SHIFT)
+        mouse(view, QEvent.Type.MouseButtonRelease, column, line, SHIFT)
+
+    click(8, at)
+    assert pointed == [("src/shop.py:42",)]
+    # Running text, selected by a drag with no key held, as nothing takes the mouse.
+    drag(view, (3.5, at + 1), (7.5, at + 1))
+    assert copied(view) == "xxxx"
+    # The pointer over the path with Shift held: what is selected stays, and there is no hand.
+    display(view)
+    assert view._path_at(QPoint(9 * int(view.cell_width), at * view.cell_height + 5)) is None
+    assert copied(view) == "xxxx"
+    # A press on the path lets go of it, as any press elsewhere does.
+    later = time.monotonic() + 0.6  # not to make it a triple click
+    wait_until(lambda: time.monotonic() > later)
+    click(8, at)
+    assert pointed == [("src/shop.py:42",)] * 2
+
+
+def test_a_rectangle_is_copied_scrolled_back_and_stays_selected_while_paths_are_looked_for(run):
+    lines = "echo '  one   |'; echo '    two |'; echo; echo '  three |'; "
+    view = run(f"seq 1 100; {FAR} {lines} seq 1 60; sleep 60", HISTORY)
+    wait_until(lambda: view.text().endswith("\n60"))
+    view._native.scroll(55)
+    at = line_of(view, "  one   |")
+    drag(view, (1, at), (6, at + 3), CTRL)
+    assert copied(view) == "one\n  two\n\nthree"
+    path = QPoint(9 * int(view.cell_width), (at - 6) * view.cell_height + 5)
+    view._path_at(path)
+    assert copied(view) == "one\n  two\n\nthree"
+
+
+def test_select_all_copies_what_is_shown_scrolled_back_too(run):
+    view = run("seq 1 100; sleep 60", HISTORY)
+    wait_until(lambda: view.text().endswith("\n100"))
+    view._native.scroll(20)
+    shown = view.text()
+    drag(view, (0, 0), (0, 0))  # from the first press on, qtermwidget's copy keeps line breaks
+    view.select_all()
+    assert copied(view).split() == shown.split()
 
 
 def test_a_middle_click_pastes_what_is_selected_and_nothing_is_dropped_in(run):

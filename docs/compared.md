@@ -1,6 +1,6 @@
 ---
 title: Compared to other tools
-nav_order: 11
+nav_order: 12
 ---
 
 # Compared to other tools

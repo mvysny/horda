@@ -99,12 +99,17 @@ its own, another with each C; the VM's login shell has to find them, as `~/.loca
 Ubuntu's. Claude Code starts as it is, with the VM's own settings, and a terminal where you start it
 by hand gets its icon too, with tmux 3.9.
 
+### Terminals from elsewhere
+
+A terminal session that you started in a VM without Horda, by hand or [on your phone](herdr.md), gets a
+tab too: as Horda starts, as you come back to its window from another, and as you show Projects.
+
 ### Working, waiting or done
 
 An icon after a terminal's title says what its program says it does, as Claude Code, OpenCode and
 Codex do with the Program Status Protocol, OSC 7501; its tooltip says it too, and what for. Done
 stays until you look at the tab, as the bell does. This needs tmux 3.9 or later in the VM, which
-passes it on; with an older one, a toast says so once.
+passes it on; with an older one, a toast says so once. With [herdr-core](herdr.md), it always works.
 
 ### A bell
 
@@ -152,7 +157,8 @@ their ends and the blank lines above and below them, so that indented code copie
 
 ## Preferences
 
-Preferences is the button at the bottom of Projects, or Alt+T and then `,`. They say what a project
-opens with; whether Ctrl+Tab changes the tabs in place of Alt with the arrows; whether a bell shows
-a desktop notification, and a critical one; and whether Chromium draws code-server's pages with the
-GPU, from Horda's next start, should a page glitch or the GPU's memory fill up. Escape closes them.
+Preferences is the button at the bottom of Projects, or Alt+T and then `,`. They say what a
+project opens with; whether tmux keeps the terminals or, from 0.2 on, [herdr-core](herdr.md);
+whether Ctrl+Tab changes the tabs in place of Alt with the arrows; whether a bell shows a desktop
+notification, and a critical one; and whether Chromium draws code-server's pages with the GPU,
+from Horda's next start, should a page glitch or the GPU's memory fill up. Escape closes them.

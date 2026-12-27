@@ -50,6 +50,8 @@ class Saved:
     until then."""
     first_tab: str = "ide"
     """What a project opens with, by its name, see horda.first_tab."""
+    terminals_in: str = "tmux"
+    """What keeps the terminals in the VMs, by its name, see horda.keeper."""
     pages_use_gpu: bool = True
     """Whether the pages are drawn with the GPU, see horda.gpu."""
     ctrl_tab_changes_tabs: bool = False
@@ -87,6 +89,7 @@ def read(path: Path) -> Saved:
         opened = list(dict.fromkeys(recent))  # as two hosts may have become one
         files_here = saved.get("files_here")
         first_tab = saved.get("first_tab", _DEFAULTS.first_tab)
+        terminals_in = saved.get("terminals_in", _DEFAULTS.terminals_in)
         # Any, as each is checked to be a bool right below.
         flags: dict[str, Any] = {name: saved.get(name, getattr(_DEFAULTS, name)) for name in _FLAGS}
         ports = [*given.items(), *orca_pages.items()]
@@ -105,6 +108,8 @@ def read(path: Path) -> Saved:
             raise ValueError("the folder of the files is no path")
         if not isinstance(first_tab, str):
             raise ValueError("the first tab is no name")
+        if not isinstance(terminals_in, str):
+            raise ValueError("what keeps the terminals is no name")
         if not all(isinstance(each.vm, str) and isinstance(each.path, str) for each in opened):
             raise ValueError("a recent folder is no VM and path")
         for name, value in flags.items():
@@ -125,6 +130,7 @@ def read(path: Path) -> Saved:
         recent=opened,
         files_here=files_here,
         first_tab=first_tab,
+        terminals_in=terminals_in,
         **flags,
     )
 

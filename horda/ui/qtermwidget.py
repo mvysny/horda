@@ -15,12 +15,12 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import shiboken6
 from PySide6.QtCore import QBuffer, QIODevice
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QScrollBar, QWidget
 
 LIBRARY = "libqtermwidget6.so.2"
 
@@ -45,6 +45,7 @@ _SIGNATURES: dict[str, tuple[str, Any, list[Any]]] = {
     "select_to": ("_ZN11QTermWidget15setSelectionEndEii", None, [_P, _INT, _INT]),
     "selected_from": ("_ZN11QTermWidget17getSelectionStartERiS0_", None, [_P, _INT_AT, _INT_AT]),
     "selected_to": ("_ZN11QTermWidget15getSelectionEndERiS0_", None, [_P, _INT_AT, _INT_AT]),
+    "history_lines": ("_ZN11QTermWidget17historyLinesCountEv", _INT, [_P]),
     "columns": ("_ZN11QTermWidget18screenColumnsCountEv", _INT, [_P]),
     "lines": ("_ZN11QTermWidget16screenLinesCountEv", _INT, [_P]),
     "hot_spot_at": ("_ZNK11QTermWidget12getHotSpotAtERK6QPoint", _P, [_P, _P]),
@@ -74,6 +75,11 @@ _KINDS = {
 }
 """A hot spot's class, by its type info, as Horda calls its kind: a link that a program set, OSC 8,
 or an address that the text shows."""
+
+
+_FREE = "_ZN10QArrayData10deallocateEPS_xx"
+"""What frees the text of a QString that Qt handed out, once nothing else holds it: Qt 6's own, as a
+QString's destructor is in no library."""
 
 
 @dataclass(frozen=True)
@@ -168,6 +174,10 @@ class _QPoint(ctypes.Structure):
     _fields_ = (("x", ctypes.c_int), ("y", ctypes.c_int))
 
 
+_SELECTED_TEXT = "_ZN11QTermWidget12selectedTextEb"
+"""It returns a QString, which the C++ ABI hands out as it does any struct of this size."""
+
+
 _Made = tuple[ctypes.Array[ctypes.c_char], _QString]
 
 _MADE: dict[str, _Made] = {}
@@ -193,6 +203,10 @@ class _Library:
             function = getattr(library, symbol)
             function.restype, function.argtypes = returned, taken
             self.calls[name] = function
+        self.selected_text = getattr(library, _SELECTED_TEXT)
+        self.selected_text.restype, self.selected_text.argtypes = _QString, [_P, _BOOL]
+        self.free = getattr(library, _FREE)  # found in what qtermwidget is linked to
+        self.free.restype, self.free.argtypes = None, [_P, ctypes.c_ssize_t, ctypes.c_ssize_t]
         symbol, returned, taken = _LINKS_OF_PROGRAMS
         self.links_off: Callable[..., Any] | None = None
         if hasattr(library, symbol):
@@ -213,6 +227,8 @@ class _Library:
             for symbol, kind in _KINDS.items():
                 self.kinds[ctypes.addressof(ctypes.c_char.in_dll(library, symbol))] = kind
 
+
+_W = TypeVar("_W", bound=QWidget)
 
 _loaded: "_Library | str | None" = None
 
@@ -243,13 +259,13 @@ def _whole(part: int) -> int:
     return part + ctypes.c_ssize_t.from_address(vtable - 2 * ctypes.sizeof(_P)).value
 
 
-def _wrapped(address: int) -> QWidget:
+def _wrapped(address: int, kind: type[_W]) -> _W:
     """PySide's object for a widget that qtermwidget made just now. PySide may still keep one for
     another that was there before and is gone, and would give that: so what it gives first is let
     go, whichever it was. See U_pyside_leftover_wrapper."""
-    shiboken6.invalidate(shiboken6.wrapInstance(address, QWidget))
-    widget = shiboken6.wrapInstance(address, QWidget)
-    assert isinstance(widget, QWidget)
+    shiboken6.invalidate(shiboken6.wrapInstance(address, kind))
+    widget = shiboken6.wrapInstance(address, kind)
+    assert isinstance(widget, kind)
     return widget
 
 
@@ -273,7 +289,7 @@ class QTermWidget:
         # called on, and none is there yet. It gives the QTermWidgetInterface part of the new one.
         this = _whole(self._calls["create"](None, 0))
         self._this = this
-        widget = _wrapped(this)
+        widget = _wrapped(this, QWidget)
         self.widget = widget
         self.gone = False
         """Whether Qt deleted it, and its pty, `slave_fd` too."""
@@ -282,8 +298,16 @@ class QTermWidget:
         if display is None:
             shiboken6.delete(widget)
             raise RuntimeError("qtermwidget has no widget that draws the terminal")
-        self.display = _wrapped(shiboken6.getCppPointer(display)[0])
+        self.display = _wrapped(shiboken6.getCppPointer(display)[0], QWidget)
         """qtermwidget's own widget that paints, takes the keys and the mouse, and the drops."""
+        bar = self.display.findChild(QScrollBar)
+        if bar is None:
+            shiboken6.delete(widget)
+            raise RuntimeError("qtermwidget has nothing that scrolls the terminal")
+        self._bar = _wrapped(shiboken6.getCppPointer(bar)[0], QScrollBar)
+        """Hidden, it says which line of the history the display shows first, and scrolls it."""
+        self._selected_text = loaded.selected_text
+        self._free = loaded.free
         self.slave_fd: int = self._calls["slave_fd"](this)
 
     def set_font(self, font: QFont) -> None:
@@ -352,28 +376,91 @@ class QTermWidget:
         self._call("save_history", shiboken6.getCppPointer(buffer)[0])
         return bytes(buffer.data().data()).decode("utf-8", "replace")
 
-    def rows(self) -> list[list[str]] | None:
-        """What the screen shows, cell by cell, see `screen_rows`, where it keeps no history,
-        `set_history_size(0)`, which `text` would hold before it. None where that can't be told
-        for sure."""
+    @property
+    def top(self) -> int:
+        """The line that the display shows first, counted from the history's first."""
+        return 0 if self.gone else self._bar.value()
+
+    def scroll(self, lines: int) -> None:
+        """Back by so many lines into the history, or on if below 0. Scrolled back, the display
+        stays where it is while the program prints, until a key is typed (R_qtermwidget)."""
+        if not self.gone:
+            self._bar.setValue(self._bar.value() - lines)
+
+    def rows(self, rectangle: bool = False) -> list[list[str]] | None:
+        """What the display shows, cell by cell, see `cells`."""
+        top, (_, lines) = self.top, self.screen_size()
+        return self.cells(top, top + lines - 1, rectangle)
+
+    def cells(self, first: int, last: int, rectangle: bool = False) -> list[list[str]] | None:
+        """The cells of these lines, counted from the history's first. None where that can't be told
+        for sure, and for lines that aren't there: as a program empties the history, `top` says for
+        a moment where the display was, and qtermwidget crashes when asked for such a line.
+
+        Where nothing is kept in the history, from the text of the screen, see `screen_rows`. With a
+        history, that can't tell its lines apart; there each line is selected, read, and what was
+        selected put back, all before anything is drawn (R_qtermwidget). That can put back a
+        `rectangle`, if that is what is selected, but no selection of running text: then None."""
         width = _width()
         columns, lines = self.screen_size()
-        if width is None or not lines:
+        history = self._call("history_lines") or 0
+        if width is None or not 0 <= first <= last < history + lines:
             return None
-        return screen_rows(self.text(), columns, lines, width)
+        if not history:
+            rows = screen_rows(self.text(), columns, lines, width)
+            return None if rows is None else rows[first : last + 1]
+        selected = self.selected() if self._text_selected() else None
+        if self._text_selected() and (selected is None or not rectangle):
+            return None
+        try:
+            return [self._line(line, columns, width) for line in range(first, last + 1)]
+        finally:
+            if selected is None:
+                self.let_go()
+            else:
+                (top, left), (bottom, right) = selected
+                self._call("select_from", top, left)
+                self._call("select_to", bottom, right)
+
+    def _line(self, line: int, columns: int, width: Width) -> list[str]:
+        self._call("select_from", line, 0)
+        self._call("select_to", line, columns - 1)
+        cells: list[str] = []
+        for character in self._text_selected().rstrip("\n"):
+            taken = width(character)
+            if taken == 0 and cells:
+                cells[-1] += character
+            else:
+                cells += [character] + [""] * (max(taken, 1) - 1)
+        return cells[:columns] + [" "] * (columns - len(cells))
+
+    def _text_selected(self) -> str:
+        """Some text wherever something is selected, be it a line feed alone."""
+        if self.gone:
+            return ""
+        made = self._selected_text(self._this, True)
+        text = ctypes.string_at(made.ptr, made.size * 2) if made.size else b""
+        if made.d:
+            self._free(made.d, 2, 8)
+        return text.decode("utf-16-le", "replace")
+
+    def let_go(self) -> None:
+        """Nothing is selected any more; drawn so once the display is drawn again."""
+        self._call("select_from", 0, -1)  # as qtermwidget's clearSelection leaves it
 
     def screen_size(self) -> tuple[int, int]:
         """Its screen's columns and lines, as its emulation has them; none once Qt deleted it."""
         return self._call("columns") or 0, self._call("lines") or 0
 
     def select_all(self) -> None:
+        """All that the display shows."""
         columns, lines = self.screen_size()
         if lines:
-            self._call("select_from", 0, 0)
-            self._call("select_to", lines - 1, columns)
+            self._call("select_from", self.top, 0)
+            self._call("select_to", self.top + lines - 1, columns)
 
     def selected(self) -> tuple[tuple[int, int], tuple[int, int]] | None:
-        """The first cell selected and the last, (line, column) each, as `rows` counts them: of a
+        """The first cell selected and the last, (line, column) each, as `cells` counts them: of a
         rectangle, its top left corner and its bottom right one, whichever way it was dragged.
         None where no more than a cell is selected: where nothing is, both are the cursor's cell
         (R_qtermwidget)."""

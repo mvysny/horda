@@ -40,7 +40,18 @@ jobs:
     - name: Trust the checkout, which belongs to another user than the container's
       run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
+    # The terminals' other keeper, which no distribution packages: the version that docs/herdr.md names,
+    # by its hash. Without the variable, the tests that need it would be skipped.
+    - name: Get herdr-core, by its hash
+      run: |
+        curl -fsSLO https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz
+        echo "c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d  herdr-core-linux-x86_64.tar.gz" | sha256sum -c
+        tar -xzf herdr-core-linux-x86_64.tar.gz -C /usr/local/bin herdr-core
+        rm herdr-core-linux-x86_64.tar.gz
+
     - run: tests/check
+      env:
+        HORDA_TESTS_NEED_HERDR_CORE: 1
 
   check-flatpak:
     # What users run: Horda's Flatpak, with its own Python, Qt and Chromium, on a real Ubuntu, not in

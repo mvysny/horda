@@ -134,6 +134,9 @@ _MOUSE_MODES = (1000, 1002, 1003)
 """The modes that make qtermwidget send the mouse to the program, as it sets them; turning off
 1001 too turns the mouse off."""
 BRACKETED_PASTE = 2004
+_OWN_SCREEN = (47, 1047, 1049)
+"""The modes of a program that draws on a screen of its own, as an editor does; each sets the one
+thing."""
 
 
 class WindowOpsFilter:
@@ -162,6 +165,39 @@ class WindowOpsFilter:
         return text[:at]
 
 
+_CLEARS = re.compile(rb"\x1b\[2J")
+_PAINTS = (b"\x1b[?47l\x1b[H", b"\n\n\x1b[H")
+"""What comes before the two `CSI 2 J` of a paint of herdr-core's, before the history and after."""
+
+
+class PaintFilter:
+    """Makes a paint of herdr-core's, which draws the terminal anew at an attach, fit qtermwidget,
+    in what goes into it, after WindowOpsFilter (R_herdr_core, R_qtermwidget):
+
+    - CAN, which starts a paint to end any sequence cut off before it, is ST, which does that too:
+      qtermwidget draws a CAN as `▒`.
+    - Its `CSI 2 J` is `CSI J`, which clears as much, from the top: qtermwidget puts the screen into
+      its history at a `CSI 2 J`, and a paint would leave a screen of blank lines there twice. A
+      program's own, such as Ctrl+L's, still does, so that what it clears can be scrolled back to.
+    """
+
+    def __init__(self) -> None:
+        self._before = b""
+
+    def __call__(self, data: bytes) -> bytes:
+        """`data`, in which no control sequence is cut in two, as WindowOpsFilter passes it on."""
+        longest = max(len(each) for each in _PAINTS)
+
+        def cleared(clear: re.Match[bytes]) -> bytes:
+            at = clear.start()
+            before = (self._before if at < longest else b"") + data[max(at - longest, 0) : at]
+            return b"\x1b[J" if before.endswith(_PAINTS) else clear.group()
+
+        passed = _CLEARS.sub(cleared, data)
+        self._before = (self._before + data[-longest:])[-longest:]
+        return passed.replace(b"\x18", b"\x1b\\")
+
+
 def _unfinished(text: bytes) -> int | None:
     """Where `text` ends in the middle of a control sequence, or of U+009B, which starts one; None
     if it doesn't. The earliest such start is the one: a sequence holds no ESC or U+009B, but a
@@ -175,7 +211,8 @@ def _unfinished(text: bytes) -> int | None:
 class ModeReader:
     """Whether the program takes the mouse, and asked for bracketed paste, as qtermwidget sets
     them from what it is sent, and keeps to itself (R_qtermwidget): `CSI ? … h`, `l`, `s` and `r`
-    with 1000, 1001, 1002, 1003 and 2004, and RIS. Reads what WindowOpsFilter passed on, which
+    with 1000, 1001, 1002, 1003 and 2004, and RIS; and whether it draws on a screen of its own, 47,
+    1047 and 1049. Reads what WindowOpsFilter passed on, which
     holds back a sequence that a piece cut in two, Horda's own text too.
 
     A program that wants them read wrong can have them so, as it could take the mouse anyway: the
@@ -187,14 +224,16 @@ class ModeReader:
         self.mouse = False
         """Whether a click or the wheel goes to the program, rather than to qtermwidget."""
         self.bracketed_paste = False
-        self._on = dict.fromkeys((*_MOUSE_MODES, BRACKETED_PASTE), False)
+        self.own_screen = False
+        """Whether the program draws on a screen of its own, which has no history."""
+        self._on = dict.fromkeys((*_MOUSE_MODES, BRACKETED_PASTE, *_OWN_SCREEN), False)
         self._saved = dict(self._on)
 
     def __call__(self, data: bytes) -> None:
         for change in _MODE_CHANGE.finditer(data):
             action = change.group(2)
             if action is None:  # RIS: every mode off, also as saved
-                self.mouse = self.bracketed_paste = False
+                self.mouse = self.bracketed_paste = self.own_screen = False
                 self._on = dict.fromkeys(self._on, False)
                 self._saved = dict(self._on)
                 continue
@@ -219,6 +258,8 @@ class ModeReader:
         self._on[mode] = on
         if mode == BRACKETED_PASTE:
             self.bracketed_paste = on
+        elif mode in _OWN_SCREEN:
+            self.own_screen = on
         else:
             self.mouse = on
 

@@ -3,6 +3,7 @@
 import logging
 import os
 import sys
+import time
 from collections.abc import Hashable
 from dataclasses import replace
 from functools import partial
@@ -37,6 +38,7 @@ from horda.folders import Folder
 from horda.gateway import Keys
 from horda.gpu import Gpu
 from horda.hosts import VM, State
+from horda.keeper import Kept
 from horda.notices import Notices
 from horda.opening import File
 from horda.orca import Pairing, Where
@@ -85,6 +87,10 @@ EDGE = 5
 OUTDATED_SECONDS = 15
 """How long the toast stays that says a VM's tmux is too old to tell whether an agent works."""
 
+AWAY_SECONDS = 1
+"""How long the window was without the focus for the user to have been elsewhere, where they may
+have started terminals: a menu or a dialog that closes takes a moment of it too."""
+
 
 class VmTab(Protocol):
     """What the window needs of a tab of a VM, a CodeTab, a TerminalTab, a FilesTab or an OrcaTab:
@@ -131,6 +137,8 @@ class Window(QWidget):
         self._apps: dict[str, Apps] = {}
         """The connection that each VM's terminals share, by the VM's id."""
         self._menu: ActionMenu | None = None
+        self._preferences: Preferences | None = None
+        """Those opened last, open or not."""
         self._chosen: tuple[VM, str] | None = None
         """Projects' row that had the focus as the menu opened, which its actions are about: Qt may
         not have given the focus back to the row yet as one runs."""
@@ -143,6 +151,16 @@ class Window(QWidget):
         self._said_outdated = False
         """Whether a toast said that a VM's tmux passes on nothing of what a program says it does:
         once a run."""
+        self._said_fleeting: set[str] = set()
+        """The VMs, by id, for which a toast said that their terminals end soon after Horda does."""
+        self._had_tabs: set[tuple[str, str]] = set()
+        """The sessions that have a tab or had one since the same program keeps the terminals, each
+        by its VM's id and its key: a VM may list one, asked a moment before, whose tab the user has
+        closed since."""
+        self._too_many: set[str] = set()
+        """The VMs, by id, for which a toast said that not all of their sessions get a tab."""
+        self._unfocused_at: float | None = None
+        """When the window lost the focus; None while it has it."""
         self._said_unnoticed = False
         """Whether a toast said why a bell showed no notification: once a run."""
         self._advised: set[tuple[str, str]] = set()
@@ -180,10 +198,12 @@ class Window(QWidget):
             self._first_tab = FirstTab(state_path)
             app_id = QGuiApplication.desktopFileName()
             self._notices = Notices(state_path, app_id, self._say_unnoticed)
+            self._kept = Kept(state_path, self._keeper_changed)
             self._projects = ProjectsTab(
                 state_path,
                 self._colours,
                 self._ssh_keys,
+                self._kept,
                 self._open_project,
                 self._found,
                 self._open_terminal_in,
@@ -537,16 +557,19 @@ class Window(QWidget):
         self._tabs.select(page)
 
     def _left_terminal(self) -> None:
-        """Another tab is shown. From a terminal to Projects, asks the terminal's VM whether it has
-        Orca by now, as the user installs it in a terminal: its row then has the button."""
+        """Another tab is shown. On Projects, asks the VMs for the sessions made elsewhere, see
+        `_found`; and from a terminal to Projects, asks the terminal's VM whether it has Orca by
+        now, as the user installs it in a terminal: its row then has the button."""
         left, self._terminal_left = self._terminal_left, None
         shown = self._tabs.selected()
         if shown is None:
             return
         if isinstance(shown.widget, TerminalTab):
             self._terminal_left = shown.widget.vm.id
-        elif shown.widget is self._projects and left is not None:
-            self._projects.look_for_orca(left)
+        elif shown.widget is self._projects:
+            self._projects.look_for_sessions()
+            if left is not None:
+                self._projects.look_for_orca(left)
 
     def _paint(self, vm: VM) -> None:
         """Gives the VM's groups of tabs its colour, and its folders' pills in Projects."""
@@ -615,10 +638,14 @@ class Window(QWidget):
         here, and a toast says why."""
         way, apps = self._way(vm), self._apps_of(vm)
         try:
-            return TerminalTab(vm, folder, way, apps, follow, listed, program, group=group)
+            terminal = TerminalTab(
+                vm, folder, way, apps, follow, listed, program, group=group, keeper=self._kept.by
+            )
         except RuntimeError as e:
             self._toasts.say(f"No terminal in {vm.label}: {e}", 0)
             return None
+        self._had_tabs.add((vm.id, terminal.key))
+        return terminal
 
     def _remember(self, vm: VM, folder: str) -> None:
         """A folder opened from its row in Projects is a recent one, however it was opened; a VM's
@@ -779,7 +806,8 @@ class Window(QWidget):
                 said = f"Deleted {name}. Its branch {branch} stays, as git finds it isn't merged"
                 self._toasts.say(said)
 
-        self._way(vm).ask_sh(worktrees.remove_command(worktree, sessions, force), deleted)
+        removing = worktrees.remove_command(worktree, sessions, force, self._kept.by)
+        self._way(vm).ask_sh(removing, deleted)
 
     def _open_code(self) -> None:
         """From a terminal or the files, shows its group's code-server, as after its tab was closed,
@@ -880,29 +908,38 @@ class Window(QWidget):
         self._menu = None
 
     def _show_preferences(self) -> None:
-        shown = Preferences(
+        self._preferences = Preferences(
             self._style,
             self._gpu,
             self._tab_keys,
             self._notices,
             self._first_tab,
+            self._kept,
+            any(isinstance(page.widget, TerminalTab) for page in self._tabs.pages()),
             self,
         )
-        shown.open()
+        self._preferences.open()
+
+    def _keeper_changed(self) -> None:
+        """Another program keeps the terminals from now on: those that it has in each VM get their
+        tabs, also those that had one before: a session goes on whose VM couldn't be reached as its
+        tab was closed. None is open, see Preferences."""
+        self._had_tabs.clear()
+        self._projects.list_sessions()
 
     def _found(self, vm: VM, sessions: list[Session], problem: str | None) -> None:
-        """A tab for each session that has none yet, in the background, the oldest first: in the
-        group it was opened in, or else in the group of the folder it started in. A folder's group
+        """A tab for each session that had none yet, in the background, the oldest first: in the
+        group it was opened in, or else in the group of the folder it started in. Horda asks as it
+        starts, and again as the user comes back to it or to Projects, for those that they made
+        elsewhere meanwhile, as on a phone (D_terminal_tmux). A folder's group
         that comes back so gets its code-server's tab too, if projects open with it, see
         D_tab_groups, also where no terminal can be made. And if the VM didn't say which sessions
         it has, why."""
         there = {page.group for page in self._tabs.pages()}
         back: list[Group] = []
-        terminals = [page.widget for page in self._tabs.pages()]
-        shown = [tab for tab in terminals if isinstance(tab, TerminalTab) and tab.vm.id == vm.id]
         drawn = True
         for session in sessions[:MOST_SESSIONS]:
-            if not any(tab.shows(session) for tab in shown):
+            if (vm.id, session.key) not in self._had_tabs:
                 if session.group is None:
                     group = Group.of(vm.id, session.folder)
                 else:
@@ -917,7 +954,8 @@ class Window(QWidget):
         if self._first_tab.kind is Kind.IDE:
             for group in back:
                 self._add_code(Folder(vm, group.folder))
-        if len(sessions) > MOST_SESSIONS:
+        if len(sessions) > MOST_SESSIONS and vm.id not in self._too_many:
+            self._too_many.add(vm.id)
             problem = f"{len(sessions)} sessions, and only the first {MOST_SESSIONS} get a tab"
         if problem is not None:
             self._toasts.say(f"Horda can't show every terminal in {vm.label}: {problem}", 0)
@@ -968,6 +1006,7 @@ class Window(QWidget):
         terminal.rang.connect(lambda: self._rang(page, terminal))
         terminal.reported.connect(lambda status: self._reported(page, terminal, status))
         terminal.outdated.connect(lambda: self._say_outdated(vm))
+        terminal.fleeting.connect(lambda: self._say_fleeting(vm))
 
         def titled(title: str) -> None:
             page.subtitle = title
@@ -977,6 +1016,8 @@ class Window(QWidget):
             terminal.titled.connect(titled)
         self._tabs.add(page, after)
         self._paint(vm)
+        if self._preferences is not None and shiboken6.isValid(self._preferences):
+            self._preferences.terminal_opened()
         return page
 
     def _session_ended(self, page: Page) -> None:
@@ -1005,13 +1046,19 @@ class Window(QWidget):
 
     def _focus_came(self, window: QWindow | None) -> None:
         """Another window has the focus, or none: the title bar fades unless this one has it, and
-        the bells' notifications are taken back once it has, as its tabs show the bells."""
+        the bells' notifications are taken back once it has, as its tabs show the bells. After a
+        while elsewhere, asks the VMs for the sessions made meanwhile, see `_found`."""
         if not self._watching:
             return
         focused = self._focused()
         self._title_bar.mark_focused(focused)
         if focused:
             self._notices.withdraw()
+            since, self._unfocused_at = self._unfocused_at, None
+            if since is not None and time.monotonic() - since > AWAY_SECONDS:
+                self._projects.look_for_sessions()
+        elif self._unfocused_at is None:
+            self._unfocused_at = time.monotonic()
 
     def _focused(self) -> bool:
         """Whether the window, or a dialog or menu of it, has the focus, as for TabView a page is
@@ -1045,6 +1092,17 @@ class Window(QWidget):
                 " works or waits: upgrade tmux to get live updates"
             )
             self._toasts.say(said, OUTDATED_SECONDS)
+
+    def _say_fleeting(self, vm: VM) -> None:
+        """That the VM's terminals won't outlive Horda, which is what they are kept for: once a run
+        for each VM, until the user closes it, as what runs there would be lost."""
+        if vm.id not in self._said_fleeting:
+            self._said_fleeting.add(vm.id)
+            said = (
+                f"The terminals in {vm.label} end soon after Horda does, with all that runs in"
+                " them. To let them go on, run this there once: sudo loginctl enable-linger $USER"
+            )
+            self._toasts.say(said, 0)
 
     def _from_menu(self, event: QKeyEvent) -> Run | None:
         """What a key of Horda's does once the menu closed: what it does elsewhere, but the menu's

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from horda import process, worktrees
+from horda import process, shell, worktrees
 from horda.ui.rows import destructive, heading, label
 from horda.ui.terminal_tab import TerminalTab
 from horda.way import Way
@@ -261,7 +261,9 @@ class DeleteWorktree(QDialog):
         cancel.setFocus()
         sessions = [terminal.session for terminal in terminals]
         fine = (0, worktrees.GONE, worktrees.NO_GIT, worktrees.NO_WORKTREE)
-        command = worktrees.losses_command(worktree, sessions)
+        # All of one keeper: it is changed only while there is no terminal.
+        keeper = terminals[0].keeper if terminals else shell
+        command = worktrees.losses_command(worktree, sessions, keeper)
         way.ask_sh(command, self._answered, fine=fine)
 
     def _confirm(self) -> None:
