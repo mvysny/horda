@@ -7,8 +7,10 @@ nav_order: 4
 
 Each VM needs:
 
-- an ssh server that lets its host in: put the key that the Gateway's setup printed into your user's
-  `~/.ssh/authorized_keys` there. Only the host has to reach the VM. The VM's own key isn't checked,
+- an ssh server that lets its host in: `./authorize-vms` of the Gateway
+  [puts the host's key there](https://mvysny.github.io/horda-gateway/setup/#2-let-the-gateway-into-the-vms),
+  or put the key that the Gateway's setup printed into your user's `~/.ssh/authorized_keys` there by
+  hand. Only the host has to reach the VM. The VM's own key isn't checked,
   so a VM installed anew connects once it has the host's key again,
 - [code-server](https://github.com/coder/code-server), running as a service of the user that the
   host logs in as, with [the settings below](#code-servers-settings),
