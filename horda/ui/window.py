@@ -154,8 +154,9 @@ class Window(QWidget):
         self._said_fleeting: set[str] = set()
         """The VMs, by id, for which a toast said that their terminals end soon after Horda does."""
         self._had_tabs: set[tuple[str, str]] = set()
-        """The sessions that have a tab or had one, each by its VM's id and its key: a VM may list
-        one, asked a moment before, whose tab the user has closed since."""
+        """The sessions that have a tab or had one since the same program keeps the terminals, each
+        by its VM's id and its key: a VM may list one, asked a moment before, whose tab the user has
+        closed since."""
         self._too_many: set[str] = set()
         """The VMs, by id, for which a toast said that not all of their sessions get a tab."""
         self._unfocused_at: float | None = None
@@ -921,7 +922,9 @@ class Window(QWidget):
 
     def _keeper_changed(self) -> None:
         """Another program keeps the terminals from now on: those that it has in each VM get their
-        tabs. None is open, see Preferences."""
+        tabs, also those that had one before: a session goes on whose VM couldn't be reached as its
+        tab was closed. None is open, see Preferences."""
+        self._had_tabs.clear()
         self._projects.list_sessions()
 
     def _found(self, vm: VM, sessions: list[Session], problem: str | None) -> None:

@@ -813,8 +813,8 @@ The same goes for a session made elsewhere while Horda runs, as on a phone (`D_h
 them again as its window gets the focus back after more than a second, and as Projects is shown. That
 is when the user is back from where they made it. Why not all the time, or herdr-core's events: a
 question to each VM every few seconds, or a connection to each that stays, for what happens a few times
-a day; and it would be herdr-core's alone. A session gets one tab in a run of Horda's: a list may be
-older than the closing of a tab, whose session it still has.
+a day; and it would be herdr-core's alone. A session gets one tab in a run of Horda's, or until the
+user picks another keeper: a list may be older than the closing of a tab, whose session it still has.
 
 Closing the tab ends the session, after asking if something other than its shell still runs in it;
 quitting Horda only detaches. Before shutting a VM down, the owner closes its tabs, and sees on the
