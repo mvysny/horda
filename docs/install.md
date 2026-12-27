@@ -67,8 +67,9 @@ terminals' theme and font, the folder of the client machine that Files showed la
 you opened last, in `state.json` in `~/.var/app/io.github.mvysny.Horda/.local/state/horda/`. Beside
 it are Horda's own key, `id_ed25519`, and the keys of the hosts that you accepted, `known_hosts`.
 Horda's key has no passphrase, so whoever reads that folder gets into all of your VMs. To end that,
-take the key out of each host's list, as [the Gateway's README](https://github.com/mvysny/horda-gateway#readme) says. Which user a VM is logged in to
-is up to the Gateway's settings on its host.
+[take the key out of each host's list](https://mvysny.github.io/horda-gateway/administer/#shut-a-client-out).
+Which user a VM is logged in to is up to [the Gateway's settings](https://mvysny.github.io/horda-gateway/administer/#settings)
+on its host.
 
 ## What Horda may reach
 

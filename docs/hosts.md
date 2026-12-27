@@ -17,8 +17,9 @@ It needs GNOME on Wayland, and Flatpak. No development tools and no agents; thos
 
 The client machine is a host too if it has VMs: the host `localhost`. Each host needs:
 
-- [Horda's Gateway](https://github.com/mvysny/horda-gateway), a script that is all that Horda
-  reaches there. Its README says what it needs, how to set it up and who then has access;
+- [Horda's Gateway](https://mvysny.github.io/horda-gateway/), a script that is all that Horda
+  reaches there. Its manual says what it protects, who then has access, and
+  [how to set it up](https://mvysny.github.io/horda-gateway/setup/) and try it before Horda is there;
 - a network where no VM can pose as another. On libvirt's default one, a VM with root can take
   another VM's address, and with it that VM's tabs, so the Gateway refuses the VMs there and says
   why. Put libvirt's `clean-traffic` filter with a fixed IP on every VM of the network, as
@@ -45,4 +46,5 @@ Horda logs in with a key of its own. It reads neither `~/.ssh` nor ssh's agent, 
 ## Forget a host
 
 Forget, in the `⋮` menu next to a host, only makes Horda forget it and its key: the host still lets
-Horda in, until you take Horda's key out of its list.
+Horda in, until you [take Horda's key out of its
+list](https://mvysny.github.io/horda-gateway/administer/#shut-a-client-out).
