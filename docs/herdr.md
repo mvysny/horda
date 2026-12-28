@@ -79,7 +79,7 @@ herdr-core in each VM and the Gateway.
 
 With it and Horda switched to herdr-core, both have the same terminals:
 
-- **Horda's tabs are on the phone,** in a space for each of Horda's groups: `web: shop` has the
+- **Horda's tabs are on the phone,** in a space for each of Horda's groups: `shop (web)` has the
   terminals of the project `shop` in the VM `web`, its lazygit and Claude Code too.
 - **A terminal that you start on the phone gets a tab in Horda** once you come back to Horda's window
   from another, or show Projects.
