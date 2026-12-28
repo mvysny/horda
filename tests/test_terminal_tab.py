@@ -1599,16 +1599,27 @@ def test_the_tab_shows_whether_its_program_works_or_waits_and_that_it_is_done_un
     report(hosts, vm, "state=working:app=claude-code", 1)
     wait_until(lambda: shown.status == "working")
     assert tip(shown).splitlines() == ["web on tower", "~/work/shop", "Working"]
+    assert shown.turns and shown.under == ""
+    # What it is at, under the title, which stays; the tab is as big as before.
+    size, title = shown.size(), shown.text
+    step = base64.b64encode(b"Running <b>all</b> the tests of the shop").decode()
+    report(hosts, vm, f"state=working:app=claude-code:msg={step}", 10)
+    wait_until(lambda: shown.under.startswith("Running <b>"))
+    assert shown.under.endswith("…") and shown.text == title
+    assert tip(shown).splitlines()[-1] == "Working: Running <b>all</b> the tests of the shop"
+    wait_until(lambda: shown.size() == size)
     # Why it waits, and the program's own words, as text.
     asked = base64.b64encode(b"approve Bash: <b>ls</b>").decode()
     report(hosts, vm, f"state=blocked:kind=permission:app=claude-code:msg={asked}", 2)
     wait_until(lambda: shown.status == "blocked")
     said = "Waiting for your permission: approve Bash: <b>ls</b>"
     assert tip(shown).splitlines() == ["web on tower", "~/work/shop", said]
+    assert not shown.turns and shown.under.startswith("approve Bash")
     # Done where the user looks: seen already.
     report(hosts, vm, "state=done:app=claude-code", 3)
     wait_until(lambda: shown.status == "")
     assert tip(shown) == "web on tower\n~/work/shop"
+    assert shown.under == ""
     # Done in another tab: until that one is shown.
     report(hosts, vm, "state=working:app=claude-code", 4)
     wait_until(lambda: shown.status == "working")

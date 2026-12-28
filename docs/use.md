@@ -107,7 +107,9 @@ tab too: as Horda starts, as you come back to its window from another, and as yo
 ### Working, waiting or done
 
 An icon after a terminal's title says what its program says it does, as Claude Code, OpenCode and
-Codex do with the Program Status Protocol, OSC 7501; its tooltip says it too, and what for. Done
+Codex do with the Program Status Protocol, OSC 7501; its tooltip says it too, and what for. From 0.2
+on, a wheel turns while it works, and what it is at, such as Claude Code's current step, is in small
+letters under the title, cut short; the tooltip has all of it. Done
 stays until you look at the tab, as the bell does. This needs tmux 3.9 or later in the VM, which
 passes it on; with an older one, a toast says so once. With [herdr-core](herdr.md), it always works.
 

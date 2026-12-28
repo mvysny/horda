@@ -32,6 +32,7 @@ from horda.terminal import Status
 from horda.ui.rows import DIM, dim, heading, tool_button, tooltip
 from horda.ui.tab_view import Page, TabView
 from horda.ui.tint import mix, rgba, symbolic, text_colour, window_colour
+from horda.ui.wheel import Wheel
 
 TAB_HEIGHT = 34
 """As tall as a button in a header bar; taller if the font needs it, see `tab_height`."""
@@ -120,13 +121,13 @@ def bell_icon() -> QIcon:
 
 
 STATUS_ICONS = {
-    "working": ("content-loading-symbolic", "⋯"),
     "blocked": ("dialog-question-symbolic", "?"),
     "done": ("object-select-symbolic", "✓"),
     "error": ("dialog-error-symbolic", "!"),
 }
 """For what the program in a tab says it is, see TabView.report: Adwaita's icon, in the colour of
-the window's text as the bell is, and the text should the icon theme have none."""
+the window's text as the bell is, and the text should the icon theme have none. While it is
+`working`, a Wheel turns instead."""
 
 _WAITING = {
     "permission": "Waiting for your permission",
@@ -353,6 +354,9 @@ class Tab(QFrame):
     was seen, and a button to close it. A pinned page has only its icon, or its title if there is no
     icon, and it can't be closed. A page without a title, as lazygit's, has only its icon.
 
+    Under the title of a page whose subtitle changes, smaller and paler, is the message that comes
+    with what the program says it is, if any, such as the step that an agent is at.
+
     The subtitle ends its tooltip too, and then what the program says it is. A page whose subtitle
     changes, a terminal's, has a title as
     wide as CHANGING_WIDTH whatever it says, so that a program changing it many times a second
@@ -382,12 +386,22 @@ class Tab(QFrame):
         self._icon = QLabel()
         self._title = QLabel()
         self._title.setTextFormat(Qt.TextFormat.PlainText)
+        self._under = QLabel()
+        self._under.setTextFormat(Qt.TextFormat.PlainText)
+        # In a style sheet, as GroupLabel's.
+        self._under.setStyleSheet(f"color: {rgba(text_colour(), DIM)};")
+        self._under.setFont(under_font(self._under.font()))
+        self._under.setFixedWidth(CHANGING_WIDTH)
+        self._under.hide()
+        self._wheel = Wheel()
+        self._wheel.setContentsMargins(6, 0, 0, 0)
+        self._wheel.hide()
         self._status = QLabel()
         self._status.setTextFormat(Qt.TextFormat.PlainText)
         self._status.setContentsMargins(6, 0, 0, 0)
         self._status.hide()
         self._status_shown = ""
-        """The state whose icon `_status` shows; empty if none."""
+        """The state that `_wheel`, or `_status` with an icon, shows; empty if none."""
         self._bell = QLabel()
         bell = bell_icon()
         if bell.isNull():
@@ -402,7 +416,15 @@ class Tab(QFrame):
         line.setSpacing(0)
         line.addWidget(self._key)
         line.addWidget(self._icon)
-        line.addWidget(self._title)
+        titles = QVBoxLayout()
+        titles.setContentsMargins(0, 0, 0, 0)
+        titles.setSpacing(0)
+        titles.addStretch(1)
+        titles.addWidget(self._title)
+        titles.addWidget(self._under)
+        titles.addStretch(1)
+        line.addLayout(titles)
+        line.addWidget(self._wheel)
         line.addWidget(self._status)
         line.addWidget(self._bell)
         if not page.pinned:
@@ -443,8 +465,19 @@ class Tab(QFrame):
 
     @property
     def status(self) -> str:
-        """The state whose icon it shows, as `working`; empty if none."""
-        return self._status_shown if self._status.isVisibleTo(self) else ""
+        """The state that it shows, as `working`; empty if none."""
+        shows = self._status.isVisibleTo(self) or self._wheel.isVisibleTo(self)
+        return self._status_shown if shows else ""
+
+    @property
+    def turns(self) -> bool:
+        """Whether its wheel turns."""
+        return self._wheel.turns
+
+    @property
+    def under(self) -> str:
+        """What it says under its title, shortened with `…` if need be; empty if nothing."""
+        return self._under.text() if self._under.isVisibleTo(self) else ""
 
     def refresh(self) -> None:
         """Shows what the page's tab says now."""
@@ -468,6 +501,11 @@ class Tab(QFrame):
             self._title.setText(metrics.elidedText(said, Qt.TextElideMode.ElideLeft, TITLE_WIDTH))
         titled = bool(said) and not (page.pinned and icon)
         self._title.setVisible(titled)
+        doing = page.status.message if page.status is not None and page.changing else ""
+        self._under.setText(
+            self._under.fontMetrics().elidedText(doing, Qt.TextElideMode.ElideRight, CHANGING_WIDTH)
+        )
+        self._under.setVisible(bool(doing))
         # `1:IDE` reads as one, but an icon needs room on both sides.
         self._icon.setContentsMargins(4 if keyed else 0, 0, 6 if titled else 0, 0)
         self._show_status(page.status)
@@ -483,13 +521,15 @@ class Tab(QFrame):
         if state == self._status_shown:
             return
         self._status_shown = state
-        if state:
+        works = state == "working"
+        self._wheel.setVisible(works)
+        if state and not works:
             icon = status_icon(state)
             if icon.isNull():
                 self._status.setText(STATUS_ICONS[state][1])
             else:
                 self._status.setPixmap(icon.pixmap(16, 16))
-        self._status.setVisible(bool(state))
+        self._status.setVisible(bool(state) and not works)
 
     def mark_shown(self, shown: bool) -> None:
         """Whether this is the tab whose page is shown."""

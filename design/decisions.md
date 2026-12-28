@@ -1267,9 +1267,17 @@ run, as a VM's tmux stays as it is for months: 3.6a on Ubuntu 26.04, 3.7b on 26.
 anything past tmux, and Claude Code in an older tmux sends nothing to pass.
 
 The tab shows an icon after its title, and the tooltip says it and the program's message: working,
-or waiting for the user, while the program says so; done, or failed, until the tab is seen, as the
+a wheel that turns (`horda.ui.wheel`), or waiting for the user, while the program says so; done, or failed, until the tab is seen, as the
 bell; nothing while it is idle, nor once it is done in the tab that is seen. When the connection
 ends, so does what the program said, but done and failed, which wait to be seen.
+
+The message is also on the tab, on a second line under the title, small, as a group's label has one.
+Claude Code's title is what its session is about, its message the step that it is at
+(`R_program_status`), so one can't stand in for the other. The tab stays as wide as it is, as each
+step has a new message, and the tabs after it would move: the line is cut, and the tooltip has it
+whole. The wheel takes eight steps a second, as agents work for hours, and only while it is shown:
+each step has Qt put the whole window together anew. That took 2 to 3% of a core on Horda's own thread,
+and with no GPU, 10 to 18% in all (2026-12-28, the tests' screen of 1000 by 800).
 
 ## D_projects — Why does the list of folders stop at a project, and put projects first?
 
