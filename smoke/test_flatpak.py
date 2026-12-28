@@ -7,6 +7,7 @@ which look into its window. These can't, and need neither Qt nor PySide here, so
 
 import json
 import os
+import re
 import signal
 import subprocess
 import time
@@ -164,3 +165,14 @@ def test_a_project_a_terminal_and_files(installed: Installed) -> None:
     copied = installed.downloads / "typed"
     wait("the file to come to ~/Downloads", lambda: copied.exists() and copied.read_text())
     assert copied.read_text() == typed.read_text()
+
+
+def test_it_holds_the_version_that_about_shows() -> None:
+    """What build.sh wrote: which Horda it is, with its commit and that commit's day."""
+    said = subprocess.run(
+        ["flatpak", "run", "--command=cat", ID, "/app/share/horda/version"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert re.fullmatch(r"\S+ \([0-9a-f]{7,}(-dirty)?, \d{4}-\d\d-\d\d\)\n", said), said

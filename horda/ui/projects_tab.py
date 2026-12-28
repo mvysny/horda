@@ -53,12 +53,13 @@ class ProjectsTab(QWidget):
     folders, such as `~/notes`.
 
     Typing anywhere in the tab goes into the search; Escape leaves it, and Tab and Shift+Tab go
-    through the tab in the order it reads: Projects, then Hosts, then the preferences' button.
+    through the tab in the order it reads: Projects, then Hosts, then the buttons of the preferences
+    and of About.
     `on_open` gets the folder the user picked, `on_sessions` a VM's sessions, those of `kept`, see
     VMRow, and
     `on_terminal` a VM and a folder in it for a terminal, from a VM's Terminal button: its home
     folder, `""`; `on_orca` a VM for its Orca, from its Orca button; `on_preferences`
-    is called by the preferences' button. Keeps the hosts the user
+    and `on_about` are called by their buttons. Keeps the hosts the user
     adds, and the folders opened last, in the file at `state_path`; raises StateError if that file
     is unusable.
 
@@ -79,6 +80,7 @@ class ProjectsTab(QWidget):
         on_terminal: Callable[[VM, str], None],
         on_orca: Callable[[VM], None],
         on_preferences: Callable[[], None],
+        on_about: Callable[[], None],
     ) -> None:
         super().__init__()
         self._state_path = state_path
@@ -167,13 +169,22 @@ class ProjectsTab(QWidget):
         columns.addWidget(self._between_line)
         columns.addWidget(self._hosts_page, 1)
 
-        self._preferences = Button("Preferences")
-        self._preferences.clicked.connect(on_preferences)
+        preferences, about = Button("Preferences"), Button("About")
+        preferences.clicked.connect(on_preferences)
+        about.clicked.connect(on_about)
+        self._buttons = QWidget()
+        buttons = QHBoxLayout(self._buttons)
+        buttons.setContentsMargins(0, 0, 0, 0)
+        buttons.setSpacing(12)
+        buttons.addStretch(1)
+        buttons.addWidget(preferences)
+        buttons.addWidget(about)
+        buttons.addStretch(1)
         whole = QVBoxLayout(self)
         whole.setContentsMargins(24, 24, 24, 24)
         whole.setSpacing(12)
         whole.addLayout(columns, 1)
-        whole.addWidget(self._preferences, 0, Qt.AlignmentFlag.AlignHCenter)
+        whole.addWidget(self._buttons)
         self.setFocusProxy(self._search)
         self._wide = False
         self._arrange()  # until the tab has its width
@@ -286,10 +297,10 @@ class ProjectsTab(QWidget):
 
     def focusNextPrevChild(self, next: bool) -> bool:
         """Tab and Shift+Tab go in the order the tab reads, not the order Qt made the widgets
-        in: rows come and go. Projects first, then Hosts, also beside it, then the preferences'
-        button."""
+        in: rows come and go. Projects first, then Hosts, also beside it, then the buttons
+        below both."""
         window = self.window()
-        parts = (self._projects_column, self._hosts_page, self._preferences)
+        parts = (self._projects_column, self._hosts_page, self._buttons)
 
         def place(widget: QWidget) -> tuple[int, int, int]:
             mine = (n for n, it in enumerate(parts) if it is widget or it.isAncestorOf(widget))

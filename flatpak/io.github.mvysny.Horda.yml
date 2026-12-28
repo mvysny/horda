@@ -111,7 +111,7 @@ modules:
     build-commands:
       - find . -name __pycache__ -prune -exec rm -r {} +
       - mkdir -p /app/share/horda
-      - cp -r bin horda LICENSE /app/share/horda/
+      - cp -r bin horda version LICENSE /app/share/horda/
       - install -Dm755 horda.sh /app/bin/horda
       - install -Dm644 horda/ui/icon.svg /app/share/icons/hicolor/scalable/apps/${FLATPAK_ID}.svg
       - install -Dm644 horda.desktop /app/share/applications/${FLATPAK_ID}.desktop
@@ -124,6 +124,9 @@ modules:
         dest: bin
       - type: file
         path: ../LICENSE
+      # Which Horda this is, as build.sh says.
+      - type: file
+        path: ../build/version
       - type: script
         dest-filename: horda.sh
         commands:

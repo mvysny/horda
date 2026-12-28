@@ -30,6 +30,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QGridLayout, QRhiWidget, QVBoxLayout, QWidget
 
 from horda import desktop_entry, flatpak, orca, process, state, tab_keys, worktrees
+from horda.about import Version
 from horda.apps import Apps
 from horda.code_server import CodeServer, local_port
 from horda.colours import Colours
@@ -50,6 +51,7 @@ from horda.tab_groups import Group, arranged
 from horda.tab_keys import CTRL, HELD, SHIFT, Do, Press, TabKeys
 from horda.terminal import Status
 from horda.terminal_style import TerminalStyle
+from horda.ui.about import About
 from horda.ui.action_menu import Action, ActionMenu, Run
 from horda.ui.code_tab import CodeTab
 from horda.ui.files_tab import FilesTab
@@ -133,6 +135,7 @@ class Window(QWidget):
         """The way to each VM's Orca, by the VM's id."""
         self._terminal_left: str | None = None
         """The VM, by id, of the terminal that is shown, see `_left_terminal`."""
+        self._version = Version()
         self._profiles: dict[str, QWebEngineProfile] = {}
         self._apps: dict[str, Apps] = {}
         """The connection that each VM's terminals share, by the VM's id."""
@@ -209,6 +212,7 @@ class Window(QWidget):
                 self._open_terminal_in,
                 self._open_orca,
                 self._show_preferences,
+                self._show_about,
             )
             self._projects.regrouped.connect(self._tabs.regroup)
             self._tabs.emptied.connect(self._offer_to_delete)
@@ -919,6 +923,9 @@ class Window(QWidget):
             self,
         )
         self._preferences.open()
+
+    def _show_about(self) -> None:
+        About(self._version, self.windowIcon(), self).open()
 
     def _keeper_changed(self) -> None:
         """Another program keeps the terminals from now on: those that it has in each VM get their

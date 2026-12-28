@@ -162,3 +162,9 @@ project opens with; whether tmux keeps the terminals or, from 0.2 on, [herdr-cor
 whether Ctrl+Tab changes the tabs in place of Alt with the arrows; whether a bell shows a desktop
 notification, and a critical one; and whether Chromium draws code-server's pages with the GPU,
 from Horda's next start, should a page glitch or the GPU's memory fill up. Escape closes them.
+
+## About
+
+From 0.2 on, About, beside Preferences, says which Horda runs: its version, the commit it was built
+from and that commit's day, and its Qt and Chromium. Name them when you report a bug: the lines can
+be selected and copied. After an update, the old Horda runs on until you quit it, and About says so.

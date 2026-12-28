@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 
 from horda import process
 from horda.shell import Program
+from horda.ui.about import About
 from horda.ui.action_menu import ActionMenu
 from horda.ui.code_tab import CodeTab
 from horda.ui.folder_list import FolderRow
@@ -470,6 +471,10 @@ def colour_dialog() -> QColorDialog:
 
 def preferences_dialog(window: Window) -> Preferences | None:
     return next((w for w in widgets(window) if isinstance(w, Preferences)), None)
+
+
+def about_dialog(window: Window) -> About | None:
+    return next((w for w in widgets(window) if isinstance(w, About)), None)
 
 
 def _web(window: Window) -> QWebEngineView | None:

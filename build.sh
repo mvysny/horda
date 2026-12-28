@@ -23,8 +23,7 @@ say() { printf '\n==> %s\n' "$*"; }
 id=io.github.mvysny.Horda
 flathub=https://dl.flathub.org/repo/flathub.flatpakrepo
 engine=io.qt.qtwebengine.BaseApp//$(sed -n "s/^base-version: '\(.*\)'$/\1/p" "flatpak/$id.yml")
-# The version, and the commit, with `-dirty` if there are uncommitted changes.
-version="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml) ($(git describe --always --exclude '*' --dirty))"
+version=$(flatpak/version.sh)
 cat <<EOF
 Building Horda $version as a Flatpak. This will:
   1. delete build/
@@ -38,6 +37,7 @@ EOF
 say "Deleting build/"
 rm -rf build
 mkdir build
+echo "$version" >build/version  # for Horda's About
 
 say "Adding Flathub, if it isn't there"
 flatpak remote-add --user --if-not-exists flathub "$flathub"
