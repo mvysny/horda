@@ -24,6 +24,9 @@ from tests.sshd import RealSsh, below
 ID = "io.github.mvysny.Horda"
 
 _PATH = os.environ["PATH"]
+_USERS = dict(os.environ)
+"""The environment before the first Desktop, which changes it for good: Flatpak finds the user's
+installation by XDG_DATA_HOME."""
 _PORTAL = next(
     path
     for path in map(Path, ("/usr/libexec/flatpak-portal", "/usr/lib/flatpak/flatpak-portal"))
@@ -171,6 +174,7 @@ def test_it_holds_the_version_that_about_shows() -> None:
     """What build.sh wrote: which Horda it is, with its commit and that commit's day."""
     said = subprocess.run(
         ["flatpak", "run", "--command=cat", ID, "/app/share/horda/version"],
+        env=_USERS,
         capture_output=True,
         text=True,
         check=True,
