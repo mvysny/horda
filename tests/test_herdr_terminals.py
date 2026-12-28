@@ -129,7 +129,8 @@ def test_scrolls_back_and_finds_paths_and_copies_a_rectangle_there(hosts, deskto
     wait_until(lambda: "\n200\n" not in terminal(window))
     enter(desktop, "")
     wait_until(lambda: "\n200\n" in terminal(window))
-    while "see shop.py:42 there" not in terminal(window):
+    # To the command itself, so that all of BLOCK shows, however many lines the terminal has.
+    while "cat block.txt" not in terminal(window):
         before = terminal(window)
         desktop.press("Shift+PageUp")
         wait_until(lambda before=before: terminal(window) != before)

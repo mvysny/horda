@@ -64,6 +64,10 @@ class Desktop:
             QT_QPA_PLATFORM="wayland",
             GSETTINGS_BACKEND="memory",
         )
+        # By any of these Qt knows the desktop, and on GNOME takes its font, bigger than CI's.
+        for desktop in ("XDG_CURRENT_DESKTOP", "DESKTOP_SESSION", "GNOME_DESKTOP_SESSION_ID"):
+            os.environ.pop(desktop, None)
+        os.environ.pop("KDE_FULL_SESSION", None)
         # Chromium refuses its sandbox to root, as whom the tests run in podman and in CI.
         if os.geteuid() == 0:
             os.environ["QTWEBENGINE_DISABLE_SANDBOX"] = "1"

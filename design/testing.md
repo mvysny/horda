@@ -76,6 +76,10 @@ packages. Where there is none on the PATH, they are skipped, and the rest of the
   runs the two files in 40 s. `tests/in-container` has none either, and no network to fetch it.
   In such a VM of Fedora, `test_shows_what_tmux_shows_also_scrolled_and_after_a_resize` fails: a login
   profile of the cloud image says `Failed to list units` into the terminal.
+- **Where it is installed for daily use, the tests run on it too,** as in a VM that one develops in, and
+  leave its terminals alone. Its folder, `~/.local/bin`, has the developer's own `claude` as well, so
+  `tests/test_herdr.py` links herdr-core alone into the PATH of its VM: else that `claude` runs in
+  place of the test's.
 - **Each stand-in VM has a core of its own,** by its `XDG_RUNTIME_DIR`, the folder that its tmux has too:
   one other than the user's own also keeps herdr-core from systemd, which CI's container has none of
   (`R_herdr_core`). `tests/bin/ssh` sets it, and unsets whatever else would lead to the user's core.
@@ -259,7 +263,8 @@ test waited, in a copy of the checkout, before changing anything.
   Projects' to none. On GNOME, Qt takes Adwaita. A test about an icon sets Adwaita itself, as the
   `adwaita` fixture in `tests/test_window.py` does, and clears the icons that `@cache` keeps,
   before and after, or they leak into the next test.
-- **No font of GNOME's for the window.** Qt there draws it in `Sans Serif` 9, which fontconfig
+- **No font of GNOME's for the window,** also on a GNOME desktop, as `tests/desktop.py` takes
+  away what tells Qt of it, `XDG_CURRENT_DESKTOP` and `DESKTOP_SESSION` above all. Qt there draws it in `Sans Serif` 9, which fontconfig
   makes whatever sans font is there: Noto Sans on Ubuntu's desktop, DejaVu Sans in CI's Ubuntu.
   `Fix the <b>cart</b>` took 109 pixels in Noto Sans and 127 in DejaVu Sans, which a terminal's
   tab, 120 wide (`CHANGING_WIDTH`), cut short: a text that a test reads whole off the window is

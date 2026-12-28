@@ -34,6 +34,12 @@ class VM:
         self.said = folder / "said"
         self.runtime = Path(tempfile.mkdtemp(prefix="horda-hc-"))
         self.environment = own_herdr(self.runtime, self.home)
+        # Not the PATH of whoever runs the tests: a claude of theirs would run in place of the VM's.
+        core = folder / "core"
+        core.mkdir()
+        if HERDR_CORE is not None:
+            (core / "herdr-core").symlink_to(HERDR_CORE)
+        self.environment["PATH"] = f"{core}:/usr/bin:/bin"
         self.login("exec sleep 600")
 
     def login(self, then: str) -> None:
