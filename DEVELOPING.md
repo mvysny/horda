@@ -1,6 +1,6 @@
 # Developing Horda
 
-To use Horda, install the Flatpak, as [its manual](https://mvysny.github.io/horda/install/) says. This is about working on
+To use Horda, install the Flatpak, as [its manual](https://horda-ai.de/install/) says. This is about working on
 Horda itself: running it from its checkout, testing it and building the Flatpak. Do that in a VM, as
 with any other project.
 
@@ -124,8 +124,8 @@ Fedora's. CI does both. [RELEASING.md](RELEASING.md) has the steps of a release.
 
 ## The manual
 
-`docs/` is <https://mvysny.github.io/horda/>, which `.github/workflows/pages.yml` builds with Jekyll and
-publishes at each push to master that changes it. To see it first, at <http://127.0.0.1:4000/horda/>, with
+`docs/` is <https://horda-ai.de/>, which `.github/workflows/pages.yml` builds with Jekyll and
+publishes at each push to master that changes it. To see it first, at <http://127.0.0.1:4000/>, with
 nothing installed but podman:
 
 ```

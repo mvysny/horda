@@ -11,7 +11,7 @@ from PySide6.QtWebEngineCore import (
 
 from horda import flatpak, process
 
-HOMEPAGE = "https://mvysny.github.io/horda/"
+HOMEPAGE = "https://horda-ai.de/"
 SOURCE = "https://github.com/mvysny/horda"
 
 ROOT = Path(__file__).resolve().parent.parent

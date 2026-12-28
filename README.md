@@ -15,7 +15,7 @@ tab; a terminal in the same VM and folder goes next to it, in a tmux session tha
 connection and the window, and is a tab again when Horda starts. The folders you opened last come
 first, also those in a VM that is off.
 
-From 0.2 on, [herdr-core](https://mvysny.github.io/horda/herdr/) can keep the terminals in place of tmux. Then
+From 0.2 on, [herdr-core](https://horda-ai.de/herdr/) can keep the terminals in place of tmux. Then
 your phone has them too: [horda-herdr](https://mvysny.github.io/horda-herdr/) shows Herdr Mobile the
 terminals of all VMs of a host.
 
@@ -35,7 +35,7 @@ diff that you, or an agent of yours, can read before you run it.
 Nor does it manage VMs. You create them, with whatever tool you like; Horda starts them, shuts them
 down, and installs nothing of its own in them.
 
-[Compared to other tools](https://mvysny.github.io/horda/compared/) says what the agent apps, the
+[Compared to other tools](https://horda-ai.de/compared/) says what the agent apps, the
 sandboxes for agents and VS Code with Remote - SSH do instead.
 
 ## Install
@@ -50,15 +50,15 @@ flatpak run io.github.mvysny.Horda
 
 It needs VMs that are set up for it, on the *client machine*, the computer that Horda runs on, or on
 others. Nothing tells you of a new release, and Chromium's security fixes come with those alone, so
-read [Update](https://mvysny.github.io/horda/install/#update) too.
+read [Update](https://horda-ai.de/install/#update) too.
 
 ## The manual
 
-It is at **https://mvysny.github.io/horda/**: how to [install](https://mvysny.github.io/horda/install/) and update Horda, what
-your [hosts](https://mvysny.github.io/horda/hosts/) and [VMs](https://mvysny.github.io/horda/vms/)
-need, [how to use it](https://mvysny.github.io/horda/use/), all its
-[keys](https://mvysny.github.io/horda/keys/), and [what to do about the bugs of
-others](https://mvysny.github.io/horda/troubleshooting/).
+It is at **https://horda-ai.de/**: how to [install](https://horda-ai.de/install/) and update Horda, what
+your [hosts](https://horda-ai.de/hosts/) and [VMs](https://horda-ai.de/vms/)
+need, [how to use it](https://horda-ai.de/use/), all its
+[keys](https://horda-ai.de/keys/), and [what to do about the bugs of
+others](https://horda-ai.de/troubleshooting/).
 
 ## Develop
 

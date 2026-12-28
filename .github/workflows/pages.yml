@@ -1,4 +1,4 @@
-# Builds docs/ with Jekyll and publishes it to https://mvysny.github.io/horda/.
+# Builds docs/ with Jekyll and publishes it to https://horda-ai.de/.
 # Needs the repo's Settings → Pages → Source set to "GitHub Actions".
 name: Pages
 

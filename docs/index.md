@@ -8,9 +8,14 @@ permalink: /
 
 # Horda
 
-Horda opens your projects as tabs of one window, whichever virtual machine they live in, so that code,
-build tools and AI coding agents stay inside VMs. What it is and why is in its
-[README](https://github.com/mvysny/horda#readme); this is the manual.
+Horda is for programming in safe environments, above all with AI coding agents: code, build tools and
+agents stay inside virtual machines, so a rogue build script or a misled agent can't reach anything
+else. It opens your projects as tabs of one window, whichever VM they live in: VS Code in the form of
+code-server, terminals with your agents, and the VM's files.
+
+It isn't yet another agentic IDE, and it doesn't manage your VMs:
+[why there is a Horda](https://github.com/mvysny/horda#why-yet-another-agentic-ide), and
+[how it compares to other tools](compared.md).
 
 ## Start here
 
@@ -19,6 +24,17 @@ build tools and AI coding agents stay inside VMs. What it is and why is in its
    be one too.
 3. Set up each [VM](vms.md): ssh, code-server and tmux.
 4. Type the name of a project's folder, and press Enter. [Using Horda](use.md) has the rest.
+
+## The parts, and their manuals
+
+| Part | Where it runs | What it does | You need it |
+|---|---|---|---|
+| **Horda** | the client machine | the window with your projects; this manual | yes |
+| **[Horda's Gateway](https://mvysny.github.io/horda-gateway/)** | each host | the one way to the host's VMs, which keeps Horda off the host itself | yes |
+| **[horda-herdr](https://mvysny.github.io/horda-herdr/)** | a host | shows the terminals of all its VMs on your phone; a prototype | no |
+
+The Gateway and horda-herdr are projects of their own. Their manuals have their setup, their settings
+and what they protect; this one says where you need them.
 
 ## All pages
 

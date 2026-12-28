@@ -22,7 +22,7 @@ rest.
 | File | Owns | Loaded |
 |---|---|---|
 | `README.md` | the pitch, why there is a Horda, the commands that install it; the rest is a link into `docs/` | — |
-| `docs/` | the manual, https://mvysny.github.io/horda/, a page per subject: installing and updating the Flatpak, what hosts and VMs need, how to use Horda, its keys, other tools' bugs, how Horda differs from the tools nearest to it. It says what is in master; what isn't released yet, with its version | lazy |
+| `docs/` | the manual, https://horda-ai.de/, Horda's public face: its home page leads to the Gateway's and horda-herdr's own manuals. A page per subject: installing and updating the Flatpak, what hosts and VMs need, how to use Horda, its keys, other tools' bugs, how Horda differs from the tools nearest to it. It says what is in master; what isn't released yet, with its version | lazy |
 | `DEVELOPING.md` | running Horda from its checkout: its packages, the AppArmor profile, how old each distribution's Chromium is; the tests, building the Flatpak | — |
 | `AGENTS.md` (this) | promises, invariants, the module map, conventions, commands | every turn |
 | `RELEASING.md` | the steps of a release, by hand | — |

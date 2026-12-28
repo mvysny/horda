@@ -1,9 +1,10 @@
-# The Jekyll config of the manual of Horda, published to https://mvysny.github.io/horda/
+# The Jekyll config of the manual of Horda, published to https://horda-ai.de/
 # by .github/workflows/pages.yml. Theme options: https://just-the-docs.com/docs/configuration/
 title: Horda
 description: Your projects as tabs of one window, whichever VM they live in, for programming with AI agents in safe environments.
-url: https://mvysny.github.io
-baseurl: /horda
+# The domain is set in the repo's Settings → Pages; https://mvysny.github.io/horda/ redirects here.
+url: https://horda-ai.de
+baseurl: ""
 
 theme: just-the-docs
 plugins:
@@ -39,6 +40,10 @@ back_to_top: true
 back_to_top_text: Back to top
 
 aux_links:
+  "The Gateway":
+    - https://mvysny.github.io/horda-gateway/
+  "horda-herdr":
+    - https://mvysny.github.io/horda-herdr/
   "Horda on GitHub":
     - https://github.com/mvysny/horda
 
