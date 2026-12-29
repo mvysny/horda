@@ -648,6 +648,12 @@ def click(window: Window, desktop: Desktop, widget: QWidget, button: str = "left
     desktop.button(False, button)
 
 
+def hold(window: Window, desktop: Desktop, widget: QWidget) -> None:
+    """Presses the left button over the middle of the widget, and leaves it down."""
+    _point_at(window, desktop, widget)
+    desktop.button(True)
+
+
 def scroll(window: Window, desktop: Desktop, widget: QWidget, pixels: int) -> None:
     """Scrolls this far down with two fingers on a touchpad, over the middle of the widget."""
     _point_at(window, desktop, widget)

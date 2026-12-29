@@ -43,6 +43,7 @@ from tests.window import (
     fetch,
     focus,
     groups,
+    hold,
     label_inks,
     label_of,
     labels,
@@ -173,6 +174,34 @@ def test_typing_finds_folders_in_all_vms(hosts, open_window, desktop):
     wait_until(lambda: rows(window) == {} and "No such folder" in labels(window))
     desktop.press("Escape")
     wait_until(lambda: "web" in rows(window))
+
+
+def test_the_next_letters_matches_come_in_the_rows_that_are_there(hosts, open_window, desktop):
+    """A new list of rows at each letter held up the typing."""
+    hosts.vm("attic", "web", "work/shop", "work/shelf")
+    hosts.vm("tower", "phone", "work/shopping")
+    window = open_window()
+    wait_until(lambda: len([about for about in rows(window).values() if "folders" in about]) == 2)
+    desktop.type("sh")
+    wait_until(lambda: list(rows(window)) == ["shop", "shelf", "shopping"])
+    made = [row(window, name) for name in ("shop", "shelf", "shopping")]
+    desktop.type("e")
+    wait_until(lambda: rows(window) == {"shelf": "~/work/shelf [web on attic]"})
+    assert row(window, "shelf") is made[0]
+    desktop.press("Backspace")
+    wait_until(lambda: list(rows(window)) == ["shop", "shelf", "shopping"])
+    assert row(window, "shop") is made[0]
+    assert rows(window)["shopping"] == "~/work/shopping [phone on tower]"
+
+    # Another folder comes into the row while the pointer is down on it: nothing opens.
+    hold(window, desktop, row(window, "shop"))
+    wait_until(lambda: focus() is made[0])  # the press came, before the letter
+    desktop.type("e")
+    wait_until(lambda: list(rows(window)) == ["shelf"])
+    desktop.button(False)
+    desktop.type("l")
+    wait_until(lambda: searched(window) == "shel")
+    assert titles(window) == []
 
 
 def test_escape_goes_back_from_the_matches_too(hosts, open_window, desktop):

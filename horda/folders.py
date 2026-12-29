@@ -42,8 +42,9 @@ LIST_COMMAND = (
 FIND_PARTLY = 1
 """find's exit status when it listed all it could, but couldn't read a folder or met a loop."""
 
-# More than anybody reads: type another letter instead.
-MOST_FOUND = 100
+# More than anybody reads: type another letter instead. Each is a row, which takes the window some
+# 3 ms to show for the first time.
+MOST_FOUND = 30
 
 # What a VM may answer to LIST_COMMAND: about three million folders, where 200,000 take 6 MB.
 MOST_LISTED = 100 * 2**20

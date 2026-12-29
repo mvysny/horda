@@ -176,10 +176,10 @@ def test_ignores_the_users_own_fzf_options(monkeypatch):
 def test_stops_at_more_than_anybody_reads():
     many = Listing(projects=b"shop\0" * (MOST_FOUND + 1), others=b"shopping\0")
     assert found("shop", {WEB: many}) == [Folder(WEB, "shop")] * MOST_FOUND
-    some = Listing(projects=b"shop\0" * 60, others=b"shopping\0" * 60)
-    assert [folder.name for folder in found("shop", {WEB: some})] == ["shop"] * 60 + [
-        "shopping"
-    ] * (MOST_FOUND - 60)
+    few = MOST_FOUND - 10
+    some = Listing(projects=b"shop\0" * few, others=b"shopping\0" * few)
+    names = [folder.name for folder in found("shop", {WEB: some})]
+    assert names == ["shop"] * few + ["shopping"] * 10
 
 
 def found_among(typed: str, folders: list[Folder]) -> list[Folder]:

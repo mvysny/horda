@@ -4,14 +4,14 @@ from collections.abc import Callable, Mapping
 
 import shiboken6
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeyEvent
-from PySide6.QtWidgets import QApplication, QFrame, QVBoxLayout, QWidget
+from PySide6.QtGui import QKeyEvent, QMouseEvent
+from PySide6.QtWidgets import QApplication, QFrame, QToolButton, QVBoxLayout, QWidget
 
 from horda import folders
 from horda.colours import Colours
 from horda.folders import Folder, Haystack, Listing
 from horda.hosts import VM, State
-from horda.ui.rows import CARD, Group, Row, label, tool_button
+from horda.ui.rows import CARD, Group, Row, label, tool_button, tooltip
 from horda.ui.tint import Pill
 
 
@@ -24,6 +24,9 @@ class FolderRow(Row):
 
     Not the name in the VM's colour: as text, a colour has to be darkened to be read on the light
     background, which turns orange into red.
+
+    `set_folder` has it show another folder: a new row takes Qt some 3 ms to style, lay out and
+    paint, so a new list of them at each letter typed held up the typing.
     """
 
     def __init__(
@@ -33,20 +36,43 @@ class FolderRow(Row):
         on_forget: Callable[[Folder], None] | None = None,
     ) -> None:
         super().__init__(activatable=True)
+        self.pill = Pill(folder.vm.label, colour)
+        self.add_suffix(self.pill)
+        self._on_forget = on_forget
+        self._forget: QToolButton | None = None
+        if on_forget is not None:
+            # A click leaves the focus where it was, mostly in the search.
+            self._forget = tool_button("", text="✕")
+            self._forget.clicked.connect(lambda: on_forget(self.folder))
+            self.add_suffix(self._forget)
+        self._pressed: tuple[str, str] | None = None
+        """The key of the folder that the pointer went down on."""
+        self.set_folder(folder, colour)
+
+    def set_folder(self, folder: Folder, colour: str | None) -> None:
+        """Shows this folder in place of the one it had."""
         self.folder = folder
         self.set_title(folder.name)
         about = f"~/{folder.path}"
         if folder.vm.state is not State.RUNNING:
             about += f" · {folder.vm.state.value}"
         self.set_subtitle(about)
-        self.pill = Pill(folder.vm.label, colour)
-        self.add_suffix(self.pill)
-        self._on_forget = on_forget
-        if on_forget is not None:
-            # A click leaves the focus where it was, mostly in the search.
-            forget = tool_button(f"Forget {folder.name}; nothing changes in the VM", text="✕")
-            forget.clicked.connect(lambda: on_forget(folder))
-            self.add_suffix(forget)
+        self.pill.setText(folder.vm.label)
+        if self.pill.tint != colour:  # a new style sheet is what takes long
+            self.pill.paint(colour)
+        if self._forget is not None:
+            self._forget.setToolTip(tooltip(f"Forget {folder.name}; nothing changes in the VM"))
+            self._forget.setDown(False)  # pressed for the folder before: its release does nothing
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        self._pressed = self.folder.key
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        """A click opens the folder it began on, never one that came into the row meanwhile."""
+        pressed, self._pressed = self._pressed, None
+        if pressed == self.folder.key:
+            super().mouseReleaseEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Delete, with no Ctrl, Alt or Shift, forgets the folder."""
@@ -85,7 +111,8 @@ class FolderGroup(Group):
         return [row.folder for row in self._rows]
 
     def set_folders(self, folders: list[Folder]) -> int | None:
-        """A row for each folder, in place of the rows it had, unless they show these already.
+        """A row for each folder, in their order. The rows it has show other folders then, and only
+        those it lacks are made, see FolderRow.
 
         The focus stays on its folder, also once the folder's VM runs. If that folder is gone,
         returns where its row was, for the caller to say which row has the focus now; None
@@ -94,14 +121,16 @@ class FolderGroup(Group):
             return None
         place = self._focused()
         chosen = self._rows[place].folder.key if place is not None else None
-        for row in self._rows:
+        for row in self._rows[len(folders) :]:
             self.remove(row)
             row.deleteLater()
-        self._rows = [
-            FolderRow(folder, self._colours.of(folder.vm), self._on_forget) for folder in folders
-        ]
-        for row in self._rows:
+        del self._rows[len(folders) :]
+        for row, folder in zip(self._rows, folders, strict=False):
+            row.set_folder(folder, self._colours.of(folder.vm))
+        for folder in folders[len(self._rows) :]:
+            row = FolderRow(folder, self._colours.of(folder.vm), self._on_forget)
             row.activated.connect(lambda row=row: self._on_open(row.folder))
+            self._rows.append(row)
             self.add(row)
         keys = [folder.key for folder in folders]
         if chosen in keys:
