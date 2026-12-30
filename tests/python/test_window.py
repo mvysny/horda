@@ -19,7 +19,7 @@ from PySide6.QtCore import QPoint, QStandardPaths, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPalette
 from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QToolButton, QWidget
 
-from horda import sandbox, state
+from horda import folders, sandbox, state
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen, local_port
 from horda.colours import PALETTE
 from horda.desktop_entry import CHECKOUT, entry
@@ -664,6 +664,48 @@ def test_a_vm_that_never_answers_is_not_said_to_boot_for_ever(hosts, open_window
     wait_until(lambda: "Booting up…" in rows(window).get("web", ""), 10)
     said = "Running · No folders yet: web has no network address yet"
     wait_until(lambda: rows(window) == {"web": said}, 10)
+
+
+def test_searches_do_not_have_a_booting_vm_asked_more_often(
+    hosts, open_window, desktop, monkeypatch
+):
+    monkeypatch.setattr(vm_row, "BOOT_RETRY_SECONDS", 2)
+    web = hosts.vm("tower", "web", state="off")
+    (web / "home").rmdir()  # so nothing listens at its address, and each try is counted
+    refused = hosts.root / "refused"
+
+    def tries() -> int:
+        return len(refused.read_text().splitlines()) if refused.exists() else 0
+
+    def pause(seconds: float) -> None:
+        end = time.monotonic() + seconds
+        wait_until(lambda: time.monotonic() >= end)
+
+    window = open_window("tower")
+    wait_until(lambda: rows(window) == {"web": "Off"})
+    (web / "state").write_text("running\n")
+    wait_until(lambda: "Connection refused" in rows(window).get("web", ""), 10)
+    for _ in range(3):
+        pause(0.5)  # until the last try was answered, and well before the next
+        desktop.type("x")
+        wait_until(lambda: "No such folder" in labels(window))
+        desktop.press("Escape")
+        wait_until(lambda: "web" in rows(window))
+    before = tries()
+    pause(6)
+    assert 1 <= tries() - before <= 4  # with a chain of tries for each search, 9 and more
+
+
+def test_a_vm_whose_folders_cannot_be_listed_is_not_said_to_boot(hosts, open_window, monkeypatch):
+    web = hosts.vm("tower", "web", "work")
+    window = open_window("tower")
+    wait_until(lambda: rows(window) == {"web": "Running · 1 folder"})
+    (web / "state").write_text("off\n")
+    wait_until(lambda: rows(window) == {"web": "Off"}, 10)
+    # Its second start: its sessions are known, so its folders are the first it is asked for.
+    monkeypatch.setattr(folders, "LIST_COMMAND", "sh -c 'echo no find here >&2; exit 3'")
+    (web / "state").write_text("running\n")
+    wait_until(lambda: rows(window) == {"web": "Running · No folders yet: no find here"}, 10)
 
 
 def test_keeps_the_folders_of_a_vm_that_does_not_answer_for_a_moment(hosts, open_window, desktop):

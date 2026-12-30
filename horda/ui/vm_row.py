@@ -93,6 +93,12 @@ class VMRow(Row):
         self._stopped = False
         self._asking = False
         self._retry_seconds = RETRY_SECONDS
+        self._retry = QTimer(self)
+        """Asks again a VM that didn't answer. One for all of the row's asking, as a search asks
+        between two tries: with a timer for each, both went on, and the logins came closer together
+        than sshd takes."""
+        self._retry.setSingleShot(True)
+        self._retry.timeout.connect(self.refresh)
         self._was_off = vm.state is State.OFF
         """The VM was off when it last didn't run, so once it runs, it boots."""
         self._booting_since: float | None = None
@@ -163,6 +169,7 @@ class VMRow(Row):
         if vm == self.vm and not self._just_started:
             return
         self._just_started = False
+        self._retry.stop()
         self.vm = vm
         self._booting_since = None
         if vm.state is State.OFF:
@@ -190,6 +197,7 @@ class VMRow(Row):
     def stop(self) -> None:
         """The row is gone, or the window: nothing more is asked."""
         self._stopped = True
+        self._retry.stop()
 
     @property
     def looking(self) -> bool:
@@ -206,6 +214,7 @@ class VMRow(Row):
         the first time, for its sessions."""
         if self.vm.state is not State.RUNNING or self._asking or self._stopped:
             return
+        self._retry.stop()
         self._asking = True
         if self._sessions_known:
             self._ask_folders()
@@ -267,6 +276,8 @@ class VMRow(Row):
     def _got_folders(self, answer: process.Answer) -> None:
         if self._stopped:
             return
+        if answer.status not in (ssh.FAILED, None):
+            self._answered()
         # What find listed is kept only if find itself failed in part. Any other failure, such as
         # ssh's 255 for a lost connection, may have cut the list short.
         partly = answer.status == folders.FIND_PARTLY and answer.output
@@ -276,7 +287,6 @@ class VMRow(Row):
         self._asking = False
         if self.vm.state is State.RUNNING:
             self._retry_seconds = RETRY_SECONDS
-            self._booting_since = None
             listing = folders.parse_listing(answer.output)
             changed = listing != self.listing or self.problem is not None
             self.listing, self.problem = listing, None
@@ -300,12 +310,16 @@ class VMRow(Row):
             self.refresh()
             return
         self._sessions_known = True
-        if self.booting:
-            self._booting_since = self.problem = None  # why it didn't answer is over
-            self._changed()
+        self._answered()
         sessions = self._asked.parse_sessions(answer.output.decode(errors="replace"))
         self._on_sessions(self.vm, sessions, problem)
         self._ask_folders()
+
+    def _answered(self) -> None:
+        """The VM ran what it was asked, however that ended, so it has booted."""
+        if self.booting:
+            self._booting_since = self.problem = None  # why it didn't answer is over
+            self._changed()
 
     def _failed(self, problem: str) -> None:
         """Tries again later: a VM that was just started needs a while until ssh answers."""
@@ -322,14 +336,10 @@ class VMRow(Row):
             self.problem = problem
             self._changed()
         if self.booting:
-            QTimer.singleShot(BOOT_RETRY_SECONDS * 1000, self, self._retry)
+            self._retry.start(BOOT_RETRY_SECONDS * 1000)
             return
-        QTimer.singleShot(self._retry_seconds * 1000, self, self._retry)
+        self._retry.start(self._retry_seconds * 1000)
         self._retry_seconds = min(self._retry_seconds * 2, MOST_RETRY_SECONDS)
-
-    def _retry(self) -> None:
-        if self.problem is not None:
-            self.refresh()
 
     def _start_vm(self) -> None:
         # The button goes away with the focus in it, and then typing wouldn't reach the search.
