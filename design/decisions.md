@@ -163,6 +163,11 @@ was before the Flatpak, and nobody has looked at Electron in one. The tests coul
 they press real keys in any window, where Playwright's are Chromium's own events; but most of them
 import Horda's modules.
 
+Why not Tauri, Wails or JCEF, looked at on 2026-12-20: on Linux, Tauri and Wails draw the page with
+WebKitGTK, which `D_qt_webengine` gave up. JCEF, Chromium for the JVM, either copies every frame or
+puts a native view over Swing, which Swing's popups can't overlap, and its Chromium lags behind
+Fedora's Qt WebEngine.
+
 ## D_qt_webengine — Why Qt 6 and Qt WebEngine rather than GTK 4 and WebKitGTK?
 
 Code-server's page is what Horda shows most of the day, so the engine that draws it weighs more
@@ -286,13 +291,20 @@ Until 2026-12-23 a Mac could be the client machine too, as a trial: it had a cla
 Linux's, keys of its own, tests and a CI job. Horda is now to run held in a sandbox, as the Flatpak
 of `design/ideas/flatpak.md`, so that a Horda with a bug, or one that was taken over, doesn't reach
 the user's files; and a Mac has no Flatpak. The Mac's part would only have slowed that work down. The
-owner's call, 2026-12-23, and it may come back.
+owner's call, 2026-12-23.
 
-What was found out stays: `R_mac_keys`, the Mac's keys in `R_code_server_keys`, and
-`design/ideas/waiting/macos-client.md`, which has the keys chosen for a Mac and why, what is missing
-there, and the commit that has the code.
+On 2026-12-30 the owner rejected it, to be opened again only if Flatpak, or a sandbox as good, comes
+to macOS. Besides the sandbox, a Mac would need packages from PyPI, a terminal widget of its own, as
+Homebrew has no qtermwidget, and its own window frame, keys, app bundle and CI. Who sits at a Mac
+has Herdr's desktop app, and on an iPhone or iPad Herdr Mobile, for the terminals that herdr-core
+keeps (`D_herdr_core`); not for code-server, Files, worktrees or starting a VM. The desktop app
+should reach the VMs through horda-herdr as Herdr Mobile does, but nobody has tried it.
 
-Why not leave the class for each system in place, for the day the Mac comes back: with one system it
+What was found out about a Mac's keys stays: `R_mac_keys` and `R_code_server_keys`. The rest is in
+git: the code last in f1d7dea, and the idea file, with the keys chosen and why, the blockers and the
+packages, in 3524832, `design/ideas/waiting/macos-client.md`.
+
+Why not leave the class for each system in place, in case the Mac comes back: with one system it
 chooses nothing, and every call through it is one more step to read. Git has it.
 
 ## D_virsh_over_ssh — Why does `virsh` run on the host, by its Gateway, rather than Horda use libvirt's own remote access?
