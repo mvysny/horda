@@ -44,7 +44,8 @@ class VMRow(Row):
     The state is a sign in front of the colour, as the host reported it last: a green ▶ for a VM
     that runs, a grey ■ or ⏸ for one that doesn't, whose name is dimmed too. The buttons say in
     words what they do. Icons alone, a green ▶ that started the VM and a red ■ that shut it down,
-    were read as its state, the opposite one.
+    were read as its state, the opposite one. Start and Shut down come last, so that the VM's power
+    is at the same end of the row whether it runs or not.
 
     Terminal hands the VM to `on_terminal`, for a shell in its home folder, where the owner looks
     after the VM, see D_vm_upkeep; the tab starts a VM that is off. It is gone while the VM starts
@@ -139,9 +140,9 @@ class VMRow(Row):
         for suffix in (
             self._cpu,
             self._waiting,
-            self._start,
             self._terminal,
             self._orca,
+            self._start,
             self._shutdown,
         ):
             self.add_suffix(suffix)

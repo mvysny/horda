@@ -17,7 +17,7 @@ import pytest
 import shiboken6
 from PySide6.QtCore import QPoint, QStandardPaths, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPalette
-from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QToolButton, QWidget
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QPushButton, QToolButton, QWidget
 
 from horda import folders, sandbox, state
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen, local_port
@@ -269,6 +269,17 @@ def test_starts_a_vm_and_opens_its_folder(hosts, open_window, desktop, code_serv
     assert searched(window) == "shop"
     desktop.press("Enter")
     wait_until(lambda: page(window) == "/home/work/shop:")
+
+
+def test_the_vms_power_is_the_last_button(hosts, open_window):
+    hosts.vm("tower", "phone")
+    hosts.vm("tower", "web", state="off")
+    window = open_window("tower")
+    wait_until(lambda: shown(window, "Start") and shown(window, "Shut down"))
+    for name, power in (("phone", "Shut down"), ("web", "Start")):
+        buttons = [b for b in row(window, name).findChildren(QPushButton) if b.isVisible()]
+        buttons.sort(key=lambda b: b.mapTo(window, QPoint()).x())
+        assert [b.text() for b in buttons if b.text()] == ["Terminal", power]
 
 
 def test_says_why_a_vm_does_not_start(hosts, open_window, desktop):
