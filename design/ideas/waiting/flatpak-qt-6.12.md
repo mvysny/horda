@@ -1,0 +1,29 @@
+# The Flatpak moves to Qt 6.12
+
+**Waits for KDE's runtime 6.12 with the page's network namespace,** the open merge request
+invent.kde.org/packaging/flatpak-kde-runtime/-/merge_requests/447, and then for Flathub to publish a
+runtime built with it. On 2026-12-30 it could be merged and its pipeline was green; the published runtime
+was of 2026-12-25.
+
+Moved to before that, Horda would lose what its engine has had since 2026-12-30
+(`R_flatpak_page_sandbox`): the smoke test fails, and a toast says so at every code tab. It would also lose
+two of Chromium's fixes, of 2026-12-21, CVE-2026-155412 and CVE-2026-155413 in V8's Maglev: the
+runtime has Qt WebEngine 6.140.1 as released, and Flathub's BaseApp a later commit of the same branch.
+
+## Is it out?
+
+The first says `merged` once it is. The runtime has it if the second's date is later than the merge.
+
+```
+curl -s https://invent.kde.org/api/v4/projects/packaging%2Fflatpak-kde-runtime/merge_requests/447 | jq -r '.state, .merged_at'
+flatpak remote-info --user flathub org.kde.Platform//6.12 | grep Date
+```
+
+Then look whether `org.kde.Sdk.json.in` there names a Qt WebEngine with the two fixes, 6.140.2 or later.
+
+## Then
+
+There is no PySide BaseApp for 6.12: PySide and Qt WebEngine are both in the runtime, by its source.
+So `base`, the module `page-engine` and what cleans up after the BaseApps go from the manifest, and
+from `build.sh`, `flatpak/newer.py` and `RELEASING.md` what is about them. `D_flatpak_engine` turns
+around: Chromium's fixes then come with the runtime's updates, with no release of Horda's.
