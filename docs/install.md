@@ -34,6 +34,8 @@ installs it, by itself: on GitHub, choose Watch, Custom, Releases. Then quit Hor
 three commands: the new Horda replaces the old one and keeps its state. `flatpak update` updates the
 runtime, not Horda.
 
+What each release brings is in the [changelog](https://github.com/mvysny/horda/blob/master/CHANGELOG.md).
+
 **Read an update before you run it,** or have an agent read it. Horda runs on the client machine and
 can reach every VM, so it is the one program an attacker in a VM would like to change. A release is a
 tag, so in a clone of [Horda's repository](https://github.com/mvysny/horda) `git log -p 0.1..0.2` is all that

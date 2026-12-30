@@ -10,8 +10,8 @@ You need `flatpak`, `flatpak-builder` and `gh`, logged in, on a Linux with some 
 1. Run `flatpak/newer.py`. It says what is newer than in the last release, and changes nothing. If
    nothing is, you are done.
 2. Raise what it says is outdated in `flatpak/io.github.mvysny.Horda.yml`: it prints the commit, or
-   the address and the hash, to put there. With a newer fzf, `flatpak/fzf-modules.json` has to follow
-   fzf's `go.mod`.
+   the address and the hash, to put there. With a newer fzf, raise `main.version` in its build command
+   too, and `flatpak/fzf-modules.json` has to follow fzf's `go.mod`.
 3. Commit and push that.
 
 New versions of Flathub's BaseApps, which bring Qt and Chromium, need no change here: the build
@@ -35,7 +35,15 @@ what Gradle calls `-SNAPSHOT`. Here, `0.1` is released and `0.2` is next.
    gh run list --commit $(git rev-parse HEAD)
    ```
 
-3. In `pyproject.toml`, change `0.1.dev0` to `0.1`, and commit it. Don't push yet:
+3. In `CHANGELOG.md`, look through the part of this release: `git log` since the last tag shows
+   whether something is missing. Put today in place of `not released yet`, and add up to which day it
+   has Chromium's fixes, the `Date` that this prints:
+
+   ```
+   flatpak remote-info --user flathub io.qt.qtwebengine.BaseApp//6.11
+   ```
+
+   In `pyproject.toml`, change `0.1.dev0` to `0.1`, and commit both. Don't push yet:
 
    ```
    git commit -am "Horda 0.1"
@@ -61,17 +69,19 @@ what Gradle calls `-SNAPSHOT`. Here, `0.1` is released and `0.2` is next.
    without step 3, which is done.
 
 6. Tag the commit that `build.sh` named, here `1a2b3c4`, as master may have moved on since. Publish it
-   with the file. `--atomic` pushes no tag if GitHub refuses master:
+   with the file, and with that commit's part of `CHANGELOG.md` as the notes; read them before the
+   last line. `--atomic` pushes no tag if GitHub refuses master:
 
    ```
    git tag -a 0.1 -m "Horda 0.1" 1a2b3c4
    git push --atomic origin master 0.1
-   gh release create 0.1 build/horda.flatpak --verify-tag --title "Horda 0.1" --generate-notes \
-       --notes "What is new, and whether Chromium's fixes are."
+   git show 0.1:CHANGELOG.md | awk '/^## /{on = $2 == "0.1"; next} on' >build/notes.md
+   cat build/notes.md
+   gh release create 0.1 build/horda.flatpak --verify-tag --title "Horda 0.1" --notes-file build/notes.md
    ```
 
-   Write the notes yourself: GitHub adds only the pull requests, and neither what went straight to
-   master nor a newer Chromium is one.
+   Not `--generate-notes`: GitHub lists only the pull requests, and most of Horda goes straight to
+   master.
 
    From then on GitHub lets nobody change the file or the tag, you included, as the repository has
    immutable releases on (`D_release_trust`). Something wrong with it is fixed by the next version.
@@ -82,7 +92,8 @@ what Gradle calls `-SNAPSHOT`. Here, `0.1` is released and `0.2` is next.
    gh release verify-asset 0.1 build/horda.flatpak
    ```
 
-7. In `pyproject.toml`, change `0.1` to `0.2.dev0`, commit it and push:
+7. In `pyproject.toml`, change `0.1` to `0.2.dev0`. In `CHANGELOG.md`, start `## 0.2 (not released yet)`
+   above the last release. In `docs/install.md`, put how big the download is now. Commit and push:
 
    ```
    git commit -am "On the way to 0.2"

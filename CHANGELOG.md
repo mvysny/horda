@@ -1,0 +1,38 @@
+# Changelog
+
+What each release of Horda brings to those who use it. A release's notes on GitHub are its part of this file. How to install or update: https://horda-ai.de/install/.
+
+## 0.2 (not released yet)
+
+**There is no way back to 0.1 with your hosts:** 0.2 takes over what 0.1 kept, but 0.1 can't read what 0.2 writes.
+
+New:
+
+- Terminals can be kept by herdr-core in place of tmux, which stays the default. Pick it in the preferences if you want your agents on your phone too: https://horda-ai.de/herdr/.
+- A wheel turns on the tab of a program that works, and under the tab's title is what it is at, such as Claude Code's current step.
+- A terminal session that was started in a VM without Horda gets a tab while Horda runs, no longer only as it starts.
+- About, beside Preferences, says which Horda runs: its version, commit and day, and its Qt and Chromium.
+- Files colours the names, as `ls` does: folders blue, links cyan, links that lead nowhere red, programs green.
+
+Changed:
+
+- The download is 120 MB rather than 195, and installed Horda takes half the space.
+- Horda asks for four permissions fewer, which came with KDE's runtime and which it never used.
+- The machines that run your VMs are called hosts, no longer boxes.
+- Buttons that lose something for good are red: ending a session, deleting, replacing a file.
+- A tab's tooltip has the VM, the folder and the program on a line each.
+
+Fixed:
+
+- After Alt+T and a key typed quickly, the window could stay without the keyboard.
+- Now and then a new terminal didn't open, with "Signal source has been deleted".
+- The search for folders held up the typing.
+
+Under the hood:
+
+- fzf, which searches the folders, is 0.77.0.
+- From this release on, GitHub lets nobody change a release's file or tag once it is out: https://horda-ai.de/install/#check-the-file.
+
+## 0.1 (2026-12-26)
+
+The first release of Horda: your projects as tabs of one window, whichever VM they live in. Its Chromium has the security fixes that Flathub had on 2026-12-22.

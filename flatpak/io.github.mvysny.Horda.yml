@@ -67,14 +67,14 @@ modules:
         GOTOOLCHAIN: local
         CGO_ENABLED: '0'
     build-commands:
-      - go build -trimpath -ldflags "-s -w -X main.version=0.76.0 -X main.revision=flatpak" -o fzf
+      - go build -trimpath -ldflags "-s -w -X main.version=0.77.0 -X main.revision=flatpak" -o fzf
       - install -Dm755 fzf /app/bin/fzf
       - install -Dm644 LICENSE /app/share/licenses/fzf/LICENSE
     sources:
       - type: git
         url: https://github.com/junegunn/fzf.git
-        tag: v0.76.0
-        commit: 96b2a98076a60bfd837fff21ffa57ca4c671c3ef
+        tag: v0.77.0
+        commit: d93e5f50dda634a158f4f857a8df397a3e22c4a8
       - fzf-modules.json
   # Python alone, so they are copied as they are, with no pip; PyYAML without its libyaml.
   - name: python-packages

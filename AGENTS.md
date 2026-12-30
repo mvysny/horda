@@ -26,6 +26,7 @@ rest.
 | `DEVELOPING.md` | running Horda from its checkout: its packages, the AppArmor profile, how old each distribution's Chromium is; the tests, building the Flatpak | — |
 | `AGENTS.md` (this) | promises, invariants, the module map, conventions, commands | every turn |
 | `RELEASING.md` | the steps of a release, by hand | — |
+| `CHANGELOG.md` | what each release brings to its users; a release's part of it is its notes on GitHub | — |
 | `design/decisions.md` | why this and not that — `D_` entries, FAQ-shaped | lazy |
 | `design/research.md` | what Qt WebEngine, qtermwidget, ssh, virsh and fzf actually do, and the tools nearest to Horda — `R_` entries, each claim with provenance | lazy |
 | `design/upstream-bugs.md` | bugs of Qt, PySide and the like that we found and no release has fixed yet — `U_` entries: what to report where or to wait for, what Horda does meanwhile, and what goes once it is fixed | lazy |
@@ -61,6 +62,7 @@ Every fact lives in exactly one of these; the others link to it.
 - **Linux everywhere:** the client machine, the hosts and the VMs have GNU tools and `/proc`. Nothing is done for a Mac (`D_linux_alone`) or for Windows.
 - **Type hints everywhere in `horda/`, checked by `mypy --strict`.** PySide6 ships its own stubs; jeepney has none.
 - **Commit to master whenever a piece of work is done, without asking; push only when asked.** A bigger rework goes on a worktree branch and a PR, when the owner says so.
+- **What a user will notice gets its line in `CHANGELOG.md`, in the same commit,** under the version to come: one unwrapped line in the user's words, with whole addresses for links, as GitHub's release notes keep every line break and resolve no relative link.
 - **Tests drive the real window with real keys;** only the hosts and VMs, and GNOME Shell's notification server, are stand-ins. No mocks.
 - **Tests leave the user's own things alone, their tmux and herdr-core above all:** a test's tmux has a `TMUX_TMPDIR` that exists, see `design/testing.md`.
 - **What touches a terminal is tried on both keepers:** the tests on the real herdr-core run in CI, and here only in a VM (`design/testing.md`, "herdr-core").
