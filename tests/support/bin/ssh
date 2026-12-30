@@ -1,0 +1,105 @@
+#!/bin/bash
+# Stands in for ssh. A host is a folder under $FAKE_HOSTS, a VM is a folder in its host; the command
+# really runs, with the VM's home as its home. As the user horda it is the host's Gateway, the real
+# one, that gets the command, and whose own ssh to a VM is this one again. A file `slow` in the VM's
+# folder makes it take a second to answer, `connection-lost` breaks the connection after a few
+# bytes. The login shell is `login`. A command runs in the home folder, as sshd's do, with the VM's
+# own tmux. With -t, each connection adds a line to the VM's file `terminals`; and if the VM has a
+# file `cut` when the command ends, ssh ends as if it lost the connection, and takes the file away.
+# A host with a file `unknown-key` has one that ssh doesn't know, and one with `refuses-horda`
+# doesn't take Horda's. A VM with a file `refuses-login` refuses the login, as when the host's key
+# isn't among the VM's authorized keys. Where the command is an SFTP server, OpenSSH's own runs, and
+# writes its process number into the file `sftp`; with a file `sftp-fails` in the VM's folder, one
+# that greets and then ends, and adds a line to it. With -W it passes bytes to and from a port, see
+# pass_on.py. What a VM's file `greeting` says comes before what a command prints, as from an `echo`
+# in ~/.bashrc, which bash reads for a command over ssh too.
+address="" pass="" login="" alone="" operation="" terminal=""
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do
+  case "$1" in
+    HostName=*) address="${1#HostName=}" ;;
+    -O) operation="$2" ;;
+    -W) pass="$2" ;;
+    -t) terminal=yes ;;
+    -N) alone=yes ;;
+    -l) login="$2" ;;
+  esac
+  shift
+done
+name="$2"
+fake="$(dirname "$(readlink -f "$0")")"
+export SHELL="$fake/login"
+# There is never a connection to a VM that the Gateway's commands could share, so it makes one each
+# time, with -N, which fails as the command would.
+[ -z "$operation" ] || exit 255
+if [ "$login" = horda ] && [ -z "$address" ]; then
+  [ "$name" != 127.0.0.1 ] || name=localhost
+  [ -d "$FAKE_HOSTS/$name" ] || { echo "ssh: Could not resolve hostname $name" >&2; exit 255; }
+  if [ -e "$FAKE_HOSTS/$name/unknown-key" ]; then
+    echo "No ED25519 host key is known for $name and you have requested strict checking." >&2
+    echo "Host key verification failed." >&2
+    exit 255
+  fi
+  [ ! -e "$FAKE_HOSTS/$name/refuses-horda" ] || { echo "horda@$name: Permission denied (publickey)." >&2; exit 255; }
+  export SSH_ORIGINAL_COMMAND="$3"
+  # A test stops the SFTP server, as a network that takes its time, and Horda then ends its ssh.
+  [[ "$3" != *"/sftp-server "* ]] || exec python3 "$fake/pump.py" "$FAKE_GATEWAYS/$name/horda-gateway"
+  # Not exec'd for a terminal: a hangup ends ssh, never the Gateway itself, which sees its terminal
+  # close, as the host's sshd does it. Here this shell's end closes it, as the terminal is its own.
+  [ -z "$terminal" ] || { "$FAKE_GATEWAYS/$name/horda-gateway"; exit $?; }
+  exec "$FAKE_GATEWAYS/$name/horda-gateway"
+fi
+# Found by its address, as by the real ssh.
+for vm in "$FAKE_HOSTS/$FAKE_HOST"/*/; do
+  if [ "$(cat "$vm/address")" = "$address" ] && [ -d "$vm/home" ]; then
+    [ ! -e "$vm/refuses-login" ] || { echo "$name: Permission denied (publickey)." >&2; exit 255; }
+    export HOME="${vm%/}/home"
+    cd "$HOME" || exit 255
+    unset TMUX
+    TMUX_TMPDIR="$(cat "$vm/tmux-dir")"
+    export TMUX_TMPDIR
+    # Without its folder, tmux would go to /tmp: the user's own server. See tests.support.hosts.own_tmux.
+    # And herdr-core, in the same folder, whose own runtime folder also keeps it from systemd.
+    unset HC_SOCKET HC_SESSION XDG_STATE_HOME XDG_CONFIG_HOME
+    export XDG_RUNTIME_DIR="$TMUX_TMPDIR"
+    [ -d "$TMUX_TMPDIR" ] || { echo "no $TMUX_TMPDIR: its tmux would be the user's own" >&2; exit 255; }
+    [ -z "$alone" ] || exit 0
+    [ -z "$pass" ] || exec python3 "$fake/pass_on.py" "$pass"
+    [ ! -e "$vm/slow" ] || sleep 1
+    if [ -e "$vm/connection-lost" ]; then
+      bash -c "$3" | head -c 10
+      echo "Connection to $address closed by remote host." >&2
+      exit 255
+    fi
+    if [ -n "$terminal" ]; then
+      echo $$ >> "$vm/terminals"
+      # Not exec'd, so as to end as a lost connection; and like ssh, it passes a hangup on.
+      bash -c "$3" <&0 &
+      trap 'kill -HUP $! 2>/dev/null' HUP
+      wait $!
+      status=$?
+      if [ -e "$vm/cut" ]; then
+        rm "$vm/cut"
+        echo "Connection to $address closed by remote host." >&2
+        exit 255
+      fi
+      exit $status
+    fi
+    if [[ "$3" == *"/sftp-server "* ]]; then
+      if [ -e "$vm/sftp-fails" ]; then
+        head -c 9 > /dev/null
+        echo tried >> "$vm/sftp-fails"
+        printf '\0\0\0\5\2\0\0\0\3'
+        exit 1
+      fi
+      echo $$ > "$vm/sftp"
+      [ ! -x /usr/libexec/openssh/sftp-server ] || exec /usr/libexec/openssh/sftp-server
+      exec /usr/lib/openssh/sftp-server
+    fi
+    [ ! -e "$vm/greeting" ] || cat "$vm/greeting"
+    exec bash -c "$3"
+  fi
+done
+# A line for each time, so that a test can count the tries.
+echo "$address" >> "$FAKE_HOSTS/refused"
+echo "ssh: connect to host $address port 22: Connection refused" >&2
+exit 255

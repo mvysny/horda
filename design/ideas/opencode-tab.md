@@ -7,7 +7,7 @@ It was built and taken back: commit `ba78d21` has it, `git show ba78d21`. That c
 O), one rank for the agents' tabs together before the terminals (gone since: a new tab comes right
 after the one it was opened from, `D_tab_groups`), OpenCode's icon for a terminal
 whose program says `app=opencode`, and parametrized the agents' tests over a stand-in that answers
-to either name. Its `tests/test_action_menu.py` lacked the menu's new line, which `73d9705` added.
+to either name. Its `tests/python/test_action_menu.py` lacked the menu's new line, which `73d9705` added.
 
 ## Open
 

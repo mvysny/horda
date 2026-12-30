@@ -61,7 +61,7 @@ what Gradle calls `-SNAPSHOT`. Here, `0.1` is released and `0.2` is next.
 
    ```
    flatpak install --user build/horda.flatpak
-   python3 -m pytest smoke
+   python3 -m pytest tests/smoke
    flatpak run io.github.mvysny.Horda
    ```
 

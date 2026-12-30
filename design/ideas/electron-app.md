@@ -158,7 +158,7 @@ Electron's security checklist, as it applies to Horda:
   supported give each about 24 weeks. Could a user's `npm update electron` take a major's newest
   release without waiting for Horda?
 - `Q_tests`: Playwright drives Electron through Chromium's DevTools protocol, so its keys are
-  Chromium's own events, not the real keys that AGENTS.md asks for. `tests/desktop.py` sends real
+  Chromium's own events, not the real keys that AGENTS.md asks for. `tests/support/desktop.py` sends real
   keys through mutter's RemoteDesktop to any window: keep the tests in Python, against the
   Electron window?
 - `Q_pty`: node-pty's compile on Linux, and whether one build serves every Electron version.

@@ -53,8 +53,10 @@ Every fact lives in exactly one of these; the others link to it.
 - `horda/ui/` — the window, its tabs in their groups, Alt+T's menu and the preferences, in PySide6; each code tab and Orca's a `QWebEngineView`, in what both share (`horda/ui/server_page.py`), each terminal a `QTermView` that qtermwidget draws, reached through ctypes (`horda/ui/qtermwidget.py`), its block characters from a font that Horda makes (`horda/ui/block_font.py`); over it, the popup that spells out the address of a link that a program set (`horda/ui/link_popup.py`); the dialogs that open, make and delete a worktree (`horda/ui/worktree_dialogs.py`), the one that adds a host (`horda/ui/add_host.py`), and About (`horda/ui/about.py`); and Files, two panes (`horda/ui/files_pane.py`) in a tab (`horda/ui/files_tab.py`), with what it asks over them (`horda/ui/cover.py`).
 - `tests/gateway/` — the Gateway, a script that is all that Horda reaches on a host: a repository of its own, mvysny/horda-gateway, as a git submodule at the commit that Horda's tests run against. What Horda may ask and what it hears is in `tests/gateway/design/protocol.md`. Never change it from here: a change is made and read there, then the submodule moves on.
 - `flatpak/` — Horda as a Flatpak, which is how it is installed (`design/ideas/flatpak.md`): the manifest, every source but Horda's own by its hash, `version.sh`, which says which Horda the checkout is, and `newer.py`, which says what is newer than in the last release. `build.sh` in the root builds it.
-- `tests/` — pytest; `check` is the gate; `desktop.py` is the headless compositor, `hosts.py` and `bin/` turn folders into hosts and VMs, each VM with a tmux and a herdr-core of its own and each host with a dummy Gateway, or the real one for a few tests, `sshd.py` puts the real ssh in between, `gateways.py` the real Gateway, `code_server.py` is what listens in a VM, with the sockets that take a file to open, `orca.py` is a VM's Orca, `notifications.py` is GNOME Shell's notification server. For trying Horda by hand, `testbed` runs the app without a screen.
-- `smoke/` — pytest too, but of the installed Flatpak, from outside its window; not part of `check`.
+- `tests/` — `check` is the gate, and `testbed` runs the app without a screen, for trying Horda by hand.
+- `tests/python/` — Horda's tests, pytest.
+- `tests/support/` — what the tests, `testbed` and `tests/smoke` stand on: `desktop.py` is the headless compositor, `hosts.py` and `bin/` turn folders into hosts and VMs, each VM with a tmux and a herdr-core of its own and each host with a dummy Gateway, or the real one for a few tests, `sshd.py` puts the real ssh in between, `gateways.py` the real Gateway, `code_server.py` is what listens in a VM, with the sockets that take a file to open, `orca.py` is a VM's Orca, `notifications.py` is GNOME Shell's notification server.
+- `tests/smoke/` — pytest too, but of the installed Flatpak, from outside its window; not part of `check`.
 
 ## Conventions
 
@@ -75,9 +77,9 @@ Every fact lives in exactly one of these; the others link to it.
 
 - `git submodule update --init` — once in each new checkout and worktree: the tests need `tests/gateway/`.
 - `tests/check` — the gate: pytest, mypy, ruff, the doc tripwires; natively on Fedora 45+ or Ubuntu 26.04, which has no ruff; CI runs it on Fedora, and on Ubuntu the two of the next line (`.github/workflows/ci.yml`, `design/testing.md`).
-- `python3 -m pytest smoke`, `tests/in-flatpak` — the installed Flatpak from outside, and the tests on its libraries, which are older than Fedora's (`design/testing.md`, "The Flatpak").
-- `tests/in-container fedora` or `ubuntu` — the gate in a container, Fedora's with CI's packages, in parts side by side; `--cpus 0.7 --times 5 fedora tests/test_window.py -k typing` for a flake.
-- `python3 -m pytest tests/test_window.py -k typing` — only the tests whose name matches.
+- `python3 -m pytest tests/smoke`, `tests/in-flatpak` — the installed Flatpak from outside, and the tests on its libraries, which are older than Fedora's (`design/testing.md`, "The Flatpak").
+- `tests/in-container fedora` or `ubuntu` — the gate in a container, Fedora's with CI's packages, in parts side by side; `--cpus 0.7 --times 5 fedora tests/python/test_window.py -k typing` for a flake.
+- `python3 -m pytest tests/python/test_window.py -k typing` — only the tests whose name matches.
 - `tests/testbed type=shop wait="web on tower" shot=/tmp/found.png` — the app on this computer's own folders and code-server, over the real ssh, with pictures of it; `--help` has the steps.
 - Real VMs, Fedora or Ubuntu, come from `vm.sh` of the `libvirt-vms` skill, which is not in this repository: one for each session and task. The skill's `host.sh create NAME` makes one that is a host with two VMs of its own inside (`design/testing.md`).
 - `ruff format . bin/horda tests/testbed` — format the code.

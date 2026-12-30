@@ -140,7 +140,7 @@ The event loop, once the worst, is no blocker any more: Horda runs on Qt's alone
    and ⌃↑ for Mission Control. See `Q_keys`.
 5. **Few automated tests on a Mac.** The owner tries it there by hand, but the dev machine is Linux,
    macOS runs legally only on Apple's hardware, and the tests stand on mutter's RemoteDesktop over
-   D-Bus, with Linux key codes (`tests/desktop.py`). CI's macOS job runs `tests_mac/` on
+   D-Bus, with Linux key codes (`tests/support/desktop.py`). CI's macOS job runs `tests_mac/` on
    Homebrew's packages: `horda.mac`'s guesses, the pty, and the window opening, with no VM and no
    keys. See `Q_mac_tests`.
 

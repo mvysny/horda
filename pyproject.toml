@@ -10,7 +10,8 @@ version = "0.3.dev0"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# Not tests/smoke, which needs the installed Flatpak, nor tests/gateway, a repository of its own.
+testpaths = ["tests/python"]
 pythonpath = ["."]
 # PyGObject's own, about asyncio, which the one test that reads with GIO does not use.
 filterwarnings = ["ignore::DeprecationWarning:gi.*"]

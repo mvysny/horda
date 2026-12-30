@@ -27,12 +27,12 @@ by its heading.
   scripts run what the test's PATH may lack. Fedora Workstation's PackageKit-command-not-found
   answers each such command with a handler that calls `gettext`; with no `gettext` on the PATH,
   the handler calls itself, a subshell each time, until the memory runs out. On 2026-12-17 a PATH
-  of four tools in `tests/test_shell.py` did so: the OOM killer ended the user's whole login,
+  of four tools in `tests/python/test_shell.py` did so: the OOM killer ended the user's whole login,
   ssh sessions too. CI's containers have no PackageKit. A test that gives a login shell a PATH of
   its own puts `gettext` on it.
 - **Runs at the same time don't disturb each other,** such as the gate, another agent's tests and
   `tests/testbed`: each has its own compositor, buses and tmux, and its stand-in VMs their own ports
-  (`tests.hosts.Hosts.vm`). Until 2026-12-18 every run's first VM had the same port, 25133, and one
+  (`tests.support.hosts.Hosts.vm`). Until 2026-12-18 every run's first VM had the same port, 25133, and one
   of two runs failed at a page that never came, its tab saying that the port is taken.
 - **No long `--basetemp`:** the stand-in VMs are folders in it, and where a test waits for what `pwd`
   says, a long path wraps in the terminal: three tests then fail every time.
@@ -47,13 +47,13 @@ sessions of their other work: no test may touch it.
 - **A test's tmux has a folder of its own, `TMUX_TMPDIR`, that exists:** tmux takes a
   `TMUX_TMPDIR` that isn't there for none, and goes to `/tmp`, where the user's own server is. On
   2026-12-17 the stand-in VMs' folders were never made: their sessions went to the user's server,
-  and the `kill-server` after each test ended it, with all its sessions. `tests.hosts.own_tmux`
-  makes the environment, and `tests/bin/ssh` refuses a missing folder too.
+  and the `kill-server` after each test ended it, with all its sessions. `tests.support.hosts.own_tmux`
+  makes the environment, and `tests/support/bin/ssh` refuses a missing folder too.
 - **The run gets a folder of its own as well,** and `TMUX` goes from its environment
-  (`tests/conftest.py`): a tmux that a test starts without a folder lands there.
-- **A real ssh session gets its folder from sshd's `SetEnv`** (`tests/sshd.py`): sshd builds a
+  (`tests/python/conftest.py`): a tmux that a test starts without a folder lands there.
+- **A real ssh session gets its folder from sshd's `SetEnv`** (`tests/support/sshd.py`): sshd builds a
   session's environment anew, so nothing of the test's reaches it otherwise.
-- **A VM's folder stays until the run ends** (`tests.hosts.Hosts.stop`): what a closed terminal
+- **A VM's folder stays until the run ends** (`tests.support.hosts.Hosts.stop`): what a closed terminal
   still asks of its VM may come after the test, and its tmux, the folder gone, started a server in
   `/tmp`, in CI's Ubuntu job on 2026-12-23. The guard then failed the next test.
 - **After every test, `users_tmux_untouched` compares the user's tmux socket with what it was:** a
@@ -65,7 +65,7 @@ sessions of their other work: no test may touch it.
 
 ## herdr-core
 
-`tests/test_herdr.py` and `tests/test_herdr_terminals.py` run the real one, which no distribution
+`tests/python/test_herdr.py` and `tests/python/test_herdr_terminals.py` run the real one, which no distribution
 packages. Where there is none on the PATH, they are skipped, and the rest of the gate is as before.
 
 - **CI's `check` downloads 0.1.23 by its hash** (`.github/workflows/ci.yml`), the version that
@@ -78,30 +78,30 @@ packages. Where there is none on the PATH, they are skipped, and the rest of the
   profile of the cloud image says `Failed to list units` into the terminal.
 - **Where it is installed for daily use, the tests run on it too,** as in a VM that one develops in, and
   leave its terminals alone. Its folder, `~/.local/bin`, has the developer's own `claude` as well, so
-  `tests/test_herdr.py` links herdr-core alone into the PATH of its VM: else that `claude` runs in
+  `tests/python/test_herdr.py` links herdr-core alone into the PATH of its VM: else that `claude` runs in
   place of the test's.
 - **Each stand-in VM has a core of its own,** by its `XDG_RUNTIME_DIR`, the folder that its tmux has too:
   one other than the user's own also keeps herdr-core from systemd, which CI's container has none of
-  (`R_herdr_core`). `tests/bin/ssh` sets it, and unsets whatever else would lead to the user's core.
-- **What the terminal does with a history needs no herdr-core:** `tests/test_qterm_view.py`.
+  (`R_herdr_core`). `tests/support/bin/ssh` sets it, and unsets whatever else would lead to the user's core.
+- **What the terminal does with a history needs no herdr-core:** `tests/python/test_qterm_view.py`.
 - **Today's tests on the other keeper:** with `terminals_in`'s default in `horda/state.py` changed in a
   copy, the tests of the terminals, worktrees, paths and Files run on herdr-core. On 2026-12-26, all that
   failed asked tmux itself, or looked for the arrow that the pointer is while tmux takes the mouse.
 
 ## The Gateway in the tests
 
-The hosts of most tests have a dummy Gateway, `tests/bin/gateway`: a shell script that knows only the
+The hosts of most tests have a dummy Gateway, `tests/support/bin/gateway`: a shell script that knows only the
 host's folder, with no libvirt, no config and no look at the network. The owner's call, 2026-12-23:
 the Gateway has a repository and a gate of its own, so Horda's tests may assume that it works.
 
 - **What it gives is the processor's time:** 15 ms for a command in a VM, against 142 for the real
   one on the stand-in for virsh. The tests that fail now and then do so on a busy computer.
-- **`tests/test_dummy_gateway.py` holds the dummy to the real one's words:** each request and each
+- **`tests/python/test_dummy_gateway.py` holds the dummy to the real one's words:** each request and each
   refusal goes to both. What a test needs of the Gateway and the dummy lacks goes in there as well,
   or the dummy may say what no host does.
-- **The real one runs** in `tests/test_gateway_host.py`, for its config, its look at the network and
-  what Horda makes of both; in `tests/test_add_host.py`; and behind the real ssh, in
-  `tests/test_real_ssh.py` and the testbed: `Hosts.use_the_real_gateway`.
+- **The real one runs** in `tests/python/test_gateway_host.py`, for its config, its look at the network and
+  what Horda makes of both; in `tests/python/test_add_host.py`; and behind the real ssh, in
+  `tests/python/test_real_ssh.py` and the testbed: `Hosts.use_the_real_gateway`.
 
 ## In a container of CI's Fedora
 
@@ -148,7 +148,7 @@ each release (`RELEASING.md`). A container has the runner's kernel, whatever is 
 --unpacked`), and that file is tested only at a release. The SDK, 5.8 GB on the disk, takes under a minute
 and a half from Flathub, so GitHub's cache keeps only what was compiled, 400 MB, which saves some two.
 
-**`python3 -m pytest smoke`: the package,** started as a user does, in its own sandbox. The tests can't
+**`python3 -m pytest tests/smoke`: the package,** started as a user does, in its own sandbox. The tests can't
 look into its window, so they press keys and look at what arrives: code-server is asked for its page, the
 VM's shell writes a file, Files copies it to `~/Downloads`, and `/proc` says what the page's process is
 kept from. Each break tried on 2026-12-25 failed it with a message that names it: no `~/Downloads`, no
@@ -156,12 +156,12 @@ network, no `QTWEBENGINEPROCESS_PATH`, a page without its sandbox.
 
 - **Its ssh is the Flatpak's own, which nothing can stand in for,** and it logs in as `horda`. The
   host's sshd runs as whoever runs the tests and can log in nobody else, so it sees an `/etc/passwd`
-  in which `horda` is that user too, by bwrap, with no root (`tests/sshd.py`).
+  in which `horda` is that user too, by bwrap, with no root (`tests/support/sshd.py`).
 - **Flatpak's portal, which makes the page's sandbox, is started by hand:** the tests' D-Bus can start
   nothing.
 - **What it can't show:** the GPU, notifications, links through the desktop's portal, a wake.
 
-**`tests/in-flatpak`: the tests of `tests/` on the Flatpak's libraries,** with the checkout's Horda, so a
+**`tests/in-flatpak`: the tests of `tests/python` on the Flatpak's libraries,** with the checkout's Horda, so a
 change needs no new build. The tests are the same; the script gives them a `/usr` like the runtime's, with
 this computer's mutter, tmux, sshd and so on added. What differs there:
 
@@ -185,7 +185,7 @@ test imports kept: it must fail, and for the reason it is about. The test of the
 
 A key typed into a page may be lost although the page has loaded, has the focus and has drawn a
 frame: Chromium drops what comes before the first contentful paint (2026-12-23). So the stand-in's
-page (`tests/code_server.py`) has a text, and gets its title only with that paint: a test that waits
+page (`tests/support/code_server.py`) has a text, and gets its title only with that paint: a test that waits
 for the title may type. Two frames of `requestAnimationFrame` weren't enough, and an empty page never
 has such a paint.
 
@@ -199,7 +199,7 @@ A window just opened has the keyboard only up to 120 ms after Qt's `isActiveWind
 A menu that a key closes before Qt's focus is in it may leave the window without the keyboard for
 good, a bug of Qt's (`U_qt_popup_focus`), probably most of what the list below saw until 2026-12-26.
 So Alt+T's menu keeps a key until it has the focus (`horda/ui/action_menu.py`), and `pick` in
-`tests/window.py` waits for that in any other menu. To bring such a flake back, run a file of tests
+`tests/support/window.py` waits for that in any other menu. To bring such a flake back, run a file of tests
 in more containers side by side than the computer has cores for: two, each with 0.9 of a CPU, didn't
 in 120 tries. With `-e WAYLAND_DEBUG=client` for podman, a test that fails has the log.
 
@@ -216,7 +216,7 @@ PySide crashed now and then in `QTimer.singleShot`, so `wait_until` has a timer 
 Flatpak's `/var/tmp` is another: `kernel.core_pattern=$PWD/core.%p`, `ulimit -c unlimited`, and gdb with a
 sysroot of the runtime's files as `usr` and the app's as `app`.
 
-A test that fails says what its window showed then, under "The window": see `tests/conftest.py`.
+A test that fails says what its window showed then, under "The window": see `tests/python/conftest.py`.
 
 tmux with `allow-passthrough on` drops what it is to pass on while it has yet to redraw the
 terminal, as after each `set`, and with `all` it doesn't (tmux 3.8, `tty_client_ready` in `tty.c`): 26
@@ -261,19 +261,19 @@ test waited, in a copy of the checkout, before changing anything.
 - **No icon theme.** Qt there takes `hicolor`, which has none of Adwaita's icons, so
   `QIcon.fromTheme` finds nothing and Horda's icons fall back: the bell to 🔔, a terminal's and
   Projects' to none. On GNOME, Qt takes Adwaita. A test about an icon sets Adwaita itself, as the
-  `adwaita` fixture in `tests/test_window.py` does, and clears the icons that `@cache` keeps,
+  `adwaita` fixture in `tests/python/test_window.py` does, and clears the icons that `@cache` keeps,
   before and after, or they leak into the next test.
-- **No font of GNOME's for the window,** also on a GNOME desktop, as `tests/desktop.py` takes
+- **No font of GNOME's for the window,** also on a GNOME desktop, as `tests/support/desktop.py` takes
   away what tells Qt of it, `XDG_CURRENT_DESKTOP` and `DESKTOP_SESSION` above all. Qt there draws it in `Sans Serif` 9, which fontconfig
   makes whatever sans font is there: Noto Sans on Ubuntu's desktop, DejaVu Sans in CI's Ubuntu.
   `Fix the <b>cart</b>` took 109 pixels in Noto Sans and 127 in DejaVu Sans, which a terminal's
   tab, 120 wide (`CHANGING_WIDTH`), cut short: a text that a test reads whole off the window is
   short.
-- **Root, in CI and in the container,** which Chromium's sandbox refuses: `tests/desktop.py`
+- **Root, in CI and in the container,** which Chromium's sandbox refuses: `tests/support/desktop.py`
   turns it off.
 - **Chromium's whole sandbox, wherever the tests run but natively on Fedora:** as root it is off,
   and natively on Ubuntu AppArmor refuses the tests' `python3` the namespaces
-  (`R_qt_webengine_sandbox`). Every code tab would say so in a toast, so `tests/conftest.py` sets
+  (`R_qt_webengine_sandbox`). Every code tab would say so in a toast, so `tests/python/conftest.py` sets
   `HORDA_DANGEROUSLY_SKIP_SANDBOX_CHECK=1`, and only the tests of the check take it away.
   `tests/testbed` sets it too, unless it is set to 0 already.
 - **The pointer, after it rested on a code page:** in the headless mutter, Qt then stops following
@@ -282,7 +282,7 @@ test waited, in a copy of the checkout, before changing anything.
 
 ## Pictures and mockups
 
-- **The real window:** a throwaway test that calls `tests.window.save_png`, in the container's
+- **The real window:** a throwaway test that calls `tests.support.window.save_png`, in the container's
   copy. Not `tests/testbed`: it opens the code-server of this computer, and what it types lands in
   real files.
 - **A proposal:** drawn offscreen from Horda's own widgets and style sheets rather than in HTML,

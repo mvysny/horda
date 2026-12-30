@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the tests of this checkout on the libraries of the Flatpak, as installed for this user: its
 # Python, Qt, page engine, qtermwidget and Python packages. Horda's own code is the checkout's, so
-# after a change to it nothing has to be built again. `smoke` tests the package itself. See "On the
+# after a change to it nothing has to be built again. `tests/smoke` tests the package itself. See "On the
 # Flatpak's libraries" in design/testing.md.
 #
 # Usage: tests/in-flatpak [PYTEST-ARGS...]
@@ -82,7 +82,7 @@ pytest() {
         --env=LD_LIBRARY_PATH=/app/lib:/usr/lib/x86_64-linux-gnu/GL/default/lib \
         --env=PYTHONPATH="$work/python" --env=PYTHONDONTWRITEBYTECODE=1 \
         --env=QTWEBENGINE_DISABLE_SANDBOX=1 --command=env "$id" -u FLATPAK_ID \
-        python3 -m pytest -q -p no:cacheprovider --ignore=tests/test_desktop_entry.py "$@"
+        python3 -m pytest -q -p no:cacheprovider --ignore=tests/python/test_desktop_entry.py "$@"
 }
 
 if [ $# -gt 0 ]; then

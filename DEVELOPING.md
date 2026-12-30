@@ -114,12 +114,12 @@ It packs the checkout as it is, uncommitted changes too, and takes the newest Ch
 has. To test what you installed, with the packages of the tests from above:
 
 ```
-python3 -m pytest smoke
+python3 -m pytest tests/smoke
 tests/in-flatpak
 ```
 
 The first starts the Flatpak and presses keys in it, in a home folder of its own, so your own Horda is
-left alone. The second runs the tests of `tests/` on the Flatpak's Python and Qt, which are older than
+left alone. The second runs the tests of `tests/python` on the Flatpak's Python and Qt, which are older than
 Fedora's. CI does both. [RELEASING.md](RELEASING.md) has the steps of a release.
 
 ## The manual

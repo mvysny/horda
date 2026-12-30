@@ -66,5 +66,5 @@ from nothing in this form.
   sandbox for pages work from a JVM? 6.11.3 of QtJambi is out.
 - `Q_not_tried`: drawing with the GPU, Chromium's sandbox, qtermwidget's hot spots, and days of real
   use, where the garbage collector and Qt's own deleting would have to agree.
-- `Q_tests`: `tests/desktop.py` presses real keys in any window, as it did here, but most tests look
+- `Q_tests`: `tests/support/desktop.py` presses real keys in any window, as it did here, but most tests look
   into Horda's Python objects.

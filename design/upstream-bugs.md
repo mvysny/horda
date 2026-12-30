@@ -24,7 +24,7 @@ An entry goes once Horda's Flatpak has the fix and the workaround is gone; what 
 - **Horda meanwhile:** Alt+T's menu holds a key back until it has the keyboard (`horda/ui/action_menu.py`). Any other menu or dialog can still do it.
 - **Report:** no need: qtbase's `dev` has ec53b5fd7e, "wayland: Report window activation immediately", of 2026-11-12, and Horda moves on to a new Qt anyway. That it cures this is read out of the source, not tried.
 - **State:** waiting for a release with it, 2026-12-26: the branches 6.11 and 6.12 don't have it, so probably 6.13, and then a KDE runtime of that Qt.
-- **Once fixed:** take out what `ActionMenu` does with `_early`, and its two tests in `tests/test_action_menu.py`, and run the menu's tests under load, on the Flatpak's libraries, as "Flakes" in `testing.md` has it. If the window still loses the keyboard, it has to be reported after all.
+- **Once fixed:** take out what `ActionMenu` does with `_early`, and its two tests in `tests/python/test_action_menu.py`, and run the menu's tests under load, on the Flatpak's libraries, as "Flakes" in `testing.md` has it. If the window still loses the keyboard, it has to be reported after all.
 
 ## U_pyside_leftover_wrapper — PySide takes a new C++ object for one that is gone
 
