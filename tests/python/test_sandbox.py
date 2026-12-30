@@ -49,19 +49,16 @@ def test_in_a_flatpak_a_process_beside_horda_lacks_what_flatpak_gives_a_page(
     """Its filters are Horda's own, however many, so it has none of its own."""
     monkeypatch.setattr(flatpak, "ID", "io.github.mvysny.Horda")
     missing = sandbox.problem(beside)
-    assert missing is not None and not missing.known
+    assert missing is not None
     assert missing.lacks == (
         "shares Horda's file, PID and network namespaces and has no seccomp filters of its own"
     )
 
 
-def test_in_a_flatpak_only_the_network_is_a_known_gap():
-    network = sandbox.judged(["network"], True, inside=True)
-    assert network is not None and network.known
-    assert "README" not in network.means
-    for shared, filtered in ((["file", "network"], True), (["network"], False), (["PID"], True)):
-        more = sandbox.judged(shared, filtered, inside=True)
-        assert more is not None and not more.known
+def test_in_a_flatpak_a_page_that_shares_only_the_network_lacks_it():
+    """As up to Horda 0.2, whose engine gave no page a network of its own."""
+    missing = sandbox.judged(["network"], True, inside=True)
+    assert missing is not None
+    assert missing.lacks == "shares Horda's network namespace"
+    assert missing.means.endswith("it could reach whatever this Flatpak may.")
     assert sandbox.judged([], True, inside=True) is None
-    outside = sandbox.judged(["network"], True, inside=False)
-    assert outside is not None and not outside.known

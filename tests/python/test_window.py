@@ -916,27 +916,6 @@ def test_says_at_each_tab_whose_page_runs_without_the_sandbox(
     wait_until(lambda: toasts(window) == said)
 
 
-def test_says_once_a_run_what_every_page_in_a_flatpak_lacks(hosts, open_window):
-    hosts.vm("tower", "web")
-    window = open_window()
-    web = VM(at("tower"), "web", "1111", State.RUNNING)
-    known = sandbox.judged(["network"], True, inside=True)
-    assert known is not None and known.known
-    window._unsandboxed(web, known)
-    wait_until(lambda: len(toasts(window)) == 1)
-    assert "shares Horda's network namespace. So it is with every page" in toasts(window)[0]
-    toast = next(w for w in widgets(window) if isinstance(w, Toast))
-    toast.findChild(QToolButton).click()
-    wait_until(lambda: toasts(window) == [])
-    window._unsandboxed(web, known)
-    assert toasts(window) == []
-    # Anything more is said all the same.
-    worse = sandbox.judged(["file", "network"], True, inside=True)
-    assert worse is not None
-    window._unsandboxed(web, worse)
-    wait_until(lambda: len(toasts(window)) == 1)
-
-
 def test_says_once_for_each_vm_what_to_change_in_its_code_servers_settings(
     hosts, open_window, desktop, code_server
 ):

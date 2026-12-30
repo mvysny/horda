@@ -178,7 +178,6 @@ class Window(QWidget):
         """The toast that says Horda hit a bug, while it shows."""
         self._unsandboxed_toast: Toast | None = None
         """The toast that says a page runs without Chromium's whole sandbox, while it shows."""
-        self._said_known_gap = False
         self._tabs = TabView(self._arrange)
         self._title_bar = TitleBar(self._tabs, self._show_menu, self._describe, self._go_to)
         self._toasts = Toasts()
@@ -508,11 +507,7 @@ class Window(QWidget):
     def _unsandboxed(self, vm: VM, missing: Problem) -> None:
         """Says that the page of a tab that opened runs without Chromium's whole sandbox, as
         its process lacks what horda.sandbox says: for every such tab, but in one toast at a
-        time, as a few may open at once; and once a run if it is known of every page here."""
-        if missing.known:
-            if self._said_known_gap:
-                return
-            self._said_known_gap = True
+        time, as a few may open at once."""
         shows = self._unsandboxed_toast
         # Closed, it is hidden at once and deleted only later.
         if shows is not None and shiboken6.isValid(shows) and not shows.isHidden():

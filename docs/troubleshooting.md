@@ -5,11 +5,11 @@ nav_order: 11
 
 # Troubleshooting
 
-## A toast at each start
+## Up to Horda 0.2, a toast at each start
 
-The toast says that a page shares Horda's network namespace. So it is in every
-Flatpak, until Flathub's Chromium changes. The page sees none of your files, and Chromium's own
-filters keep it off the network; what is missing is the barrier behind them.
+The toast says that a page shares Horda's network namespace. So it is with every page up to Horda 0.2;
+0.3 is built on a Chromium that gives each page a network of its own. The page sees none of your files,
+and Chromium's own filters keep it off the network; what is missing is the barrier behind them.
 
 ## On Ubuntu, a host can't be added by its name
 

@@ -16,6 +16,7 @@ Changed:
 
 Fixed:
 
+- A page of code-server or Orca has a network of its own with nothing in it, one more barrier between a VM and the client machine's network. So the toast about the network namespace, at the first such tab of each start, is gone. See https://github.com/mvysny/horda/issues/32.
 - Horda could crash, very seldom, right after a key was picked in Alt+T's menu.
 - The line under a web address in a terminal is below its letters; at some sizes and scales it went through them.
 

@@ -4,8 +4,8 @@ the system refuses Horda the namespaces, as AppArmor does to a checkout on Ubunt
 the filters, see R_qt_webengine_sandbox.
 
 In a Flatpak it is Flatpak's sandbox that holds the page, as Flathub's Chromium asks for it: with
-files, PIDs and filters of its own, but Horda's network, and the user namespace of the app, in
-which the page's process has no rights. See R_flatpak_page_sandbox."""
+files, PIDs, a network and filters of its own, but the user namespace of the app, in which the
+page's process has no rights. See R_flatpak_page_sandbox."""
 
 import os
 from dataclasses import dataclass
@@ -31,9 +31,6 @@ class Problem:
     """In words that follow "its process"."""
     means: str
     """What a VM could do with it, and what the user can do about it, in whole sentences."""
-    known: bool = False
-    """Whether every page lacks it here and the user can't change that, so that once a run is
-    enough to say so."""
 
 
 def problem(pid: int) -> Problem | None:
@@ -74,12 +71,6 @@ def judged(shared: list[str], filtered: bool, inside: bool, why: str = "") -> Pr
             " Flatpak it would reach only ~/Downloads: https://horda-ai.de/install/"
         )
         return Problem(said, means)
-    if said == "shares Horda's network namespace":
-        means = (
-            "So it is with every page in a Flatpak, until Flathub's Chromium changes. The page sees"
-            " none of your files, and Chromium's filters keep it off the network."
-        )
-        return Problem(said, means, known=True)
     means = "Should the VM break out of the page, it could reach whatever this Flatpak may."
     return Problem(said, means)
 

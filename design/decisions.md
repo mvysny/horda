@@ -322,9 +322,10 @@ and in a Flatpak only what the manifest shares. It still has Horda's connections
 VMs are no safer for it. Besides, one package serves every distribution, with a page engine whose
 fixes come on Ubuntu too (`D_flatpak_engine`), and Ubuntu needs no AppArmor profile, as Flatpak makes
 the namespaces and not Horda. The owner's call, 2026-12-22; 0.1 came out so on 2026-12-26. The checkout
-is for developing Horda. What a page's process has there is in `R_flatpak_page_sandbox`: one barrier
-fewer than from a checkout on Fedora, which is Flathub's to add. Why not a shim of ours for it, or a
-Chromium that we build: too much to keep up.
+is for developing Horda. What a page's process has there is in `R_flatpak_page_sandbox`: what it
+has from a checkout on Fedora, but Horda's user namespace, in which it has no rights. That is Flathub's
+patch to Chromium, and what it lacks is Flathub's to add, as the network namespace was until
+2026-12-30. Why not a shim of ours for it, or a Chromium that we build: too much to keep up.
 
 What it may reach is what Horda uses, and why not more or less of it:
 
