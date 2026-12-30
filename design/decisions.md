@@ -146,8 +146,8 @@ Why not Electron, in TypeScript: it is the rewrite to look at first, but Python 
 nothing Horda lacks today is worth a rewrite of 18,000 lines and most of the 16,000 of tests and
 scripts. It would give a newer Chromium with fixes far more often, a thicker wall around the page,
 as the network service and the GPU's work leave the process that holds the connections, and
-xterm.js, VS Code's own terminal, in a sandboxed process too (`R_electron`). Against that, no
-distribution's package brings it, so Horda would take it from npm, which `D_reviewable` rules out
+xterm.js, VS Code's own terminal, in a sandboxed process too (`R_electron`). Against that,
+Fedora has no package of it, so Horda would take it from npm, which `D_reviewable` rules out
 today, and a bad package there runs past every sandbox; Horda would ship each of Chromium's fixes
 itself, as its Flatpak does already, but every few days; and its main process is Node with full
 rights, so one wrong setting hands a VM the client machine. Half of what spoke for it was a Mac,
