@@ -10,7 +10,7 @@ from functools import cache, partial
 from pathlib import Path
 from queue import SimpleQueue
 
-from PySide6.QtCore import QStandardPaths, Qt, QTimer
+from PySide6.QtCore import QStandardPaths, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QIcon, QKeyEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
@@ -72,7 +72,10 @@ class FilesTab(QWidget):
 
     It goes there by `way`, and connects again by itself. Whatever waits for a disk or the VM does
     so on a thread of the tab's own, one thing after the other. While a copy is under way the panes
-    wait behind a Cover, the other tabs go on, and closing the tab asks first, see `end`."""
+    wait behind a Cover, the other tabs go on, and closing the tab asks first, see `end`. `asks`
+    says that it waits for the user's answer, and what it asks about, as a bell does, see D_bell."""
+
+    asks = Signal(str)
 
     def __init__(
         self, vm: VM, folder: str, way: Way, state_path: Path, follow: str | None = None
@@ -593,8 +596,9 @@ class FilesTab(QWidget):
             answers.put(Answer(choice, for_all))
 
         # Skip first, which Enter does: pressed once more than needed, it loses nothing.
+        title = f"{name} is there already"
         card = Question(
-            f"{name} is there already",
+            title,
             "Replace it?",
             [
                 ("Skip", lambda: answer(Choice.SKIP)),
@@ -605,6 +609,7 @@ class FilesTab(QWidget):
             red="Replace",
         )
         self._put(card)
+        self.asks.emit(title)
 
     def _stop(self) -> None:
         job = self._job

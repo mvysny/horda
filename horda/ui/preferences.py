@@ -81,11 +81,11 @@ KEEPER_DETAIL = (
 
 KEEPER_TAKEN = "Close every terminal tab first, those of lazygit and Claude Code too."
 
-NOTICES = "Show a notification when a terminal rings its bell"
+NOTICES = "Show a notification when a tab shows a bell"
 
 NOTICES_DETAIL = (
-    "While another app has the focus, as when Claude Code waits for you. It goes once Horda has the"
-    " focus again; a click on it shows the tab."
+    "While another app has the focus, as when Claude Code, or a copy in Files, waits for you. It"
+    " goes once Horda has the focus again; a click on it shows the tab."
 )
 
 CRITICAL = "Show it over full-screen apps"

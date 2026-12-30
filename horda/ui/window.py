@@ -680,7 +680,8 @@ class Window(QWidget):
     def _open_files(self) -> None:
         """Alt+T's F alone: the client machine's files beside the VM's, in the folder where a
         terminal would open, right after the tab that is shown; or from Projects, where a VM's row
-        gives its home folder. See D_files_tab."""
+        gives its home folder. A question in the middle of a copy marks its tab as a terminal's bell
+        does, see `_rang`. See D_files_tab."""
         shown = self._tabs.selected()
         if shown is None:
             return
@@ -710,6 +711,7 @@ class Window(QWidget):
             group=group,
             rank=TERMINAL_RANK,
         )
+        tab.asks.connect(lambda title: self._rang(page, title))
         self._tabs.add(page, after)
         self._paint(vm)
         self._tabs.select(page)
@@ -1011,7 +1013,7 @@ class Window(QWidget):
         terminal.ended.connect(lambda: self._session_ended(page))
         terminal.told.connect(lambda said: self._toasts.say(said, 0))
         terminal.opens.connect(lambda file: self._open_file(page, terminal, file))
-        terminal.rang.connect(lambda: self._rang(page, terminal))
+        terminal.rang.connect(lambda: self._rang(page, page.subtitle or terminal.name))
         terminal.reported.connect(lambda status: self._reported(page, terminal, status))
         terminal.outdated.connect(lambda: self._say_outdated(vm))
         terminal.fleeting.connect(lambda: self._say_fleeting(vm))
@@ -1037,13 +1039,13 @@ class Window(QWidget):
         else:
             self._tabs.drop_page(page)
 
-    def _rang(self, page: Page, terminal: TerminalTab) -> None:
-        """A bell in a terminal: on its tab until it is seen, see TabView.ring; and while the window
-        doesn't have the focus, in a desktop notification too, titled as the tab is, with its
-        tooltip under it on one line, until it has the focus again. See D_bell_notices."""
+    def _rang(self, page: Page, title: str) -> None:
+        """A bell in a terminal, or a question in the middle of a copy in Files: on its tab until it
+        is seen, see TabView.ring; and while the window doesn't have the focus, in a desktop
+        notification too, of this title, with the tab's tooltip under it on one line, until it has
+        the focus again. See D_bell_notices."""
         self._tabs.ring(page)
         if not self._focused():
-            title = page.subtitle or terminal.name
             where = page.tooltip.replace("\n", " · ")
             self._notices.send(page, title, where, partial(self._show_rung, page))
 

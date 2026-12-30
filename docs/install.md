@@ -95,7 +95,7 @@ The numbers only point to the lines below them. Horda needs each of them:
 | `wayland` | the way to show a window | shows its window. It can't see your other windows or type into them |
 | `dri` | the graphics card | draws code-server's pages with it, which is faster; not your camera or other devices |
 | `xdg-download` | your `~/Downloads`, to read and to write | Files copies to and from there |
-| `org.freedesktop.Notifications` | your desktop's notifications | tells you that a terminal rang its bell, as when Claude Code waits for you |
+| `org.freedesktop.Notifications` | your desktop's notifications | tells you that a terminal rang its bell, as when Claude Code waits for you, or that a copy in Files does |
 | `org.freedesktop.login1` | the system's service for logins, suspend and shutdown | hears that the client machine woke up, and then checks its connections at once. The permission would let it ask for a suspend or a shutdown too; Horda never does |
 
 Horda 0.1 lists four more, `xdg-config/kdeglobals:ro`, `com.canonical.AppMenu.Registrar`,

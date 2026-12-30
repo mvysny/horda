@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
-from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QGuiApplication
+from PySide6.QtWidgets import QApplication, QPushButton, QWidget
 
 from horda import flatpak, state
 from horda.ui.cover import Question, Underway, Viewer
@@ -34,6 +34,7 @@ from tests.support.window import (
     page,
     pick_colour,
     prompted,
+    ringing,
     row,
     rows,
     tab_order,
@@ -259,6 +260,57 @@ def test_asks_before_it_replaces_a_file_and_enter_skips(
     wait_until(lambda: card(window) == "")
     assert [(here / name).read_text() for name in "abc"] == ["mine", "theirs", "theirs"]
     assert focus() is tab.left.list
+
+
+def test_a_question_in_a_copy_rings_until_its_tab_is_seen(
+    hosts, open_window, desktop, code_server, here, notification_server
+):
+    vm = hosts.vm("tower", "web", "work/shop")
+    for name in "ab":
+        (vm / "home/work/shop" / name).write_text("theirs")
+        (here / name).write_text("mine")
+    code_server(vm)
+    window = open_window()
+    tab = open_shop(window, desktop)
+    desktop.press("Ctrl+a")
+    signal_sftp(vm, signal.SIGSTOP)
+    desktop.press("F5")
+    confirm(window, desktop, "Copy 2 files to this computer?")
+    wait_until(lambda: isinstance(tab.cover.card, Underway))
+    desktop.press("Alt+1")
+    wait_until(lambda: page(window) == "/home/work/shop:" and has_keys(window))
+    assert ringing(window) == []
+    signal_sftp(vm, signal.SIGCONT)
+    wait_until(lambda: isinstance(tab.cover.card, Question))
+    wait_until(lambda: ringing(window) == ["Files"])
+    desktop.press("Alt+2")
+    wait_until(lambda: window.tabs.selected().widget is tab and has_keys(window))
+    wait_until(lambda: ringing(window) == [])
+    # The next one comes where the user sees it.
+    confirm(window, desktop, "a is there already")
+    wait_until(lambda: "b is there already" in card(window))
+    assert ringing(window) == []
+    desktop.press("Enter")
+    wait_until(lambda: card(window) == "" and tab._job is None)
+    # With Horda's window in front, no notification.
+    assert notification_server.sent == 0
+    # And in another app, a notification says what it asks.
+    put_on(tab.left, "a")
+    signal_sftp(vm, signal.SIGSTOP)
+    desktop.press("F5")
+    confirm(window, desktop, "Copy a to this computer?")
+    wait_until(lambda: isinstance(tab.cover.card, Underway))
+    other = QWidget()
+    other.show()
+    wait_until(lambda: QGuiApplication.focusWindow() is other.windowHandle())
+    signal_sftp(vm, signal.SIGCONT)
+    wait_until(lambda: notification_server.shown)
+    shown = notification_server.only()
+    assert (shown.title, shown.body) == ("a is there already", "web on tower · Files")
+    assert ringing(window) == ["Files"]
+    other.close()
+    wait_until(lambda: has_keys(window) and ringing(window) == [])
+    wait_until(lambda: notification_server.closed == [shown.id])
 
 
 def test_with_both_panes_the_vm_s_its_own_programs_move_the_files(

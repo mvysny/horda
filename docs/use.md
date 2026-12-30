@@ -119,12 +119,13 @@ A bell on a terminal's tab, after its title, says that a program there rang the 
 Claude Code does when it waits for you, once it is told to: put `"preferredNotifChannel":
 "terminal_bell"` into the VM's `~/.claude/settings.json`, or pick it in Claude Code's `/config`. The
 bell stays until you look at the tab: until it is shown while Horda's window has the focus. One rung
-while Horda was closed shows once it starts again; one rung early in a suspend is lost. While
+while Horda was closed shows once it starts again; one rung early in a suspend is lost. From 0.3 on,
+the tab of [Files](files.md) gets a bell too, when a copy asks whether to replace a file. While
 another app has the focus, a desktop notification tells of it too, one for each tab, titled as the
-tab is; they go once Horda has the focus again, and a click on one shows its tab. GNOME holds a
-notification back while a full-screen app, such as a video, is in front, until it leaves full
-screen; the preferences can make it a critical one, which GNOME shows over the video, and through Do
-Not Disturb.
+tab is, or with what the copy asks; they go once Horda has the focus again, and a click on one shows
+its tab. GNOME holds a notification back while a full-screen app, such as a video, is in front,
+until it leaves full screen; the preferences can make it a critical one, which GNOME shows over the
+video, and through Do Not Disturb.
 
 ### Select a rectangle
 

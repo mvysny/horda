@@ -4,6 +4,10 @@ What each release of Horda brings to those who use it. A release's notes on GitH
 
 ## 0.3 (not released yet)
 
+New:
+
+- A copy in Files that waits for your answer, whether to replace a file, puts a bell on its tab while you are in another one, and shows a desktop notification while you are in another app. See https://horda-ai.de/files/.
+
 Changed:
 
 - The tab for Orca is now marked experimental: it works with your version of Orca or it doesn't, and no more is planned for it. See https://horda-ai.de/orca/.

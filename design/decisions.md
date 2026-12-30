@@ -1164,7 +1164,9 @@ tab. So one copy at a time in a tab, with no queue. Enter doesn't stop it, and a
 whether to replace a file Enter skips: one Enter too many loses nothing. A file is written under a
 name of its own beside its place and renamed at the end, so nothing ever has half of it. Stopped, or
 with its tab or the window closed, it takes that away again, for which the connections stay up a few
-seconds more, the host's too; where it can't, the card says so.
+seconds more, the host's too; where it can't, the card says so. That question may come minutes into
+a copy, with the user in another tab by then, so it marks the tab as a terminal's bell does
+(`D_bell`), and is the title of the desktop notification.
 
 **The client machine stays out of reach.** The VM says what its files are called and how long they
 are, and may lie. A name with a `/` in it is refused as the folder is listed, so none leads out of
@@ -1203,6 +1205,18 @@ manager would log in again by itself and ask about each port's host key. Why not
 tab: on Wayland one program can't put another's window into its own. Why not Midnight Commander in
 the VM, as lazygit's tab is: it has only the VM's side.
 
+**What it doesn't do,** each accepted by the owner, 2026-12-30:
+
+- Typing in the VM's terminals may lag while a big file is copied, which nobody has measured: they
+  share one connection. One of the copy's own would help only in part, as all of a host's go through
+  the host's (`D_shared_connections`); fewer requests under way (`sftp.AHEAD`), or a limit to the
+  speed, would come first.
+- Many small files are slow over a slow network: each takes about four round trips, one after the
+  other.
+- A copied file has the time of the copy, not its own.
+- The tab doesn't come back when Horda starts again, as a terminal's does: it has no session in the
+  VM to be found by.
+
 ## D_vm_upkeep — Why does a VM get a terminal in its home folder, rather than Horda updating the VMs itself?
 
 The VMs need looking after by hand: their updates, a login, the dotfiles. Horda gives that a
@@ -1236,7 +1250,8 @@ Code's title, shown under the tab's own (`D_title_bar`), says more, whether it w
 glyph before its words; but Horda shows the VM's words and never reads them, and that glyph's
 meaning is Claude Code's to change, as it did in 2.1.228 (`R_orca_status`). A bell is any
 program's: a build that ends with one marks its tab too. Where the VM's tmux passes on what a
-program says it does, the tab shows more, and the bell stays beside it (`D_program_status`).
+program says it does, the tab shows more, and the bell stays beside it (`D_program_status`). Files
+puts the same bell on its tab when a copy asks something (`D_files_tab`).
 
 The bell stays until the tab is seen: shown while Horda's window, or a dialog or menu of it, has
 the focus. So a bell in the tab that is seen marks nothing, such as bash's when a completion finds
@@ -1264,7 +1279,8 @@ the program reports isn't, and says more (`D_herdr_core`).
 The bell on a tab tells only a user who looks at Horda's window, and an agent waits while the user
 is in another app (`D_bell`). So a bell rung while Horda's window, or a dialog or menu of it,
 doesn't have the focus shows a desktop notification too: titled as the tab is, with the tab's
-tooltip under it, on one line, which names the VM and the folder. While the window has the focus,
+tooltip under it, on one line, which names the VM and the folder; one of Files is titled with what
+it asks. While the window has the focus,
 the tab's bell is enough. On until the user turns it off in the preferences: a user whose agent
 rings wants to hear of it.
 

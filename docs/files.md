@@ -16,6 +16,12 @@ Files dropped on the VM's pane from another app are copied there. Links stay beh
 from the client machine, and no file from a VM is executable here. To copy from one VM to another,
 copy to the client machine first.
 
+Where a file is there already, the copy asks whether to replace it, and waits. If you are in another
+tab by then, the Files tab gets [a bell](use.md#a-bell) (from 0.3 on), and in another app, you get a
+desktop notification.
+
+A copied file has the time of the copy, not the original's.
+
 A name's colour says what it is, as with `ls`: a folder is blue, a link cyan, one that leads nowhere
 red, and a program green.
 
