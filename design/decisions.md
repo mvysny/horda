@@ -1043,6 +1043,11 @@ Orca's own terminals, agents and worktrees stay its own: no tabs, bells or statu
 from them (`D_bell`, `D_program_status`), and its worktrees are in `~/orca/workspaces/`, not where
 Horda and Claude Code have theirs (`D_worktrees`).
 
+**Why it is experimental and stays as it is.** It works with the Orca that a VM has or it doesn't:
+Horda doesn't follow Orca's changes, and nothing is built on top, such as giving Orca a folder's
+project or bringing its tab back at a start. The manual and the button's tooltip say that it is
+experimental. The owner's call, 2026-12-30.
+
 ## D_worktrees — Why does Horda make a worktree with git in `.claude/worktrees/`, and delete one only when asked to?
 
 An agent in a worktree of its own leaves the project's folder alone, so several work on one project

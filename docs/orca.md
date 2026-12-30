@@ -8,6 +8,9 @@ nav_order: 8
 [Orca](https://github.com/stablyai/orca) is an IDE for agents, which can run in a VM as a server.
 Horda shows its page in a tab and pairs it by itself.
 
+**This is experimental:** it works with your version of Orca or it doesn't, and no more is planned
+for it. Horda was tried with Orca 1.4.322.
+
 ## Install Orca
 
 You install it: click Terminal in the VM's row, and run these there, with the newest version from

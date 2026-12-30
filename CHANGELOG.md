@@ -4,6 +4,10 @@ What each release of Horda brings to those who use it. A release's notes on GitH
 
 ## 0.3 (not released yet)
 
+Changed:
+
+- The tab for Orca is now marked experimental: it works with your version of Orca or it doesn't, and no more is planned for it. See https://horda-ai.de/orca/.
+
 Fixed:
 
 - Horda could crash, very seldom, right after a key was picked in Alt+T's menu.

@@ -21,7 +21,7 @@ Each VM needs:
 - if you want their tabs, [lazygit](https://github.com/jesseduffield/lazygit) and
   [Claude Code](https://claude.com/claude-code), where the login shell finds them; and `git`, for
   the worktrees,
-- [Orca](orca.md), if you want to try it.
+- [Orca](orca.md), if you want to try it: its tab is experimental.
 
 A VM doesn't need fzf: it only lists its folders, and Horda searches the lists of all VMs at once.
 

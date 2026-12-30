@@ -111,7 +111,9 @@ class VMRow(Row):
         self._terminal.setToolTip(tooltip(f"A shell in the home folder of {vm.name}"))
         self._terminal.clicked.connect(lambda: on_terminal(self.vm))
         self._orca = Button("Orca")
-        self._orca.setToolTip(tooltip(f"The page of Orca in {vm.name}, with all its projects"))
+        self._orca.setToolTip(
+            tooltip(f"The page of Orca in {vm.name}, with all its projects. Experimental")
+        )
         self._orca.clicked.connect(lambda: on_orca(self.vm))
         self._shutdown = Button("Shut down")
         self._shutdown.clicked.connect(self._shut_down)

@@ -46,7 +46,7 @@ and what they protect; this one says where you need them.
 | [Using Horda](use.md) | finding a folder, the tabs, the terminals, links, preferences |
 | [Worktrees](worktrees.md) | an agent on a branch of its own |
 | [Files](files.md) | copying between a VM and the client machine |
-| [Orca](orca.md) | Orca in a VM, and its page in a tab |
+| [Orca](orca.md) | Orca in a VM, and its page in a tab; experimental |
 | [herdr-core](herdr.md) | herdr-core instead of tmux, and your agents on your phone |
 | [Keys](keys.md) | all of Horda's keys |
 | [Troubleshooting](troubleshooting.md) | Ubuntu's bugs, the toast at each start |
