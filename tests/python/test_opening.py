@@ -21,6 +21,7 @@ from tests.support.window import (
     tab_order,
     terminal,
     toasts,
+    underlined,
 )
 
 
@@ -283,6 +284,33 @@ def test_a_link_that_a_program_set_to_a_file_opens_it_in_the_ide_tab(
     shift_click_at(window, desktop, "the picture")
     wait_until(lambda: page(window) == f"/home/work/shop:<{picture}>")
     assert not (hosts.root / "opened").exists()
+
+
+def test_the_path_under_the_pointer_is_underlined_while_shift_is_held_as_an_address_is(
+    hosts, open_window, desktop, code_server, picture
+):
+    vm = hosts.vm("tower", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    columns = int(hosts.tmux_in(vm, "display-message", "-p", "#{window_width}"))
+    # The last path ends near the edge, and may go on in the next line, for all that Horda knows.
+    edge = f"{'x' * (columns - 14)} src/shop.py"
+    address = "https://example.com/docs"
+    show(window, desktop, vm, f"See {picture}, or {address}.", edge, "and then it stopped")
+    shell = point_at_text(window, desktop, address)
+    wait_until(lambda: (underlined(shell) or ("",))[0] == address)
+    _, below = underlined(shell)
+    point_at_text(window, desktop, str(picture))
+    wait_until(lambda: underlined(shell) is None)
+    with desktop.holding("Shift"):
+        wait_until(lambda: underlined(shell) == (str(picture), below))
+    wait_until(lambda: underlined(shell) is None)
+    point_at_text(window, desktop, "src/shop.py")
+    with desktop.holding("Shift"):
+        wait_until(lambda: underlined(shell) == ("src/shop.py", below))
 
 
 def test_shift_shows_a_path_and_a_click_alone_is_the_programs(

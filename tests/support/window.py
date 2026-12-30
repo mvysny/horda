@@ -3,6 +3,7 @@
 import contextlib
 import http.client
 import os
+import re
 import sys
 import time
 from collections import Counter
@@ -27,7 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from horda import process
+from horda import process, themes
 from horda.shell import Program
 from horda.ui.about import About
 from horda.ui.action_menu import ActionMenu
@@ -680,6 +681,27 @@ def drawing(shown: QTermView) -> QWidget:
     display = native.focusProxy()
     assert display is not None
     return display
+
+
+def underlined(shown: QTermView) -> tuple[str, int] | None:
+    """The text that the terminal shows a line under, drawn over it rather than printed, and how
+    far below the top of its cells that is, in pixels; None if there is none, or not one."""
+    image = shown.grab().toImage()
+    assert image.devicePixelRatio() == 1
+    width, height = int(shown.cell_width), shown.cell_height
+    colour = themes.read(themes.DEFAULT).foreground
+    found = []
+    for y in range(image.height()):
+        inked = "".join(
+            "#" if image.pixelColor(x, y).name() == colour else " " for x in range(image.width())
+        )
+        found += [(y, *run.span()) for run in re.finditer("#" * 3 * width + "+", inked)]
+    if len(found) != 1:
+        return None
+    y, start, end = found[0]
+    line, below = divmod(y - MARGIN, height)
+    columns = slice(round((start - MARGIN) / width), round((end - MARGIN) / width))
+    return shown.text().splitlines()[line][columns], below
 
 
 def pointer(shown: QTermView) -> Qt.CursorShape:

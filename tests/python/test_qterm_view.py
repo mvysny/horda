@@ -18,6 +18,7 @@ from PySide6.QtGui import (
     QClipboard,
     QFont,
     QFontInfo,
+    QFontMetrics,
     QGuiApplication,
     QImage,
     QKeyEvent,
@@ -632,6 +633,27 @@ def test_the_font_of_the_blocks_has_each_of_them_and_leaves_the_letters_bold(run
     # Qt takes the weight of the letters from the first font: the blocks' has a bold face too.
     drawn.setBold(True)
     assert QFontInfo(drawn).bold()
+
+
+@pytest.mark.parametrize("family", ["Monospace", "DejaVu Sans Mono", "Noto Sans Mono"])
+def test_an_address_is_underlined_below_its_letters_and_within_its_cells(run, family):
+    """Where the first font has its underline, the blocks', see horda.ui.block_font.UNDERLINE."""
+    view = run("printf '\\033[?25lxxxx'; sleep 60")
+    wait_until(lambda: view.text() == "xxxx")
+    background = view._theme.background
+
+    def foot() -> int:
+        image = view.grab(QRect(0, 0, 4 * view.cell_width, view.cell_height)).toImage()
+        places = ((x, y) for x in range(image.width()) for y in range(image.height()))
+        return max((y for x, y in places if image.pixelColor(x, y).name() != background), default=0)
+
+    for size in range(8, 17):
+        view.set_font(f"{family} {size}")
+        metrics = QFontMetrics(display(view).font())
+        line = view.cell_height - metrics.descent() + metrics.underlinePos()
+        assert line <= view.cell_height, f"at {size} points"
+        # qtermwidget draws a moment after it took the font.
+        wait_until(lambda line=line: 0 < foot() <= line - 2, 5, instead=foot)
 
 
 def cursor_of(view: QTermView, *colours: str) -> str:

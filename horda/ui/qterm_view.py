@@ -17,6 +17,7 @@ from PySide6.QtCore import (
     QEvent,
     QObject,
     QPoint,
+    QRect,
     QSocketNotifier,
     Qt,
     QUrl,
@@ -25,6 +26,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QClipboard,
+    QColor,
     QEnterEvent,
     QFont,
     QFontInfo,
@@ -34,6 +36,8 @@ from PySide6.QtGui import (
     QHideEvent,
     QKeyEvent,
     QMouseEvent,
+    QPainter,
+    QPaintEvent,
     QWheelEvent,
 )
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
@@ -173,8 +177,7 @@ class QTermView(QWidget):
     LinkPopup first, whose Open button gives it to `followed`, see `_released`; where qtermwidget
     can't say which hot spot is one, it has none (D_terminal_links). The path of a file, which
     qtermwidget doesn't look for, Horda finds in the text itself, see `_path_at`, and what it may
-    read as goes to `pointed`; the pointer alone shows it, as it is qtermwidget that underlines
-    (D_open_paths).
+    read as goes to `pointed`; Horda underlines it too, see `_paint_underlined` (D_open_paths).
 
     Raises RuntimeError if qtermwidget can't draw here, saying why as the user reads it.
     """
@@ -235,8 +238,8 @@ class QTermView(QWidget):
         """The display's scale that the font was made to fit the cells at."""
         self._wheel_clicks = WheelClicks()
         self._passing = False
-        """An event on its way to qtermwidget, which it takes as it is: a wheel's click, or the
-        release that ends a rectangle, see `_end_rectangle`."""
+        """An event on its way to qtermwidget, which it takes as it is: a wheel's click, the release
+        that ends a rectangle, see `_end_rectangle`, or a paint, see `_paint_underlined`."""
         self._dragging_rectangle = False
         """Whether the left button is down, pressed with Ctrl, for a selection: a rectangle's."""
         self._rectangle = False
@@ -251,6 +254,8 @@ class QTermView(QWidget):
         """The path under the pointer at that press, if Shift was held."""
         self._pointer: QPoint | None = None
         """Where the pointer is on qtermwidget's display, while it is over it."""
+        self._underlined: QRect | None = None
+        """The cells of the path under the pointer, on its line, while Shift is held."""
         self._display.installEventFilter(self)
         self._point(Qt.KeyboardModifier.NoModifier)
         dropped = self._unless_stopped(self.dropped)
@@ -445,6 +450,9 @@ class QTermView(QWidget):
             escape = isinstance(event, QKeyEvent) and event.key() == Qt.Key.Key_Escape
             if shown and kind == QEvent.Type.KeyPress and escape:
                 return True
+        if isinstance(event, QPaintEvent) and self._underlined is not None:
+            self._paint_underlined(event, self._underlined)
+            return True
         if kind == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
             held = event.modifiers() & (SHIFT | ALT | CTRL)
             if held == CTRL | SHIFT and event.key() == Qt.Key.Key_C:
@@ -537,14 +545,17 @@ class QTermView(QWidget):
         that a program set, or an address or a path while Shift is held, where a click acts on it;
         an arrow where a click goes to the program, as it takes the mouse and Shift isn't held; else
         an I-beam, where a drag selects. qtermwidget shows no hand, and an arrow or an I-beam as the
-        program takes the mouse or lets it go, which this sets again (R_qtermwidget)."""
+        program takes the mouse or lets it go, which this sets again (R_qtermwidget). Such a path is
+        underlined as well, as qtermwidget underlines a link and an address."""
         at = self._pointer
-        kind = None
+        kind = path = None
         if at is not None and QGuiApplication.mouseButtons() == Qt.MouseButton.NoButton:
             spot = self._native.hot_spot_at(at.x(), at.y())
             kind = spot.kind if spot is not None else None
-            if kind is None and held & SHIFT and self._path_at(at) is not None:
-                kind = "path"
+            if kind is None and held & SHIFT:
+                path = self._path_at(at)
+                kind = "path" if path is not None else None
+        self._underline(None if path is None or at is None else self._cells_of(path, at))
         if kind == "link" or (kind is not None and held & SHIFT):
             shape = Qt.CursorShape.PointingHandCursor
         elif self._modes.mouse and not held & SHIFT:
@@ -553,6 +564,41 @@ class QTermView(QWidget):
             shape = Qt.CursorShape.IBeamCursor
         if self._display.cursor().shape() != shape:
             self._display.setCursor(shape)
+
+    def _cells_of(self, path: Link, at: QPoint) -> QRect | None:
+        """The cells of the path on the line at this point of qtermwidget's display. Not those on
+        other lines: whether the path goes on there only the VM knows, see links.path_at, and it
+        would take in the first word of a sentence that goes on below a path."""
+        width, height = self.cell_width, self.cell_height
+        for line, start, end in path.spans:
+            if line == (at.y() - MARGIN) // height:
+                left, right = (MARGIN + round(column * width) for column in (start, end))
+                return QRect(left, MARGIN + line * height, right - left, height)
+        return None
+
+    def _underline(self, cells: QRect | None) -> None:
+        """Has these cells underlined, and no others."""
+        if cells == self._underlined:
+            return
+        before, self._underlined = self._underlined, cells
+        for changed in (before, cells):
+            if changed is not None:
+                self._display.update(changed)
+
+    def _paint_underlined(self, event: QPaintEvent, cells: QRect) -> None:
+        """qtermwidget paints, and then Horda the line under the path, where qtermwidget has that of
+        an address: by the first font's metrics, see block_font.UNDERLINE."""
+        self._passing = True
+        try:
+            QGuiApplication.sendEvent(self._display, event)
+        finally:
+            self._passing = False
+        metrics = QFontMetrics(self._display.font())
+        line = cells.bottom() - metrics.descent() + metrics.underlinePos()
+        painter = QPainter(self._display)
+        painter.setPen(QColor(self._theme.foreground))
+        painter.drawLine(cells.left(), line, cells.right() - 1, line)
+        painter.end()
 
     def _wheel(self, event: QWheelEvent) -> None:
         """To the program, as whole clicks of the wheel."""

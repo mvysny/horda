@@ -71,3 +71,12 @@ print("no crash")
 - **Report:** Launchpad 2194257, against `apparmor`: it asks that the profile, or better `abstractions/nameservice-strict`, may read `/run/host/monitor/{resolv.conf,hosts,host.conf}`, where Flatpak has them. With the first two allowed, it works. Launchpad 2191741 is near it: `dig`, by the same abstraction, may not reach systemd-resolved's socket.
 - **State:** reported 2026-12-26, no fix yet.
 - **Once fixed:** the paragraph on it in `docs/troubleshooting.md` goes, once 26.04 and 26.10 have the fix.
+
+## U_code_server_nested_window — code-server names a window of a folder further up
+
+- **Upstream:** code-server, 4.151.0 and before: `getCandidatesForFile` (`R_code_server_windows`).
+- **Seen:** for a file in a worktree inside its project, code-server names the project's window if that came later.
+- **Horda meanwhile:** `horda.opening.find_window` looks past such windows (`D_open_paths`). It works with the fix as well: tried on 150 random lists of windows, with 4.151.0's lookup and with a patched one.
+- **Report:** https://github.com/coder/code-server/pull/8229, which prefers the longest folder.
+- **State:** opened 2026-12-30.
+- **Once fixed:** once no VM is likely to have an older code-server, the loop in `find_window`, its `hiding` and `MOST_HIDING` go: it asks once, for the folder and the one above it, and a window named for both shows one above. Horda's own entry stays, as code-server still names any window where none matches.

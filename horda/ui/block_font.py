@@ -12,6 +12,11 @@ from PySide6.QtGui import QFontDatabase
 UNITS = 64
 """Of the font's, in a pixel."""
 
+UNDERLINE = 4
+"""How far below the baseline the underline is, as a part of the font's size, 1/4: qtermwidget draws
+that of a web address where its first font has it, this one, and Horda a path's (R_qtermwidget).
+At 8 to 16 points it is clear of the letters and within the cell."""
+
 _Box = tuple[int, int, int, int]
 """Left, top, right and bottom, in eighths of the cell, from its top left corner."""
 
@@ -112,7 +117,7 @@ def _font(name: str, cell: Cell, bold: bool) -> bytes:
             b"loca": struct.pack(f">{count + 1}I", *offsets),
             b"maxp": struct.pack(">I14H", 0x10000, count, 8, 2, 0, 0, 1, *[0] * 8),
             b"name": _names({1: name, 2: style, 4: f"{name} {style}", 6: f"{name}-{style}"}),
-            b"post": struct.pack(">2I2h5I", 0x30000, 0, -em // 10, em // 20, 1, 0, 0, 0, 0),
+            b"post": struct.pack(">2I2h5I", 0x30000, 0, -em // UNDERLINE, em // 20, 1, 0, 0, 0, 0),
         }
     )
 

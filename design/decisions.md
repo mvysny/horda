@@ -771,8 +771,11 @@ comes: that is an ssh for every word that it passes. A bare `Makefile` is no pat
 be one. That relative paths open at all is the owner's call, 2026-12-22.
 
 qtermwidget looks for addresses, not for paths, so Horda finds them in the text itself, laid out
-cell by cell as for the links (`horda.ui.qtermwidget.screen_rows`), and the pointer alone shows one:
-the underline is qtermwidget's to draw.
+cell by cell as for the links (`horda.ui.qtermwidget.screen_rows`), and draws the line under one
+itself, over what qtermwidget painted, while Shift is held. The hand says only that there is a path;
+the line says which text it is, whether `:42` is part of it, and that `and/or` was taken for one. It
+is only under the pointer's own line: whether a path goes on in the next one only the VM knows, and
+the first word of a sentence there would be underlined too.
 
 **Why through code-server's sockets.** Each of its windows has one that takes the file as JSON,
 which is how `code-server <file>` works in a terminal, and code-server says which window shows a

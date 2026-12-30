@@ -153,7 +153,8 @@ their ends and the blank lines above and below them, so that indented code copie
   before its host or characters that turn text around, opens not at all; the popup says why. With
   Shift, a link whose text is its very address opens at once.
 - **A file's path in a terminal,** such as that of a picture Claude Code made, opens in the IDE tab
-  of the terminal's group with Shift and a click, and Horda shows that tab. The path starts at `/`
+  of the terminal's group with Shift and a click, and Horda shows that tab. With Shift held, the one
+  under the pointer is underlined, as a web address is. The path starts at `/`
   or `~/`, and the file can be anywhere in the VM; or it is relative, such as `src/app.py` or
   `README.md`, to the folder that the terminal is in now or to the project's. With `:42` after it,
   the editor goes to that line.

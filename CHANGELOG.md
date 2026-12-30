@@ -7,6 +7,7 @@ What each release of Horda brings to those who use it. A release's notes on GitH
 New:
 
 - A copy in Files that waits for your answer, whether to replace a file, puts a bell on its tab while you are in another one, and shows a desktop notification while you are in another app. See https://horda-ai.de/files/.
+- A file's path in a terminal is underlined under the pointer while Shift is held, so that you see what a click opens. See https://horda-ai.de/use/.
 
 Changed:
 
@@ -15,6 +16,7 @@ Changed:
 Fixed:
 
 - Horda could crash, very seldom, right after a key was picked in Alt+T's menu.
+- The line under a web address in a terminal is below its letters; at some sizes and scales it went through them.
 
 ## 0.2 (2026-12-30)
 
