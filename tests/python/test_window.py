@@ -628,6 +628,44 @@ def test_waits_for_a_vm_that_is_still_booting(hosts, open_window):
     wait_until(lambda: rows(window) == {"web": "Running · 1 folder"})
 
 
+def test_the_row_of_a_vm_that_was_started_says_that_it_boots(
+    hosts, open_window, desktop, monkeypatch
+):
+    monkeypatch.setattr(vm_row, "RETRY_SECONDS", 60)  # only a VM that boots is asked again sooner
+    monkeypatch.setattr(vm_row, "BOOT_RETRY_SECONDS", 1)
+    web = hosts.vm("tower", "web", "work", state="off")
+    address = (web / "address").read_text()
+    (web / "address").write_text("")
+    window = open_window("tower")
+    wait_until(lambda: rows(window) == {"web": "Off"})
+    (web / "state").write_text("running\n")  # started elsewhere, as by virsh
+    boots = "Running · Booting up…"
+    wait_until(lambda: rows(window) == {"web": f"{boots}\nweb has no network address yet"}, 10)
+    desktop.type("x")
+    said = "web on tower is booting up… web has no network address yet"
+    wait_until(lambda: said in labels(window))
+    desktop.press("Escape")
+    # sshd's turn to refuse, as before anybody may log in.
+    (web / "refuses-login").touch()
+    (web / "address").write_text(address)
+    wait_until(lambda: f"{boots}\nweb doesn't let this host in" in rows(window).get("web", ""), 10)
+    (web / "refuses-login").unlink()
+    wait_until(lambda: rows(window) == {"web": "Running · 1 folder"}, 10)
+
+
+def test_a_vm_that_never_answers_is_not_said_to_boot_for_ever(hosts, open_window, monkeypatch):
+    monkeypatch.setattr(vm_row, "BOOT_RETRY_SECONDS", 1)
+    monkeypatch.setattr(vm_row, "BOOT_SECONDS", 2)
+    web = hosts.vm("tower", "web", state="off")
+    (web / "address").write_text("")
+    window = open_window("tower")
+    wait_until(lambda: rows(window) == {"web": "Off"})
+    (web / "state").write_text("running\n")
+    wait_until(lambda: "Booting up…" in rows(window).get("web", ""), 10)
+    said = "Running · No folders yet: web has no network address yet"
+    wait_until(lambda: rows(window) == {"web": said}, 10)
+
+
 def test_keeps_the_folders_of_a_vm_that_does_not_answer_for_a_moment(hosts, open_window, desktop):
     home = hosts.vm("tower", "web", "work/shop") / "home"
     window = open_window()

@@ -1,5 +1,6 @@
 """One VM in its host's list."""
 
+import time
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt, QTimer
@@ -19,6 +20,12 @@ from horda.way import Way
 RETRY_SECONDS = 2
 """How soon to ask again a VM that didn't answer; each further time waits twice as long."""
 MOST_RETRY_SECONDS = 60
+BOOT_RETRY_SECONDS = 5
+"""How soon to ask again a VM that boots. Its sshd may refuse the login meanwhile, and refusals this
+far apart never have it shut the host out (R_sshd_boot)."""
+BOOT_SECONDS = 180
+"""How long a VM that doesn't answer is said to boot. One that never lets its host in isn't asked
+every few seconds for ever."""
 STATUS = "vm-status"
 """The object name of the label in front of a VM that says its state."""
 ICONS = {
@@ -86,6 +93,12 @@ class VMRow(Row):
         self._stopped = False
         self._asking = False
         self._retry_seconds = RETRY_SECONDS
+        self._was_off = vm.state is State.OFF
+        """The VM was off when it last didn't run, so once it runs, it boots."""
+        self._booting_since: float | None = None
+        """When the host reported that the VM runs after it was off, until it first answers, or for
+        BOOT_SECONDS. None also for one that ran when Horda first heard of it, or that restarts from
+        inside: the host doesn't tell."""
         self._starting = False
         """Start was clicked, and the host hasn't reported the VM changed since."""
         self._start_problem: str | None = None
@@ -151,6 +164,13 @@ class VMRow(Row):
             return
         self._just_started = False
         self.vm = vm
+        self._booting_since = None
+        if vm.state is State.OFF:
+            self._was_off = True
+        elif vm.state is State.RUNNING:
+            if self._was_off:
+                self._booting_since = time.monotonic()
+            self._was_off = False
         self._starting = False
         self._start_problem = None
         # Not when it is shutting down, which may be a state of its own for a moment.
@@ -175,6 +195,11 @@ class VMRow(Row):
     def looking(self) -> bool:
         """Whether the VM runs and hasn't answered yet, so its folders are still to come."""
         return self.vm.state is State.RUNNING and self.listing is None and self.problem is None
+
+    @property
+    def booting(self) -> bool:
+        """Whether the VM is taken to boot still, so that no answer is nothing wrong yet."""
+        return self._booting_since is not None
 
     def refresh(self) -> None:
         """Asks a running VM for its folders; the old ones stay, also if it doesn't answer. Before
@@ -251,6 +276,7 @@ class VMRow(Row):
         self._asking = False
         if self.vm.state is State.RUNNING:
             self._retry_seconds = RETRY_SECONDS
+            self._booting_since = None
             listing = folders.parse_listing(answer.output)
             changed = listing != self.listing or self.problem is not None
             self.listing, self.problem = listing, None
@@ -274,6 +300,9 @@ class VMRow(Row):
             self.refresh()
             return
         self._sessions_known = True
+        if self.booting:
+            self._booting_since = self.problem = None  # why it didn't answer is over
+            self._changed()
         sessions = self._asked.parse_sessions(answer.output.decode(errors="replace"))
         self._on_sessions(self.vm, sessions, problem)
         self._ask_folders()
@@ -283,11 +312,18 @@ class VMRow(Row):
         self._asking = False
         if self.vm.state is not State.RUNNING or self._stopped:
             return
+        since = self._booting_since
+        if since is not None and time.monotonic() - since > BOOT_SECONDS:
+            self._booting_since = None
+            self._changed()
         # The folders from before stay: a VM that is busy for a moment still has them. And no
         # change at every try, as the matches are found anew at each one.
         if problem != self.problem:
             self.problem = problem
             self._changed()
+        if self.booting:
+            QTimer.singleShot(BOOT_RETRY_SECONDS * 1000, self, self._retry)
+            return
         QTimer.singleShot(self._retry_seconds * 1000, self, self._retry)
         self._retry_seconds = min(self._retry_seconds * 2, MOST_RETRY_SECONDS)
 
@@ -397,7 +433,10 @@ class VMRow(Row):
         self.set_subtitle("\n".join(lines))
 
     def _folders_said(self) -> str:
-        """What a running VM's row says about its folders."""
+        """What a running VM's row says about its folders, or that the VM boots, and then why it
+        doesn't answer yet, as it might never: such as an unknown key."""
+        if self.booting:
+            return "Booting up…" + (f"\n{self.problem}" if self.problem is not None else "")
         if self.listing is not None:
             count = self.listing.count
             about = f"{count} folder{'s' * (count != 1)}"

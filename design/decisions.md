@@ -386,6 +386,22 @@ when it is none: a figure that came and went would move the row about. What the 
 for runs on the host itself. Horda's own asking is 0.04 of a core, a sliver of the pale bar
 (`R_virsh_lists`).
 
+## D_booting_vm — When does Horda say that a VM boots, and how often does it ask one meanwhile?
+
+A row says it from when the host reports the VM running after it was off until the VM first answers, 3
+minutes at most, and a tab from when it started the VM itself. Why not from when its lease appears:
+Ubuntu's cloud image takes one in the initramfs, long before it answers (`R_libvirt_spoofing`). Why
+the limit: a VM without the host's key never answers, and nor does one without sshd. Why it isn't
+said of a VM that ran already as Horda started, or that restarts from inside: the host's report
+doesn't tell those from one that runs for days. The reason stands beneath it all along, as it may be
+one that no waiting helps.
+
+Meanwhile the row asks every 5 seconds, where the doubling pauses of any other VM left one that was
+up after 46 seconds without its folders until 62. Refused logins 5 seconds apart never bring sshd's
+shut-out (`R_sshd_boot`), but the tabs ask too, on schedules of their own. Why no schedule that all
+share: sshd counts by the host's address, so other client machines count as well, and only the
+Gateway sees all of them. To space the logins is its part.
+
 ## D_vm_keys — Why does nobody check a VM's key, and why may a host refuse a VM whose network isn't clean?
 
 The host dials the VM's address, and on libvirt's default network any VM with root can take another

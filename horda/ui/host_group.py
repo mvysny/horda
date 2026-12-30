@@ -104,7 +104,8 @@ class HostGroup(Group):
         problems = [f"{self.host.name}: {self._problem.text()}"] * shown
         for row in self._rows.values():
             if row.problem is not None:
-                problems.append(f"{row.vm.label}: {row.problem}")
+                boots = " is booting up…" if row.booting else ":"
+                problems.append(f"{row.vm.label}{boots} {row.problem}")
         return problems
 
     def refresh(self) -> None:

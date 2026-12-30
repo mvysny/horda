@@ -12,6 +12,7 @@ New:
 Changed:
 
 - The tab for Orca is now marked experimental: it works with your version of Orca or it doesn't, and no more is planned for it. See https://horda-ai.de/orca/.
+- The row of a VM that was just started says that it boots, with why it doesn't answer yet, and has the VM's folders within seconds of its boot, no longer up to half a minute later.
 
 Fixed:
 
