@@ -90,7 +90,8 @@ which has Qt WebEngine from Qt 6.12 on in place of the BaseApp, has the same pat
 (branch `qt6.12` at a13736a, read, not tried). The patch comes from Flathub's Chromium browser,
 `org.chromium.Chromium`, which has the gap too: seen in its 159.0.8154.112 on 2026-12-28, and the
 flag, added by a shim, closed it there as well; reported the same day,
-github.com/flathub/org.chromium.Chromium/issues/658. Until it is fixed, the
+github.com/flathub/org.chromium.Chromium/issues/658. Both patches have the flag since 2026-12-30;
+what Horda does once Flathub has built it is in `waiting/page-network-namespace.md`. Until then, the
 Flatpak's page has one barrier fewer than from a checkout on Fedora, or on Ubuntu with the profile,
 and more of them than on Ubuntu without it. A shim of ours, or a Chromium built by us, would be too
 much to keep up.
@@ -222,8 +223,7 @@ On the owner's desktop the Flatpak passed its trial (owner, 2026-12-25): the GPU
 links and notifications work. What is left:
 
 - **A wake from a suspend** wasn't tried: do the connections come back at once?
-- **The missing flag** for the page's network, once Flathub has it: github.com/mvysny/horda/issues/32
-  says what to do here then.
+- **The missing flag** for the page's network: `waiting/page-network-namespace.md`.
 
 Not to do:
 
