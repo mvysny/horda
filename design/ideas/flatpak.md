@@ -13,8 +13,9 @@ what "Left to do" lists; then this file graduates.
 - **A build is acceptable where the manifest names its sources by hash:** Horda is open source, and
   the user can check out the commit that the manifest names and read it. What that proves and what
   it doesn't is under "What the hash proves".
-- **Horda then ships Chromium's fixes itself,** as Orca does with Electron's, and
-  `electron-app.md` would too. That is accepted; what differs is under "Chromium is ours to ship".
+- **Horda then ships Chromium's fixes itself,** as Orca and every other
+  Electron app do (`R_electron`). That is accepted; what differs is under "Chromium is ours to
+  ship".
 - **Handed out by ourselves, to begin with,** not on Flathub: as one file on each of GitHub's
   releases. So no rule of Flathub's keeps an agent from writing the manifest; see "Where to hand it
   out".
@@ -129,7 +130,7 @@ BaseApp, which Horda is built on, has a copy of that one too, but of the day it 
 2026-12-22. So `build.sh` lays the newest engine over it, the manifest's `page-engine`; both are Qt
 6.11.3, and the same files. Orca and any Electron app have the same duty, but not
 the same supply: Electron releases every few days and is a few majors behind Chrome
-(`electron-app.md`); Qt's patch releases were 18 to 104 days apart in 2026. After Qt, Flathub's Qt
+(`R_electron`); Qt's patch releases were 18 to 104 days apart in 2026. After Qt, Flathub's Qt
 WebEngine took:
 
 | Qt WebEngine | Qt | Flathub's BaseApp | Fedora 44 |

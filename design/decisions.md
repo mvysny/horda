@@ -117,7 +117,7 @@ add is that the poison has to be in a public commit, where `D_reviewable`'s read
 that the owner's computer is no longer trusted to build what the tag says. Until then nothing but
 building it oneself ties the file to the source.
 
-## D_python — Why Python rather than JavaScript, Vala, Kotlin or Ruby?
+## D_python — Why Python rather than TypeScript on Electron, JavaScript, Vala, Kotlin or Ruby?
 
 The program is mostly glue between ssh, the VMs and its window, so a high-level language fits, and
 the client machine should need nothing beyond its distribution's packages. PySide6 is Qt's own
@@ -139,8 +139,29 @@ no package of it, and its published files don't load with Fedora's Qt, so Horda 
 each new minor version of Qt, and mend it if that contributor stops. PySide is Qt's own. Besides, it
 is a complete rewrite for the same product, heavier and slower to start, with a JVM on the client
 machine and a build's jars in place of the source that was read (`D_reviewable`). The owner's call,
-2026-12-30: worth another look only if Python starts to hurt badly and Electron, the other rewrite
-(`design/ideas/electron-app.md`), fails too.
+2026-12-30: worth another look only if Python starts to hurt badly and Electron, the other rewrite,
+fails too.
+
+Why not Electron, in TypeScript: it is the rewrite to look at first, but Python has been solid, and
+nothing Horda lacks today is worth a rewrite of 18,000 lines and most of the 16,000 of tests and
+scripts. It would give a newer Chromium with fixes far more often, a thicker wall around the page,
+as the network service and the GPU's work leave the process that holds the connections, and
+xterm.js, VS Code's own terminal, in a sandboxed process too (`R_electron`). Against that, no
+distribution's package brings it, so Horda would take it from npm, which `D_reviewable` rules out
+today, and a bad package there runs past every sandbox; Horda would ship each of Chromium's fixes
+itself, as its Flatpak does already, but every few days; and its main process is Node with full
+rights, so one wrong setting hands a VM the client machine. Half of what spoke for it was a Mac,
+which is gone (`D_linux_alone`). The owner's call, 2026-12-30: rejected, to be opened again if
+Python starts to hurt.
+
+If it is, the owner agreed on its shape on 2026-12-20: types throughout, as `mypy --strict` checks
+now, in TypeScript or in JavaScript with JSDoc types, not Kotlin/JS, whose declarations wrap the same
+npm packages and whose build adds more; few packages, pinned, each update a diff that is read:
+`electron`, `@xterm/xterm` with two addons and `node-pty` in what runs, `typescript`, Biome and
+Playwright to build and check, and no bundler. It was to be handed out as a git checkout, but that
+was before the Flatpak, and nobody has looked at Electron in one. The tests could stay in Python, as
+they press real keys in any window, where Playwright's are Chromium's own events; but most of them
+import Horda's modules.
 
 ## D_qt_webengine — Why Qt 6 and Qt WebEngine rather than GTK 4 and WebKitGTK?
 

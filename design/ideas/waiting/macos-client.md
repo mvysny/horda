@@ -36,10 +36,11 @@ a Mac reaches them over ssh just as a Linux client machine does. The Mac itself 
   can be given Accessibility's permission without a second thought. To verify in the VM: whether
   Qt WebEngine draws with the GPU there (Virtualization.framework gives a macOS guest a
   paravirtualized GPU), or needs the preferences' switch to go without it.
-- **Python with Qt, for now** (owner, 2026-12-20): `Q_language` is answered. Electron's shape
-  stays in `electron-app.md`, for if a terminal drawn with pyte turns out not good enough on a Mac.
+- **Python with Qt, for now** (owner, 2026-12-20): `Q_language` is answered. Electron was
+  rejected on 2026-12-30, with the shape it would take kept in `D_python`, and is worth another look
+  if a terminal drawn with pyte turns out not good enough on a Mac.
 - **The two contenders were Python with Qt, as today, and Electron,** in the shape that
-  `electron-app.md` holds, with what it would give and cost. Everything else is out,
+  `D_python` holds, with what it would give and cost. Everything else is out,
   because on Linux it draws the page with WebKitGTK, which `D_qt_webengine` gave up, or with no
   Chromium that keeps up:
   - Tauri (Rust): WebKitGTK on Linux; a CEF backend exists only as an experiment.
@@ -251,9 +252,9 @@ A Mac needs `pyside` and `fzf` from Homebrew, and pyte and PyYAML from elsewhere
     signing. An app handed out as a download, whether Electron, Rust, C++ or a packaged JVM app,
     has to be signed and notarized through Apple's paid developer program, or Gatekeeper warns
     about it. What runs then is CI's build, not the code that was read. Electron run from a
-    checkout needs no signing either (`electron-app.md`), nor does a zip of jars whose native
+    checkout needs no signing either (`R_electron`), nor does a zip of jars whose native
     code comes some other way (the JVM's notes below).
-  - What Electron would give and cost, and the shape it would take: `electron-app.md`.
+  - What Electron would give and cost, and the shape it would take: `D_python`, `R_electron`.
   - Can Qt WebEngine run its network service in a process of its own, as Electron does?
     `QTWEBENGINE_CHROMIUM_FLAGS` turning off `NetworkServiceInProcess2` might; unverified. Its GPU
     thread is probably tied to Qt's own drawing.
