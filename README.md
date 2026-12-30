@@ -49,7 +49,7 @@ flatpak run io.github.mvysny.Horda
 ```
 
 It needs VMs that are set up for it, on the *client machine*, the computer that Horda runs on, or on
-others. Nothing tells you of a new release, and Chromium's security fixes come with those alone, so
+others. No release installs itself, and Chromium's security fixes come with those alone, so
 read [Update](https://horda-ai.de/install/#update) too.
 
 ## The manual

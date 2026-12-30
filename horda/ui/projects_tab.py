@@ -23,9 +23,11 @@ from horda.folders import Folder, Listing
 from horda.gateway import Keys
 from horda.hosts import VM, VmHost
 from horda.keeper import Kept
+from horda.releases import Releases
 from horda.ui.add_host import AddHost
 from horda.ui.folder_list import FolderList, FolderRow
 from horda.ui.host_group import HostGroup
+from horda.ui.new_release import NewRelease
 from horda.ui.recent_group import RecentGroup
 from horda.ui.rows import Button, Clamp, Group, Row, heading, label, rows_in, show
 from horda.ui.vm_row import VMRow
@@ -46,7 +48,8 @@ class ProjectsTab(QWidget):
     Hosts, the hosts with their VMs. The hosts are beside the projects in a tab at least
     SIDE_BY_SIDE wide, and below them, past a line, in a narrower one. As soon as something is
     typed, the matching folders take the place of the folders opened last, and in a narrow tab of
-    the hosts too. At the bottom, the button that opens the preferences.
+    the hosts too. At the bottom, the button that opens the preferences, and over it a line once a
+    newer Horda is out, see NewRelease.
 
     The search is under Projects, not over both parts: it finds folders, never a host or a VM. The
     folders opened last are Recent under Projects, rather than Recent projects: some are plain
@@ -75,6 +78,7 @@ class ProjectsTab(QWidget):
         colours: Colours,
         keys: Keys,
         kept: Kept,
+        releases: Releases,
         on_open: Callable[[Folder], None],
         on_sessions: Callable[[VM, list[shell.Session], str | None], None],
         on_terminal: Callable[[VM, str], None],
@@ -172,19 +176,23 @@ class ProjectsTab(QWidget):
         preferences, about = Button("Preferences"), Button("About")
         preferences.clicked.connect(on_preferences)
         about.clicked.connect(on_about)
-        self._buttons = QWidget()
-        buttons = QHBoxLayout(self._buttons)
-        buttons.setContentsMargins(0, 0, 0, 0)
+        buttons = QHBoxLayout()
         buttons.setSpacing(12)
         buttons.addStretch(1)
         buttons.addWidget(preferences)
         buttons.addWidget(about)
         buttons.addStretch(1)
+        self._bottom = QWidget()
+        bottom = QVBoxLayout(self._bottom)
+        bottom.setContentsMargins(0, 0, 0, 0)
+        bottom.setSpacing(12)
+        bottom.addWidget(NewRelease(releases))
+        bottom.addLayout(buttons)
         whole = QVBoxLayout(self)
         whole.setContentsMargins(24, 24, 24, 24)
         whole.setSpacing(12)
         whole.addLayout(columns, 1)
-        whole.addWidget(self._buttons)
+        whole.addWidget(self._bottom)
         self.setFocusProxy(self._search)
         self._wide = False
         self._arrange()  # until the tab has its width
@@ -300,7 +308,7 @@ class ProjectsTab(QWidget):
         in: rows come and go. Projects first, then Hosts, also beside it, then the buttons
         below both."""
         window = self.window()
-        parts = (self._projects_column, self._hosts_page, self._buttons)
+        parts = (self._projects_column, self._hosts_page, self._bottom)
 
         def place(widget: QWidget) -> tuple[int, int, int]:
             mine = (n for n, it in enumerate(parts) if it is widget or it.isAncestorOf(widget))

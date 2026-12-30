@@ -9,6 +9,7 @@ import horda
 from horda import about
 from horda.about import Version
 from horda.apps import browse
+from horda.releases import Releases
 from horda.ui.rows import Button, dim, heading, label
 
 WIDTH = 460
@@ -17,10 +18,11 @@ ICON_SIZE = 96
 
 
 class About(QDialog):
-    """Says what Horda is and which one runs, in lines that can be selected, to be copied into a bug
-    report; its buttons open the homepage and the source in the normal browser. Escape closes it."""
+    """Says what Horda is, which one runs and whether a newer one is out, in lines that can be
+    selected, to be copied into a bug report; its buttons open the homepage and the source in the
+    normal browser. Escape closes it."""
 
-    def __init__(self, version: Version, icon: QIcon, parent: QWidget) -> None:
+    def __init__(self, version: Version, releases: Releases, icon: QIcon, parent: QWidget) -> None:
         super().__init__(parent)
         self.setWindowTitle("About Horda")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -28,6 +30,10 @@ class About(QDialog):
         picture = QLabel()
         picture.setPixmap(icon.pixmap(ICON_SIZE, ICON_SIZE))
         self._version = _line("Version …")
+        self._releases = releases
+        self._release = _line(releases.said)
+        self._release.setVisible(bool(releases.said))
+        releases.changed.connect(self._show_release)
         origin, engine = _line(about.origin()), _line(about.engine())
         rights = _line("© 2026 Martin Vysny, under the MIT License")
         for paler in (origin, engine, rights):
@@ -49,7 +55,8 @@ class About(QDialog):
         lines.addWidget(picture, 0, Qt.AlignmentFlag.AlignHCenter)
         lines.addWidget(heading("Horda", big=True), 0, Qt.AlignmentFlag.AlignHCenter)
         summary = (horda.__doc__ or "").removeprefix("Horda: ")
-        for said in (_line(summary[:1].upper() + summary[1:]), self._version, origin, engine):
+        what = _line(summary[:1].upper() + summary[1:])
+        for said in (what, self._version, self._release, origin, engine):
             lines.addWidget(said)
         lines.addWidget(rights)
         lines.addWidget(self._problem)
@@ -60,6 +67,9 @@ class About(QDialog):
     def _show_version(self, text: str) -> None:
         if shiboken6.isValid(self):
             self._version.setText(f"Version {text}")
+
+    def _show_release(self) -> None:
+        self._release.setText(self._releases.said)
 
     def _fail(self, problem: str) -> None:
         self._problem.setText(problem)

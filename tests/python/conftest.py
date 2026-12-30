@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from horda import sandbox, state
+from horda import releases, sandbox, state
 from horda.hosts import at
 from horda.state import StateError
 from tests.support.code_server import CodeServer
@@ -37,6 +37,9 @@ os.environ["DEFAULT_BROWSER"] = str(Path(__file__).parents[1] / "support/bin/bro
 # The tests run where pages have no whole sandbox, in podman or CI as root or in the Flatpak:
 # only the tests of the check look. See design/testing.md.
 os.environ[sandbox.SKIP] = "1"
+
+# No test asks GitHub: nothing listens there. Those of the releases have a GitHub of their own.
+releases.LATEST = "http://127.0.0.1:9/"
 
 # Before the QApplication, which connects to the display as it is made.
 _desktop = Desktop()

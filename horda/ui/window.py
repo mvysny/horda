@@ -43,6 +43,7 @@ from horda.keeper import Kept
 from horda.notices import Notices
 from horda.opening import File
 from horda.orca import Pairing, Where
+from horda.releases import Releases
 from horda.sandbox import Problem
 from horda.server import Server
 from horda.shell import MOST_SESSIONS, Program, Session
@@ -202,11 +203,13 @@ class Window(QWidget):
             app_id = QGuiApplication.desktopFileName()
             self._notices = Notices(state_path, app_id, self._say_unnoticed)
             self._kept = Kept(state_path, self._keeper_changed)
+            self._releases = Releases(state_path, self._version.installed)
             self._projects = ProjectsTab(
                 state_path,
                 self._colours,
                 self._ssh_keys,
                 self._kept,
+                self._releases,
                 self._open_project,
                 self._found,
                 self._open_terminal_in,
@@ -917,13 +920,14 @@ class Window(QWidget):
             self._notices,
             self._first_tab,
             self._kept,
+            self._releases,
             any(isinstance(page.widget, TerminalTab) for page in self._tabs.pages()),
             self,
         )
         self._preferences.open()
 
     def _show_about(self) -> None:
-        About(self._version, self.windowIcon(), self).open()
+        About(self._version, self._releases, self.windowIcon(), self).open()
 
     def _keeper_changed(self) -> None:
         """Another program keeps the terminals from now on: those that it has in each VM get their

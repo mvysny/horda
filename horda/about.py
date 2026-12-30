@@ -28,8 +28,11 @@ class Version:
     def __init__(self) -> None:
         self._text: str | None = None
         self._waiting: list[Callable[[str], None]] = []
+        self.installed: str | None = None
+        """The version alone, such as `0.3`, if this is the Flatpak; None in a checkout."""
         if BUILT.is_file():
             self._text = BUILT.read_text().strip()
+            self.installed = self._text.partition(" ")[0]
         else:
             process.ask([str(ROOT / "flatpak" / "version.sh")], self._answered)
 

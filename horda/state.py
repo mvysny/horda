@@ -62,6 +62,8 @@ class Saved:
     bell_notices_critical: bool = False
     """Whether that notification is a critical one, which GNOME shows over a full-screen window,
     see horda.notices."""
+    look_for_releases: bool = True
+    """Whether Horda asks GitHub for its newest release, see horda.releases."""
 
 
 _FLAGS = tuple(each.name for each in fields(Saved) if each.type is bool)

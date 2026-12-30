@@ -369,15 +369,40 @@ fixes that Flathub had out for three days (`R_flatpak_engine_updates`).
 It is the simplest: nothing to run and no repository to add, and GitHub's limits are far away
 (`R_flatpak_hosting`). It doesn't update by itself. That suits `D_reviewable`, as an update from a
 repository can be installed by a software centre before anybody read it; the price is that the user has
-to look for a new release, and Chromium's fixes wait for that. The owner's call, 2026-12-25.
+to install each release by hand, once Horda says that it is out (`D_release_check`), and Chromium's fixes
+wait for that. The owner's call, 2026-12-25.
 
 Why not Flathub: its rules on AI (`R_flatpak_hosting`). Horda is mostly written by agents, so it may
 be refused, and the owner would have to write the manifest by hand, from what `D_flatpak` lists and not
 from ours, which an agent wrote. Why not a repository of our own, as on GitHub Pages: a key to guard
 (`D_release_trust`), the user still adds it by hand, and software centres don't list it. It comes back
-if looking for releases by hand proves too much. Why not have the user build it from the checkout:
+if installing releases by hand proves too much. Why not have the user build it from the checkout:
 nothing to host, but it takes flatpak-builder and some 10 GB; who wants to be sure that the file is what
 the tag says can do it (`D_release_trust`).
+
+## D_release_check — Why does Horda ask GitHub for its newest release, and only say that it is out?
+
+Chromium's fixes come with Horda's releases alone (`D_flatpak_engine`), and nothing else tells the user
+of one (`D_flatpak_file`). So Horda asks at its start and once a day, as it may run for weeks on a computer
+that is only suspended, and again within the hour if it failed. A line at the bottom of Projects says that
+one is out, and its button opens the release's page. The owner's call, 2026-12-30.
+
+Why no download and no install: an update is read before it runs (`D_reviewable`), and a thief with the
+owner's account could publish a release (`D_release_trust`), which a button would install everywhere. The
+page that opens is a fixed address, and of GitHub's answer only a version number is taken.
+
+Why on by default, though it is the only connection that Horda makes by itself to anything but the user's
+hosts: who doesn't know of a release goes without its fixes. GitHub sees an IP address and that it is
+`curl`. The preferences turn it off.
+
+Why only the version counts, not the commit: a version says which is newer, and a commit doesn't. A build
+of one's own is `0.4.dev0` once 0.3 is out, so it hears nothing of 0.3, and of 0.4 as soon as that is out.
+Why does a checkout not ask: git updates it.
+
+Why `curl` rather than Qt's network classes: where a lookup of a name aborts the program that makes it
+(`R_flatpak_getaddrinfo`), that is `curl` and not Horda. KDE's runtime has it. Why the redirect of
+`releases/latest` rather than GitHub's API: that allows 60 requests an hour from an address, which a whole
+office may share.
 
 ## D_virsh_over_ssh — Why does `virsh` run on the host, by its Gateway, rather than Horda use libvirt's own remote access?
 

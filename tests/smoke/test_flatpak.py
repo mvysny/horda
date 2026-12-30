@@ -75,7 +75,8 @@ class Installed:
         self.code_server = CodeServer(self.vm)
         kept = self.home / ".var/app" / ID / ".local/state/horda"
         host = self.ssh.client(kept, "tower")
-        (kept / "state.json").write_text(json.dumps({"hosts": [host]}))
+        # It asks GitHub for no release: a test needs nothing of the internet.
+        (kept / "state.json").write_text(json.dumps({"hosts": [host], "look_for_releases": False}))
         self._horda = subprocess.Popen(
             ["flatpak", "run", ID], env=environment, stdout=self._log, stderr=self._log
         )

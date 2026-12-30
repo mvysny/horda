@@ -29,10 +29,14 @@ once.
 
 **Install each new release soon.** A code tab's page is the VM's to write, and Horda's own Chromium
 draws it on the client machine, so Chromium's security fixes are part of what keeps the VM out. They
-come with Horda's releases alone, weeks or more after Chrome's, and nothing tells you of one, or
-installs it, by itself: on GitHub, choose Watch, Custom, Releases. Then quit Horda and run the same
-three commands: the new Horda replaces the old one and keeps its state. `flatpak update` updates the
-runtime, not Horda.
+come with Horda's releases alone, weeks or more after Chrome's, and none installs itself. Once one is
+out, quit Horda and run the same three commands: the new Horda replaces the old one and keeps its state.
+`flatpak update` updates the runtime, not Horda.
+
+From 0.3 on, Horda says at the bottom of Projects that a newer release is out, with a button that opens
+its page. For that it asks GitHub at each start and once a day which release is the newest, and GitHub
+sees your IP address; it downloads nothing. **Look for newer releases of Horda** in the preferences turns
+it off. Horda 0.1 and 0.2 don't say it: on GitHub, choose Watch, Custom, Releases.
 
 What each release brings is in the [changelog](https://github.com/mvysny/horda/blob/master/CHANGELOG.md).
 
@@ -91,7 +95,7 @@ The numbers only point to the lines below them. Horda needs each of them:
 
 | It says | What that is | What Horda does with it |
 |---|---|---|
-| `network` | your network and the internet | reaches your hosts over ssh, and through them the VMs. Flatpak can't allow only some addresses, so this is all of the network, with the servers on the client machine |
+| `network` | your network and the internet | reaches your hosts over ssh, and through them the VMs. From 0.3 on, asks GitHub for the newest release, unless you turn that off. Flatpak can't allow only some addresses, so this is all of the network, with the servers on the client machine |
 | `wayland` | the way to show a window | shows its window. It can't see your other windows or type into them |
 | `dri` | the graphics card | draws code-server's pages with it, which is faster; not your camera or other devices |
 | `xdg-download` | your `~/Downloads`, to read and to write | Files copies to and from there |

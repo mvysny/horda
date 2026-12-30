@@ -26,6 +26,7 @@ from horda.gpu import Gpu
 from horda.keeper import Kept
 from horda.keeper import Kind as Keeping
 from horda.notices import Notices
+from horda.releases import Releases
 from horda.state import StateError
 from horda.tab_keys import STEPS, TabKeys
 from horda.terminal_style import TerminalStyle
@@ -96,6 +97,12 @@ CRITICAL_DETAIL = (
     " leaves full screen."
 )
 
+RELEASES = "Look for newer releases of Horda"
+
+RELEASES_DETAIL = (
+    "Asks GitHub at each start and once a day; downloads nothing. In the Flatpak alone."
+)
+
 GPU = "Draw pages with the GPU"
 
 GPU_DETAIL = (
@@ -123,6 +130,7 @@ class Preferences(QDialog):
         notices: Notices,
         first_tab: FirstTab,
         kept: Kept,
+        releases: Releases,
         terminals: bool,
         parent: QWidget,
     ) -> None:
@@ -133,7 +141,7 @@ class Preferences(QDialog):
         terminal = TerminalPage(style)
         tabs = QTabWidget()
         tabs.addTab(terminal, "Terminal")
-        general = GeneralPage(gpu, tab_keys, notices, first_tab, kept, terminals)
+        general = GeneralPage(gpu, tab_keys, notices, first_tab, kept, releases, terminals)
         self.terminal_opened = general.keeper.lock
         """A terminal came meanwhile, as a VM answered: what keeps them can't change any more."""
         # As high as its texts need, which a QTabWidget doesn't ask, and cuts them off.
@@ -295,6 +303,7 @@ class GeneralPage(QWidget):
     """What a project opens with, see horda.first_tab; what keeps the terminals, see horda.keeper,
     which can be changed only while there are none; which keys go between the tabs, see
     horda.tab_keys; whether a bell shows a notification, and a critical one, see horda.notices;
+    whether Horda looks for newer releases of its own, see horda.releases;
     and whether Qt WebEngine draws the pages with the GPU, see horda.gpu.
 
     What a project opens with counts from the next one on, the keys from the next key on, the
@@ -310,6 +319,7 @@ class GeneralPage(QWidget):
         notices: Notices,
         first_tab: FirstTab,
         kept: Kept,
+        releases: Releases,
         terminals: bool,
     ) -> None:
         super().__init__()
@@ -336,6 +346,7 @@ class GeneralPage(QWidget):
         page.addWidget(noticed)
         page.addWidget(critical)
         page.addWidget(heading("Advanced"))
+        page.addWidget(_Switch(RELEASES, RELEASES_DETAIL, releases.on, releases.set_on, lost))
         lost = "Horda can't keep this, so it changes nothing"
         page.addWidget(_Switch(GPU, GPU_DETAIL, gpu.wanted, gpu.want, lost))
         page.addStretch(1)

@@ -22,6 +22,16 @@ takes the newest. A newer *branch* of theirs does: raise `base-version` and `run
 `pyproject.toml` holds the version: between releases the one to come, with `.dev0`, as Python writes
 what Gradle calls `-SNAPSHOT`. Here, `0.1` is released and `0.2` is next.
 
+A version is `major.minor`, or `major.minor.bugfix`, numbers alone: `0.3`, never `v0.3` or `0.3.0`. The
+tag is the same, as Horda reads it to tell whether a newer one is out (`D_release_check`), and
+`horda.releases.order` says which comes first.
+
+- **minor** goes up with a release that brings something new: `0.3`, and after `0.9` comes `0.10`.
+- **bugfix** goes up with one that only fixes, Chromium's fixes too: `0.3.1`. Put it in place of the
+  `0.4.dev0` that master has by then; after the release, master is on the way to `0.4.dev0` again. A
+  build of one's own that says `0.4.dev0` isn't told of `0.3.1`.
+- **major** goes up when the owner says so.
+
 1. Check that the checkout is clean, and is what GitHub has. This has to end with one line, with no
    `ahead` or `behind` in it, and no files under it:
 
