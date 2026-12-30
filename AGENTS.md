@@ -64,6 +64,7 @@ Every fact lives in exactly one of these; the others link to it.
 - **Linux everywhere:** the client machine, the hosts and the VMs have GNU tools and `/proc`. Nothing is done for a Mac (`D_linux_alone`) or for Windows.
 - **Type hints everywhere in `horda/`, checked by `mypy --strict`.** PySide6 ships its own stubs; jeepney has none.
 - **Commit to master whenever a piece of work is done, without asking; push only when asked.** A bigger rework goes on a worktree branch and a PR, when the owner says so.
+- **Close a GitHub issue as soon as it is implemented,** with a comment that names the version to come; don't wait for the release.
 - **What a user will notice gets its line in `CHANGELOG.md`, in the same commit,** under the version to come: one unwrapped line in the user's words, with whole addresses for links, as GitHub's release notes keep every line break and resolve no relative link.
 - **Tests drive the real window with real keys;** only the hosts and VMs, and GNOME Shell's notification server, are stand-ins. No mocks.
 - **Tests leave the user's own things alone, their tmux and herdr-core above all:** a test's tmux has a `TMUX_TMPDIR` that exists, see `design/testing.md`.
