@@ -9,7 +9,7 @@ Horda is a Flatpak, for any distribution with GNOME on Wayland: one file with Qt
 rest inside, which sees none of your files but `~/Downloads`. Fedora Workstation has `flatpak`; on
 Ubuntu, `sudo apt install flatpak curl` brings it, with `curl` for the download.
 
-Download `horda.flatpak`, 195 MB, from [the newest release](https://github.com/mvysny/horda/releases/latest)
+Download `horda.flatpak`, 120 MB, from [the newest release](https://github.com/mvysny/horda/releases/latest)
 on GitHub, install it and start it:
 
 ```
