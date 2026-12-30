@@ -27,7 +27,7 @@ case "${1-}" in
 esac
 system=$1; shift
 cd "$(dirname "$0")/.."
-[ -e gateway/horda-gateway ] || { echo "gateway/ is empty: git submodule update --init" >&2; exit 1; }
+[ -e tests/gateway/horda-gateway ] || { echo "tests/gateway/ is empty: git submodule update --init" >&2; exit 1; }
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 
 # What installs the packages, as the image's one layer.

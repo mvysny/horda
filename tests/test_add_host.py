@@ -1,4 +1,5 @@
-"""Adding a host, whose sshd is real and runs the real Gateway: gateway/tests has what that does."""
+"""Adding a host, whose sshd is real and runs the real Gateway: what that does is tested in
+tests/gateway/tests."""
 
 import stat
 import subprocess

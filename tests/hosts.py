@@ -90,7 +90,7 @@ class Hosts:
         Horda in to a VM whose network isn't clean, as the VMs here have no filter unless a test
         gives them one; its `config.toml` is beside it."""
         # Only now, as the submodule is needed for nothing else here.
-        from gateway.tests.host import install
+        from tests.gateway.tests.host import install
 
         folder = self.tmux / "g" / name
         (folder / "bin").mkdir()

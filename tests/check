@@ -2,8 +2,8 @@
 # Everything that must be green: tests, types, lint, docs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [ ! -e gateway/horda-gateway ]; then
-    echo "tests/check: gateway/ is empty, and the tests need it: git submodule update --init" >&2
+if [ ! -e tests/gateway/horda-gateway ]; then
+    echo "tests/check: tests/gateway/ is empty, and the tests need it: git submodule update --init" >&2
     exit 1
 fi
 python3 -m pytest -q

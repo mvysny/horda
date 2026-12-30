@@ -99,7 +99,7 @@ much to keep up.
 
 The client machine is the host `localhost`, over ssh (owner, 2026-12-23), so nothing of libvirt is in
 the bundle. An ordinary login there would bypass the sandbox altogether, so it goes through the
-Gateway, which does five things and no more: `gateway/README.md`. Neither `~/.ssh` nor the agent is
+Gateway, which does five things and no more: `tests/gateway/README.md`. Neither `~/.ssh` nor the agent is
 shared, as Horda has a key of its own.
 
 ## What the hash proves

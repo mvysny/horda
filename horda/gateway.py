@@ -1,6 +1,6 @@
 """The Client's side of the Gateway, which is all that Horda reaches on a host: Horda's own key, the
 hosts' keys that the user accepted, and what the Gateway answers. What it may be asked is told in
-gateway/design/protocol.md; why there is one, in gateway/design/decisions.md."""
+tests/gateway/design/protocol.md; why there is one, in tests/gateway/design/decisions.md."""
 
 import base64
 import binascii
@@ -26,7 +26,7 @@ USER = "horda"
 """Who logs in to a host: a user whom the host's sshd holds to the Gateway."""
 
 KINDS = ("ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa")
-"""The kinds of a host's key, the one to show first; `gateway/setup` prints the same one."""
+"""The kinds of a host's key, the one to show first; `tests/gateway/setup` prints the same one."""
 
 _KIND_NAMES = {"ssh-ed25519": "ED25519", "ecdsa-sha2-nistp256": "ECDSA", "ssh-rsa": "RSA"}
 
@@ -44,7 +44,7 @@ class HostKey:
 
     @property
     def fingerprint(self) -> str:
-        """As ssh and `gateway/setup` print it, without the kind."""
+        """As ssh and `tests/gateway/setup` print it, without the kind."""
         digest = hashlib.sha256(base64.b64decode(self.blob)).digest()
         return "SHA256:" + base64.b64encode(digest).decode().rstrip("=")
 

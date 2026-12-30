@@ -26,7 +26,7 @@ ignore_missing_imports = true
 [tool.ruff]
 line-length = 100
 # A repository of its own, with a gate of its own.
-extend-exclude = ["gateway"]
+extend-exclude = ["tests/gateway"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]

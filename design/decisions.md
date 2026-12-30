@@ -268,7 +268,7 @@ chooses nothing, and every call through it is one more step to read. Git has it.
 ## D_virsh_over_ssh — Why does `virsh` run on the host, by its Gateway, rather than Horda use libvirt's own remote access?
 
 A host needs nothing but an ssh server, `virsh`, which it has anyway, and the Gateway, a script
-(`gateway/README.md`). One connection per host stays open and brings a report every two seconds,
+(`tests/gateway/README.md`). One connection per host stays open and brings a report every two seconds,
 because the CPU and the memory of the host have to come from its `/proc` in any case. Why not `virsh
 -c qemu+ssh://tower/system`: `virsh` would have to be installed where Horda runs too, only to reach a
 host that has it, the CPU and memory would still need an ssh of their own, and whoever may use
@@ -284,10 +284,10 @@ which is small and changes rarely, decides. The host is so kept from Horda's bug
 that was taken over. What is in the VMs isn't: Horda's key opens every VM of its hosts, so only
 Horda's own care keeps their files. Every host needs the Gateway, as a second way to reach a host
 would seldom be used, and rot. Why a script that sshd runs, and not a daemon or Cockpit, is in
-`gateway/design/decisions.md`.
+`tests/gateway/design/decisions.md`.
 
 It has a repository of its own so that an agent at work on Horda can't change it in passing, and the
-user reads each of its diffs. Here it is a git submodule: a commit's hash, which git checks, and an
+user reads each of its diffs. Here it is a git submodule, `tests/gateway`: a commit's hash, which git checks, and an
 update is a line in a diff that leads to the Gateway's own. Horda itself needs nothing of it, only
 the tests: a few run the real one, and one holds the dummy of all others to it (`design/testing.md`). The price is `git submodule update --init` in each new
 checkout and worktree, and `--force` to remove such a worktree. Why not a copy of its files: it is a
@@ -357,7 +357,7 @@ does.
 
 Where the network is clean, no VM can pose as another. What clean means, why the Gateway looks at
 each request, and why the host's admin and not Horda may allow a VM elsewhere, is in
-`gateway/design/decisions.md`. virtui's health check sets the filter up, which helps the admin's own
+`tests/gateway/design/decisions.md`. virtui's health check sets the filter up, which helps the admin's own
 `ssh 192.168.122.5` on the host too.
 
 The host's key is always checked, against the one that the user accepted as they added the host: when
@@ -432,7 +432,7 @@ stays.
 
 ## D_page_stays — Why does a page stay when the connection drops, through a program of Horda's that listens, rather than end with an ssh that forwards?
 
-The Gateway lets nobody forward (`gateway/sshd.conf`), so each connection to a port is a
+The Gateway lets nobody forward (`tests/gateway/sshd.conf`), so each connection to a port is a
 request of its own, and something here has to listen and make them. That something needn't end with
 any ssh, so a page outlives a lost connection: code-server's waits for its server and goes on where it
 was, with what was typed in it, where a new page has to load and log in. The port stays Horda's all
@@ -450,7 +450,7 @@ more with one (measured 2026-12-15 on `localhost`), and a new terminal needs two
 connection that brings the host's report, open for as long as the host is watched, is a master with a
 control socket of Horda's, and every other request to the host goes through it. The host's key is
 checked when the master connects. From the host on, the Gateway shares its connections to a VM among
-the requests (`gateway/design/architecture.md`), so Horda holds nothing for a VM.
+the requests (`tests/gateway/design/architecture.md`), so Horda holds nothing for a VM.
 
 A client passes `ControlMaster=no`: with no master, or none that listens, ssh connects by itself,
 with the client's own options, the host's key check among them, so a request works also while the

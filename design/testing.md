@@ -320,7 +320,7 @@ this computer                 Horda, from its checkout
 ```
 
 - **What it is for:** whatever needs a real `virsh`, a real sshd and SELinux at once, such as the
-  Gateway (`gateway/design/testing.md` has how to install it there and what to try), and one VM posing as
+  Gateway (`tests/gateway/design/testing.md` has how to install it there and what to try), and one VM posing as
   another, which takes two on one bridge. A plain VM of `vm.sh`'s is quicker where one is enough.
 - **Why inside a VM and not on this computer's libvirt:** a host gets a user, an sshd file and a
   program that runs as good as root. In a VM, a mistake there costs a reset, and the developer's own
@@ -338,7 +338,7 @@ this computer                 Horda, from its checkout
 
   It starts with `sudo systemd-run --unit cs --uid=$USER -E HOME=$HOME bash -c "exec code-server"`.
   Without the `bash`, it stays in systemd's own SELinux domain, which may not run node.
-- **It starts clean,** as `gateway/design/decisions.md` means it: both VMs have the `clean-traffic` filter. A test of
+- **It starts clean,** as `tests/gateway/design/decisions.md` means it: both VMs have the `clean-traffic` filter. A test of
   a network that isn't takes a filter away first.
 - **What it can't show:** a real network between Horda and the host, a host with many VMs, where each
   filtered port adds to the Gateway's check, and days of use.

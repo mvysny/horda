@@ -6,14 +6,14 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from gateway.tests.host import Host
+from tests.gateway.tests.host import Host
 from tests.hosts import Hosts
 
 _REAL = "/usr/bin:/usr/sbin"
 
 
 class GatewayHost:
-    """What `name` says is let in to once `set_up` got Horda's key, as `gateway/setup` does it.
+    """What `name` says is let in to once `set_up` got Horda's key, as the Gateway's setup does it.
 
     sshd here can log in nobody but the user who runs the tests, so Horda's ssh asks for them in the
     place of horda; any other ssh stays the stand-in for it that `hosts` has."""

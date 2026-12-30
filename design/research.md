@@ -677,7 +677,7 @@ What the checks of `R_libvirt_spoofing` took, on two VMs of the dev machine's ow
 
 ## R_ssh_master — What do an ssh master and its clients do?
 
-How many sessions and logins at once an sshd takes is in `gateway/design/research.md`.
+How many sessions and logins at once an sshd takes is in `tests/gateway/design/research.md`.
 
 - A `ProxyCommand` of `ssh -o ControlMaster=no -S <socket> -W '[%h]:%p' -- tower` reaches the VM through the master of `tower` at that socket, without a connection of its own. **[verified 2026-12-15, OpenSSH 10.2p1]**
 - A client ends with the remote command's exit status, as over a connection of its own. **[verified 2026-12-15, same]**

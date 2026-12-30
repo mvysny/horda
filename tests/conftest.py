@@ -19,6 +19,9 @@ from tests.notifications import NotificationServer
 from tests.orca import Orca
 from tests.sshd import RealSsh
 
+# The Gateway's repository has tests of its own, with a conftest.py and a gate of theirs.
+collect_ignore = ["gateway"]
+
 # The user may have a tmux of their own running, which no test may touch: where it is, before the
 # tests give tmux a folder of theirs. A test's tmux has its own, see tests.hosts.own_tmux, and one
 # started without lands in the run's. See design/testing.md.
