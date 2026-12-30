@@ -1022,6 +1022,13 @@ Whether it works or waits for the user comes from what it says, as any program's
 (`D_program_status`): nothing of Claude Code's own, so another agent is a word, a letter and an
 icon more.
 
+Why no Alt+T O for OpenCode: nobody has asked for it, and `opencode` typed into a terminal does
+nearly all of it. Its tab shows whether it works or waits as Claude Code's does, and only the letter
+and the icon are missing. It also starts in more VMs that way: on Ubuntu, OpenCode's installer
+leaves it where bash finds it in a terminal, but not as the login shell that Horda would ask
+(`R_opencode_path`). It was built and taken back on 2026-12-17, commit `ba78d21`, from when the menu
+was Alt+A. To be looked at again once somebody wants it. The owner's call, 2026-12-30.
+
 The icon is Horda's own, an asterisk as Claude Code puts before its title, not Anthropic's. A
 terminal where Claude Code was started by hand gets it too, while what the program says names
 itself `claude-code`: a name from the VM chooses among Horda's own icons, and brings none, so a VM
@@ -1606,7 +1613,7 @@ code-server's Terminal menu: all are rare, and Horda's terminal stands in for co
 
 Why one key and then a letter, rather than Alt+T for a terminal, Alt+I for code-server and Alt+A
 for the menu, as until 2026-12-17: with two ways in, which one an action needed was a choice made
-each time, Alt+A never became a habit, and each kind of tab to come, such as OpenCode's, would
+each time, Alt+A never became a habit, and each kind of tab to come would
 want an Alt key of its own from the few that are free. The owner's call, 2026-12-17, to be tried.
 Why not Alt+G for lazygit or Alt+C for Claude Code: Alt+G is code-server's Go menu and bash's glob
 completion, Alt+C bash's, fish's and fzf's, which changes into a folder with it
