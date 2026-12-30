@@ -220,9 +220,9 @@ barrier that one flag upstream would bring.
 ## Left to do
 
 On the owner's desktop the Flatpak passed its trial (owner, 2026-12-25): the GPU draws the pages, and
-links and notifications work. What is left:
+links and notifications work. After a suspend the connections are back at once (owner, 2026-12-30).
+What is left:
 
-- **A wake from a suspend** wasn't tried: do the connections come back at once?
 - **The missing flag** for the page's network: `waiting/page-network-namespace.md`.
 
 Not to do:
