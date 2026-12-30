@@ -31,17 +31,36 @@ An entry goes once Horda's Flatpak has the fix and the workaround is gone; what 
 - **Upstream:** PySide's Shiboken, 6.11.3: `shiboken6.wrapInstance`. How: `R_qt_webengine`, "`shiboken6.wrapInstance` gives…".
 - **Seen:** "No terminal in web on tower: Signal source has been deleted", in place of a new terminal, soon after the preferences closed: in 3 of 175 runs of the terminals' tests in CI (2026-12-26). Which object was left over there wasn't seen.
 - **Horda meanwhile:** what PySide gives first for a widget that qtermwidget made just now is let go, and asked for again: `_wrapped` in `horda/ui/qtermwidget.py`.
-- **Report:** ask that `wrapInstance` give no object whose C++ object is gone; same places as `U_pyside_singleshot`, which needs such a leftover too. Missing: what leaves one behind.
-- **State:** not reported, 2026-12-26, as `U_pyside_singleshot`.
+- **Report:** ask that `wrapInstance` give no object whose C++ object is gone; same places as `U_pyside_freed_wrapper`, which needs such a leftover too, and whose script leaves some behind: Python's objects for a table's items, after `setRowCount(0)`. PySide then also gives one for what is new at the address: `QListWidget.model()` was a `QListWidgetItem` (2026-12-30).
+- **State:** not reported, 2026-12-26, as `U_pyside_freed_wrapper`.
 - **Once fixed:** `_wrapped` becomes a plain `wrapInstance`.
 
-## U_pyside_singleshot — PySide crashes in QTimer.singleShot, once in a great many
+## U_pyside_freed_wrapper — PySide crashes as Qt deletes an object that Python made and no longer holds
 
-- **Upstream:** PySide's Shiboken, 6.11.3, and by its source probably 6.12.1: `Shiboken::Object::destroy` uses an object that it may just have freed. How: `R_qt_webengine`, "PySide may crash as the `QTimer`…".
-- **Seen:** a segfault of the whole app, so far only in the tests, which called it every 5 ms.
-- **Horda meanwhile:** the tests' `wait_until` has a timer of its own. Horda itself still calls `QTimer.singleShot` with more than 0 ms, but seldom, as for a toast.
-- **Report:** ask that `destroy` hold a reference to the object until it is done with it. To bugreports.qt.io, project PYSIDE, or the mailing list, lists.qt-project.org/listinfo/pyside. Missing: a small program that crashes; 2.6 million timers alone didn't. The backtrace, from the top: `BindingManager::releaseWrapper(SbkObject*)`, `Shiboken::Object::destroy(SbkObject*, void*)`, `~QTimerWrapper`, `QObject::event`, `QCoreApplicationPrivate::sendPostedEvents`, `QEventLoop::exec`.
-- **State:** not reported, 2026-12-26: the tracker refused to create an issue, "You are not authorized to perform this operation. Please log in", to an owner who was logged in. The mailing list not tried.
+- **Upstream:** PySide's Shiboken, 6.11.3 and 6.12.1, and by its source `dev` of 2026-12-30: `Shiboken::Object::destroy` uses an object that it has just freed. How: `R_qt_webengine`, "PySide may crash as Qt deletes…".
+- **Seen:** a segfault of the whole app, so far only in CI, twice in some 250 runs of the menu's tests: soon after a key was picked in Alt+T's menu, whose waiting object was made for each key and deleted after it; and before 2026-12-26 in the tests' `wait_until`, which called `QTimer.singleShot` every 5 ms. None in 243 runs of the menu's tests with what is below.
+- **Horda meanwhile:** what is made often isn't deleted by Qt: `WhenKeysBack` in `horda/ui/action_menu.py` is one for the window's life, its timer and the menu's are Python's own, with no parent, and `wait_until` has a timer of its own. Left as they are, as they are seldom made: the other `QTimer.singleShot` with more than 0 ms, as for a toast, and the widgets that go with `deleteLater`.
+- **Report:** ask that `destroy` hold a reference to the object until it is done with it. To bugreports.qt.io, project PYSIDE, or the mailing list, lists.qt-project.org/listinfo/pyside. The backtrace, from the top: `BindingManager::releaseWrapper(SbkObject*)`, `Shiboken::Object::destroy(SbkObject*, void*)`, `~QObjectWrapper` or `~QTimerWrapper`, `QObject::event`, `QCoreApplicationPrivate::sendPostedEvents`, `QEventLoop::exec`. This crashed 5 times in 5 with each of the two versions, with `QT_QPA_PLATFORM=offscreen`:
+
+```python
+from PySide6.QtCore import QCoreApplication, QEvent, QObject
+from PySide6.QtWidgets import QApplication, QTableWidget
+
+app, parent, stale = QApplication([]), QObject(), []
+for _ in range(200):
+    table = QTableWidget(100, 1)
+    model = table.model()
+    for i in range(100):
+        model.setData(model.index(i, 0), "x")
+    stale.append([table.item(i, 0) for i in range(100)])
+    table.setRowCount(0)  # Qt deletes the items, and PySide doesn't hear of it
+    for _ in range(300):
+        QObject(parent).deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+print("no crash")
+```
+
+- **State:** not to be reported, the owner's call, 2026-12-30; what "Report" has is ready should that change. On 2026-12-26 the tracker refused to create an issue, "You are not authorized to perform this operation. Please log in", to an owner who was logged in. Whether a newer PySide has fixed it, the script says.
 - **Once fixed:** nothing has to go; the tests may use `QTimer.singleShot` again.
 
 ## U_apparmor_ssh_keyscan — In a Flatpak on Ubuntu, ssh-keyscan can't look up a name

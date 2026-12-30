@@ -36,6 +36,44 @@ class Action:
     """The keys that do it, as Qt writes them, such as `Alt+0`."""
 
 
+class WhenKeysBack(QObject):
+    """Runs an action once the window has the keyboard again after a menu over it closed, or after
+    KEYS_BACK at the most, as when another app took the focus meanwhile.
+
+    mutter gives the keyboard back a moment after the menu closed, and until then Qt's focus window
+    is none, or one on its way out. A dialog shown in between asks for the focus from that, and Qt
+    6.10 crashed once on such a window that had no platform window left; see R_qt_webengine.
+
+    One for the window's whole life, with one timer: made anew for each action and deleted after it,
+    either could crash Horda, see U_pyside_freed_wrapper."""
+
+    def __init__(self, window: QWidget) -> None:
+        super().__init__(window)
+        self._window = window
+        self._runs: list[Run] = []
+        self._patience = QTimer(singleShot=True, interval=KEYS_BACK)
+        self._patience.timeout.connect(self._go)
+        app = QGuiApplication.instance()
+        assert isinstance(app, QGuiApplication)
+        app.focusWindowChanged.connect(self._focused)
+
+    def run(self, run: Run) -> None:
+        self._runs.append(run)
+        self._patience.start()
+        QTimer.singleShot(0, self, self._focused)
+
+    def _focused(self, _window: QWindow | None = None) -> None:
+        """Not at once: Qt says so in the middle of moving the focus."""
+        if self._runs and QGuiApplication.focusWindow() is self._window.windowHandle():
+            QTimer.singleShot(0, self, self._go)
+
+    def _go(self) -> None:
+        self._patience.stop()
+        runs, self._runs = self._runs, []
+        for run in runs:
+            run()
+
+
 class ActionMenu(QMenu):
     """A line for each action, with the keys that do it, so that the menu reminds of them.
 
@@ -53,21 +91,26 @@ class ActionMenu(QMenu):
     key that does something still does it.
 
     What was picked runs once the menu is closed and the window has the keyboard again, see
-    `_WhenKeysBack`, so that it may move the focus, as a new tab does, or open a dialog.
+    `WhenKeysBack`, so that it may move the focus, as a new tab does, or open a dialog.
     """
 
     def __init__(
         self,
         actions: list[Action],
         elsewhere: Callable[[QKeyEvent], Run | None],
+        when_keys_back: WhenKeysBack,
         parent: QWidget,
     ) -> None:
         super().__init__(parent)
-        self._window = parent.window()
         self._elsewhere = elsewhere
+        self._when_keys_back = when_keys_back
         self._picked: Run | None = None
         self._early: list[QKeyEvent] = []
         """The keys that wait for the menu to have the keyboard, see U_qt_popup_focus."""
+        # Python's own, with no parent: deleted with the menu, by Qt, it could crash Horda, see
+        # U_pyside_freed_wrapper.
+        self._patience = QTimer(singleShot=True, interval=KEYS_COME)
+        self._patience.timeout.connect(self._take_early)
         self._keys: dict[Qt.Key, Run] = {}
         self._whole: dict[tuple[Qt.Key, Qt.KeyboardModifier], Run | None] = {}
         """By all of an action's keys, for those with some to hold."""
@@ -110,7 +153,7 @@ class ActionMenu(QMenu):
             self._take(event)
             return
         if not self._early:
-            QTimer.singleShot(KEYS_COME, self, self._take_early)
+            self._patience.start()
         # A copy, as Qt's own is gone after this; whole, as Horda's keys go by the scan code too.
         copy = QKeyEvent(
             event.type(), event.key(), event.modifiers(), event.nativeScanCode(),
@@ -139,12 +182,13 @@ class ActionMenu(QMenu):
 
     def hideEvent(self, event: QHideEvent) -> None:
         super().hideEvent(event)
+        self._patience.stop()
         early, self._early = self._early, []
         if self._picked is None:
             any(self._pressed(each) for each in early)  # hidden already, so it runs by itself
         picked, self._picked = self._picked, None
         if picked is not None:
-            _WhenKeysBack(self._window, picked)
+            self._when_keys_back.run(picked)
         self.deleteLater()
 
     def _pressed(self, event: QKeyEvent) -> bool:
@@ -166,37 +210,4 @@ class ActionMenu(QMenu):
             self._picked = run
             self.close()
         else:
-            _WhenKeysBack(self._window, run)
-
-
-class _WhenKeysBack(QObject):
-    """Runs an action once the window has the keyboard again after a menu over it closed, or after
-    KEYS_BACK at the most, as when another app took the focus meanwhile.
-
-    mutter gives the keyboard back a moment after the menu closed, and until then Qt's focus window
-    is none, or one on its way out. A dialog shown in between asks for the focus from that, and Qt
-    6.10 crashed once on such a window that had no platform window left; see R_qt_webengine."""
-
-    def __init__(self, window: QWidget, run: Run) -> None:
-        super().__init__(window)  # goes with the window
-        self._window = window
-        self._run: Run | None = run
-        app = QGuiApplication.instance()
-        assert isinstance(app, QGuiApplication)
-        self._app = app
-        app.focusWindowChanged.connect(self._focused)
-        QTimer.singleShot(0, self, self._focused)
-        QTimer.singleShot(KEYS_BACK, self, self._go)
-
-    def _focused(self, _window: QWindow | None = None) -> None:
-        """Not at once: Qt says so in the middle of moving the focus."""
-        if QGuiApplication.focusWindow() is self._window.windowHandle():
-            QTimer.singleShot(0, self, self._go)
-
-    def _go(self) -> None:
-        run, self._run = self._run, None
-        if run is None:
-            return
-        self._app.focusWindowChanged.disconnect(self._focused)
-        self.deleteLater()
-        run()
+            self._when_keys_back.run(run)

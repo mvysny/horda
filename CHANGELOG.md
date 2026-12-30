@@ -4,6 +4,10 @@ What each release of Horda brings to those who use it. A release's notes on GitH
 
 ## 0.3 (not released yet)
 
+Fixed:
+
+- Horda could crash, very seldom, right after a key was picked in Alt+T's menu.
+
 ## 0.2 (2026-12-30)
 
 **There is no way back to 0.1 with your hosts:** 0.2 takes over what 0.1 kept, but 0.1 can't read what 0.2 writes.

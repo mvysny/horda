@@ -52,7 +52,7 @@ from horda.tab_keys import CTRL, HELD, SHIFT, Do, Press, TabKeys
 from horda.terminal import Status
 from horda.terminal_style import TerminalStyle
 from horda.ui.about import About
-from horda.ui.action_menu import Action, ActionMenu, Run
+from horda.ui.action_menu import Action, ActionMenu, Run, WhenKeysBack
 from horda.ui.code_tab import CodeTab
 from horda.ui.files_tab import FilesTab
 from horda.ui.orca_tab import OrcaTab
@@ -139,6 +139,7 @@ class Window(QWidget):
         self._profiles: dict[str, QWebEngineProfile] = {}
         self._apps: dict[str, Apps] = {}
         """The connection that each VM's terminals share, by the VM's id."""
+        self._when_keys_back = WhenKeysBack(self)
         self._menu: ActionMenu | None = None
         self._preferences: Preferences | None = None
         """Those opened last, open or not."""
@@ -904,7 +905,7 @@ class Window(QWidget):
         if isinstance(shown.widget, OrcaTab):
             # Rare, and Orca's alone, so it takes no line, and no other's place, elsewhere.
             actions.append(Action("Pair Orca Again", shown.widget.pair_again, "R"))
-        self._menu = ActionMenu(actions, self._from_menu, self)
+        self._menu = ActionMenu(actions, self._from_menu, self._when_keys_back, self)
         self._menu.aboutToHide.connect(self._menu_closed)
         self._title_bar.pop_up(self._menu, shown)
 
