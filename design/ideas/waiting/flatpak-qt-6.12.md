@@ -2,13 +2,15 @@
 
 **Waits for KDE's runtime 6.12 with the page's network namespace,** the open merge request
 invent.kde.org/packaging/flatpak-kde-runtime/-/merge_requests/447, and then for Flathub to publish a
-runtime built with it. On 2026-12-30 it could be merged and its pipeline was green; the published runtime
-was of 2026-12-25.
+runtime built with it. On 2026-12-31 it was still open: its pipeline was green, but an unresolved
+discussion blocked it, about KDE's CI and not the change: whether a job must fail without
+`BST_CACHE_TOKEN`. The published runtime was of 2026-12-25.
 
 Moved to before that, Horda would lose what its engine has had since 2026-12-30
 (`R_flatpak_page_sandbox`): the smoke test fails, and a toast says so at every code tab. It would also lose
 two of Chromium's fixes, of 2026-12-21, CVE-2026-155412 and CVE-2026-155413 in V8's Maglev: the
 runtime has Qt WebEngine 6.140.1 as released, and Flathub's BaseApp a later commit of the same branch.
+On 2026-12-31 6.140.1, of 2026-12-08, was still Qt's newest tag, so KDE had no release with them to take.
 
 ## Is it out?
 
