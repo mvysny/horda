@@ -17,10 +17,21 @@ Since 2026-12-22 a terminal tab starts a VM that is off too, and waits for it (`
 tries come every 3 seconds, as a code tab's: Ubuntu 26.04's cloud image, started so on the dev
 machine, gave its prompt after 46 seconds, and the tab met no shut-out.
 
-## Open
+## Plan (agreed 2026-12-30, nothing of it built yet)
 
-- `Q_young`: until when is a VM "still starting": since the host first reported it running, or since
-  its lease appeared? A VM that runs for hours and then resets connections is something else.
-- `Q_where`: the row, the terminal tab and code-server each try again on their own schedule
-  (`vm_row.RETRY_SECONDS`, `terminal_tab.BOOT_RETRY_SECONDS`, `server.RETRY_SECONDS`); which of them meet a
-  booting VM, and does one schedule serve all three?
+`R_sshd_boot` has the measurements: a refused login costs 5 seconds, the fourth in quick succession
+brings the shut-out, and tries 5 seconds apart never do. While an installed VM boots, logins are
+refused for less than half a second, so the shut-out threatens rather where a VM lacks the host's
+key: a terminal tab's tries after 0, 1, 2, 5… seconds should earn it (not tried), and ssh's reset
+then takes the place of the advice to put the key there.
+
+- **The Gateway spaces the logins** (`Q_where`), in its own repository, for the owner to review: after a
+  refused login, `connect` gives the same answer for a little over 5 seconds without logging in. It
+  alone sees the tries of all tabs and client machines, so Horda's schedules stay as they are. It also
+  says in plain words what ssh says with a reset or with nothing.
+- **The row says "Booting up…"** (`Q_young`), with the reason after it, as the tabs do: from when the
+  host reports the VM running after it was off until its first answer, 3 minutes at most. Meanwhile it
+  tries every 5 seconds, which alone earns no shut-out with an older Gateway either, then as now. Today
+  its tries come at about 0, 2, 6, 14, 30 and 62 seconds, so a VM that is up after 46 waits for the last.
+- A VM that ran already when Horda started, or that reboots from inside, isn't said to boot: Horda
+  can't tell.
