@@ -389,7 +389,11 @@ host that has it, the CPU and memory would still need an ssh of their own, and w
 libvirt's socket is as good as root on the host, where the Gateway does five things. Why is the
 client machine no exception, but a host as any other, `localhost`: with one way to a VM
 instead of two, none is seldom used and rots, and Horda in a Flatpak needs neither `virsh` nor
-libvirt's socket. The price is an sshd and the Gateway on a computer that needed neither.
+libvirt's socket. The price is the Gateway there, and an sshd if it had none.
+Why doesn't systemd start the Gateway there for each connection to a unix socket, which would need no sshd: a host's
+sshd stays anyway, as its admin comes in by it from elsewhere (the owner's call, 2026-12-30), and so does
+a phone, to horda-herdr. It would be that second way, and the terminals, the exit statuses and many
+requests over one connection, which ssh gives, would be ours to write.
 
 ## D_gateway — Why is what Horda reaches on a host a program apart, in a repository of its own, and what does that cost?
 
