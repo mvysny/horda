@@ -468,7 +468,8 @@ Meanwhile the row asks every 5 seconds, where the doubling pauses of any other V
 up after 46 seconds without its folders until 62. Refused logins 5 seconds apart never bring sshd's
 shut-out (`R_sshd_boot`), but the tabs ask too, on schedules of their own. Why no schedule that all
 share: sshd counts by the host's address, so other client machines count as well, and only the
-Gateway sees all of them. To space the logins is its part.
+Gateway sees all of them. So it spaces the logins, see `D_shared_connections` in
+`tests/gateway/design/decisions.md`.
 
 ## D_vm_keys — Why does nobody check a VM's key, and why may a host refuse a VM whose network isn't clean?
 
