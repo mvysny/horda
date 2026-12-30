@@ -143,10 +143,10 @@ def test_a_project_a_terminal_and_files(installed: Installed) -> None:
     installed.open_shop()
     assert installed.code_server.logins == 1
 
-    # The page has the sandbox that Flatpak's portal makes: files and processes of its own, and
-    # Chromium's filters on top of Flatpak's. Its network is Horda's, see horda.sandbox.
+    # The page has the sandbox that Flatpak's portal makes: files, processes and a network of
+    # its own, and Chromium's filters on top of Flatpak's.
     horda, its_page = installed.process("bin/horda"), installed.process("--type=renderer")
-    for kind in ("mnt", "pid"):
+    for kind in ("mnt", "pid", "net"):
         assert os.readlink(its_page / "ns" / kind) != os.readlink(horda / "ns" / kind), kind
     assert filters(its_page) > filters(horda)
 

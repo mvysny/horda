@@ -765,7 +765,7 @@ How many sessions and logins at once an sshd takes is in `tests/gateway/design/r
 - Chromium's filters keep such a page off the network all the same: `socket(AF_INET)`, called in its process with gdb, gave EPERM, and in the zygote, which lacks those filters, a socket. **[verified 2026-12-22, same]**
 - `chrome://sandbox` doesn't show it: it says "Network namespaces: Yes" and "You are adequately sandboxed", as the patch sets that by hand for any Flatpak. **[verified 2026-12-22, same; src, the patch]**
 - The patch comes from Flathub's `org.chromium.Chromium`, which had the gap too, in 159.0.8154.112, and the shim closed it there as well. **[verified 2026-12-28]**
-- Reported as issue 415 of the BaseApp and 658 of `org.chromium.Chromium`, both under github.com/flathub; the patches set the flag since 2026-12-30 and 2026-12-29. **[src: pull requests 417 and 659, there]** What an engine built with it does: **[unverified]**
+- Reported as issue 415 of the BaseApp and 658 of `org.chromium.Chromium`, both under github.com/flathub; the patches set the flag since 2026-12-30 and 2026-12-29. **[src: pull requests 417 and 659, there]** In a Flatpak of Horda with the BaseApp of 892dd34, published on 2026-12-30, the page has a network namespace of its own with `lo` alone, and loads. **[verified 2026-12-30, Qt WebEngine 6.11.3, in `/proc`, on Ubuntu 26.04, Flatpak 1.16.6]**
 - KDE's runtime has Qt WebEngine from Qt 6.12 on, in place of the BaseApp, with a copy of the patch: without the flag in its branch `qt6.12` on 2026-12-30. **[src]**
 
 ## R_flatpak_engine_updates — How quickly do Chromium's fixes reach Flathub's Qt WebEngine?
