@@ -5,7 +5,7 @@ the filters, see R_qt_webengine_sandbox.
 
 In a Flatpak it is Flatpak's sandbox that holds the page, as Flathub's Chromium asks for it: with
 files, PIDs and filters of its own, but Horda's network, and the user namespace of the app, in
-which the page's process has no rights. See design/ideas/flatpak.md."""
+which the page's process has no rights. See R_flatpak_page_sandbox."""
 
 import os
 from dataclasses import dataclass

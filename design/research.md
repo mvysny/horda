@@ -745,6 +745,43 @@ How many sessions and logins at once an sshd takes is in `tests/gateway/design/r
 - sshd's socket listened 0.4 and 0.3 seconds before `systemd-user-sessions` was done, in two boots that weren't the image's first. The first boot is **[unverified]**. **[verified 2026-12-30, same]**
 - The address is the host's own on the VM's network, `192.168.123.1` here, where the host itself connected. Through `ssh -W` it is the same, as the host's sshd makes the connection, so a penalty earned by one computer holds for every computer that goes through that host. **[unverified]**
 
+## R_flatpak_app — What does Flatpak share with an app, and what does it keep from it?
+
+- The XDG folders for state, cache and configuration point into the app's own folder, `~/.var/app/<id>/`, and the rest of the home folder looks empty but for what is shared. A start of an app in the trial wrote nothing outside that folder. **[verified 2026-12-22, Ubuntu 26.04 and Fedora 45]**
+- The network is shared whole or not at all: there is no "localhost only". **[docs: docs.flatpak.org, "Sandbox Permissions Reference"]**
+- `flatpak build-finish` copies the runtime's own permissions into every app on it. KDE's runtime 6.11 has `xdg-config/kdeglobals` and three names on the session bus, for KDE's look and its menu bar; `--no-inherit-permissions` refuses them. A Qt app on it ran without them on a headless GNOME; on KDE: **[unverified]**. **[verified 2026-12-26, Fedora]**
+- All starts of an app share their runtime folder, so a socket or a lock there is seen by the second one. **[verified 2026-12-22, Flatpak 1.16.6]**
+- `org.freedesktop.Flatpak` on the session bus lets an app start programs outside its sandbox. **[docs: same]**
+- Through the sandbox work: Qt WebEngine drawing with the GPU, links through the portal and notifications **[verified 2026-12-25, a desktop with a GPU]**, and logind's signal of a wake, after which the app's ssh connections were back at once **[verified 2026-12-30, same]**.
+- "Mesa: The provided filesystem timestamp for the cache is bogus!" on stderr is harmless: Flatpak dates every file of a runtime to 1970, which Mesa refuses as its driver's date, so it keeps no compiled shaders on disk and compiles them anew at each start. **[verified 2026-12-23]**
+- `flatpak mask` holds an app's updates back. **[docs: docs.flatpak.org, the command reference]**
+- OpenSSH's client is in the freedesktop runtime. **[src: gitlab.com/freedesktop-sdk/freedesktop-sdk, `elements/platform.bst`, master, 2026-12-22]**
+
+## R_flatpak_page_sandbox — What sandbox does a page of Qt WebEngine get in a Flatpak?
+
+- A program in a Flatpak can't make user namespaces, so Chromium as Qt ships it would have seccomp's filters alone there. Flathub's `io.qt.qtwebengine.BaseApp` patches it to start its zygote through Flatpak's portal, in a sandbox without the app's files; `io.qt.PySide.BaseApp` is PySide6 on top of it. **[src: github.com/flathub/io.qt.qtwebengine.BaseApp, branch 6.11, `patches/chromium-flatpak-add-initial-sandbox-support.patch`]**
+- The page's process then has the runtime's and the app's files, an empty home without `~/.ssh`, a PID namespace of its own, and Chromium's filters on top of Flatpak's. It shares the app's user namespace, with no capabilities in it. From a checkout on Fedora it has an empty folder and a user namespace of its own instead (`R_qt_webengine_sandbox`). **[verified 2026-12-22, Qt WebEngine 6.11.3, in `/proc`, on Ubuntu 26.04 and on Fedora 45 with SELinux enforcing]** That the shared user namespace comes with the portal's way of showing the page's PID to the app: **[unverified]**
+- Up to the BaseApp of 2026-12-22 it shares the network namespace too: the patch didn't set the portal's flag for that, `flatpak-spawn`'s `--no-network`. With the flag added by a preloaded shim, the flags of `Spawn` going from 100 to 108, the page had a network namespace with `lo` alone, and still loaded. **[verified 2026-12-22, same]**
+- Chromium's filters keep such a page off the network all the same: `socket(AF_INET)`, called in its process with gdb, gave EPERM, and in the zygote, which lacks those filters, a socket. **[verified 2026-12-22, same]**
+- `chrome://sandbox` doesn't show it: it says "Network namespaces: Yes" and "You are adequately sandboxed", as the patch sets that by hand for any Flatpak. **[verified 2026-12-22, same; src, the patch]**
+- The patch comes from Flathub's `org.chromium.Chromium`, which had the gap too, in 159.0.8154.112, and the shim closed it there as well. **[verified 2026-12-28]**
+- Reported as issue 415 of the BaseApp and 658 of `org.chromium.Chromium`, both under github.com/flathub; the patches set the flag since 2026-12-30 and 2026-12-29. **[src: pull requests 417 and 659, there]** What an engine built with it does: **[unverified]**
+- KDE's runtime has Qt WebEngine from Qt 6.12 on, in place of the BaseApp, with a copy of the patch: without the flag in its branch `qt6.12` on 2026-12-30. **[src]**
+
+## R_flatpak_engine_updates — How quickly do Chromium's fixes reach Flathub's Qt WebEngine?
+
+- After Qt, `io.qt.qtwebengine.BaseApp` had 6.11.2 in 28 days and 6.11.3 in 6, where Fedora 44 took 15 and 47 (`R_qt_webengine_updates`). It has no 6.140. **[docs: its pull requests 407 and 409; 2026-12-22]**
+- It also takes fixes from Qt's branch between Qt's releases: on 2026-12-22 those of the Chromium 140 branch, among them CVE-2026-125350, which Google says is exploited in the wild. **[docs: its pull request 414]**
+- The engine doesn't say so: with these fixes and without, it names Chromium 140.0.7339.264 and fixes up to Chrome 155.0.8059.85. The hash of `libQt6WebEngineCore.so.6`, compared with the BaseApp's, tells which one a package has. **[verified 2026-12-25]**
+- A BaseApp is copied into what is built on it. `io.qt.PySide.BaseApp` so has the engine of the day it was built: on 2026-12-25 still that of 2026-11-02. Both are Qt 6.11.3 with the same files, and the newer one laid over it loads a page, in the same sandbox. **[verified 2026-12-25]**
+
+## R_flatpak_hosting — What do Flathub and GitHub ask of an app that is handed out there?
+
+- Flathub, since 2026-05: code that AI wrote has to be disclosed, with which parts and how much, and the reviewers decide; the manifest must hold nothing that AI wrote or helped to write; no agent may open the pull request or write in it. **[docs: docs.flathub.org/docs/for-app-authors/requirements, "Generative AI policy", 2026-12-22]**
+- A file on a GitHub release may have up to 2 GiB, with no limit on a release's size or on the bandwidth, and GitHub's docs name releases as the way to hand out large binaries. **[docs: docs.github.com, "About releases" and "About large files on GitHub", 2026-12-23]**
+- A GitHub Pages site may have 1 GB, with a soft limit of 100 GB of traffic a month. Use far beyond others' may be throttled, there and on releases. **[docs: same, "GitHub Pages limits" and "Acceptable Use Policies", 9]**
+- As a repository instead of one file, an app with Qt WebEngine took 301 MB, its largest file 88 MB. **[verified 2026-12-22, the trial's build, 193 MB as one file]**
+
 ## R_flatpak_localhost — Does a program in a Flatpak know `localhost`?
 
 - Only if the computer's `/etc/hosts` has it, which the sandbox gets, or its DNS says it. The KDE runtime 6.11 asks `files myhostname resolve dns`, but has no `libnss_myhostname`, which answers for the name elsewhere. With neither, `getaddrinfo` fails with `Temporary failure in name resolution`, while `127.0.0.1` works. **[verified 2026-12-23, Flatpak 1.16.6]**

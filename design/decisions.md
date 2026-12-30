@@ -94,7 +94,9 @@ whose output nobody reads, on the one machine that reaches every VM.
 
 What it rules out: dependencies from PyPI or npm, whose updates come as lock files of packages that
 nobody reviews, where the distribution's packages come vetted and kept up to date by the
-distribution; and a build whose sources nobody can name.
+distribution; and a build whose sources nobody can name. The Flatpak takes jeepney and PyYAML from
+PyPI all the same, as there is no distribution's package there: two archives of plain Python, each
+named by its hash, with no pip and nothing that they pull in.
 What it keeps: the less code stands between the VMs and the client
 machine, the better (`D_own_launcher`), as a measure of what a VM can reach, not of what a person can
 read.
@@ -210,7 +212,7 @@ WebKitGTK released them; how long WebKitGTK trails Apple isn't known. So the
 move costs the first promise months of holes that Chrome has closed.
 
 What Horda does about the old engine: the Flatpak, which is how Horda is installed, brings one of
-its own, the same on every distribution (`design/ideas/flatpak.md`); a checkout runs on Fedora alone,
+its own, the same on every distribution (`D_flatpak_engine`); a checkout runs on Fedora alone,
 whose fixes come (`D_fedora_alone`). Why not say in the window how old the engine is, as the toast does
 for the sandbox: Horda would need today's Chrome, which only Google can tell, or a table of dates kept
 up to date by hand.
@@ -275,7 +277,7 @@ package: it reads Horda's desktop entry as GIO does, the strongest check there i
 
 Until 2026-12-23 a Mac could be the client machine too, as a trial: it had a class of its own beside
 Linux's, keys of its own, tests and a CI job. Horda is now to run held in a sandbox, as the Flatpak
-of `design/ideas/flatpak.md`, so that a Horda with a bug, or one that was taken over, doesn't reach
+of `D_flatpak`, so that a Horda with a bug, or one that was taken over, doesn't reach
 the user's files; and a Mac has no Flatpak. The Mac's part would only have slowed that work down. The
 owner's call, 2026-12-23.
 
@@ -310,6 +312,71 @@ What stays is Ubuntu on the hosts, in the VMs and under the Flatpak: CI installs
 with its kernel and its AppArmor. Why not leave in what Horda did for the older libraries: code that no
 test runs breaks unseen. With a qtermwidget that lacks something, no terminal opens, and Horda says
 why.
+
+## D_flatpak — Why is Horda installed as a Flatpak, and why may it reach there what it does?
+
+A Horda with a bug, or one that a page took over, then reaches less of the client machine.
+Chromium's browser side, its network service and the GPU's work run in Horda's own process
+(`R_qt_webengine_sandbox`), so a page that gets that far has all of the user's files from a checkout,
+and in a Flatpak only what the manifest shares. It still has Horda's connections: the hosts and the
+VMs are no safer for it. Besides, one package serves every distribution, with a page engine whose
+fixes come on Ubuntu too (`D_flatpak_engine`), and Ubuntu needs no AppArmor profile, as Flatpak makes
+the namespaces and not Horda. The owner's call, 2026-12-22; 0.1 came out so on 2026-12-26. The checkout
+is for developing Horda. What a page's process has there is in `R_flatpak_page_sandbox`: one barrier
+fewer than from a checkout on Fedora, which is Flathub's to add. Why not a shim of ours for it, or a
+Chromium that we build: too much to keep up.
+
+What it may reach is what Horda uses, and why not more or less of it:
+
+- **Files:** `~/Downloads` alone, for Files to copy to and from. Why not the home folder: it is what
+  the sandbox is there to keep. The user adds a folder with `flatpak override`, and Files says in the
+  home folder, which looks empty, which ones it sees.
+- **ssh:** nothing of `~/.ssh` and no agent, as Horda has a key of its own (`D_own_key`).
+- **Network:** all of it, as Flatpak has nothing between all and none, and ssh has to reach the hosts.
+  Why not have Horda keep its pages to the port of their own code-server: that holds a page that
+  behaves, not an engine that was taken over, and it doesn't need a Flatpak.
+- **The screen:** Wayland, without X11 as a fallback, since X11 lets a program watch the other X11
+  windows and type into them. The price: in a session on X11 Horda doesn't start.
+- **D-Bus:** notifications, and logind for the wake from a suspend. Links go through the desktop's
+  portal, which every Flatpak may ask.
+- **Nothing that KDE's runtime adds** for KDE's look and its menu bar: `--no-inherit-permissions`
+  refuses that, with whatever the runtime adds later (`R_flatpak_app`).
+- **No programs of the client machine:** the permission for that, `org.freedesktop.Flatpak`, would undo
+  the sandbox, and nothing needs it, as Horda's terminals run ssh alone.
+
+VMs on the client machine would undo it too: whoever controls the system's libvirt is as good as root
+there. So nothing of libvirt is in the Flatpak, and the client machine is a host as any other, behind
+its Gateway (`D_virsh_over_ssh`). The idea file, with the trial of 2026-12-22, is in git, last in
+2ee3dcf, `design/ideas/flatpak.md`.
+
+## D_flatpak_engine — Why does Horda ship Chromium's fixes itself, and how do they get into a release?
+
+A Flatpak's base is copied in when it is built, so a fix of Chromium's reaches the user only after Qt's
+release or its branch, Flathub's `io.qt.qtwebengine.BaseApp`, a new build of Horda and the user's
+install. Every Electron app has the same duty (`R_electron`), though Electron releases every few days
+and Qt every few weeks to three months (`R_qt_webengine_updates`). That is accepted, the owner's call,
+2026-12-22, for what the Flatpak gives (`D_flatpak`).
+
+The owner looks every two weeks for anything newer in the bundle, with `flatpak/newer.py`, and makes a
+release if there is (`RELEASING.md`); that adds up to two weeks. Why not a job that watches: the
+owner's call, 2026-12-23. Why does `build.sh` lay Flathub's newest engine over PySide's BaseApp, which
+has one: that is a copy of the day PySide's was built, and was seven weeks old on 2026-12-25, without
+fixes that Flathub had out for three days (`R_flatpak_engine_updates`).
+
+## D_flatpak_file — Why is the Flatpak one file on GitHub's release, rather than on Flathub or in a repository of our own?
+
+It is the simplest: nothing to run and no repository to add, and GitHub's limits are far away
+(`R_flatpak_hosting`). It doesn't update by itself. That suits `D_reviewable`, as an update from a
+repository can be installed by a software centre before anybody read it; the price is that the user has
+to look for a new release, and Chromium's fixes wait for that. The owner's call, 2026-12-25.
+
+Why not Flathub: its rules on AI (`R_flatpak_hosting`). Horda is mostly written by agents, so it may
+be refused, and the owner would have to write the manifest by hand, from what `D_flatpak` lists and not
+from ours, which an agent wrote. Why not a repository of our own, as on GitHub Pages: a key to guard
+(`D_release_trust`), the user still adds it by hand, and software centres don't list it. It comes back
+if looking for releases by hand proves too much. Why not have the user build it from the checkout:
+nothing to host, but it takes flatpak-builder and some 10 GB; who wants to be sure that the file is what
+the tag says can do it (`D_release_trust`).
 
 ## D_virsh_over_ssh — Why does `virsh` run on the host, by its Gateway, rather than Horda use libvirt's own remote access?
 

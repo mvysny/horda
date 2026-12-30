@@ -5,7 +5,7 @@ build started on 2026-12-30 at 09:45 UTC,
 github.com/flathub-infra/vorarbeiter/actions/runs/52723971852; the three before it were out 3 to 5
 hours after the merge.
 
-What was missing and why is in `design/ideas/flatpak.md`, "The page's sandbox". Flathub's patch now
+What was missing and why is in `R_flatpak_page_sandbox`. Flathub's patch now
 sets the portal's `NoNetwork` flag: in its Chromium since 2026-12-29
 (github.com/flathub/org.chromium.Chromium/pull/659), in the BaseApp since 2026-12-30
 (github.com/flathub/io.qt.qtwebengine.BaseApp/pull/417). Read in the patches; that
@@ -33,7 +33,7 @@ Flathub has built it, and `build.sh` would still take the old engine.
    their tests in `test_sandbox.py` and `test_window.py`. A shared network is then said at every tab,
    as anything else that is missing.
 3. `docs/troubleshooting.md`, "A toast at each start", goes, or says that it is so up to 0.2.
-4. A line in `CHANGELOG.md`, and `design/ideas/flatpak.md` says how it is now.
+4. A line in `CHANGELOG.md`, and `R_flatpak_page_sandbox` and `D_flatpak` say how it is now.
 5. Once a release has it, close github.com/mvysny/horda/issues/32.
 
 No release for this alone is needed: what was missing is a second barrier, and Chromium's filters keep

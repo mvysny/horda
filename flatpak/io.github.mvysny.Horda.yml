@@ -1,6 +1,6 @@
-# Horda as a Flatpak: design/ideas/flatpak.md says why each permission is there. Horda is the one of
-# the checkout that this file is in, so a tag names both, and every other source is named by its
-# hash. `build.sh` in the root builds it.
+# Horda as a Flatpak: D_flatpak in design/decisions.md says why each permission is there. Horda is
+# the one of the checkout that this file is in, so a tag names both, and every other source is named
+# by its hash. `build.sh` in the root builds it.
 id: io.github.mvysny.Horda
 branch: stable
 runtime: org.kde.Platform

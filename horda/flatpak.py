@@ -1,5 +1,5 @@
 """Whether Horda runs in a Flatpak, and what of the client machine's files it sees there: see
-design/ideas/flatpak.md."""
+D_flatpak."""
 
 import os
 from configparser import ConfigParser
