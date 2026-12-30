@@ -262,6 +262,22 @@ as they change by the week.
 - jeepney writes a message with the signature it is given, a variant as a pair of its signature and its value, and leaves reading the socket to its caller. It has no type hints. **[src: jeepney 0.9.0, `low_level.py`, `wrappers.py`]**
 - jeepney's `MatchRule.matches` compares the sender as it is written in the rule, where a signal names its sender by its unique name: a rule with a well-known name matches none. **[src: same, `bus_messages.py`]**
 
+## R_qtjambi — Can Kotlin on the JVM stand on Qt WebEngine and qtermwidget through QtJambi, and what does that take?
+
+What is verified comes from a prototype, two web views over two qtermwidgets in one window, run on 2026-12-25 with Kotlin 2.5.0, Java 25, QtJambi 6.12.1 and Qt 6.12.1 in a Fedora 45 container, natively on Wayland under mutter 51.2 headless, without a GPU and with Chromium's sandbox off, as it ran as root. The commit `0bf20f6` has it: `design/ideas/kotlin-app/try.sh OUT` builds and runs it there, after `tests/in-container fedora` made the image that it starts from. Not tried: the GPU, Chromium's sandbox, qtermwidget's hot spots, a Flatpak, and days of use, where the garbage collector and Qt's own deleting would have to agree.
+
+- QtJambi is a binding of Qt for Java, not Qt's own: GitHub names a single contributor. It is under LGPL 2.1 or GPL 3. Fedora has no package of it. **[verified 2026-12-30, api.github.com, its README; 2026-12-25, Fedora 45]**
+- Each release of it is for one minor version of Qt, the latest and the LTS ones. 6.11.3 is out too, the version of Qt in Flathub's BaseApp; whether it builds against that one is open. **[docs: its First-Steps-With-QtJambi.md and Versions.md, 6.12.1; verified 2026-12-30, Maven Central]**
+- Its files on Maven Central don't load with Fedora 45's Qt, though both are 6.12.1: they want the symbol version `Qt_6_PRIVATE_API`, and Fedora's Qt has `Qt_6.12_PRIVATE_API`. Its docs say to build it for a distribution's Qt. **[verified 2026-12-25; docs]**
+- That build took 31 minutes on 4 CPUs with most modules left out. Its CMake build, the default, doesn't find Fedora's Qt and says itself that it is unverified on Linux; the one through qmake works. The prototype's `build-qtjambi.sh` was tidied up after its build and hasn't built QtJambi from nothing since. **[verified 2026-12-25]**
+- Qt WebEngine works: pages load and take real keys, and `QWebEnginePage.createWindow`, overridden in Kotlin, is called. **[verified 2026-12-25]**
+- An event filter for the whole application, which crashes PySide once a web view takes the focus (`R_qt_webengine`), took a focused page and its keys without a crash. **[verified 2026-12-25]**
+- qtermwidget, which QtJambi knows nothing of, works in about 80 lines without C++: Java's FFM API calls the mangled symbols that ctypes calls from Python (`R_qtermwidget`), and `QNativePointer` wraps a C++ pointer and gives it, as shiboken does. Real keys, the text read back, a font, its own signals and writing to its pty all worked. **[verified 2026-12-25]**
+- An exception in a slot is logged with its stack trace, and the app runs on. **[verified 2026-12-25]**
+- `connect` ends in a vararg, so Kotlin's lambda can't follow the parentheses: `connect(QMetaObject.Slot1<Boolean> { … })`. **[verified 2026-12-25]**
+- The app's own process took 785 MB with the prototype's window, the same in PySide 605 MB; the window showed after 2 to 3 s, in PySide after 0.5 s, not counting Python's own start. **[verified 2026-12-25]**
+- It unpacks its native files at each start, unless `io.qt.deploymentdir` names a place that keeps them, which its docs say makes the start much quicker. The times above are without it. **[docs: its Options.md, 6.12.1; src: the prototype's `drive.py`]**
+
 ## R_gtk_keys — Where do the keys go in a window of tabs with web pages?
 
 - `Adw.TabView` has keys of its own, all on by default, which it takes before a page in a tab sees them: Ctrl+Tab and Ctrl+Shift+Tab, Ctrl+Page Up and Down and Ctrl+Home and End, these four with Shift to move the tab, and Alt+0 to Alt+9. `shortcuts=NONE` turns them off. **[docs; verified 2026-12-14, libadwaita 1.10.0]**

@@ -50,8 +50,8 @@ a Mac reaches them over ssh just as a Linux client machine does. The Mac itself 
     would do (owner, 2026-12-20), but JCEF draws a page either off-screen, copying every frame,
     or as a native view over Swing, which smells of trouble; and its Chromium lags behind
     Fedora's Qt WebEngine. See `Q_language`'s notes on the JVM.
-  - Kotlin/JVM with QtJambi, Qt itself from the JVM: not known when this was decided. An idea of its
-    own since 2026-12-25, `design/ideas/kotlin-app.md`.
+  - Kotlin/JVM with QtJambi, Qt itself from the JVM: not known when this was decided. Tried on
+    2026-12-25 and dropped on 2026-12-30: `D_python`, `R_qtjambi`.
   - C++ with Qt: the same stack as today minus Python. It removes no blocker and adds a compiler,
     a build step and crashes (`D_python`).
 - **Replace GLib with Qt, whichever contender wins** (owner, 2026-12-20): done on Linux,

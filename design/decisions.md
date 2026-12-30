@@ -128,10 +128,19 @@ Python was chosen while Horda was on GTK, and held through the move to Qt (`D_qt
 Why not C++, Qt's own language, or Vala, made for GTK: each needs a compiler, development packages
 and a build before it runs, and one mistake can crash the whole app. Why not JavaScript (GJS):
 packaged and well supported for GTK, but types would need TypeScript and with it a build step. Why
-not Kotlin: its GTK binding comes from Maven Central rather than the distribution, and the
-client machine would need a JDK. Why not Ruby: neither distribution packages a Qt binding for it, and
-only one maintainer's gems have Qt WebEngine (`R_qt_webengine`); its GTK binding was little used with
-WebKit, and crashed on a failed page load (`R_webkit_bindings`).
+not Ruby: neither distribution packages a Qt binding for it, and only one maintainer's gems have Qt
+WebEngine (`R_qt_webengine`); its GTK binding was little used with WebKit, and crashed on a failed
+page load (`R_webkit_bindings`).
+
+Why not Kotlin, on the JVM with QtJambi: it has what the owner misses in Python, null safety and a
+compiler's types, and a prototype worked, with the same Qt WebEngine and qtermwidget as now
+(`R_qtjambi`). But Horda would end up maintaining QtJambi. A single contributor makes it, Fedora has
+no package of it, and its published files don't load with Fedora's Qt, so Horda would build it for
+each new minor version of Qt, and mend it if that contributor stops. PySide is Qt's own. Besides, it
+is a complete rewrite for the same product, heavier and slower to start, with a JVM on the client
+machine and a build's jars in place of the source that was read (`D_reviewable`). The owner's call,
+2026-12-30: worth another look only if Python starts to hurt badly and Electron, the other rewrite
+(`design/ideas/electron-app.md`), fails too.
 
 ## D_qt_webengine — Why Qt 6 and Qt WebEngine rather than GTK 4 and WebKitGTK?
 
