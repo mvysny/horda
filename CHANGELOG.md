@@ -2,7 +2,7 @@
 
 What each release of Horda brings to those who use it. A release's notes on GitHub are its part of this file. How to install or update: https://horda-ai.de/install/.
 
-## 0.2 (not released yet)
+## 0.2 (2026-12-30)
 
 **There is no way back to 0.1 with your hosts:** 0.2 takes over what 0.1 kept, but 0.1 can't read what 0.2 writes.
 
@@ -30,6 +30,7 @@ Fixed:
 
 Under the hood:
 
+- Chromium has the security fixes that Flathub had on 2026-12-22, as in 0.1.
 - fzf, which searches the folders, is 0.77.0.
 - From this release on, GitHub lets nobody change a release's file or tag once it is out: https://horda-ai.de/install/#check-the-file.
 
