@@ -121,14 +121,14 @@ building it oneself ties the file to the source.
 
 The program is mostly glue between ssh, the VMs and its window, so a high-level language fits, and
 the client machine should need nothing beyond its distribution's packages. PySide6 is Qt's own
-binding, with Qt WebEngine and type stubs; Fedora and Ubuntu package it (`R_qt_webengine`), and a
+binding, with Qt WebEngine and type stubs; Fedora packages it (`R_qt_webengine`), and a
 script needs no build step, so what runs on the client machine is what was read.
 Python was chosen while Horda was on GTK, and held through the move to Qt (`D_qt_webengine`).
 
 Why not C++, Qt's own language, or Vala, made for GTK: each needs a compiler, development packages
 and a build before it runs, and one mistake can crash the whole app. Why not JavaScript (GJS):
 packaged and well supported for GTK, but types would need TypeScript and with it a build step. Why
-not Ruby: neither distribution packages a Qt binding for it, and only one maintainer's gems have Qt
+not Ruby: Fedora packages no Qt binding for it, and only one maintainer's gems have Qt
 WebEngine (`R_qt_webengine`); its GTK binding was little used with WebKit, and crashed on a failed
 page load (`R_webkit_bindings`).
 
@@ -187,7 +187,7 @@ What it costs. A Qt view can't sit in a GTK window (`R_qt_webengine`), so the wh
 the title bar, Alt+T's menu, Projects, the preferences and the terminals. VTE, GTK's alone, gave
 way to qtermwidget (`D_qtermwidget`). GLib and Gio stayed for the rest, as
 Qt's event loop on Linux is GLib's, until Qt took their place too (`D_qt_not_glib`). Python stays,
-as both distributions package PySide6 with Qt WebEngine (`R_qt_webengine`, `D_python`). Qt has
+as Fedora packages PySide6 with Qt WebEngine (`R_qt_webengine`, `D_python`). Qt has
 traps of its own, which AGENTS.md's invariants keep: an event filter for the whole app crashes
 PySide, and a window's first web view gives it another `QWindow` (`R_qt_webengine`).
 
@@ -195,38 +195,25 @@ The cost that weighs most: the page engine is where a VM's code runs on the clie
 code-server's page is the VM's to write. Chromium runs a page in a process of its own, in its
 sandbox, as WebKitGTK ran it in bubblewrap (`R_webkit_sandbox`); what the page talks to, Chromium's
 browser side with its network service and the GPU's work, runs in Horda's own process
-(`R_qt_webengine_sandbox`). On Ubuntu 26.04 the sandbox is only half there: AppArmor keeps Horda's
-process from making the namespaces, so between a page and the user's files and network stand
-seccomp's filters alone, unless a profile of AppArmor's for `bin/horda` lets it, as `DEVELOPING.md`
-has it. As the profile is easy to miss, Horda looks into the process of each code tab's page, and a
+(`R_qt_webengine_sandbox`). Where a system refuses Horda's process the sandbox's namespaces, between
+a page and the user's files and network stand seccomp's filters alone, as for a checkout on Ubuntu.
+As that is easy to miss, Horda looks into the process of each code tab's page, and a
 toast says what it lacks of the sandbox, at every tab that opens so, rather than once a run: what it
 says is what keeps the first promise. It looks in `/proc` rather than at Chromium's own
 `chrome://sandbox`, a page whose English could change with any Chromium. But Qt WebEngine's
-Chromium is older than Chromium's own, 134 in Ubuntu 26.04 and 140 in Fedora 45 (`R_qt_webengine`),
+Chromium is older than Chromium's own, 140 in Fedora 45 (`R_qt_webengine`),
 and has only the security fixes that Qt brings back to it (`R_qt_webengine_updates`). On Fedora
 they come, late: Qt puts Chrome's fixes of the last days or weeks into a release every few weeks to
 three months, and Fedora brings that release in days to seven weeks, so in 2026 a fix reached Fedora
 one to four and a half months after Chrome's. WebKitGTK's fixes reached Fedora about a week after
-WebKitGTK released them; how long WebKitGTK trails Apple isn't known. On Ubuntu 26.04 they don't
-come at all: its Qt WebEngine is in `universe`, as Debian ships it, and Debian leaves Qt WebEngine
-out of its security support. It hasn't changed since February, its fixes stop at Chrome's of
-2026-01-20, and Qt makes no more 6.10. Ubuntu's WebKitGTK, in `main`, got its fixes, if weeks to
-three months late. So the move costs the first promise months of holes that Chrome has closed on
-Fedora, and on Ubuntu 26.04 every fix since January, with half the sandbox.
+WebKitGTK released them; how long WebKitGTK trails Apple isn't known. So the
+move costs the first promise months of holes that Chrome has closed.
 
-What Horda does about the old engine: the Flatpak, which is how Horda is installed, brings a newer one
-of its own (`design/ideas/flatpak.md`). For a checkout, `DEVELOPING.md` says how old Ubuntu's is; Ubuntu
-stays there and in CI, as a client machine where Horda runs without the page engine's fixes. The
-owner's calls, 2026-12-17 and 2026-12-25. A newer Ubuntu doesn't cure it: each release keeps
-the Qt WebEngine it came with, 26.10's 6.11.2 with Chrome's fixes up to 2026-07-29, and updates it
-no more (`R_qt_webengine_updates`). Why not a newer Qt WebEngine for Ubuntu from outside its
-archive, as 6.140 works with 26.04's Qt 6.10.2: no PPA has one, and a PPA, or Chromium built from
-source, is what the third promise keeps off the client machine. Why not say it in the window, as the
-toast does for the sandbox: on Ubuntu the user can do nothing about it short of another distribution,
-a choice made at install; and to say how old the engine is, Horda would
-need today's Chrome, which only Google can tell, or a table of dates kept up to date by hand. Why
-not drop Ubuntu: Horda runs there, and once `DEVELOPING.md` says what it lacks there, the choice is
-the developer's.
+What Horda does about the old engine: the Flatpak, which is how Horda is installed, brings one of
+its own, the same on every distribution (`design/ideas/flatpak.md`); a checkout runs on Fedora alone,
+whose fixes come (`D_fedora_alone`). Why not say in the window how old the engine is, as the toast does
+for the sandbox: Horda would need today's Chrome, which only Google can tell, or a table of dates kept
+up to date by hand.
 
 Why not WebKitGTK without the GPU, which cured its memory and its stutter: the processor draws every
 page, and the menus and the scroll bars stay. Why not wait for WebKit: the CSS that VS Code's menus
@@ -271,8 +258,7 @@ What took each one's place, and why that rather than another:
 - **Folders:** `QStandardPaths`, which gives GLib's folders, the state file's above all
   (`R_qt_standard_paths`).
 - **D-Bus:** jeepney, joined to Qt's loop by `horda.dbus`. Why not QtDBus: PySide6's sends every
-  number as a signed one, which the notification server refuses (`R_pyside_dbus`); Ubuntu would
-  also have needed a package of its own for it. Why not `busctl` through `process`: the server
+  number as a signed one, which the notification server refuses (`R_pyside_dbus`). Why not `busctl` through `process`: the server
   tells of a click to the connection that sent the notification, which `busctl` ends at once. A
   wake is still logind's `PrepareForSleep`, the owner's call: exact and at once, where a clock that
   jumped would be a guess.
@@ -306,6 +292,24 @@ packages, in 3524832, `design/ideas/waiting/macos-client.md`.
 
 Why not leave the class for each system in place, in case the Mac comes back: with one system it
 chooses nothing, and every call through it is one more step to read. Git has it.
+
+## D_fedora_alone — Why is Horda developed on Fedora alone, when it runs on Ubuntu too?
+
+Who uses Horda has the Flatpak, on Ubuntu as anywhere, with its own Python, Qt, Chromium and
+qtermwidget. So a distribution's libraries matter only to a checkout, and that runs on Fedora
+Workstation 45 or later, fully updated. Two sets of libraries are left, Fedora's and the Flatpak's, and
+CI tests both (`design/testing.md`). The owner's call, 2026-12-30.
+
+Until then Horda was developed on Ubuntu 26.04 as well. Its Qt 6.10, Chromium 134 and qtermwidget 2.3.0
+were the oldest that Horda had to know, with code around what they lack, and since 2026-12-25 CI had
+tested none of them. Pages were less shut in there, too: Ubuntu leaves Qt WebEngine as a release came
+with it, without Chrome's later fixes (`R_qt_webengine_updates`), and AppArmor keeps half of the
+sandbox from a checkout without a profile of its own (`R_qt_webengine_sandbox`).
+
+What stays is Ubuntu on the hosts, in the VMs and under the Flatpak: CI installs that on a real Ubuntu,
+with its kernel and its AppArmor. Why not leave in what Horda did for the older libraries: code that no
+test runs breaks unseen. With a qtermwidget that lacks something, no terminal opens, and Horda says
+why.
 
 ## D_virsh_over_ssh — Why does `virsh` run on the host, by its Gateway, rather than Horda use libvirt's own remote access?
 
@@ -602,7 +606,7 @@ of it on.
 ## D_qtermwidget — Why does qtermwidget draw the terminals, reached through ctypes, and not Horda itself, in Python?
 
 qtermwidget, LXQt's terminal widget, is a Qt widget, as the window is; the Flatpak brings it, and
-both distributions package it (`R_qtermwidget`). Horda had a terminal of its own beside it, which
+Fedora packages it (`R_qtermwidget`). Horda had a terminal of its own beside it, which
 read what tmux sends with pyte and painted it, both in Python, until 2026-12-25: `TerminalView`, last
 in 762ca2d. Scrolling lazygit's diff quickly, it took a whole core and fell behind, where
 qtermwidget took an eighth of one and kept up (`R_qtermwidget`). It stayed for when qtermwidget
@@ -611,7 +615,7 @@ of a terminal had to be written twice, and the tests ran in the terminal that no
 owner's call. Where qtermwidget doesn't load, as in a checkout without its package, there are no
 terminals, and a toast and the preferences say why.
 
-Why through ctypes: neither distribution packages Python bindings for it, and the methods Horda
+Why through ctypes: Fedora packages no Python bindings for it, and the methods Horda
 needs are no slots, which Qt would call by name (`R_qtermwidget`). Bindings of Horda's own, made with
 sip or shiboken, or a shim in C++, would need a compiler and the libraries' development packages on
 every computer that runs Horda from its checkout, and a build before it runs; shiboken's
@@ -636,8 +640,8 @@ connecting again (`D_terminal_tmux`) would be built anew around a page.
 
 What the VM prints reaches nothing of the client machine, with what Horda does about qtermwidget: it
 acts on nothing outside its widget, and the address of every link or address clicked it hands on to
-Horda, which tells the two apart by the hot spot's class; where it can't, the links that programs set
-are off (`D_terminal_escapes`, `D_terminal_links`). But it takes a size for its screen from what a
+Horda, which tells the two apart by the hot spot's class (`D_terminal_escapes`,
+`D_terminal_links`). But it takes a size for its screen from what a
 program prints, any up to 40959 by 40959, which takes gigabytes before it shrinks back
 (`R_qtermwidget`): Horda makes xterm's window operations nothing in the bytes it passes on, keeping
 each byte, as taking one out would join what is around it into a sequence of its own
@@ -655,8 +659,8 @@ runs there too (`R_qt_webengine_sandbox`), so a terminal in Python kept C++ from
 opened no page. The Flatpak keeps such code from the user's files but `~/Downloads`, not from
 Horda's key, and so not from the hosts and the other VMs.
 
-A theme's colours for selected text don't show, as qtermwidget swaps the cell's own two, nor does its
-cursor's in Ubuntu 26.04's qtermwidget (`R_qtermwidget`).
+A theme's colours for selected text don't show, as qtermwidget swaps the cell's own two
+(`R_qtermwidget`).
 
 ## D_block_font — Why do a terminal's block characters come from a font that Horda makes?
 
@@ -728,8 +732,7 @@ client alone, `tmux -T hyperlinks attach-session`: the server's options stay as 
 user's own terminals on that tmux with them. A tmux before 3.2 refuses `-T` and wouldn't attach at
 all, so the attach says it only once `tmux -T hyperlinks -V` ended with 0 (`R_tmux`). qtermwidget
 hands on a link's address as an address's, and Horda tells them apart by the hot spot's class
-(`R_qtermwidget`); where it can't, the links are off, and their text alone shows, as in qtermwidget
-2.3.0, which has none. Whether a link's text is its very address, qtermwidget doesn't say: Horda
+(`R_qtermwidget`). Whether a link's text is its very address, qtermwidget doesn't say: Horda
 lays its text out again, cell by cell, as it measures the characters, and where that isn't sure, the
 Shift+click asks too (`horda.ui.qtermwidget.screen_rows`).
 
@@ -1048,8 +1051,7 @@ Orca over ssh for a link to Horda's port, and the user has nothing to copy. The 
 secret, makes a key that it keeps in the VM's browser profile, and needs no link after that. The key
 goes with the page's address, so Horda remembers at which port each VM's page was paired
 (`horda.orca.Pairing`): a link at each opening would work, but leaves more devices in Orca's
-list each time. In an engine that can't keep the key, Ubuntu 26.04's, it is a link each time all the
-same, as the page would ask to be paired otherwise. Only the page knows whether Orca still lets it in, and Horda doesn't look inside:
+list each time. Only the page knows whether Orca still lets it in, and Horda doesn't look inside:
 Pair Orca Again in Alt+T's menu makes a new link. That line is there in Orca's tab alone, and last, so
 that every other action keeps its place (`D_keys`).
 

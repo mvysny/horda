@@ -1,11 +1,9 @@
 """Orca's tab, in the whole window: the button in a VM's row, and the page that it opens, paired."""
 
 import pytest
-from PySide6.QtWebEngineCore import qWebEngineChromiumVersion
 
 from horda import folders
 from horda.code_server import APP_PORTS, FIRST_APP_PORT, can_listen
-from horda.orca import stays_paired
 from tests.support.desktop import wait_until
 from tests.support.window import (
     button,
@@ -27,10 +25,6 @@ from tests.support.window import (
     waiting,
     zoom,
 )
-
-# Ubuntu 26.04's engine doesn't keep the page's key, so there the page is paired each time.
-STAYS_PAIRED = stays_paired(qWebEngineChromiumVersion())
-LATER = "paired before" if STAYS_PAIRED else "paired by a link"
 
 
 def open_orca(window, says: str = "paired by a link") -> None:
@@ -78,20 +72,8 @@ def test_a_page_that_was_paired_is_still_once_horda_starts_again(
     open_orca(window)
     close(window)
     window = open_window()
-    open_orca(window, LATER)
-    assert len(server.links) == (1 if STAYS_PAIRED else 2)
-
-
-def test_an_engine_that_does_not_keep_the_page_s_key_pairs_it_each_time(
-    hosts, open_window, orca, monkeypatch
-):
-    monkeypatch.setattr("horda.ui.orca_tab.qWebEngineChromiumVersion", lambda: "134.0.6998.208")
-    server = orca(hosts.vm("tower", "web")).start()
-    for times in (1, 2):
-        window = open_window()
-        open_orca(window)
-        assert len(server.links) == times
-        close(window)
+    open_orca(window, "paired before")
+    assert len(server.links) == 1
 
 
 def test_pairs_the_page_again_from_the_menu_which_has_the_line_there_alone(
@@ -107,7 +89,7 @@ def test_pairs_the_page_again_from_the_menu_which_has_the_line_there_alone(
     open_orca(window)
     close(window)
     window = open_window()
-    open_orca(window, LATER)
+    open_orca(window, "paired before")
     links = len(server.links)
     open_menu(window, desktop)
     assert menu(window)[-1] == "Pair Orca Again R"

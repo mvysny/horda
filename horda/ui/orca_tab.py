@@ -6,11 +6,7 @@ from functools import partial
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QCloseEvent, QIcon
-from PySide6.QtWebEngineCore import (
-    QWebEngineLoadingInfo,
-    QWebEngineProfile,
-    qWebEngineChromiumVersion,
-)
+from PySide6.QtWebEngineCore import QWebEngineLoadingInfo, QWebEngineProfile
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from horda import links, orca, process, ssh
@@ -30,7 +26,7 @@ class OrcaTab(QWidget):
 
     The first time at a port, Horda asks Orca for a link that pairs the page; the page takes the
     secret out of its address and is a device of Orca's from then on, so later its plain address
-    does; but not in an engine that can't keep its key, where each opening takes a link. See D_orca.
+    does. See D_orca.
 
     A link in it opens in the normal browser; one to an app at the VM's own localhost, at a port
     forwarded to the app, see D_app_ports.
@@ -57,7 +53,6 @@ class OrcaTab(QWidget):
         self._apps = apps
         self._let_go = apps.hold()
         self._pairing = pairing
-        self._stays_paired = orca.stays_paired(str(qWebEngineChromiumVersion()))
         self._anew = False
         """The user wants the page paired again, and it isn't yet."""
         self._on_advice = on_advice
@@ -132,7 +127,7 @@ class OrcaTab(QWidget):
         except StateError as e:
             logging.getLogger(__name__).warning("Orca's page is paired anew: %s", e)
             paired = False
-        if paired and self._stays_paired and not self._anew:
+        if paired and not self._anew:
             self._shown.new_page().load(QUrl(f"{self._server.origin}/"))
         else:
             self._ask_for_link()
@@ -165,8 +160,6 @@ class OrcaTab(QWidget):
         if page is not self._shown.page or not ours or address.hasFragment():
             return
         self._anew = False
-        if not self._stays_paired:
-            return
         try:
             self._pairing.keep(port)
         except (StateError, OSError) as e:

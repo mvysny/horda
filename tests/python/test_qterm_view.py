@@ -36,7 +36,6 @@ from horda.ui.qtermwidget import screen_rows
 from horda.ui.terminal_input import own_key
 from tests.support.desktop import wait_until
 from tests.support.hosts import tmux_passes_status
-from tests.support.window import needs_links_of_programs
 
 SHIFT = Qt.KeyboardModifier.ShiftModifier
 CTRL = Qt.KeyboardModifier.ControlModifier
@@ -641,7 +640,6 @@ def cursor_of(view: QTermView, *colours: str) -> str:
     return next((colour for colour in colours if colour in seen), "")
 
 
-@needs_links_of_programs  # and a qtermwidget that has them takes a colour for its cursor
 def test_the_cursor_has_the_colour_of_the_theme(run):
     # Nothing printed on the first line, so that the cursor alone has a colour there.
     view = run(

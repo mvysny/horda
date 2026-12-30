@@ -93,8 +93,7 @@ which has Qt WebEngine from Qt 6.12 on in place of the BaseApp, has the same pat
 flag, added by a shim, closed it there as well; reported the same day,
 github.com/flathub/org.chromium.Chromium/issues/658. Both patches have the flag since 2026-12-30;
 what Horda does once Flathub has built it is in `waiting/page-network-namespace.md`. Until then, the
-Flatpak's page has one barrier fewer than from a checkout on Fedora, or on Ubuntu with the profile,
-and more of them than on Ubuntu without it. A shim of ours, or a Chromium built by us, would be too
+Flatpak's page has one barrier fewer than from a checkout on Fedora. A shim of ours, or a Chromium built by us, would be too
 much to keep up.
 
 ## VMs on the client machine

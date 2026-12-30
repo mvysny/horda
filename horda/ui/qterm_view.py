@@ -137,8 +137,8 @@ def colour_scheme(theme: Theme) -> Path:
 
 def cursor_colour(theme: Theme) -> bytes:
     """What gives qtermwidget the theme's cursor colour, which a Konsole colour scheme can't:
-    OSC 12. Without a colour, for a theme that names none, the cursor has that of the text again.
-    qtermwidget 2.3.0 takes no notice (R_qtermwidget)."""
+    OSC 12. Without a colour, for a theme that names none, the cursor has that of the text again
+    (R_qtermwidget)."""
     return b"\x1b]12;%s\x07" % (theme.cursor or "").encode()
 
 
@@ -200,8 +200,6 @@ class QTermView(QWidget):
         self._native = QTermWidget()
         native = self._native
         native.set_history_size(history)
-        if not native.knows_hot_spots:
-            native.turn_off_links_of_programs()  # it couldn't tell one from an address
         native.set_size_hint(False)
         whole = QVBoxLayout(self)
         whole.setContentsMargins(0, 0, 0, 0)
@@ -543,11 +541,8 @@ class QTermView(QWidget):
         at = self._pointer
         kind = None
         if at is not None and QGuiApplication.mouseButtons() == Qt.MouseButton.NoButton:
-            if self._native.knows_hot_spots:
-                spot = self._native.hot_spot_at(at.x(), at.y())
-                kind = spot.kind if spot is not None else None
-            elif self._native.hot_spot_there(at.x(), at.y()):
-                kind = "address"  # a qtermwidget without the links that programs set
+            spot = self._native.hot_spot_at(at.x(), at.y())
+            kind = spot.kind if spot is not None else None
             if kind is None and held & SHIFT and self._path_at(at) is not None:
                 kind = "path"
         if kind == "link" or (kind is not None and held & SHIFT):
@@ -697,17 +692,13 @@ class QTermView(QWidget):
         """qtermwidget hands on every link and address clicked, as it handles the press, and the
         press goes on to the program that takes the mouse as well; Horda acts on it at the
         release, if that comes on the same hot spot: a press may become a drag
-        (D_terminal_links). A qtermwidget that can't say which hot spot is under the pointer, and
-        has no links that programs set, follows an address clicked with Shift at the press."""
+        (D_terminal_links)."""
         if from_menu or self._pressed is None or not shiboken6.isValid(self):
             return
         address = url.toString()
         if url.scheme() == "file":  # its name as it was written, for links.file_path to read
             address = url.toEncoded().toStdString()
-        if self._native.knows_hot_spots:
-            self._activated = address
-        elif self._pressed[0] & SHIFT:
-            self.followed.emit(address)
+        self._activated = address
 
     def _released(self, event: QMouseEvent) -> None:
         """The left button let go on the hot spot that its press activated, see `_link`, not

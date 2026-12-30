@@ -34,7 +34,7 @@ os.environ.pop("TMUX", None)
 # whichever test came first, gone by the next. So the browser's stand-in, whatever the PATH.
 os.environ["DEFAULT_BROWSER"] = str(Path(__file__).parents[1] / "support/bin/browser")
 
-# The tests run where pages have no whole sandbox, in podman or CI as root or natively on Ubuntu:
+# The tests run where pages have no whole sandbox, in podman or CI as root or in the Flatpak:
 # only the tests of the check look. See design/testing.md.
 os.environ[sandbox.SKIP] = "1"
 

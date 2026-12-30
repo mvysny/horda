@@ -12,7 +12,6 @@ from tests.support.desktop import Desktop, wait_until
 from tests.support.hosts import Hosts
 from tests.support.window import (
     labels,
-    needs_links_of_programs,
     new_terminal,
     open_folder,
     page,
@@ -268,7 +267,6 @@ def test_says_what_the_vm_lacks_to_open_a_file(hosts, open_window, desktop, code
     assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
 
 
-@needs_links_of_programs
 def test_a_link_that_a_program_set_to_a_file_opens_it_in_the_ide_tab(
     hosts, open_window, desktop, code_server, picture
 ):

@@ -158,17 +158,6 @@ def parse_link(output: bytes) -> str:
     return fragment
 
 
-_ED25519_SINCE = 137
-"""The first Chromium with Ed25519 in WebCrypto."""
-
-
-def stays_paired(chromium: str) -> bool:
-    """Whether a page that a link paired is still paired once it is opened again, in the Chromium of
-    this version: Orca's page keeps an Ed25519 key, and without one its pairing ends with it. See
-    R_orca_serve."""
-    return int(chromium.partition(".")[0]) >= _ED25519_SINCE
-
-
 class Pairing:
     """At which port of the client machine the VM's page was paired with its Orca, kept in the file
     at `state_path`: the page keeps its key under its address, and the port is part of that. Whether

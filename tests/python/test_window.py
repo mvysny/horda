@@ -814,8 +814,8 @@ def test_says_at_each_tab_whose_page_runs_without_the_sandbox(
     said = [
         "The page of web on tower runs without Chromium's whole sandbox: its process"
         f" {missing.lacks}."
-        " Should the VM break out of the page, it could reach your files. Horda's DEVELOPING.md"
-        " says how to give pages the sandbox."
+        " Should the VM break out of the page, it could reach your files. In Horda's"
+        " Flatpak it would reach only ~/Downloads: https://horda-ai.de/install/"
     ]
     wait_until(lambda: toasts(window) == said)
 

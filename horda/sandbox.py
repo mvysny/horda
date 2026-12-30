@@ -1,7 +1,7 @@
 """Whether the process of a page is in Chromium's sandbox, as Chromium's own `chrome://sandbox`
-says: in a user, a PID and a network namespace of its own, behind seccomp's filters. Ubuntu's
-AppArmor refuses Horda the namespaces unless a profile lets it, and then a page has only the
-filters, see R_qt_webengine_sandbox; DEVELOPING.md says how to give it the rest.
+says: in a user, a PID and a network namespace of its own, behind seccomp's filters. Where
+the system refuses Horda the namespaces, as AppArmor does to a checkout on Ubuntu, a page has only
+the filters, see R_qt_webengine_sandbox.
 
 In a Flatpak it is Flatpak's sandbox that holds the page, as Flathub's Chromium asks for it: with
 files, PIDs and filters of its own, but Horda's network, and the user namespace of the app, in
@@ -70,8 +70,8 @@ def judged(shared: list[str], filtered: bool, inside: bool, why: str = "") -> Pr
     said = " and ".join(lacks)
     if not inside:
         means = (
-            "Should the VM break out of the page, it could reach your files. Horda's DEVELOPING.md"
-            " says how to give pages the sandbox."
+            "Should the VM break out of the page, it could reach your files. In Horda's"
+            " Flatpak it would reach only ~/Downloads: https://horda-ai.de/install/"
         )
         return Problem(said, means)
     if said == "shares Horda's network namespace":

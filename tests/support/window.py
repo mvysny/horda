@@ -1,7 +1,6 @@
 """What a test sees in the window, and how it gets to a folder."""
 
 import contextlib
-import ctypes
 import http.client
 import os
 import sys
@@ -11,7 +10,6 @@ from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import pytest
 import shiboken6
 from PySide6.QtCore import QPoint
 from PySide6.QtGui import QColor, QCursor, QGuiApplication, QImage, QPalette, Qt, QTextDocument
@@ -38,7 +36,6 @@ from horda.ui.folder_list import FolderRow
 from horda.ui.preferences import Preferences
 from horda.ui.projects_tab import NEW_HOST
 from horda.ui.qterm_view import MARGIN, QTermView
-from horda.ui.qtermwidget import LIBRARY
 from horda.ui.rows import Group, Row, Spinner
 from horda.ui.tab_view import Page
 from horda.ui.terminal_tab import TerminalTab
@@ -394,7 +391,7 @@ def preferences_closed(window: Window) -> None:
 
 def menu_points_at(window: Window, title: str) -> bool:
     """Whether Alt+T's menu is right under the tab that says this, to a pixel: with the Flatpak's Qt
-    6.11.3, it shows one further to the right than Horda asked for, and not with 6.10 or 6.12."""
+    6.11.3, it shows one further to the right than Horda asked for, and not with 6.12."""
     shown = next(w for w in widgets(window) if isinstance(w, ActionMenu))
     under = tab(window, title)
     off = shown.pos() - under.mapToGlobal(QPoint(0, under.height()))
@@ -523,12 +520,6 @@ def wheeled(window: Window) -> float:
     """The clicks of the wheel that the page shown has seen, as VS Code reads them; down is
     negative. See tests.code_server.PAGE."""
     return float(_ask_pages(window, "wheeled")[0])
-
-
-needs_links_of_programs = pytest.mark.skipif(
-    not hasattr(ctypes.CDLL(LIBRARY), "_ZTIN7Konsole15HyperlinkFilter7HotSpotE"),
-    reason="qtermwidget 2.3.0, Ubuntu's, has no links that programs set (R_qtermwidget)",
-)
 
 
 def shown_terminal(window: Window) -> QTermView | None:

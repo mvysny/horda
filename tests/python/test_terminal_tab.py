@@ -43,7 +43,6 @@ from tests.support.window import (
     labels,
     menu,
     menu_closed,
-    needs_links_of_programs,
     new_terminal,
     open_folder,
     open_menu,
@@ -1148,7 +1147,6 @@ def test_shift_click_opens_a_link_in_the_normal_browser(hosts, open_window, desk
     wait_until(lambda: pointer(shell) == ARROW)
 
 
-@needs_links_of_programs  # and a qtermwidget without them follows an address at the press
 def test_a_drag_from_a_link_selects_and_opens_nothing(hosts, open_window, desktop, code_server):
     vm = hosts.vm("tower", "web", "work/shop")
     (vm / "home/work/shop/links.txt").write_text("Docs at https://example.com/docs\n")
@@ -1332,7 +1330,6 @@ def asks_before_a_link_opens(
     assert not asking.isVisible()
 
 
-@needs_links_of_programs
 def test_a_link_that_a_program_set_spells_its_address_out_before_it_opens(
     hosts, open_window, desktop, code_server
 ):

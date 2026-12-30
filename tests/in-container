@@ -1,12 +1,12 @@
 #!/bin/bash
-# Runs the gate, or some tests, in a container of Fedora with exactly the packages of CI's job, or in
-# one of Ubuntu, which CI has no such job for, on a copy of this checkout, uncommitted changes and
-# all; see "In a container of CI's Fedora" in design/testing.md. The first run for a system builds
-# its image, Fedora's from ci.yml's own list, and so does a run after its list changed.
+# Runs the gate, or some tests, in a container of Fedora with exactly the packages of CI's job, on a
+# copy of this checkout, uncommitted changes and all; see "In a container of CI's Fedora" in
+# design/testing.md. The first run builds the image, from ci.yml's own list, and so does a run after
+# that list changed.
 #
-# Usage: tests/in-container [--cpus N] [--times N] fedora|ubuntu [PYTEST-ARGS...]
+# Usage: tests/in-container [--cpus N] [--times N] [PYTEST-ARGS...]
 #   With no arguments for pytest, the whole gate: the tests in three parts side by side, 2 CPUs
-#   each, and then the rest of tests/check. One system at a time, as more parts than the computer has
+#   each, and then the rest of tests/check. One run at a time, as more parts than the computer has
 #   cores for make tests fail that wait for the keyboard.
 #   --cpus   holds the CPU back, such as 0.7, which brings back the flakes of a busy computer
 #   --times  runs these tests so often, as for a flake
@@ -17,39 +17,23 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --cpus) cpus=$2; shift 2 ;;
         --times) times=$2; shift 2 ;;
+        -h|--help) usage ;;
         *) break ;;
     esac
 done
-case "${1-}" in
-    fedora) base=registry.fedoraproject.org/fedora:45 ;;
-    ubuntu) base=docker.io/library/ubuntu:26.04 ;;
-    *) usage ;;
-esac
-system=$1; shift
+base=registry.fedoraproject.org/fedora:45
 cd "$(dirname "$0")/.."
 [ -e tests/gateway/horda-gateway ] || { echo "tests/gateway/ is empty: git submodule update --init" >&2; exit 1; }
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 
-# What installs the packages, as the image's one layer.
-if [ "$system" = fedora ]; then
-    # The first step of CI's job that does.
-    install=$(python3 -c '
+# What installs the packages, as the image's one layer: the first step of CI's job that does.
+install=$(python3 -c '
 import yaml
 steps = yaml.safe_load(open(".github/workflows/ci.yml"))["jobs"]["check"]["steps"]
 print(next(step["run"] for step in steps if "install" in step.get("run", "")).strip())')
-else
-    # Qt draws Adwaita's icons, SVG files, with its SVG plugins, which apt brings only as a
-    # recommendation. fonts-ubuntu is a second monospace font, which a test picks in the place of
-    # the first.
-    install="apt-get update && apt-get install -y --no-install-recommends \
-python3-gi python3-pyside6.qtwebenginewidgets qt6-wayland python3-yaml libqtermwidget6-2 \
-python3-jeepney openssh-client fzf openssh-server python3-pytest mypy mutter dbus-daemon \
-ca-certificates curl git findutils diffutils fish procps tmux fonts-dejavu-mono adwaita-icon-theme \
-qt6-svg-plugins fonts-ubuntu"
-fi
-image=localhost/horda-$system:$(printf '%s' "$base $install" | sha256sum | cut -c1-12)
+image=localhost/horda-fedora:$(printf '%s' "$base $install" | sha256sum | cut -c1-12)
 if ! podman image exists "$image"; then
-    printf 'FROM %s\nENV LANG=C.UTF-8 DEBIAN_FRONTEND=noninteractive\nRUN %s\n' "$base" "$install" >"$work/Containerfile"
+    printf 'FROM %s\nENV LANG=C.UTF-8\nRUN %s\n' "$base" "$install" >"$work/Containerfile"
     printf "RUN usermod -p '*' root && mkdir -p /run/sshd && git config --global --add safe.directory '*'\n" >>"$work/Containerfile"
     echo "building $image, once for these packages" >&2
     podman build -t "$image" "$work" >"$work/log" 2>&1 || { tail -40 "$work/log" >&2; exit 1; }
@@ -79,5 +63,5 @@ for part in 0 1 2; do
 done
 # tests/check without its tests, which ran above.
 run 'sed -i "/-m pytest/d" tests/check && tests/check' || failed=1
-[ $failed = 0 ] && echo "green on $system" || echo "NOT green on $system"
+[ $failed = 0 ] && echo "green on Fedora" || echo "NOT green on Fedora"
 exit $failed

@@ -13,7 +13,6 @@ from horda.orca import (
     parse_found,
     parse_link,
     parse_where,
-    stays_paired,
 )
 from horda.state import StateError
 
@@ -32,19 +31,6 @@ SETUP = "orca-ide serve service install --port 6768 --bind 127.0.0.1"
 )
 def test_finds_whether_the_vm_has_it(said, there):
     assert parse_found(said) is there
-
-
-@pytest.mark.parametrize(
-    ("chromium", "stays"),
-    [
-        ("134.0.6998.208", False),
-        ("136.0.0.0", False),
-        ("137.0.0.0", True),
-        ("140.0.7339.264", True),
-    ],
-)
-def test_a_page_stays_paired_only_in_an_engine_that_has_ed25519(chromium, stays):
-    assert stays_paired(chromium) is stays
 
 
 @pytest.mark.parametrize(

@@ -23,7 +23,7 @@ rest.
 |---|---|---|
 | `README.md` | the pitch, why there is a Horda, the commands that install it; the rest is a link into `docs/` | — |
 | `docs/` | the manual, https://horda-ai.de/, Horda's public face: its home page leads to the Gateway's and horda-herdr's own manuals. A page per subject: installing and updating the Flatpak, what hosts and VMs need, how to use Horda, its keys, other tools' bugs, how Horda differs from the tools nearest to it. It says what is in master; what isn't released yet, with its version | lazy |
-| `DEVELOPING.md` | running Horda from its checkout: its packages, the AppArmor profile, how old each distribution's Chromium is; the tests, building the Flatpak | — |
+| `DEVELOPING.md` | running Horda from its checkout: its packages, how old its Chromium is; the tests, building the Flatpak | — |
 | `AGENTS.md` (this) | promises, invariants, the module map, conventions, commands | every turn |
 | `RELEASING.md` | the steps of a release, by hand | — |
 | `CHANGELOG.md` | what each release brings to its users; a release's part of it is its notes on GitHub | — |
@@ -76,9 +76,9 @@ Every fact lives in exactly one of these; the others link to it.
 ## Commands
 
 - `git submodule update --init` — once in each new checkout and worktree: the tests need `tests/gateway/`.
-- `tests/check` — the gate: pytest, mypy, ruff, the doc tripwires; natively on Fedora 45+ or Ubuntu 26.04, which has no ruff; CI runs it on Fedora, and on Ubuntu the two of the next line (`.github/workflows/ci.yml`, `design/testing.md`).
+- `tests/check` — the gate: pytest, mypy, ruff, the doc tripwires; natively on Fedora Workstation 45+, fully updated, and nowhere else (`D_fedora_alone`); CI runs it on Fedora, and on Ubuntu the two of the next line (`.github/workflows/ci.yml`, `design/testing.md`).
 - `python3 -m pytest tests/smoke`, `tests/in-flatpak` — the installed Flatpak from outside, and the tests on its libraries, which are older than Fedora's (`design/testing.md`, "The Flatpak").
-- `tests/in-container fedora` or `ubuntu` — the gate in a container, Fedora's with CI's packages, in parts side by side; `--cpus 0.7 --times 5 fedora tests/python/test_window.py -k typing` for a flake.
+- `tests/in-container` — the gate in a container with CI's packages, in parts side by side; `--cpus 0.7 --times 5 tests/python/test_window.py -k typing` for a flake.
 - `python3 -m pytest tests/python/test_window.py -k typing` — only the tests whose name matches.
 - `tests/testbed type=shop wait="web on tower" shot=/tmp/found.png` — the app on this computer's own folders and code-server, over the real ssh, with pictures of it; `--help` has the steps.
 - Real VMs, Fedora or Ubuntu, come from `vm.sh` of the `libvirt-vms` skill, which is not in this repository: one for each session and task. The skill's `host.sh create NAME` makes one that is a host with two VMs of its own inside (`design/testing.md`).

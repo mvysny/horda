@@ -11,16 +11,8 @@ by its heading.
 
 ## Where the gate runs
 
-- **On the developer's own computer, Fedora Workstation 45 or later, or Ubuntu 26.04;** any other
-  is unsupported. `DEVELOPING.md` has the packages of each. The owner's call, 2026-12-17.
-- **Ubuntu packages no ruff:** there `tests/check` skips the lint and the format check, and says so;
-  CI, on Fedora, runs them.
-- **The versions differ from CI's:** Ubuntu 26.04 has Qt 6.10, Fedora 45 Qt 6.12, and older mypy,
-  mutter, tmux and pytest. What passes here may fail there, and the other way. The owner accepts
-  that. Until 2026-12-25 CI ran the gate with Ubuntu's packages too; now it runs the tests with the
-  Flatpak's, see "The Flatpak", so what breaks with Ubuntu's alone shows only to who develops there.
-  Found so far: Qt 6.10's `QToolButton` waits while its menu is open, also when a key opened it, which
-  hung a test (`R_qt_menus`, `rows.MenuButton`).
+- **On the developer's own computer, Fedora Workstation 45 or later, fully updated;** any other is
+  unsupported (`D_fedora_alone`). `DEVELOPING.md` has the packages.
 - **Natively, the tests share the computer with its user:** see the next section before running
   them on a computer that someone works on.
 - **Natively, a login bash that a test starts reads this computer's `/etc/profile`,** and its
@@ -105,11 +97,10 @@ the Gateway has a repository and a gate of its own, so Horda's tests may assume 
 
 ## In a container of CI's Fedora
 
-`tests/in-container fedora` runs the gate in podman with CI's exact packages, and `ubuntu` with
-Ubuntu's, from a list of its own; with arguments for pytest, only those tests, with less CPU or many
-times if asked, as for a flake. What it does so, and why:
+`tests/in-container` runs the gate in podman with CI's exact packages; with arguments for pytest, only
+those tests, with less CPU or many times if asked, as for a flake. What it does so, and why:
 
-- **Fedora's image is made from ci.yml's own list,** and anew once that changes: an image grown by
+- **The image is made from ci.yml's own list,** and anew once that changes: an image grown by
   layering keeps what ci.yml dropped. On 2026-12-16 a container that still had the monospace fonts
   passed three terminal tests that CI, without them, failed. Programs for trying the terminals
   against, such as lazygit or vim, go into an image of their own on top, not into the gate's.
@@ -128,7 +119,7 @@ times if asked, as for a flake. What it does so, and why:
 
 ## The Flatpak
 
-Users have the Flatpak, with a Python and a Qt that are neither Fedora's nor Ubuntu's, so CI's
+Users have the Flatpak, with a Python and a Qt that aren't Fedora's, so CI's
 `check-flatpak` builds it, installs it and tests it in two ways. Both take the Flatpak that is installed
 for the user, or in `FLATPAK_USER_DIR`, which keeps a trial apart from one's own. On 2026-12-25:
 
@@ -169,7 +160,7 @@ this computer's mutter, tmux, sshd and so on added. What differs there:
 - **`FLATPAK_ID` is unset,** so Horda takes itself for the checkout.
 - **`test_desktop_entry.py` is left out:** it needs PyGObject.
 - **`/sys` is an ordinary folder,** and only those below it are sysfs.
-- **A menu may be a pixel to the right** of where Horda asked for it: Qt 6.11.3's, not 6.10's or 6.12's.
+- **A menu may be a pixel to the right** of where Horda asked for it: Qt 6.11.3's, not 6.12's.
 - **No more than one part for every two cores:** on GitHub's four, two parts were green 5 times in 6,
   three 1 in 5, four not once (2026-12-25). What failed was the keyboard not coming back after a menu,
   see "Flakes".
@@ -272,8 +263,7 @@ test waited, in a copy of the checkout, before changing anything.
 - **Root, in CI and in the container,** which Chromium's sandbox refuses: `tests/support/desktop.py`
   turns it off.
 - **Chromium's whole sandbox, wherever the tests run but natively on Fedora:** as root it is off,
-  and natively on Ubuntu AppArmor refuses the tests' `python3` the namespaces
-  (`R_qt_webengine_sandbox`). Every code tab would say so in a toast, so `tests/python/conftest.py` sets
+  and so it is on the Flatpak's libraries (`tests/in-flatpak`). Every code tab would say so in a toast, so `tests/python/conftest.py` sets
   `HORDA_DANGEROUSLY_SKIP_SANDBOX_CHECK=1`, and only the tests of the check take it away.
   `tests/testbed` sets it too, unless it is set to 0 already.
 - **The pointer, after it rested on a code page:** in the headless mutter, Qt then stops following

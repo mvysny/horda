@@ -8,11 +8,6 @@ if [ ! -e tests/gateway/horda-gateway ]; then
 fi
 python3 -m pytest -q
 python3 -m mypy
-if command -v ruff >/dev/null; then
-    ruff check . bin/horda tests/testbed
-    ruff format --check . bin/horda tests/testbed
-else
-    # Ubuntu packages no ruff: CI, on Fedora, checks the style. See design/testing.md.
-    echo "tests/check: no ruff here, so no lint and no format check; CI, on Fedora, runs them" >&2
-fi
+ruff check . bin/horda tests/testbed
+ruff format --check . bin/horda tests/testbed
 design/verify_design_tripwires.sh

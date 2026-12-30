@@ -111,7 +111,7 @@ def tool_button(tip: str, *, text: str = "", icon: QIcon | None = None) -> QTool
 class MenuButton(QToolButton):
     """A flat button that opens `menu` under it as it is pressed, by the pointer or by the keys,
     and goes on at once. Not QToolButton's own menu, which waits in a loop of its own until the
-    menu closes, with Qt 6.10 also when a key opened it (R_qt_menus): so would whatever pressed it.
+    menu closes (R_qt_menus): so would whatever pressed it.
     A press that Qt hands on as the menu closes, a click on the button while its menu is open,
     only closes it, as QToolButton's does."""
 

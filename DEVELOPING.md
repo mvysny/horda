@@ -6,20 +6,12 @@ with any other project.
 
 ## Packages
 
-Fedora Workstation 45 or later, or Ubuntu 26.04; everything comes from the distribution's own
-packages. The first line is what Horda needs to run, the second what its tests need on top. On
-Fedora:
+Fedora Workstation 45 or later, fully updated; everything comes from Fedora's own packages. The first
+line is what Horda needs to run, the second what its tests need on top:
 
 ```
 sudo dnf install python3-pyside6 qt6-qtwayland python3-pyyaml python3-jeepney qtermwidget openssh-clients fzf
 sudo dnf install python3-pytest python3-mypy ruff python3-gobject mutter dbus-daemon openssh-server tmux fish curl
-```
-
-On Ubuntu:
-
-```
-sudo apt install python3-pyside6.qtwebenginewidgets qt6-wayland qt6-svg-plugins python3-yaml python3-jeepney libqtermwidget6-2 openssh-client fzf
-sudo apt install python3-pytest mypy python3-gi mutter dbus-daemon openssh-server tmux fish curl
 ```
 
 ## Test
@@ -32,7 +24,7 @@ tests/check
 ```
 
 `tests/check` runs the tests, the type checker, the linter and the doc checks; CI runs the same, on
-Fedora. Ubuntu has no ruff, so there it skips the linter. The tests need no VM, no `virsh` and no
+Fedora. The tests need no VM, no `virsh` and no
 screen: they open the real window on a headless GNOME compositor and press real keys. Some log in with the real ssh, to an sshd that they start for themselves, with
 keys of its own; it listens on this computer only. They leave your own tmux alone: their servers
 have folders of their own.
@@ -55,35 +47,13 @@ bin/horda
 On a computer whose files matter, know what you give up against the Flatpak: a page that breaks out of
 Chromium's sandbox has all of your files within reach, and not `~/Downloads` alone.
 
-**On Ubuntu, make an AppArmor profile first.** Ubuntu refuses a program the user namespaces that
-Chromium's sandbox is made of, unless a profile lets it, and without them a page that the VM wrote sees
-your files and your network as Horda does, should it get past the rest. From the checkout:
-
-```
-sudo tee /etc/apparmor.d/horda >/dev/null <<EOF
-abi <abi/4.0>,
-include <tunables/global>
-profile horda "$PWD/bin/horda" flags=(unconfined) {
-  userns,
-}
-EOF
-sudo apparmor_parser -r /etc/apparmor.d/horda
-```
-
-The profile confines nothing; it only lets the checkout's `bin/horda` make the namespaces, as
-Ubuntu's own profile does for Chrome. It holds only when Horda starts as `bin/horda` or from GNOME,
-not as `python3 bin/horda`.
-
-**Chromium is the distribution's here.** Fedora brings its security fixes, in 2026 one to four and a
-half months after Chrome. Ubuntu doesn't: its Qt WebEngine is in `universe`, and 26.04's hasn't
-changed since February, so it has none of Chrome's fixes since 2026-01-20. A newer Ubuntu comes with a
-newer one and then keeps it as it is, and no PPA has a newer one for 26.04. A checkout's Horda runs on
-Ubuntu, and its tests pass there, but there the client machine is less out of a VM's reach.
+**Chromium is Fedora's here,** which brings its security fixes, in 2026 one to four and a half months
+after Chrome. On another distribution, use the Flatpak: a checkout isn't tested there, and pages may
+lack Chromium's sandbox or its fixes, as on Ubuntu.
 
 **The desktop entry:** at every start, Horda writes
 `~/.local/share/applications/local.Horda.desktop`, through which GNOME shows Horda's icon and has Horda in
-its app grid. If you move the checkout, start `bin/horda` from its new place once, and on Ubuntu make
-the profile again from there.
+its app grid. If you move the checkout, start `bin/horda` from its new place once.
 
 **Beside the Flatpak:** the checkout's Horda keeps its state and its key apart, in
 `~/.local/state/horda/`, so each host has to be given this key too. GNOME calls both Horda. Don't run
