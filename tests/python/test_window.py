@@ -1623,6 +1623,7 @@ def test_a_worktree_inside_a_project_gets_a_group_right_after_the_projects(
     # Its band is deeper in the VM's colour than the project's, of the same VM, and its tabs lie on
     # it as the project's do on theirs; the one that is shown is in the window's own colour.
     assert shown_group(window) == "shop/fix"
+    desktop.away()
     deeper, band = band_tinge(window, "shop/fix"), band_tinge(window, "shop")
     assert deeper > band + 0.08, (deeper, band)
     shown, other = tinge(window, "shop/fix", "IDE"), tinge(window, "shop", "IDE")
@@ -1637,6 +1638,7 @@ def test_the_tabs_fade_while_another_window_has_the_focus(hosts, open_window, de
     # On Projects, so that neither group's tab is shown.
     wait_until(lambda: bands(window) == ["shop | IDE", "api | IDE"])
     wait_until(lambda: QGuiApplication.focusWindow() is window.windowHandle())
+    desktop.away()
     band, tab = band_tinge(window, "api"), tinge(window, "shop", "IDE")
     ink, _ = label_inks(window, "api")
     assert ink > 0.9, ink

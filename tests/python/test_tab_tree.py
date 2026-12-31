@@ -336,7 +336,8 @@ def test_what_a_program_is_at_takes_two_lines_at_the_most_and_its_row_never_shri
     needs += 2 * QFontMetrics(under_font(shown.font())).height()
     wait_until(lambda: shown.height() >= needs)
     tallest = shown.height()
-    assert heights[0] < heights[1] < tallest
+    # In a small font, two lines have room in a row that is as tall for one.
+    assert heights[0] < heights[1] <= tallest
     # Inside a word that is longer than a line, and cut after two; also of wide characters, some
     # of two code points.
     for word in ("x" * 200, "\u7e41" * 200, "\U0001f44d\U0001f3fd" * 60):
