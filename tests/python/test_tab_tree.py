@@ -817,6 +817,7 @@ def test_the_tree_is_as_wide_as_its_header_at_least_and_as_half_of_the_window_at
     window.resize(narrow, window.height())
     wait_until(lambda: window.width() == narrow and tree(window).width() < 250)
     assert tree(window).width() >= least
+    assert window.tabs.width() >= window.tabs.minimumSizeHint().width()
 
 
 def test_a_double_click_on_the_edge_makes_the_tree_as_wide_as_at_first(
@@ -953,6 +954,9 @@ def test_the_tab_that_is_shown_stays_in_sight_at_another_width_and_the_marks_are
         for _ in range(10):
             desktop.move(by / 10, 0.0, 1)
             assert in_sight(window, "jay") and marks(window) == beyond()
+            for mark in (w for w in widgets(window) if isinstance(w, Mark)):
+                off = mark.geometry().center().x() - mark.parentWidget().rect().center().x()
+                assert abs(off) <= 1, "not in the middle"
             seen.add(tab(window, ">_ ant").height())
         desktop.button(False)
         pause(0.3)
