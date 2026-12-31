@@ -1550,8 +1550,8 @@ width of the window. In mockups of 2026-12-31 with 19 tabs, in GNOME's fonts, a 
 | 1500 by 900 | 166 columns, 42 lines | 138 columns, 50 lines | |
 | 960 wide, half a screen of 1920 | | 78 columns | 101 columns |
 
-The tree is 250 pixels wide (`tab_tree.TREE_WIDTH`), which leaves a title some 20 characters, and in
-half a screen that takes the terminal below 80 columns. So Alt+Q collapses it to a strip of 48
+The tree is 250 pixels wide at first (`tab_tree.TREE_WIDTH`), which leaves a title some 20
+characters, and in half a screen that takes the terminal below 80 columns. So Alt+Q collapses it to a strip of 48
 (`tab_tree.STRIP_WIDTH`), and expands it again (`D_keys`); so do the button in the header and a line in
 Alt+T's menu. Horda remembers which, for its next start. Nothing is animated: the terminal beside
 the tabs gets its new size once. The owner's calls, 2026-12-31, from the mockups.
@@ -1565,6 +1565,17 @@ the tabs gets its new size once. The owner's calls, 2026-12-31, from the mockups
   the layout behind the user's back. The owner's call, 2026-12-31.
 - **Why no setting that brings the title bar back:** two layouts would each have to be right in
   every change to the tabs.
+
+**Its right edge is dragged** to make it wider or narrower, as how long titles are, and how much the
+page needs, differs from user to user; a double click there makes it 250 again. The edge is the
+tree's own margin, 6 pixels (`tab_tree.MARGIN`): a splitter's handle would take them from the
+page, or lie over a terminal's first column. The tree is no narrower than its header, and no wider
+than half of the window or than the page's own least width leaves (`tab_tree.BesideTree`). Where that
+is less than the user set, in a narrow window, the width that was set waits until there is room. The
+page follows each move, as it does when the window's own edge is dragged, and costs no more: a step
+took 16 ms of the processor with a full terminal beside the tree and 40 ms with a page, a step of the
+window's edge 18 and 48 (2026-12-31, the tests' container, without a GPU). Horda keeps the width once
+the button is let go. The strip has no such edge: there is nothing to cut.
 
 **A group is a block in its VM's colour** (`tab_tree.Band`), its label first, then a row for each
 tab. The folder's own name, `api`, is on the label, once, rather than on each tab, and the block's
@@ -1598,9 +1609,10 @@ pointer, and has its place in every row, or a title would be cut anew as the poi
 only grows: it stays as tall as the most its messages have needed while its tab is there, or the
 tabs under it would jump with every step, and whenever the agent starts or stops. A shorter message
 leaves the room empty, and the first line is where it is in a row of its own, so nothing in the row
-moves either. A new title, of which a program may set many a second, redoes its own row alone, and
-nothing if it looks the same: each time, Qt puts the whole window together anew, at 50 a second half a
-core without a GPU (2026-12-31, the tests' container).
+moves either. Only at another width of the tree is a row as tall as its message needs there, and
+grows from that: the rows move then anyway. A new title, of which a program may set many a second,
+redoes its own row alone, and nothing if it looks the same: each time, Qt puts the whole window
+together anew, at 50 a second half a core without a GPU (2026-12-31, the tests' container).
 
 **More tabs than fit scroll,** with no scroll bar, as it would take the titles' width; the header
 stays, so there is always a place to drag the window by, in the strip a gap left for that under its

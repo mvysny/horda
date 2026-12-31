@@ -58,6 +58,8 @@ class Saved:
     """Whether Ctrl+Tab changes the tabs in place of Alt with the arrows, see horda.tab_keys."""
     tabs_collapsed: bool = False
     """Whether the tabs are collapsed to a strip, see horda.ui.tab_tree."""
+    tabs_width: int = 250
+    """How wide the tabs are while they aren't, in pixels, as the user dragged their edge."""
     notify_of_bells: bool = True
     """Whether a bell rung while Horda's window doesn't have the focus shows a desktop
     notification, see horda.notices."""
@@ -94,6 +96,7 @@ def read(path: Path) -> Saved:
         files_here = saved.get("files_here")
         first_tab = saved.get("first_tab", _DEFAULTS.first_tab)
         terminals_in = saved.get("terminals_in", _DEFAULTS.terminals_in)
+        tabs_width = saved.get("tabs_width", _DEFAULTS.tabs_width)
         # Any, as each is checked to be a bool right below.
         flags: dict[str, Any] = {name: saved.get(name, getattr(_DEFAULTS, name)) for name in _FLAGS}
         ports = [*given.items(), *orca_pages.items()]
@@ -116,6 +119,8 @@ def read(path: Path) -> Saved:
             raise ValueError("what keeps the terminals is no name")
         if not all(isinstance(each.vm, str) and isinstance(each.path, str) for each in opened):
             raise ValueError("a recent folder is no VM and path")
+        if type(tabs_width) is not int or tabs_width <= 0:
+            raise ValueError("the tabs' width is no whole number above 0")
         for name, value in flags.items():
             if type(value) is not bool:
                 raise ValueError(f"{name} is neither true nor false")
@@ -135,6 +140,7 @@ def read(path: Path) -> Saved:
         files_here=files_here,
         first_tab=first_tab,
         terminals_in=terminals_in,
+        tabs_width=tabs_width,
         **flags,
     )
 

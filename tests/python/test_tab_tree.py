@@ -1,6 +1,7 @@
 """The tabs' tree and its strip, in the whole window, on a real compositor and with real keys."""
 
 import base64
+import itertools
 import time
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
@@ -92,6 +93,26 @@ class Paints(Resizes):
     """And how often it is painted."""
 
     kind = QEvent.Type.Paint
+
+
+def hold_edge(window, desktop) -> None:
+    """Presses the button on the tree's edge, 3 px from the page."""
+    point_at(window, desktop, tree(window), QPoint(tree(window).width() - 3, 300))
+    desktop.button(True)
+
+
+def drag_edge(window, desktop, by: int) -> None:
+    """Drags the tree's edge so far to the right, or to the left if negative, and lets it go."""
+    hold_edge(window, desktop)
+    desktop.move(by, 0.0, 10)
+    desktop.button(False)
+    pause(0.3)
+
+
+def shape_at(window, x: int) -> Qt.CursorShape:
+    """The pointer's over this column of the window, below the tabs."""
+    found = window.childAt(QPoint(x, window.height() - 50))
+    return found.cursor().shape()
 
 
 def ring_later(desktop) -> None:
@@ -693,3 +714,253 @@ def test_the_x_shows_under_the_pointer_also_as_the_tabs_move_up_under_it(
     desktop.button(False)
     wait_until(lambda: len(titles(window)) == 2)
     assert tab_order(window) == ["Projects", "[shop]", ">_ shop"]
+
+
+def test_a_drag_of_the_edge_makes_the_tree_wider_or_narrower_and_the_next_start_has_it_so(
+    hosts, open_window, desktop, code_server, state_path
+):
+    vm = hosts.vm("tower", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    at_rest()
+    assert tree(window).width() == 250
+    shown, focused = shown_terminal(window), focus()
+    columns, whole = shown.screen_size[0], tree(window).width() + window.tabs.width()
+    before = state_path.stat()
+    hold_edge(window, desktop)
+    # A press alone moves nothing, and the page goes with each move, but nothing is kept yet.
+    assert tree(window).width() == 250
+    for width in (290, 330):
+        desktop.move(40.0, 0.0, 5)
+        assert tree(window).width() == width and window.tabs.width() == whole - width
+        assert shown.screen_size[0] < columns
+        columns = shown.screen_size[0]
+    assert state_path.stat().st_ino == before.st_ino
+    desktop.button(False)
+    wait_until(lambda: state.read(state_path).tabs_width == 330)
+    # A terminal in the VM has the columns that are seen here, and the keys go on to it.
+    size = "#{pane_width} #{pane_height}"
+    now = "{} {}\n".format(*shown.screen_size)
+    wait_until(lambda: hosts.tmux_in(vm, "list-panes", "-a", "-F", size) == now)
+    assert focus() is focused and has_keys(window)
+    # Let go, the pointer moves nothing any more.
+    desktop.move(60.0, 0.0, 3)
+    assert tree(window).width() == 330
+    drag_edge(window, desktop, -120)
+    assert tree(window).width() == 210 and shown.screen_size[0] > columns
+    close(window)
+    window = open_window()
+    assert tree(window).width() == 210
+
+
+def test_the_edge_is_in_the_tree_s_margin_and_the_strip_has_none(hosts, open_window, desktop):
+    hosts.vm("tower", "web")
+    window = open_window()
+    at_rest()
+    arrow, sideways = Qt.CursorShape.ArrowCursor, Qt.CursorShape.SizeHorCursor
+    right = tree(window).geometry().right()
+    assert [shape_at(window, right + x) for x in (-6, -5, 0, 1)] == [
+        arrow,
+        sideways,
+        sideways,
+        arrow,
+    ]
+    # What is beside it has all of its width: the window's button and the tabs.
+    for beside in (button(window, "Close"), tab(window, "Projects")):
+        corner = beside.mapTo(window, beside.rect().bottomRight())
+        assert corner.x() <= right - 6 and window.childAt(corner) is beside
+    desktop.press("Alt+q")
+    wait_until(lambda: tree(window).width() == STRIP_WIDTH)
+    pause(0.3)
+    right = tree(window).geometry().right()
+    assert shape_at(window, right) == arrow == shape_at(window, right - 3)
+
+
+def test_the_tree_is_as_wide_as_its_header_at_least_and_as_half_of_the_window_at_most(
+    hosts, open_window, desktop, state_path
+):
+    hosts.vm("tower", "web")
+    window = open_window()
+    at_rest()
+    drag_edge(window, desktop, -240)
+    least = tree(window).width()
+    assert STRIP_WIDTH < least < 250 and state.read(state_path).tabs_width == least
+    horda = next(w for w in widgets(window) if isinstance(w, QLabel) and w.text() == "Horda")
+    parts = [
+        horda,
+        *(button(window, name) for name in ("Collapse", "Minimize", "Maximize", "Close")),
+    ]
+    assert horda.width() >= QFontMetrics(horda.font()).horizontalAdvance("Horda")
+    for one, next_one in itertools.pairwise(parts):
+        assert one.geometry().right() < next_one.geometry().left()
+    assert parts[-1].geometry().right() < least - 6
+    # Dragged past the window's middle, it stays there.
+    drag_edge(window, desktop, window.width() * 2 // 3)
+    half = window.width() // 2
+    assert tree(window).width() == half and state.read(state_path).tabs_width == half
+    # In a narrower window it takes less, and has it again once there is room.
+    wide = window.width()
+    window.resize(700, window.height())
+    wait_until(lambda: tree(window).width() == 350)
+    at_rest()
+    # Dragged on where there is no room for more, it isn't the user who wants it that narrow.
+    drag_edge(window, desktop, 40)
+    assert tree(window).width() == 350 and state.read(state_path).tabs_width == half
+    window.resize(wide, window.height())
+    wait_until(lambda: tree(window).width() == half)
+    # Nor does it keep the window from getting narrower at once, down to what the page needs.
+    narrow = window.minimumWidth()
+    assert narrow < half + window.tabs.minimumSizeHint().width()
+    window.resize(narrow, window.height())
+    wait_until(lambda: window.width() == narrow and tree(window).width() < 250)
+    assert tree(window).width() >= least
+
+
+def test_a_double_click_on_the_edge_makes_the_tree_as_wide_as_at_first(
+    hosts, open_window, desktop, state_path
+):
+    hosts.vm("tower", "web")
+    state_path.parent.mkdir()
+    state_path.write_text('{"hosts": ["tower"], "tabs_width": 400}')
+    window = open_window()
+    assert tree(window).width() == 400
+    at_rest()
+    hold_edge(window, desktop)
+    desktop.button(False)
+    pause(0.1)
+    desktop.button(True)
+    wait_until(lambda: tree(window).width() == TREE_WIDTH == 250)
+    # A hand that isn't still doesn't drag it back.
+    desktop.move(-4.0, 0.0, 2)
+    assert tree(window).width() == 250 and state.read(state_path).tabs_width == 400
+    desktop.button(False)
+    wait_until(lambda: state.read(state_path).tabs_width == 250)
+    assert not window.isMaximized()
+
+
+def test_the_strip_expands_to_the_width_that_was_set_also_in_the_middle_of_a_drag(
+    hosts, open_window, desktop, state_path
+):
+    hosts.vm("tower", "web")
+    window = open_window()
+    at_rest()
+    hold_edge(window, desktop)
+    desktop.move(70.0, 0.0, 5)
+    desktop.press("Alt+q")
+    wait_until(lambda: tree(window).width() == STRIP_WIDTH)
+    desktop.move(-50.0, 0.0, 5)
+    desktop.button(False)
+    pause(0.3)
+    assert tree(window).width() == STRIP_WIDTH and state.read(state_path).tabs_width == 320
+    close(window)
+    window = open_window()
+    assert tree(window).width() == STRIP_WIDTH
+    desktop.press("Alt+q")
+    wait_until(lambda: tree(window).width() == 320)
+
+
+def test_says_when_it_can_not_keep_the_width(hosts, open_window, desktop, state_path):
+    hosts.vm("tower", "web")
+    window = open_window()
+    at_rest()
+    state_path.with_suffix(".new").mkdir()
+    drag_edge(window, desktop, 50)
+    wait_until(lambda: len(toasts(window)) == 1)
+    said = "The tabs are this wide only until Horda ends: [Errno 21]"
+    assert toasts(window)[0].startswith(said) and tree(window).width() == 300
+
+
+def test_at_another_width_a_row_is_as_tall_as_its_message_needs_there_and_grows_from_that(
+    hosts, open_window, desktop, code_server
+):
+    vm = hosts.vm("tower", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    shown = tab(window, ">_ shop")
+    bare = shown.height()
+
+    def under(message: str, count: int) -> list[str]:
+        said = base64.b64encode(message.encode()).decode()
+        report(hosts, vm, f"state=working:app=claude-code:msg={said}", count)
+        wait_until(lambda: tip(shown).endswith(f"Working: {message}"))
+        return shown.under.splitlines()
+
+    said = "Running the tests of the shop and of the cart"
+    assert len(under(said, 1)) == 2
+    tall = shown.height()
+    at_rest()
+    drag_edge(window, desktop, 150)
+    assert shown.under == said and bare < shown.height() < tall
+    line = shown.height()
+    # From there it only grows again.
+    assert len(under(f"{said}, and then those of the till and of all that it needs", 2)) == 2
+    wait_until(lambda: shown.height() == tall)
+    under(said, 3)
+    assert shown.under == said and shown.height() == tall
+    drag_edge(window, desktop, 20)
+    assert shown.height() == line
+    drag_edge(window, desktop, -170)
+    assert len(shown.under.splitlines()) == 2 and shown.height() == tall
+
+
+def test_the_tab_that_is_shown_stays_in_sight_at_another_width_and_the_marks_are_right(
+    hosts, open_window, desktop, code_server
+):
+    """The rows over it get lower or taller by a line."""
+    # Each with one terminal, as `report` finds it.
+    parts = {"web": MANY[::3], "phone": MANY[1::3], "watch": MANY[2::3]}
+    vms = [hosts.vm("tower", vm, *(f"work/{name}" for name in parts[vm])) for vm in parts]
+    for vm in vms:
+        code_server(vm)
+    window = open_window()
+    open_tabs(window, desktop, *MANY)
+    step = base64.b64encode(b"Running the tests of the shop and of the cart").decode()
+    for vm, key in zip(vms, ("1", "3", "5"), strict=True):
+        desktop.press(f"Alt+{key}")
+        new_terminal(window, desktop)
+        wait_until(lambda: prompted(window))
+        report(hosts, vm, f"state=blocked:kind=question:app=claude-code:msg={step}", 1)
+        wait_until(lambda: window.tabs.selected().status is not None)
+    desktop.press("Alt+9")
+    for _ in range(4):
+        desktop.press("Alt+Right")
+    wait_until(lambda: tab_order(window)[-1] == "[jay]")
+    window.resize(window.width(), LOW)
+    wait_until(lambda: tree(window).height() == LOW - 10)
+    at_rest()
+    assert in_sight(window, "jay")
+
+    def beyond() -> list[str]:
+        """Of the tabs that wait and are out of sight, the last one above and the first below."""
+        area = tree(window)._area
+        middles = {
+            name: tab(window, name).mapTo(area, QPoint(0, tab(window, name).height() // 2)).y()
+            for name in (">_ ant", ">_ bee", ">_ cat")
+        }
+        above = [name for name, y in middles.items() if y < 0]
+        below = [name for name, y in middles.items() if y >= area.height()]
+        return [*above[-1:], *below[:1]]
+
+    seen = set()
+    for by in (170, -170, 170, -200):
+        hold_edge(window, desktop)
+        for _ in range(10):
+            desktop.move(by / 10, 0.0, 1)
+            assert in_sight(window, "jay") and marks(window) == beyond()
+            seen.add(tab(window, ">_ ant").height())
+        desktop.button(False)
+        pause(0.3)
+    assert len(seen) == 2 and beyond()
+    # But not once the user scrolled it out.
+    desktop.press("Alt+0")
+    point_at(window, desktop, tab(window, "Projects"))
+    desktop.wheel(20)
+    wait_until(lambda: not in_sight(window, "Projects"))
+    drag_edge(window, desktop, 170)
+    assert not in_sight(window, "Projects") and marks(window) == beyond()

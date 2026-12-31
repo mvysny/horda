@@ -154,6 +154,15 @@ def test_remembers_whether_the_tabs_are_collapsed(tmp_path):
     assert (read(path).tabs_collapsed, read(path).hosts) == (True, [at("tower")])
 
 
+def test_remembers_how_wide_the_tabs_are(tmp_path):
+    """0.2's file says nothing of it."""
+    path = tmp_path / "state.json"
+    path.write_text('{"hosts": ["tower"]}')
+    assert read(path).tabs_width == 250
+    change(path, tabs_width=410)
+    assert (read(path).tabs_width, read(path).hosts) == (410, [at("tower")])
+
+
 def test_remembers_whether_ctrl_tab_changes_the_tabs(tmp_path):
     path = tmp_path / "state.json"
     assert read(path).ctrl_tab_changes_tabs is False
@@ -243,6 +252,12 @@ def test_a_zoom_written_by_hand_may_be_a_whole_number(tmp_path):
         '{"hosts": [], "pages_use_gpu": 0}',
         '{"hosts": [], "ctrl_tab_changes_tabs": "yes"}',
         '{"hosts": [], "ctrl_tab_changes_tabs": 1}',
+        '{"hosts": [], "tabs_width": "250"}',
+        '{"hosts": [], "tabs_width": 250.5}',
+        '{"hosts": [], "tabs_width": true}',
+        '{"hosts": [], "tabs_width": 0}',
+        '{"hosts": [], "tabs_width": -250}',
+        '{"hosts": [], "tabs_width": null}',
         '{"hosts": [], "notify_of_bells": "yes"}',
         '{"hosts": [], "bell_notices_critical": 1}',
     ],

@@ -5,13 +5,14 @@ from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from functools import cache, partial
 
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QCursor,
     QEnterEvent,
     QFont,
     QFontMetrics,
+    QHideEvent,
     QIcon,
     QMouseEvent,
     QPainter,
@@ -24,6 +25,8 @@ from PySide6.QtWidgets import (
     QApplication,
     QBoxLayout,
     QFrame,
+    QHBoxLayout,
+    QLayout,
     QMenu,
     QScrollArea,
     QStyle,
@@ -33,6 +36,7 @@ from PySide6.QtWidgets import (
 )
 
 from horda import tab_keys
+from horda.state import Saved
 from horda.tab_groups import monogram
 from horda.terminal import Status
 from horda.ui.rows import DIM, heading, tool_button, tooltip
@@ -40,11 +44,14 @@ from horda.ui.tab_view import Page, TabView
 from horda.ui.tint import rgba, symbolic, text_colour, window_colour
 from horda.ui.wheel import Wheel
 
-TREE_WIDTH = 250
-"""How wide the tree is. See D_tab_tree."""
+TREE_WIDTH = Saved.tabs_width
+"""How wide the tree is until its edge is dragged. See D_tab_tree."""
 
 STRIP_WIDTH = 48
 """How wide it is collapsed, as the strip."""
+
+MARGIN = 6
+"""Beside the tree's rows; at the right, that is where its edge is dragged."""
 
 DRAG_GAP = 24
 """Under the strip's first button, to drag the window by: there is hardly another place once the
@@ -197,10 +204,16 @@ class TabTree(QWidget):
     maximizes it, as a title bar does. While the window doesn't have the focus the tree is paler,
     see `mark_focused`.
 
+    A drag of its right edge sets its width, and a double click there gives it TREE_WIDTH again:
+    `widened` says the new one once the button is let go. The layout that it is in says how much of
+    the window it may take, see `BesideTree`.
+
     More tabs than fit scroll with the wheel, under the header. The tab whose page is shown is
     scrolled into sight as it is shown, and stays there until the user scrolls it out; at an end
     beyond which a tab wants the user is a Mark.
     """
+
+    widened = Signal(int)
 
     def __init__(
         self,
@@ -218,6 +231,8 @@ class TabTree(QWidget):
         self._describe = describe
         self._go = go
         self.collapsed = False
+        self._wide = self._most = TREE_WIDTH
+        """How wide the user wants it, and how wide it may be, as `fit` was last told."""
         self._tabs: dict[Page, Tab] = {}
         """A tab keeps its widget, as long as its page is there."""
         self._bands: dict[Hashable, Band] = {}
@@ -264,6 +279,7 @@ class TabTree(QWidget):
         self._whole.addWidget(self._area, 1)
         self._marks = {side: Mark(self._area, self._reveal) for side in (-1, 1)}
         """By the end they are at, as `_side` has it."""
+        self._edge = _Edge(self, self._drag, lambda: self.widened.emit(self._wide))
         self._veil = _Veil(self)
         bar = self._area.verticalScrollBar()
         bar.valueChanged.connect(self._scrolled)
@@ -281,8 +297,8 @@ class TabTree(QWidget):
         self.collapsed = collapsed
         self._slid = time.monotonic()
         directions = QBoxLayout.Direction
-        self.setFixedWidth(STRIP_WIDTH if collapsed else TREE_WIDTH)
-        self._name.setVisible(not collapsed)
+        # Expanded, no narrower than its header, as its layout says.
+        self.setMinimumWidth(STRIP_WIDTH if collapsed else 0)
         # The strip's from the top: this button, and then, as from a corner, the one that closes.
         self._header.setDirection(directions.TopToBottom if collapsed else directions.LeftToRight)
         self._header.setSpacing(DRAG_GAP if collapsed else 0)
@@ -291,12 +307,35 @@ class TabTree(QWidget):
             button.setFixedSize(*((34, 24) if collapsed else (30, 30)))
         self._toggle.setText("»" if collapsed else "«")
         self._toggle.setToolTip(tooltip(f"{self.toggles} ({tab_keys.COLLAPSE})"))
-        self._whole.setContentsMargins(*((0, 4, 0, 4) if collapsed else (6, 4, 6, 6)))
+        self._whole.setContentsMargins(*((0, 4, 0, 4) if collapsed else (MARGIN, 4, MARGIN, 6)))
+        # Between margins and rows, as Qt lays all out here, and a row's height goes by its width.
+        self._edge.setVisible(not collapsed)
+        self._name.setVisible(not collapsed)
         for band in self._bands.values():
             band.fold(collapsed)
         for tab in self._tabs.values():
             tab.fold(collapsed)
         self._reveal_shown()
+
+    def widen(self, width: int) -> None:
+        """As wide as this, or as near to it as there is room; not the strip."""
+        self._wide = width
+        self.updateGeometry()
+
+    def fit(self, most: int) -> int:
+        """How wide it is where it may take so much, for the layout."""
+        self._most = most
+        return STRIP_WIDTH if self.collapsed else self._within(self._wide)
+
+    def _within(self, width: int) -> int:
+        return max(self.minimumSizeHint().width(), min(width, self._most))
+
+    def _drag(self, width: int | None) -> None:
+        """Its edge is dragged to there, None for a double click. Past the most, `_wide` stays."""
+        if width is None:
+            self.widen(TREE_WIDTH)
+        elif self._within(width) != self._within(self._wide):
+            self.widen(self._within(width))
 
     @property
     def toggles(self) -> str:
@@ -318,6 +357,11 @@ class TabTree(QWidget):
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._veil.setGeometry(self.rect())
+        self._edge.setGeometry(self.width() - MARGIN, 0, MARGIN, self.height())
+        if event.size().width() != event.oldSize().width():  # so the rows' heights may be others
+            self._settle()
+            self._resized()
+            self._point()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         window = self.window().windowHandle()
@@ -506,6 +550,69 @@ class TabTree(QWidget):
             window.showMaximized()
 
 
+class BesideTree(QHBoxLayout):
+    """The tree, as wide as it wants to be, but no wider than half of the window or than what is
+    beside it leaves, and `page` beside it. Not by a fixed width, which would keep the window from
+    getting narrower."""
+
+    def __init__(self, window: QWidget, tree: TabTree, page: QLayout) -> None:
+        super().__init__(window)
+        self._tree, self._page = tree, page
+        self.setSpacing(0)
+        self.addWidget(tree)
+        self.addLayout(page, 1)
+
+    def setGeometry(self, rect: QRect) -> None:
+        QLayout.setGeometry(self, rect)  # not QHBoxLayout's, which lays both out its own way
+        room = rect.marginsRemoved(self.contentsMargins())
+        most = min(rect.width() // 2, room.width() - self._page.minimumSize().width())
+        width = self._tree.fit(most)
+        self._tree.setGeometry(room.x(), room.y(), width, room.height())
+        self._page.setGeometry(room.adjusted(width, 0, 0, 0))
+
+
+class _Edge(QWidget):
+    """The tree's right edge, in the margin there. With each move, `drag` gets how wide the tree is
+    to be, and None for a double click; `let_go` is called once the button is up, or the edge gone,
+    if there was any."""
+
+    def __init__(
+        self, tree: QWidget, drag: Callable[[int | None], None], let_go: Callable[[], None]
+    ) -> None:
+        super().__init__(tree)
+        self.setCursor(Qt.CursorShape.SizeHorCursor)
+        self._drag, self._let_go = drag, let_go
+        self._right: int | None = None
+        """How far right of the pointer the tree ends, while the button is held."""
+        self._dragged = False
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._right = self.width() - event.position().toPoint().x()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._right is not None:
+            self._dragged = True
+            self._drag(self.mapToParent(event.position().toPoint()).x() + self._right)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._dragged = True
+            self._drag(None)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._end()
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        self._end()
+
+    def _end(self) -> None:
+        dragged, self._right, self._dragged = self._dragged, None, False
+        if dragged:
+            self._let_go()
+
+
 class _Veil(QWidget):
     """The window's colour, UNFOCUSED_VEIL deep, over all that its parent shows; the pointer goes
     through it. Hidden at first."""
@@ -563,7 +670,7 @@ class Tab(QWidget):
     most lines that its messages took so far, so that the tabs under it don't move with every step,
     nor whenever an agent starts or stops. In the row nothing moves either: its first line stays at
     the top, and the button, which shows on the tab that is shown and on the one under the pointer,
-    keeps its place in it.
+    keeps its place in it. Only another width of the tree makes it as tall as it needs to be then.
 
     In the strip, its icon alone, or two letters of its title should it have none, with the digit
     and what the program says it is small at its corners.
@@ -585,8 +692,8 @@ class Tab(QWidget):
         self._shown = False
         self._hovered = False
         self._collapsed = False
-        self._room = 0
-        """The most lines that it ever had under its title."""
+        self._room = self._measured = 0
+        """The most lines that it had under its title since it is so wide, and how wide that is."""
         self._under: list[str] = []
         """Those that it has now."""
         self._looks: object = None
@@ -680,8 +787,8 @@ class Tab(QWidget):
         self._arrange()
 
     def _grow(self) -> None:
-        """As tall as it needs to be now, and never less than before. Just expanded, it is as
-        narrow as in the strip for a moment, where no message has room."""
+        """As tall as it needs to be now, and never less than before at this width. Just expanded,
+        it is as narrow as in the strip for a moment, where no message has room."""
         if self._collapsed:
             self.setFixedHeight(CELL_HEIGHT)
             return
@@ -689,7 +796,8 @@ class Tab(QWidget):
             doing = "" if self.page.status is None else self.page.status.message
             width = self._right - 6 - self._titles_at().left()
             self._under = _wrapped(doing, under_font(self.font()), width)
-            self._room = max(self._room, len(self._under))
+            before = self._room if self.width() == self._measured else 0
+            self._room, self._measured = max(before, len(self._under)), self.width()
         self.setFixedHeight(_row_height(self.font(), self._room))
 
     def enterEvent(self, event: QEnterEvent) -> None:
