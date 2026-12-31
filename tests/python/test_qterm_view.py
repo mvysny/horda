@@ -26,7 +26,7 @@ from PySide6.QtGui import (
     QRawFont,
     QWheelEvent,
 )
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from horda import shell, themes
 from horda.terminal import Status
@@ -463,6 +463,21 @@ def test_a_terminal_is_no_leftover_that_pyside_keeps_for_its_address(monkeypatch
     assert left and view._native.widget is not left[0]
     assert isinstance(view._native.widget, QWidget)
     shiboken6.delete(view)
+
+
+def test_a_terminal_that_is_gone_leaves_nothing_that_pyside_keeps_for_its_address():
+    """Also once `findChildren` gave its widget, after which PySide takes the window that was asked
+    for the owner, and doesn't hear that the widget is gone: see U_pyside_leftover_wrapper."""
+    window = QWidget()
+    view = QTermView()
+    QVBoxLayout(window).addWidget(view)
+    widget = view._native.widget
+    assert widget in window.findChildren(QWidget)
+    view.deleteLater()
+    wait_until(lambda: not shiboken6.isValid(view))
+    kept = shiboken6.isValid(widget)  # apart, as pytest would crash printing the widget
+    assert not kept
+    shiboken6.delete(window)
 
 
 @pytest.mark.parametrize("bold", ["", "\\033[1m"], ids=["regular", "bold"])

@@ -28,12 +28,12 @@ An entry goes once Horda's Flatpak has the fix and the workaround is gone; what 
 
 ## U_pyside_leftover_wrapper — PySide takes a new C++ object for one that is gone
 
-- **Upstream:** PySide's Shiboken, 6.11.3: `shiboken6.wrapInstance`. How: `R_qt_webengine`, "`shiboken6.wrapInstance` gives…".
-- **Seen:** "No terminal in web on tower: Signal source has been deleted", in place of a new terminal, soon after the preferences closed: in 3 of 175 runs of the terminals' tests in CI (2026-12-26). Which object was left over there wasn't seen.
-- **Horda meanwhile:** what PySide gives first for a widget that qtermwidget made just now is let go, and asked for again: `_wrapped` in `horda/ui/qtermwidget.py`.
+- **Upstream:** PySide's Shiboken, 6.11.3 and 6.12.1: `shiboken6.wrapInstance`, and `findChildren`. How: `R_qt_webengine`, "`shiboken6.wrapInstance` gives…" and "After `findChildren`…".
+- **Seen:** "No terminal in web on tower: Signal source has been deleted", in place of a new terminal, soon after the preferences closed: in 3 of 175 runs of the terminals' tests in CI (2026-12-26). And segfaults of the tests in CI, three on master on 2026-12-30, two of them as a widget that `findChildren` gave was used; the third said only that it was in the event loop. What was left over was the `QTermWidget` of a terminal that was closed, after the tests' `widgets` had asked the window for its widgets. Horda itself never asks the whole window, so its users hardly met it.
+- **Horda meanwhile:** what PySide gives first for a widget that qtermwidget made just now is let go, and asked for again: `_wrapped` in `horda/ui/qtermwidget.py`. And once Qt deleted a `QTermWidget`, `_forget` there invalidates PySide's object for it.
 - **Report:** ask that `wrapInstance` give no object whose C++ object is gone; same places as `U_pyside_freed_wrapper`, which needs such a leftover too, and whose script leaves some behind: Python's objects for a table's items, after `setRowCount(0)`. PySide then also gives one for what is new at the address: `QListWidget.model()` was a `QListWidgetItem` (2026-12-30).
 - **State:** not reported, 2026-12-26, as `U_pyside_freed_wrapper`.
-- **Once fixed:** `_wrapped` becomes a plain `wrapInstance`.
+- **Once fixed:** `_wrapped` becomes a plain `wrapInstance`, and `_forget` invalidates nothing.
 
 ## U_pyside_freed_wrapper — PySide crashes as Qt deletes an object that Python made and no longer holds
 

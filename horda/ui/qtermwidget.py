@@ -440,4 +440,7 @@ class QTermWidget:
         return self._calls[name](self._this, *arguments)
 
     def _forget(self) -> None:
+        """PySide may not hear that the widget is gone, and would give its object for whatever comes
+        to that address: see U_pyside_leftover_wrapper."""
         self.gone = True
+        shiboken6.invalidate(self.widget)
