@@ -64,7 +64,7 @@ tabs after Projects show the digit that Alt takes to them. The tooltip names the
 folder. A click on a group's label shows its first tab, and again its next.
 
 Up to 0.2, the tabs were in a title bar at the top. From 0.3 on there is none: drag the window by
-Horda's name above the tabs, or by any empty place beside or below them; a double click there
+Horda's name above the tabs, or by any empty place left of or below them; a double click there
 maximizes it. From 0.3 on, Horda starts maximized; the same double click, or the button above the
 tabs, makes the window smaller. It doesn't remember its size. The tabs fade while another window has
 the focus, as other apps' title bars do on GNOME.
@@ -73,6 +73,14 @@ If there are more tabs than fit, turn the mouse wheel over them. The tab you go 
 by itself. A bell or a question mark at the top or the bottom says that a tab further that way rang
 its [bell](#a-bell) or [waits for you](#working-waiting-or-done); a click on it scrolls there.
 
+### Make the tabs wider or narrower
+
+From 0.3 on, drag the edge between the tabs and the page, where the pointer becomes a double arrow:
+wider, long titles and what an agent is at are cut less; narrower, the page has more room. They take
+half of the window at most. A double click on the edge makes them as wide as at first. Horda starts
+again with the width you gave them, and in a window too narrow for it they take less until there is
+room again.
+
 ### Collapse the tabs
 
 From 0.3 on, Alt+Q, or the button beside Horda's name, collapses the tabs to a narrow strip, for
@@ -80,7 +88,8 @@ when the page needs the width, as with the window on half of the screen; the sam
 them. The strip has the icon of each tab, with its digit, and two letters for each group: `hg` for
 `horda-gateway`, `sh` for `shop`, and for a worktree those of its own name. The tooltip has the
 rest. There is no `×` in the strip: close a tab with the middle button or Ctrl+Alt+W. Drag the window
-by the gap under the strip's first button. Horda starts again with the tabs as you left them.
+by the gap under the strip's first button. Expanded, the tabs are as wide as before. Horda starts
+again with the tabs as you left them.
 
 ### The action menu
 

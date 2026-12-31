@@ -30,7 +30,6 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
     QGridLayout,
-    QHBoxLayout,
     QRhiWidget,
     QVBoxLayout,
     QWidget,
@@ -68,7 +67,7 @@ from horda.ui.preferences import Preferences
 from horda.ui.projects_tab import ProjectsTab
 from horda.ui.rows import STYLE, heading, label
 from horda.ui.server_page import browser_profile
-from horda.ui.tab_tree import Label, TabTree
+from horda.ui.tab_tree import BesideTree, Label, TabTree
 from horda.ui.tab_view import Page, TabView
 from horda.ui.terminal_tab import TerminalTab
 from horda.ui.tint import symbolic
@@ -193,20 +192,19 @@ class Window(QWidget):
         self._tree = TabTree(
             self._tabs, self._show_menu, self._describe, self._go_to, self._toggle_tabs
         )
+        self._tree.widened.connect(self._keep_width)
         self._toasts = Toasts()
         content = QGridLayout()
         content.addWidget(self._tabs, 0, 0)
         content.addWidget(
             self._toasts, 0, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter
         )
-        self._frame = QHBoxLayout(self)
-        self._frame.setSpacing(0)
-        self._frame.addWidget(self._tree)
-        self._frame.addLayout(content, 1)
+        self._frame = BesideTree(self, self._tree, content)
         self._fit_frame()
         try:
             saved = state.read(state_path)
             self._zoom = saved.zoom
+            self._tree.widen(saved.tabs_width)
             self._tree.fold(saved.tabs_collapsed)
             self._style = TerminalStyle(state_path, self._restyle)
             self._colours = Colours(state_path, self._paint)
@@ -1292,6 +1290,13 @@ class Window(QWidget):
         except (StateError, OSError) as e:
             now = "collapsed" if collapsed else "expanded"
             self._say_instead(f"The tabs are {now} only until Horda ends: {e}", 0)
+
+    def _keep_width(self, width: int) -> None:
+        """The user dragged the tabs' edge: the next start has them so wide."""
+        try:
+            state.update(self._state_path, lambda saved: replace(saved, tabs_width=width))
+        except (StateError, OSError) as e:
+            self._say_instead(f"The tabs are this wide only until Horda ends: {e}", 0)
 
     def _say_instead(self, said: str, seconds: int) -> None:
         """At once, instead of the toast that this said before, which would otherwise stay: for
