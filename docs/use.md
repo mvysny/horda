@@ -66,8 +66,8 @@ folder. A click on a group's label shows its first tab, and again its next.
 Up to 0.2, the tabs were in a title bar at the top. From 0.3 on there is none: drag the window by
 Horda's name above the tabs, or by any empty place beside or below them; a double click there
 maximizes it. From 0.3 on, Horda starts maximized; the same double click, or the button above the
-tabs, makes the window smaller. It doesn't remember its size. The tabs fade while another window has the focus, as other apps' title bars do on
-GNOME.
+tabs, makes the window smaller. It doesn't remember its size. The tabs fade while another window has
+the focus, as other apps' title bars do on GNOME.
 
 If there are more tabs than fit, turn the mouse wheel over them. The tab you go to comes into sight
 by itself. A bell or a question mark at the top or the bottom says that a tab further that way rang

@@ -5,7 +5,7 @@ import time
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
 from PySide6.QtGui import QFontMetrics
-from PySide6.QtWidgets import QLabel
+from PySide6.QtWidgets import QLabel, QWidget
 
 from horda import state
 from horda.ui.action_menu import ActionMenu
@@ -145,6 +145,37 @@ def test_the_strip_has_a_place_to_drag_the_window_by_and_the_edge_s_cursor_stays
         desktop.button(True)
         desktop.button(False)
         pause(0.05)
+    wait_until(window.isMaximized)
+
+
+def test_a_double_click_on_the_button_expands_the_tabs_and_leaves_the_window_as_large_as_it_is(
+    hosts, open_window, desktop
+):
+    """The second click is on Horda's name, which came to where the strip has the button."""
+    hosts.vm("tower", "web")
+    window = open_window()
+    window.showMaximized()
+    wait_until(lambda: window.size() == window.screen().size())
+    desktop.press("Alt+q")
+    wait_until(lambda: tree(window).width() == STRIP_WIDTH)
+    at_rest()
+
+    def double_click(widget: QWidget) -> None:
+        point_at(window, desktop, widget)
+        for _ in range(2):
+            desktop.button(True)
+            desktop.button(False)
+            pause(0.1)
+
+    double_click(button(window, "Expand Tabs"))
+    pause(0.5)
+    assert tree(window).width() == TREE_WIDTH and window.isMaximized()
+    # But on the name itself, it is the title bar's.
+    horda = next(w for w in widgets(window) if isinstance(w, QLabel) and w.text() == "Horda")
+    double_click(horda)
+    wait_until(lambda: not window.isMaximized() and window.size() != window.screen().size())
+    at_rest()
+    double_click(horda)
     wait_until(window.isMaximized)
 
 

@@ -225,7 +225,8 @@ class TabTree(QWidget):
         self._in_sight = True
         """Whether the tab that is shown is, as the user last scrolled."""
         self._slid = 0.0
-        """When showing a tab last scrolled the others, by the monotonic clock."""
+        """When showing a tab last scrolled the others, or `fold` moved all, by the monotonic clock:
+        a second click at the same place soon after would be on something else."""
         self._name = heading("Horda")
         self._toggle = tool_button("")
         icon = symbolic(QIcon.fromTheme("sidebar-show-symbolic").pixmap(32, 32))
@@ -278,6 +279,7 @@ class TabTree(QWidget):
         """Collapses the tree to the strip, or expands it: the window's buttons one under the
         other, each group's label as two letters, and each tab as its icon."""
         self.collapsed = collapsed
+        self._slid = time.monotonic()
         directions = QBoxLayout.Direction
         self.setFixedWidth(STRIP_WIDTH if collapsed else TREE_WIDTH)
         self._name.setVisible(not collapsed)
@@ -326,7 +328,8 @@ class TabTree(QWidget):
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         """On a tab or a label too, which leave it to this: as another press there, but for the one
-        after a click that scrolled the tabs, which would be on whatever came under the pointer."""
+        after a click that scrolled the tabs, or expanded them, which would be on whatever came
+        under the pointer: Horda's name, where the strip has its button."""
         at = self._row_at(event.position().toPoint())
         left = event.button() == Qt.MouseButton.LeftButton
         if left and time.monotonic() - self._slid < QApplication.doubleClickInterval() / 1000:
