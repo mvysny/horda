@@ -145,6 +145,15 @@ def test_remembers_whether_the_pages_are_drawn_with_the_gpu(tmp_path):
     assert (read(path).pages_use_gpu, read(path).hosts) == (True, [at("tower")])
 
 
+def test_remembers_whether_the_tabs_are_collapsed(tmp_path):
+    """0.2's file says nothing of it."""
+    path = tmp_path / "state.json"
+    path.write_text('{"hosts": ["tower"]}')
+    assert read(path).tabs_collapsed is False
+    change(path, tabs_collapsed=True)
+    assert (read(path).tabs_collapsed, read(path).hosts) == (True, [at("tower")])
+
+
 def test_remembers_whether_ctrl_tab_changes_the_tabs(tmp_path):
     path = tmp_path / "state.json"
     assert read(path).ctrl_tab_changes_tabs is False

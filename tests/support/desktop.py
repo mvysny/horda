@@ -159,6 +159,11 @@ class Desktop:
         self._move(-5000.0, -5000.0)
         self.move(700.0, 600.0, 20)
 
+    def away(self) -> None:
+        """Puts the pointer into the corner of the screen, out of the window: where it rested since
+        an earlier test, a tab would look as one under the pointer does."""
+        self.move(-5000.0, -5000.0, 1)
+
     def move(self, x: float, y: float, steps: int) -> None:
         """Moves the pointer this far in so many steps, and waits for the window to take them in:
         before that, a click or another move may go elsewhere. See R_headless_keys."""

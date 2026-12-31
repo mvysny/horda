@@ -56,6 +56,8 @@ class Saved:
     """Whether the pages are drawn with the GPU, see horda.gpu."""
     ctrl_tab_changes_tabs: bool = False
     """Whether Ctrl+Tab changes the tabs in place of Alt with the arrows, see horda.tab_keys."""
+    tabs_collapsed: bool = False
+    """Whether the tabs are collapsed to a strip, see horda.ui.tab_tree."""
     notify_of_bells: bool = True
     """Whether a bell rung while Horda's window doesn't have the focus shows a desktop
     notification, see horda.notices."""

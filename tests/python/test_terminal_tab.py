@@ -24,7 +24,6 @@ from horda.terminal_style import FALLBACK_FONT
 from horda.ui import qtermwidget
 from horda.ui.link_popup import LinkPopup
 from horda.ui.qterm_view import QTermView
-from horda.ui.title_bar import CHANGING_WIDTH
 from horda.ui.window import AWAY_SECONDS, Window
 from tests.support.desktop import Desktop, wait_until
 from tests.support.hosts import Hosts, tmux_passes_status
@@ -309,7 +308,6 @@ def test_the_title_that_a_program_sets_takes_the_place_of_the_folders_name(
     shown = tab(window, ">_ shop")
     # The VM's host name, a pane's title until a program sets one, isn't shown.
     assert shown.text == "shop"
-    assert shown.text_width == CHANGING_WIDTH
     width = shown.width()
     # Short enough to fit whole in any font the tests' window may have, see design/testing.md.
     enter(desktop, "printf '\\033]2;Fix <b>cart</b>\\007'")
@@ -716,7 +714,7 @@ def test_closing_horda_leaves_the_session(hosts, open_window, desktop, code_serv
     new_terminal(window, desktop)
     wait_until(lambda: prompted(window))
     shell = (vm / "shell").read_text().strip()
-    # The tab bar lists the sessions, and the wheel scrolls back.
+    # Horda's tabs list the sessions, and the wheel scrolls back.
     session = hosts.tmux_in(vm, "list-sessions", "-F", "#{session_name}").strip()
     assert session.startswith("horda-")
     assert hosts.tmux_in(vm, "show-options", "-v", "-t", session, "status") == "off\n"
@@ -866,7 +864,7 @@ def test_every_session_has_a_tab_once_horda_starts_again(hosts, open_window, des
     order = ["[Projects]", "shop", ">_ shop", ">_ api"]
     wait_until(lambda: tab_order(window) == order, 10)
     assert window.tabs.pages()[3].tooltip == "web on tower\n~/work/api"
-    # The title bar shows a tab a moment after its page is there.
+    # The tree shows a tab a moment after its page is there.
     wait_until(lambda: tabs(window) == [(title, PALETTE[0]) for title in order[1:]])
     # The same shell as before.
     desktop.press("Alt+2")
@@ -1621,14 +1619,17 @@ def test_the_tab_shows_whether_its_program_works_or_waits_and_that_it_is_done_un
     wait_until(lambda: shown.status == "working")
     assert tip(shown).splitlines() == ["web on tower", "~/work/shop", "Working"]
     assert shown.turns and shown.under == ""
-    # What it is at, under the title, which stays; the tab is as big as before.
-    size, title = shown.size(), shown.text
-    step = base64.b64encode(b"Running <b>all</b> the tests of the shop").decode()
+    # What it is at, under the title, which stays; the tab is as wide as before, and tall enough for
+    # both from now on.
+    width, height, title = shown.width(), shown.height(), shown.text
+    doing = "Running <b>all</b> the tests of the shop, and then those of the cart once more"
+    step = base64.b64encode(doing.encode()).decode()
     report(hosts, vm, f"state=working:app=claude-code:msg={step}", 10)
     wait_until(lambda: shown.under.startswith("Running <b>"))
     assert shown.under.endswith("…") and shown.text == title
-    assert tip(shown).splitlines()[-1] == "Working: Running <b>all</b> the tests of the shop"
-    wait_until(lambda: shown.size() == size)
+    assert tip(shown).splitlines()[-1] == f"Working: {doing}"
+    wait_until(lambda: shown.width() == width and shown.height() > height)
+    height = shown.height()
     # Why it waits, and the program's own words, as text.
     asked = base64.b64encode(b"approve Bash: <b>ls</b>").decode()
     report(hosts, vm, f"state=blocked:kind=permission:app=claude-code:msg={asked}", 2)
@@ -1640,7 +1641,7 @@ def test_the_tab_shows_whether_its_program_works_or_waits_and_that_it_is_done_un
     report(hosts, vm, "state=done:app=claude-code", 3)
     wait_until(lambda: shown.status == "")
     assert tip(shown) == "web on tower\n~/work/shop"
-    assert shown.under == ""
+    assert shown.under == "" and shown.height() == height
     # Done in another tab: until that one is shown.
     report(hosts, vm, "state=working:app=claude-code", 4)
     wait_until(lambda: shown.status == "working")

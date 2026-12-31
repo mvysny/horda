@@ -51,6 +51,14 @@ def test_the_menu_and_closing_a_tab():
     assert pressed(KEY.Key_W, ALT) is None
 
 
+def test_collapsing_the_tabs_goes_by_the_letter():
+    """Wherever the layout has the Q, as a French one has it at the A's place."""
+    assert pressed(KEY.Key_Q, ALT, 38) is Do.COLLAPSE
+    assert pressed(KEY.Key_A, ALT, 24) is None
+    assert pressed(KEY.Key_Q, ALT | SHIFT) is None
+    assert pressed(KEY.Key_Q, CTRL) is None
+
+
 def test_the_keypad_is_not_held():
     assert pressed(KEY.Key_T, ALT | Qt.KeyboardModifier.KeypadModifier) is Do.MENU
     assert pressed(KEY.Key_T, NONE) is None

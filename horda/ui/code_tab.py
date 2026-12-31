@@ -4,7 +4,7 @@ import html
 import posixpath
 from collections.abc import Callable
 from dataclasses import replace
-from functools import partial
+from functools import cache, partial
 
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QCloseEvent, QIcon
@@ -19,6 +19,7 @@ from horda.hosts import VM, State
 from horda.opening import File
 from horda.sandbox import Problem
 from horda.ui.server_page import ServerPage, VmPage
+from horda.ui.tint import symbolic
 from horda.way import Way
 
 LOOK_SECONDS = 1
@@ -26,6 +27,13 @@ LOOK_SECONDS = 1
 after the page came."""
 MOST_LOOKS = 60
 """How often it asks for it before it gives up."""
+
+
+@cache
+def code_icon() -> QIcon:
+    """Adwaita's text editor, a pencil on a sheet, among its legacy icons, in the colour of the
+    window's text, see `close_icon`."""
+    return symbolic(QIcon.fromTheme("text-editor-symbolic").pixmap(32, 32))
 
 
 class CodeTab(QWidget):
@@ -105,9 +113,8 @@ class CodeTab(QWidget):
         return f"{self.vm.label}\n~/{self._folder.path}"
 
     @property
-    def tab_icon(self) -> QIcon | None:
-        """None: its tab says IDE."""
-        return None
+    def tab_icon(self) -> QIcon:
+        return code_icon()
 
     def shows(self, folder: Folder) -> bool:
         """Whether this is the folder's tab, also if its VM was off when the tab opened."""

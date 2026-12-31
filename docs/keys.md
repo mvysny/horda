@@ -11,6 +11,7 @@ nav_order: 10
 | Alt+0, Alt+Home | any tab | show Projects, with the focus in its search |
 | Alt+Left, Alt+Right | any tab | show the tab before or after, up to the first or the last; Ctrl+Shift+Tab and Ctrl+Tab if the preferences say so |
 | Ctrl+Alt+W | a folder | closes the tab, as its `×` does |
+| Alt+Q | any tab | from 0.3 on, collapses the tabs to a strip of icons, or expands them |
 | Ctrl+= or Ctrl++, Ctrl+- | any tab | zoom every code-server page in or out, as a browser does; Projects stays as it is |
 | Ctrl+0 | any tab | zooms the pages back to 100 % |
 | letters | Projects | go into the search, also while a button has the focus |
@@ -26,7 +27,7 @@ nav_order: 10
 | Insert, Space, Shift+Up, Shift+Down | Files | mark the file, or take the mark away, and go on; Ctrl+A marks all, and Escape none |
 | F2, F3, F5, F6, F7, F8 | Files | rename, view, copy, move, make a folder, delete |
 | Alt+., Ctrl+R | Files | hide or show the hidden files; list both folders again |
-| Alt+T | any tab | opens the action menu under the tab: what can be done there, each with its key, such as T for a terminal and I for code-server |
+| Alt+T | any tab | opens the action menu beside the tab: what can be done there, each with its key, such as T for a terminal and I for code-server |
 
 Horda takes these keys and no others. Every other key goes to the page in the tab, so Ctrl+Tab,
 which flips back to the editor used before, Ctrl+Page Up, Ctrl+Page Down and Ctrl+W belong to

@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import shiboken6
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, QRect
 from PySide6.QtGui import QColor, QCursor, QGuiApplication, QImage, QPalette, Qt, QTextDocument
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
@@ -33,14 +33,16 @@ from horda.shell import Program
 from horda.ui.about import About
 from horda.ui.action_menu import ActionMenu
 from horda.ui.code_tab import CodeTab
+from horda.ui.files_tab import FilesTab
 from horda.ui.folder_list import FolderRow
+from horda.ui.orca_tab import OrcaTab
 from horda.ui.preferences import Preferences
 from horda.ui.projects_tab import NEW_HOST
 from horda.ui.qterm_view import MARGIN, QTermView
 from horda.ui.rows import Group, Row, Spinner
+from horda.ui.tab_tree import Band, GroupLabel, Label, Mark, Tab, TabTree
 from horda.ui.tab_view import Page
 from horda.ui.terminal_tab import TerminalTab
-from horda.ui.title_bar import Band, GroupLabel, Label, Tab
 from horda.ui.toasts import Toast
 from horda.ui.vm_row import STATUS, VMRow
 from horda.ui.window import Window
@@ -198,7 +200,7 @@ def shown(window: Window, text: str) -> bool:
 
 
 def _tabs(window: Window) -> list[Tab]:
-    """The tabs in the title bar, in their order."""
+    """The tabs in the tree or the strip, in their order."""
     return sorted((w for w in widgets(window) if isinstance(w, Tab)), key=_top)
 
 
@@ -230,7 +232,8 @@ def label_inks(window: Window, group: str) -> tuple[float, float]:
     label = next(label for label in labels if _named(label.said) == group)
     image = window.grab().toImage()
     text = QApplication.palette().color(QPalette.ColorRole.WindowText)
-    return _depth(image, window, label._name, text), _depth(image, window, label._under, text)
+    first, second = (rect.translated(label.mapTo(window, QPoint())) for rect in label.lines_at())
+    return _depth(image, first, text), _depth(image, second, text)
 
 
 def tinge(window: Window, group: str, text: str) -> float:
@@ -263,16 +266,17 @@ def _tinge_at(window: Window, band: Band, at: QPoint) -> float:
     return _along(found, base, colour)
 
 
-def _depth(image: QImage, window: Window, line: QLabel, text: QColor) -> float:
-    """How deep in the text's colour the line's text is at most, over the colour that most of
-    the line has, its band's."""
+def _depth(image: QImage, line: QRect, text: QColor) -> float:
+    """How deep in the text's colour a line of text is at most, over the colour that most of
+    the line has, its band's; 0 for a line that isn't there."""
     ratio = image.devicePixelRatio()
-    corner = line.mapTo(window, QPoint())
     pixels = [
-        image.pixelColor(round((corner.x() + x) * ratio), round((corner.y() + y) * ratio))
+        image.pixelColor(round((line.x() + x) * ratio), round((line.y() + y) * ratio))
         for x in range(line.width())
         for y in range(line.height())
     ]
+    if not pixels:
+        return 0
     band = QColor.fromRgb(Counter(pixel.rgb() for pixel in pixels).most_common(1)[0][0])
     return max(_along(pixel, band, text) for pixel in pixels)
 
@@ -294,7 +298,7 @@ def titles(window: Window) -> list[str]:
 
 
 def tab_keys(window: Window) -> list[str]:
-    """The digit that each tab shows before its title, as `0:` on Projects; empty if none."""
+    """The digit that each tab shows, `0` on Projects; empty if none."""
     return [tab.key for tab in _tabs(window)]
 
 
@@ -308,11 +312,10 @@ def label_of(window: Window, name: str) -> GroupLabel:
 
 
 def bands(window: Window) -> list[str]:
-    """Each group in the title bar, in its order: its label, as `shop`, `🖥 web` for a VM's own
-    group, or `shop/x` for a folder inside the project `shop`; then, after `|`, what each of its
-    tabs says, after `>_ ` for a terminal, `✳ ` for Claude Code and `⎇` alone for lazygit, the one
-    that is shown in brackets. In the order they are on the screen, which the bar lays out a moment
-    after the view changed: wait for it, as `tab_order` needn't."""
+    """Each group of tabs, in its order: its label, as `shop`, `🖥 web` for a VM's own group, or
+    `shop/x` for a folder inside the project `shop`; then, after `|`, what each of its tabs says,
+    after `>_ ` for a terminal, `✳ ` for Claude Code and `⎇` alone for lazygit, the one that is
+    shown in brackets. In the order they are on the screen."""
     shown = window.tabs.selected()
     found = []
     for label in sorted((w for w in widgets(window) if isinstance(w, GroupLabel)), key=_top):
@@ -345,13 +348,15 @@ def said(page: Page) -> str:
     if isinstance(widget, TerminalTab):
         assert page.icon is widget.tab_icon
         return f"{_SIGNS[widget.program]} {widget.name}"
+    if isinstance(widget, CodeTab | FilesTab | OrcaTab):
+        assert page.icon is widget.tab_icon
     if isinstance(widget, CodeTab):
         return widget.folder.name
     return page.title
 
 
 def tab(window: Window, title: str) -> Tab:
-    """The first tab in the title bar that says this, see `said`."""
+    """The first tab that says this, see `said`."""
     found = next((tab for tab in _tabs(window) if said(tab.page) == title), None)
     if found is None:
         raise AssertionError(f"no tab {title!r}")
@@ -361,6 +366,53 @@ def tab(window: Window, title: str) -> Tab:
 def ringing(window: Window) -> list[str]:
     """The tabs that show a bell, in their order, as `said` has them."""
     return [said(tab.page) for tab in _tabs(window) if tab.rings]
+
+
+def tree(window: Window) -> TabTree:
+    return next(w for w in widgets(window) if isinstance(w, TabTree))
+
+
+def marks(window: Window) -> list[str]:
+    """Which tabs, as `said` has them, the marks at the top and the bottom of the tabs are for."""
+    shown = (w for w in widgets(window) if isinstance(w, Mark))
+    return [said(mark.tab.page) for mark in sorted(shown, key=_top) if mark.tab is not None]
+
+
+def in_sight(window: Window, title: str) -> bool:
+    """Whether all of the tab that says this, see `said`, is where the tabs show, and not scrolled
+    out of there."""
+    shown = tab(window, title)
+    return shown.visibleRegion().boundingRect() == shown.rect()
+
+
+def crossed(window: Window) -> list[str]:
+    """The tabs that show their close button, as `said` has them, in their order."""
+    return [
+        said(tab.page)
+        for tab in _tabs(window)
+        if any(isinstance(w, QToolButton) for w in widgets(tab))
+    ]
+
+
+def drawn(window: Window, tab: Tab, part: QRect) -> bool:
+    """Whether anything is drawn in this part of the tab, on what it is on, as it is on the window:
+    whether the part has more than one colour."""
+    image = window.grab().toImage()
+    ratio, at = image.devicePixelRatio(), tab.mapTo(window, part.topLeft())
+    colours = {
+        image.pixel(round((at.x() + x) * ratio), round((at.y() + y) * ratio))
+        for x in range(part.width())
+        for y in range(part.height())
+    }
+    return len(colours) > 1
+
+
+def close_with_x(window: Window, desktop: Desktop, title: str) -> None:
+    """Points at the tab that says this, see `said`, and clicks the button that then shows."""
+    shown = tab(window, title)
+    point_at(window, desktop, shown)
+    wait_until(lambda: any(isinstance(w, QToolButton) for w in widgets(shown)))
+    click(window, desktop, next(w for w in widgets(shown) if isinstance(w, QToolButton)))
 
 
 def tab_order(window: Window) -> list[str]:
@@ -391,11 +443,12 @@ def preferences_closed(window: Window) -> None:
 
 
 def menu_points_at(window: Window, title: str) -> bool:
-    """Whether Alt+T's menu is right under the tab that says this, to a pixel: with the Flatpak's Qt
+    """Whether Alt+T's menu is right beside the tab that says this, its top at the tab's top, to a
+    pixel: with the Flatpak's Qt
     6.11.3, it shows one further to the right than Horda asked for, and not with 6.12."""
     shown = next(w for w in widgets(window) if isinstance(w, ActionMenu))
-    under = tab(window, title)
-    off = shown.pos() - under.mapToGlobal(QPoint(0, under.height()))
+    beside = tab(window, title)
+    off = shown.pos() - beside.mapToGlobal(QPoint(beside.width(), 0))
     return off.manhattanLength() <= 1
 
 
@@ -635,26 +688,27 @@ def text(window: Window) -> str:
 
 def click(window: Window, desktop: Desktop, widget: QWidget, button: str = "left") -> None:
     """Clicks the middle of the widget with the pointer, with a button of `desktop.BUTTONS`."""
-    _point_at(window, desktop, widget)
+    point_at(window, desktop, widget)
     desktop.button(True, button)
     desktop.button(False, button)
 
 
 def hold(window: Window, desktop: Desktop, widget: QWidget) -> None:
     """Presses the left button over the middle of the widget, and leaves it down."""
-    _point_at(window, desktop, widget)
+    point_at(window, desktop, widget)
     desktop.button(True)
 
 
 def scroll(window: Window, desktop: Desktop, widget: QWidget, pixels: int) -> None:
     """Scrolls this far down with two fingers on a touchpad, over the middle of the widget."""
-    _point_at(window, desktop, widget)
+    point_at(window, desktop, widget)
     desktop.scroll(pixels)
 
 
 def scrolled(window: Window) -> int:
     """How far down the list shown in Projects is scrolled, in pixels."""
-    area = next(w for w in widgets(window) if isinstance(w, QScrollArea))
+    areas = (w for w in widgets(window) if isinstance(w, QScrollArea))
+    area = next(area for area in areas if not isinstance(area.parentWidget(), TabTree))
     return area.verticalScrollBar().value()
 
 
@@ -669,7 +723,7 @@ def point_at_text(window: Window, desktop: Desktop, text: str) -> QTermView:
     column = words.index(text) + len(text) / 2
     width, height = cell_size(shown)
     at = QPoint(int(MARGIN + column * width), int(MARGIN + (line + 0.5) * height))
-    _point_at(window, desktop, drawing(shown), at)
+    point_at(window, desktop, drawing(shown), at)
     return shown
 
 
@@ -717,9 +771,7 @@ def cell_size(shown: QTermView) -> tuple[float, float]:
     return (display.width() - 2 * MARGIN) / columns, (display.height() - 2 * MARGIN) / lines
 
 
-def _point_at(
-    window: Window, desktop: Desktop, widget: QWidget, at: QPoint | None = None
-) -> QPoint:
+def point_at(window: Window, desktop: Desktop, widget: QWidget, at: QPoint | None = None) -> QPoint:
     """Moves the pointer to the middle of the widget, or to `at` in it, and says where that is in
     the window.
 

@@ -28,7 +28,7 @@ def main() -> None:
     window = Window(state_path)
     sys.excepthook = window.bug  # in a toast, rather than only where nobody looks
     unique.on_raise(window.come_forward)
-    window.show()
+    window.showMaximized()  # see D_maximized
     sys.exit(app.exec())
 
 
