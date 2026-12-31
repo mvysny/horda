@@ -822,8 +822,9 @@ next line where the terminal wrapped it, not where a program did, after a margin
 
 A program may also put a link behind any text of its own, OSC 8: Claude Code shows a markdown link
 as its words alone, `PR #11` (`R_claude_code_links`). Such a link is underlined under the pointer
-with no key held, as qtermwidget underlines it, the pointer a hand, and a click on it, with Shift or
-without, opens nothing yet: a popup spells the address out, its host apart on a line of its own, and
+with no key held, as qtermwidget underlines it, the pointer a hand. Where its text is its very
+address, a click on it, with Shift or without, opens it at once: the user read what opens, and a
+popup would only say it again. On any other, the click opens nothing yet: a popup spells the address out, its host apart on a line of its own, and
 a second click, on the popup's Open button, opens it (`horda.ui.link_popup`). Why not open it at
 once, as other terminals do: the text could show one address and the click open another; what opens
 is what the user read, in the popup. Why the second click on the popup rather than on the link: a
@@ -832,8 +833,10 @@ it, its button takes no click within the double-click time of its showing, and a
 link asks nothing, but selects a word, as tmux does. The address is plain text there, never markup.
 A press on the link still goes to tmux, so a drag from it selects, and the click acts on the
 release, on the same link, as a Shift+click on an address does. Escape, a click elsewhere or another
-tab closes the popup. A Shift+click on a link whose text is its very address opens at once, as on an
-address: the user read what opens.
+tab closes the popup. What opening at once costs: a click that was only to focus the terminal opens
+the link it lands on, though the line and the hand warn of it, and a double click on it opens it,
+once, as waiting for a second click would hold up every link. A file's link opens at once with Shift
+alone (`D_open_paths`).
 
 Anything funny in the address, and nothing opens: the popup says what is funny and spells nothing
 out. Funny is a scheme other than `http` and `https`, but for a file's (`D_open_paths`); a control
@@ -848,7 +851,7 @@ all, so the attach says it only once `tmux -T hyperlinks -V` ended with 0 (`R_tm
 hands on a link's address as an address's, and Horda tells them apart by the hot spot's class
 (`R_qtermwidget`). Whether a link's text is its very address, qtermwidget doesn't say: Horda
 lays its text out again, cell by cell, as it measures the characters, and where that isn't sure, the
-Shift+click asks too (`horda.ui.qtermwidget.screen_rows`).
+click asks (`horda.ui.qtermwidget.screen_rows`).
 
 An address at `localhost`, a loopback address or `0.0.0.0` is the VM's own, as a web app's server
 prints it, or a link's that a program set, and the normal browser would reach the client machine

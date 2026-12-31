@@ -1244,9 +1244,12 @@ SET_LINKS = (
     f"see \x1b]8;id=1;{PR}\x1b\\PR #11\x1b]8;;\x1b\\ now\n"
     "and \x1b]8;;https://github.com@evil.example/\x1b\\the docs\x1b]8;;\x1b\\ below\n"
     f"or \x1b]8;;{PLAIN}\x1b\\{PLAIN}\x1b]8;;\x1b\\ there\n"
+    f"not \x1b]8;;{PR}\x1b\\https://example.com/other\x1b]8;;\x1b\\ this\n"
+    "nor \x1b]8;;file:///srv/notes\x1b\\file:///srv/notes\x1b]8;;\x1b\\ that\n"
 )
 """Links that a program sets, OSC 8: behind a text of their own, as Claude Code sets them; one
-whose address names a user before its host; one whose text is its address."""
+whose address names a user before its host; one whose text is its address; one whose text is
+another address; and a file's, whose text is its address."""
 
 
 def popup(window: Window) -> LinkPopup:
@@ -1262,11 +1265,15 @@ def pause(seconds: float) -> None:
     wait_until(lambda: time.monotonic() > later)
 
 
-def double_click(desktop: Desktop, clicked: Callable[[], object]) -> None:
+def double_click(
+    desktop: Desktop, clicked: Callable[[], object], again: Callable[[], object]
+) -> None:
     """A double click where the pointer is, the second click once the first did what `clicked`
-    says. Clicks sent one right after the other may get the same millisecond from the compositor,
-    and Qt then takes them for two single ones (R_headless_keys). On a busy computer the second
-    may also come more than the 400 ms of a double click later: so Qt waits 2 s for it here."""
+    says, and waits for what the second does, `again`. Clicks sent one right after the other may
+    get the same millisecond from the compositor, and Qt then takes them for two single ones
+    (R_headless_keys). On a busy computer the second may also come more than the 400 ms of a double
+    click later: so Qt waits 2 s for it here, and a click at the same place less than 2 s before
+    would make the first one here a second."""
     hints = QGuiApplication.styleHints()
     interval = hints.mouseDoubleClickInterval()
     hints.setMouseDoubleClickInterval(2000)
@@ -1277,7 +1284,7 @@ def double_click(desktop: Desktop, clicked: Callable[[], object]) -> None:
         pause(0.05)
         desktop.button(True)
         desktop.button(False)
-        wait_until(lambda: not clicked())
+        wait_until(again)
         pause(0.5)  # for what letting go of the second does
     finally:
         hints.setMouseDoubleClickInterval(interval)
@@ -1321,13 +1328,30 @@ def asks_before_a_link_opens(
     wait_until(lambda: not asking.isVisible())
     # A double click selects a word: the second click closes what the first asked, and asks nothing.
     point_at_text(window, desktop, "PR #11")
-    double_click(desktop, asking.isVisible)
+    double_click(desktop, asking.isVisible, lambda: not asking.isVisible())
     assert not asking.isVisible()
-    # Shift, on a link whose text is its very address: at once, as an address.
+    # A link whose text is another address asks, and so does a file's without Shift.
+    for text, address in (("example.com/other", PR), ("/srv/notes", "file:///srv/notes")):
+        point_at_text(window, desktop, text)
+        click_link(False)
+        wait_until(asking.isVisible)
+        assert asking.address == address
+        desktop.press("Escape")
+        wait_until(lambda: not asking.isVisible())
+    # One whose text is its very address opens at once, with Shift or without; a double click on it
+    # opens it once.
+    said = f"open {PR}\n"
+    assert opened.read_text() == said
     point_at_text(window, desktop, "example.com/plain")
-    click_link(True)
-    wait_until(lambda: opened.read_text() == f"open {PR}\nopen {PLAIN}\n")
-    assert not asking.isVisible()
+    said += f"open {PLAIN}\n"
+    double_click(desktop, lambda: opened.read_text() == said, lambda: True)
+    assert opened.read_text() == said
+    for shift in (False, True):
+        pause(QGuiApplication.styleHints().mouseDoubleClickInterval() / 1000)
+        click_link(shift)
+        said += f"open {PLAIN}\n"
+        wait_until(lambda said=said: opened.read_text() == said)
+        assert not asking.isVisible()
 
 
 def test_a_link_that_a_program_set_spells_its_address_out_before_it_opens(

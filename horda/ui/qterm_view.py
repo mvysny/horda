@@ -173,11 +173,12 @@ class QTermView(QWidget):
     sent, typed or pasted.
 
     A click with Shift on a web address that the screen shows gives it to `followed`. One on a link
-    that a program set behind its text, OSC 8, with no key held, spells its address out in a
-    LinkPopup first, whose Open button gives it to `followed`, see `_released`; where qtermwidget
-    can't say which hot spot is one, it has none (D_terminal_links). The path of a file, which
-    qtermwidget doesn't look for, Horda finds in the text itself, see `_path_at`, and what it may
-    read as goes to `pointed`; Horda underlines it too, see `_paint_underlined` (D_open_paths).
+    that a program set behind its text, OSC 8, with no key held, does so too where that text is its
+    very address, and else spells the address out in a LinkPopup first, whose Open button gives it
+    to `followed`, see `_released`; where qtermwidget can't say which hot spot is one, it has none
+    (D_terminal_links). The path of a file, which qtermwidget doesn't look for, Horda finds in the
+    text itself, see `_path_at`, and what it may read as goes to `pointed`; Horda underlines it too,
+    see `_paint_underlined` (D_open_paths).
 
     Raises RuntimeError if qtermwidget can't draw here, saying why as the user reads it.
     """
@@ -749,10 +750,11 @@ class QTermView(QWidget):
     def _released(self, event: QMouseEvent) -> None:
         """The left button let go on the hot spot that its press activated, see `_link`, not
         after a drag, which selects, also from a link: an address clicked with Shift is followed;
-        a link that a program set, clicked with Shift, whose text is its very address, too, unless
-        that is funny; the popup spells out any other link's address, or says what is funny about
-        it (D_terminal_links). A path goes to `pointed`, see `_path_at`, and a link that a program
-        set to a file is followed with Shift whatever its text says (D_open_paths). Shift as the
+        a link that a program set, whose text is its very address, too, with Shift or without,
+        unless that is funny; the popup spells out any other link's address, or says what is funny
+        about it (D_terminal_links). A path goes to `pointed`, see `_path_at`, and a link that a
+        program set to a file is followed with Shift alone, whatever its text says (D_open_paths).
+        A double click follows a link once: its second press sets no `_pressed`. Shift as the
         press had it, which `eventFilter` kept: on Wayland, `queryKeyboardModifiers` may say none
         while it is held (R_headless_keys)."""
         pressed, activated, path = self._pressed, self._activated, self._path
@@ -774,8 +776,11 @@ class QTermView(QWidget):
                 self.followed.emit(activated)
             return
         funny = links.judge(activated).funny is not None
-        file = links.file_path(activated) is not None
-        if held & SHIFT and not funny and (file or self._shown(spot) == activated):
+        if links.file_path(activated) is not None:
+            follows = bool(held & SHIFT)
+        else:
+            follows = self._shown(spot) == activated
+        if follows and not funny:
             self.followed.emit(activated)
         else:
             self._popup.ask(activated, at, self.cell_height)

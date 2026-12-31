@@ -149,9 +149,9 @@ their ends and the blank lines above and below them, so that indented code copie
   of Horda's that leads to the app, as a link from code-server does. Shift and a drag still select.
 - **A link that a program puts behind its text,** such as Claude Code's `PR #11`, is underlined
   under the pointer without Shift. A click on it opens nothing yet: a popup spells its address
-  out, and its Open button opens it. An address with anything funny in it, such as a user name
-  before its host or characters that turn text around, opens not at all; the popup says why. With
-  Shift, a link whose text is its very address opens at once.
+  out, and its Open button opens it. A link to a web page whose text is its very address opens at
+  once, as you have read what opens. An address with anything funny in it, such as a user name
+  before its host or characters that turn text around, opens not at all; the popup says why.
 - **A file's path in a terminal,** such as that of a picture Claude Code made, opens in the IDE tab
   of the terminal's group with Shift and a click, and Horda shows that tab. With Shift held, the one
   under the pointer is underlined, as a web address is. The path starts at `/`
