@@ -756,6 +756,35 @@ def test_a_drag_of_the_edge_makes_the_tree_wider_or_narrower_and_the_next_start_
     assert tree(window).width() == 210
 
 
+def test_only_a_drag_with_the_left_button_sets_the_width_and_a_click_on_the_edge_writes_nothing(
+    hosts, open_window, desktop, state_path
+):
+    hosts.vm("tower", "web")
+    window = open_window()
+    at_rest()
+    before = state_path.stat().st_ino
+    for other in ("right", "middle"):
+        point_at(window, desktop, tree(window), QPoint(tree(window).width() - 3, 300))
+        desktop.button(True, other)
+        desktop.move(60.0, 0.0, 3)
+        assert tree(window).width() == 250
+        desktop.button(False, other)
+    hold_edge(window, desktop)
+    desktop.button(False)
+    pause(0.3)
+    assert tree(window).width() == 250 and state_path.stat().st_ino == before
+    pause(0.5)  # or the next press would be a double click
+    # The right button, pressed and let go in the middle, doesn't end a drag.
+    hold_edge(window, desktop)
+    desktop.move(40.0, 0.0, 3)
+    desktop.button(True, "right")
+    desktop.button(False, "right")
+    desktop.move(40.0, 0.0, 3)
+    assert tree(window).width() == 330 and state_path.stat().st_ino == before
+    desktop.button(False)
+    wait_until(lambda: state.read(state_path).tabs_width == 330)
+
+
 def test_the_edge_is_in_the_tree_s_margin_and_the_strip_has_none(hosts, open_window, desktop):
     hosts.vm("tower", "web")
     window = open_window()
@@ -908,6 +937,38 @@ def test_at_another_width_a_row_is_as_tall_as_its_message_needs_there_and_grows_
     assert shown.height() == line
     drag_edge(window, desktop, -170)
     assert len(shown.under.splitlines()) == 2 and shown.height() == tall
+
+
+def test_the_x_shows_under_the_pointer_also_as_a_row_over_it_gets_taller_at_another_width(
+    hosts, open_window, desktop, code_server
+):
+    """As the window gets narrower by the desktop's keys: the pointer stays, and the tabs move."""
+    vm = hosts.vm("tower", "web", "work/ant", "work/bee")
+    code_server(vm)
+    window = open_window()
+    tree(window).widen(400)
+    open_tabs(window, desktop, "ant", "bee")
+    desktop.press("Alt+1")
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    said = base64.b64encode(b"Running the tests of the shop and of the cart").decode()
+    report(hosts, vm, f"state=working:app=claude-code:msg={said}", 1)
+    above = tab(window, ">_ ant")
+    wait_until(lambda: above.under)
+    desktop.press("Alt+0")
+    at_rest()
+    low, wide = above.height(), window.width()
+    # Near its top, where the group's label is once the row over it is taller.
+    point_at(window, desktop, tab(window, "bee"), QPoint(100, 4))
+    assert crossed(window) == ["bee"]
+    window.resize(500, window.height())
+    wait_until(lambda: above.height() > low)
+    pause(0.3)
+    assert crossed(window) == []
+    window.resize(wide, window.height())
+    wait_until(lambda: above.height() == low)
+    pause(0.3)
+    assert crossed(window) == ["bee"]
 
 
 def test_the_tab_that_is_shown_stays_in_sight_at_another_width_and_the_marks_are_right(

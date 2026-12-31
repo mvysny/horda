@@ -1647,11 +1647,12 @@ resize of the window, but has no call that opens its menu.
 ## D_maximized — Why does Horda start maximized, and forget the size that its window had?
 
 As an IDE's, Horda's window is better the more room it has: terminals, the IDE and an agent's chat
-all fill what they get, and the tabs beside them take 250 pixels whatever the width. So it starts
+all fill what they get, and the tabs beside them take what the user gave them, 250 pixels at first,
+however wide the window is. So it starts
 maximized, from its first frame, rather than small for the user to maximize each time. The owner's
 call, 2026-12-31. It isn't maximized any more by its button, by a double click on an empty place, or
-by dragging it to where the desktop says so, and is then 1360 by 800: beside the tree, Projects has
-the 1100 pixels that its two columns need. A later start, or a click on a notification, brings a
+by dragging it to where the desktop says so, and is then 1360 by 800: beside a tree of 250 pixels,
+Projects has the 1100 that its two columns need. A later start, or a click on a notification, brings a
 minimized window back as it was.
 
 Why isn't the size kept for the next start: whoever wants half a screen puts the window there with
