@@ -29,7 +29,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QGridLayout, QRhiWidget, QVBoxLayout, QWidget
 
-from horda import desktop_entry, flatpak, orca, process, state, tab_keys, worktrees
+from horda import desktop_entry, flatpak, orca, process, skills, state, tab_keys, worktrees
 from horda.about import Version
 from horda.apps import Apps
 from horda.code_server import CodeServer, local_port
@@ -849,6 +849,40 @@ class Window(QWidget):
             return None
         return self._code_of(Folder(tab.vm, folder))
 
+    def _open_skills(self) -> None:
+        """Alt+T's S alone: the folder of skills in the VM of the tab that is shown, or of the row
+        that has the focus in Projects, as Projects opens a project; unless the user left the tab
+        while the VM was asked which it has, as in `_open_file`. See D_skills."""
+        shown = self._tabs.selected()
+        if shown is None:
+            return
+        tab = _vm_tab(shown.widget)
+        if tab is not None:
+            vm = tab.vm
+        elif shown.widget is self._projects and self._chosen is not None:
+            vm = self._chosen[0]
+            if vm.state is not State.RUNNING:
+                self._toasts.say(f"No skills of {vm.label}: it is {vm.state.value}")
+                return
+        else:
+            return
+
+        def answered(answer: process.Answer) -> None:
+            if not shiboken6.isValid(self):
+                return
+            if answer.error is not None:
+                said = f"Horda couldn't look for the skills in {vm.label}: {answer.error}"
+                self._toasts.say(said, 0)
+                return
+            folder = skills.found(answer.output)
+            if folder is None:
+                looked = " or ".join(f"~/{each}" for each in skills.FOLDERS)
+                self._toasts.say(f"No skills in {vm.label}: it has no {looked}")
+            elif self._tabs.selected() is shown:
+                self._open_project(Folder(vm, folder))
+
+        self._way(vm).ask_sh(skills.FIND_COMMAND, answered)
+
     def _open_file(self, page: Page, terminal: TerminalTab, file: File) -> None:
         """A file whose path was clicked in the terminal, this page's: in the code-server of its
         group, which is then shown, unless the user left the terminal while the VM was asked for
@@ -896,6 +930,7 @@ class Window(QWidget):
             Action("Open in Claude Code", self._open_claude if in_vm or at_folder else None, "C"),
             Action("Open in Files", self._open_files if in_vm or at_row else None, "F"),
             Action("Open Worktree…", self._open_worktree if in_project else None, "W"),
+            Action("Open Skills", self._open_skills if in_vm or at_row else None, "S"),
             Action("Close Tab", self._close_shown if in_vm else None, tab_keys.CLOSE),
             Action("Close Project", self._close_group if in_vm else None, "P"),
             Action("Delete Worktree…", self._delete_worktree if in_worktree else None, "D"),

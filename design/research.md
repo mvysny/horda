@@ -431,6 +431,15 @@ Looked up on 2026-12-20, when Electron was 45.8.2, and never tried: no prototype
 - A markdown link in a reply, `[PR #11](https://github.com/…/pull/11)`, it prints as its text alone, `PR #11`, in blue, SGR 34, with the address behind it as OSC 8 with an `id`, ended by BEL; it underlines nothing. `PR #11` written plainly is plain text. **[verified 2026-12-17, Claude Code 2.1.351, in tmux 3.8, its bytes as `pipe-pane` wrote them]**
 - It sends OSC 8 in tmux, whatever tmux passes on, also for the link of its dialog that asks whether to trust a folder. **[verified 2026-12-17, same]**
 
+## R_skills_folders — Where do coding agents look for the user's own skills?
+
+- Claude Code: `~/.claude/skills`. **[seen on the owner's computer, 2026-12-31]**
+- Codex: `$HOME/.agents/skills`, and its docs name no other for the user. **[docs, learn.chatgpt.com/docs/build-skills, 2026-12-31]**
+- OpenCode: `~/.config/opencode/skills`, and `~/.claude/skills` and `~/.agents/skills` as well. **[docs, opencode.ai/docs/skills, 2026-12-31]**
+- Gemini CLI: `~/.gemini/skills` or `~/.agents/skills`. **[docs, geminicli.com/docs/cli/skills, 2026-12-31]**
+- Copilot CLI: `~/.copilot/skills` or `~/.agents/skills`. **[docs, docs.github.com, "Adding agent skills for GitHub Copilot CLI", 2026-12-31]**
+- Cursor: `~/.agents/skills` and `~/.cursor/skills`. **[docs, cursor.com/docs/skills, 2026-12-31]**
+
 ## R_program_status — How does a program tell its terminal that it works, waits or is done, and what passes that on?
 
 - OSC 7501, the Program Status Protocol: `ESC ] 7501 ; state=…:app=…:kind=…:msg=… ST`. The states are `idle`, `working`, `done`, `blocked` and `error`, and `clear` takes the status away. `kind`, with `blocked` alone, is `permission`, `question` or `auth`; `app` names the program in `[A-Za-z0-9_.+-]{1,32}`; `msg` is one line of UTF-8 in base64. A report replaces the one before it whole. **[docs, superlogical.com/rex/docs/build/program-status, revision 0.4 of 2026-10-10, read 2026-12-17]**

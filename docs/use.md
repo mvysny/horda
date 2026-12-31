@@ -70,8 +70,8 @@ The title bar fades while another window has the focus, as other apps' do on GNO
 
 The action menu, Alt+T, opens under the tab you are in; a right click on a tab shows that tab and
 opens the menu under it. Its keys open each kind of tab: T a terminal, in the folder of the tab you
-are in, I the code-server of a terminal's project, G lazygit, C Claude Code, F [Files](files.md) and
-W a [worktree](worktrees.md). It also closes the tab or its project, deletes a worktree, goes to
+are in, I the code-server of a terminal's project, G lazygit, C Claude Code, F [Files](files.md),
+W a [worktree](worktrees.md) and S the [skills](#skills) of the VM's coding agents. It also closes the tab or its project, deletes a worktree, goes to
 Projects and opens the preferences, each with its keys, so it reminds you of them. What the tab
 can't do is greyed out. In the menu, the last of an action's keys alone does it, with Alt held or
 without, so Alt+T twice opens a terminal, and so do Enter on a line and a click; closing the tab
@@ -132,6 +132,15 @@ video, and through Do Not Disturb.
 A rectangle in a terminal is selected with Ctrl+Shift and a drag, as Ctrl and a drag do in GNOME
 Terminal and Alacritty. What it copies leaves out the indent that its lines share, the spaces at
 their ends and the blank lines above and below them, so that indented code copies as it was written.
+
+### Skills
+
+S in the action menu opens the folder of your own skills in the VM of the tab you are in, or of the
+row you are at in Projects. It opens as a project does, with what the preferences say, and S again
+goes back to it. Projects doesn't list that folder, as it is hidden. Horda takes the first of these
+that the VM has: `~/.claude/skills`, Claude Code's; `~/.agents/skills`, which Codex and most others
+read; `~/.config/opencode/skills`, `~/.gemini/skills`, `~/.copilot/skills` and `~/.cursor/skills`.
+A project's own skills are in the project.
 
 ## Links and paths
 

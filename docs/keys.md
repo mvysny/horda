@@ -20,6 +20,7 @@ nav_order: 10
 | Alt+T, then T | a folder or a VM in Projects | opens a terminal in that folder, or in the VM's home folder, in its group |
 | Alt+T, then R | Orca | pairs its page with it again |
 | Alt+T, then I or C | a folder in Projects | opens its code-server, or Claude Code in it, and nothing else of it |
+| Alt+T, then S | a tab of a VM, or a row in Projects | opens the skills of the VM's coding agents, such as `~/.claude/skills`, as a project |
 | Escape | Projects | empties the search and goes back to the recent folders |
 | Tab, Enter, Backspace | Files | go to the other pane, into the folder or to the file's text, and to the folder above |
 | Insert, Space, Shift+Up, Shift+Down | Files | mark the file, or take the mark away, and go on; Ctrl+A marks all, and Escape none |

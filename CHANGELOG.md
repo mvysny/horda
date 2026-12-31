@@ -9,6 +9,7 @@ New:
 - A copy in Files that waits for your answer, whether to replace a file, puts a bell on its tab while you are in another one, and shows a desktop notification while you are in another app. See https://horda-ai.de/files/.
 - A file's path in a terminal is underlined under the pointer while Shift is held, so that you see what a click opens. See https://horda-ai.de/use/.
 - Horda says at the bottom of Projects when a newer release is out, with a button that opens its page. For that it asks GitHub at each start and once a day; it downloads nothing, and the preferences turn it off. See https://horda-ai.de/install/#update.
+- Alt+T, then S opens the skills that your coding agents have in the VM, such as `~/.claude/skills`, as a project. Projects doesn't list that folder, as it is hidden. See https://horda-ai.de/use/.
 
 Changed:
 

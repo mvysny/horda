@@ -1157,6 +1157,26 @@ terminal where Claude Code was started by hand gets it too, while what the progr
 itself `claude-code`: a name from the VM chooses among Horda's own icons, and brings none, so a VM
 can at most give a tab Claude Code's icon, as a session named by hand gets lazygit's.
 
+## D_skills — Why does Alt+T S open the first folder of skills that the VM has, rather than let the user find it in Projects?
+
+Whoever works with coding agents edits their skills all the time, from whatever project shows that
+one is wrong. The folder is the user's own in each VM, often a git repository, so it opens as any
+project does, with the first tab that the preferences say (`D_first_tab`), and S again goes back to
+it. But Projects can't find it: it lists nothing hidden, and listing `~/.claude` and its like would
+bring caches and logs along (`D_projects`). A key costs less than an exception there. For the same
+reason it isn't in Recent, which has what Projects lists. The owner's idea, 2026-12-31.
+
+Each agent has a folder of its own, and most also read `~/.agents/skills` (`R_skills_folders`). Horda
+asks the VM for a fixed list, `horda.skills.FOLDERS`, and the first that is there wins: Claude
+Code's, then the shared one, then the others' own. Why not ask which one, where a VM has two: a
+question each time, for a case that is rare, as those who use two agents share the skills between
+them, with a link or in the shared folder. Why not make the folder where there is none: only the
+user knows which agent they use, so a toast says where Horda looked.
+
+What the VM answers is only compared with the list, so it can't name another folder. The answer
+takes a moment; if the user left the tab meanwhile, nothing opens, as with a file's path
+(`D_open_paths`). A project's own skills, its `.claude/skills`, are in its tree already.
+
 ## D_orca — Why does a VM's row open the page of its Orca, why does Horda make the link that pairs it, and why does the user install it?
 
 Orca (`R_orca_serve`) is an IDE for agents that runs as a server and shows itself in a browser, so in
@@ -1739,8 +1759,8 @@ Alt+T opens a menu under the tab, the one way in to what opens a tab or acts on 
 done there, each with its key, as keys used once a week are forgotten. In it, T opens a terminal; I,
 for IDE, shows the code-server of a terminal's group, opening it if the group has none, or from
 Projects that of the folder whose row has the focus, as T and C open theirs there; G opens lazygit
-(`D_lazygit`), C Claude Code (`D_claude`), F the files (`D_files_tab`), W a worktree and D deletes
-one (`D_worktrees`), and `,` the preferences, as GNOME's apps have Ctrl+,. In Orca's tab, R pairs
+(`D_lazygit`), C Claude Code (`D_claude`), F the files (`D_files_tab`), S the skills (`D_skills`), W
+a worktree and D deletes one (`D_worktrees`), and `,` the preferences, as GNOME's apps have Ctrl+,. In Orca's tab, R pairs
 its page again (`D_orca`). In the menu an action's last key alone does it, and with Alt held as
 well, so Alt+T twice opens a terminal; where none can open, as in Projects' search, Alt+T again only
 closes the menu. But W is the worktree's, whose letter it is, and closing the tab takes all of
