@@ -27,7 +27,7 @@ from horda.gpu import Gpu
 from horda.hosts import VM, State, at
 from horda.recent import Opened
 from horda.ui import preferences, projects_tab, vm_row
-from horda.ui.tab_tree import close_icon
+from horda.ui.tab_tree import STRIP_WIDTH, close_icon, window_icon
 from horda.ui.terminal_tab import terminal_icon
 from horda.ui.toasts import Toast
 from horda.ui.window import Window
@@ -82,6 +82,7 @@ from tests.support.window import (
     tip,
     titles,
     toasts,
+    tree,
     waiting,
     web_processes,
     wheeled,
@@ -1298,11 +1299,11 @@ def adwaita():
     was = QIcon.themeName()
     QIcon.setThemeName("Adwaita")
     terminal_icon.cache_clear()
-    close_icon.cache_clear()
+    window_icon.cache_clear()
     yield
     QIcon.setThemeName(was)
     terminal_icon.cache_clear()
-    close_icon.cache_clear()
+    window_icon.cache_clear()
 
 
 def test_the_tabs_icons_are_in_the_colour_of_the_text(adwaita, open_window):
@@ -1319,6 +1320,45 @@ def test_the_tabs_icons_are_in_the_colour_of_the_text(adwaita, open_window):
         # The opaque ones only: the others' colour comes back from premultiplied alpha, rounded.
         opaque = {pixel.rgb() for pixel in pixels if pixel.alpha() == 255}
         assert opaque == {text}
+
+
+@pytest.fixture
+def dark():
+    """A dark palette, as GNOME's dark style gives Qt."""
+    was = QApplication.palette()
+    QApplication.setPalette(QPalette(QColor("#333338"), QColor("#222226")))
+    window_icon.cache_clear()
+    yield
+    QApplication.setPalette(was)
+    window_icon.cache_clear()
+
+
+@pytest.mark.parametrize("icons", ["adwaita", None])
+def test_the_windows_own_buttons_are_in_the_colour_of_the_text_in_a_dark_window(
+    request, dark, icons, open_window, desktop
+):
+    if icons is not None:
+        request.getfixturevalue(icons)
+    window = open_window()
+    palette = QApplication.palette()
+    assert palette.color(QPalette.ColorRole.Window).name() == "#222226"
+    assert palette.color(QPalette.ColorRole.WindowText).name() == "#ffffff"
+
+    def inked() -> dict[str, int]:
+        """How many pixels of each button are as light as the text. Nearly will do: the file of
+        Adwaita's line has it a hair off the pixels."""
+        found = {}
+        for name in ("Minimize", "Maximize", "Close"):
+            image = button(window, name).grab().toImage()
+            size = itertools.product(range(image.width()), range(image.height()))
+            found[name] = sum(image.pixelColor(x, y).lightnessF() > 0.95 for x, y in size)
+        return found
+
+    in_tree = inked()
+    assert min(in_tree.values()) >= 8, in_tree
+    desktop.press("Alt+q")
+    wait_until(lambda: tree(window).width() == STRIP_WIDTH)
+    assert inked() == in_tree
 
 
 def test_each_vm_has_a_colour_of_its_own_on_its_groups(

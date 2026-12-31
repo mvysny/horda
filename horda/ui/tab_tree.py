@@ -165,11 +165,17 @@ def said_status(status: Status) -> str:
 
 
 @cache
+def window_icon(does: str, own: QStyle.StandardPixmap) -> QIcon:
+    """Adwaita's icon for what a window's button does, as `minimize`, in the colour of the window's
+    text, as the bell is: Qt draws the file's own dark grey, which a dark style hides. The style's
+    `own`, whose colours are as fixed, should the icon theme have none."""
+    fallback = QApplication.style().standardIcon(own)
+    return symbolic(QIcon.fromTheme(f"window-{does}-symbolic", fallback).pixmap(32, 32))
+
+
 def close_icon() -> QIcon:
-    """Adwaita's cross in the colour of the window's text, as the bell is: Qt draws the file's own
-    dark grey, which a dark style hides. The style's own, should the icon theme have none."""
-    fallback = QApplication.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarCloseButton)
-    return symbolic(QIcon.fromTheme("window-close-symbolic", fallback).pixmap(32, 32))
+    """The cross, a tab's and the window's, see `window_icon`."""
+    return window_icon("close", QStyle.StandardPixmap.SP_TitleBarCloseButton)
 
 
 @cache
@@ -527,14 +533,15 @@ class TabTree(QWidget):
             mark.move((self._area.width() - mark.width()) // 2, top)
 
     def _window_buttons(self) -> list[QToolButton]:
-        style, pixmaps = self.style(), QStyle.StandardPixmap
+        minimize = window_icon("minimize", QStyle.StandardPixmap.SP_TitleBarMinButton)
+        maximize = window_icon("maximize", QStyle.StandardPixmap.SP_TitleBarMaxButton)
         buttons = []
         for tip, icon, act in (
-            ("Minimize", pixmaps.SP_TitleBarMinButton, self._minimize),
-            ("Maximize", pixmaps.SP_TitleBarMaxButton, self._maximize),
-            ("Close", pixmaps.SP_TitleBarCloseButton, lambda: self.window().close()),
+            ("Minimize", minimize, self._minimize),
+            ("Maximize", maximize, self._maximize),
+            ("Close", close_icon(), lambda: self.window().close()),
         ):
-            button = tool_button(tip, icon=style.standardIcon(icon))
+            button = tool_button(tip, icon=icon)
             button.clicked.connect(act)
             buttons.append(button)
         return buttons
