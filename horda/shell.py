@@ -266,7 +266,7 @@ def attach(target: str) -> str:
     """A `sh` command that attaches the terminal to a session, as `own` or a Session names it, and
     ends with 0 once the session ended. Or with DETACHED, GONE or TMUX_FAILED.
 
-    Without tmux's status bar, as the tab bar lists the sessions, and with the mouse on: the wheel
+    Without tmux's status bar, as Horda's tabs list the sessions, and with the mouse on: the wheel
     scrolls back through what the session showed (R_tmux_scrolling). And detached once the session
     ends, whatever the user's config says: else tmux would show another session, which another tab
     shows already (R_tmux). The bell goes on to the terminal, whatever that config says, as it

@@ -7,8 +7,8 @@ nav_order: 5
 
 ## Projects and Hosts
 
-Projects and Hosts are the two parts of the first tab, side by side; in a window narrower than about
-1100 pixels, Hosts is below Projects. Projects has the search, and the matches show there; Hosts has
+Projects and Hosts are the two parts of the first tab, side by side; where the tabs leave them less
+than about 1100 pixels, Hosts is below Projects. Projects has the search, and the matches show there; Hosts has
 the hosts and their VMs.
 
 ### Find a folder
@@ -45,34 +45,49 @@ the same. A project that has tabs already shows its first one.
 - **Shut a VM down** with Shut down: its system is asked to shut down, as by its power button,
   and a spinner turns until the VM is off. A VM that ignores the request goes on
   running; Shut down asks again.
-- **A colour** per VM is the band around each group of its tabs, and the group whose tab is
-  shown has its band a little deeper in it, so a glance says in which VM a tab is and which
+- **A colour** per VM is the block that each group of its tabs is on, and the group whose tab is
+  shown has its block a little deeper in it, so a glance says in which VM a tab is and which
   project is shown. In Projects, each folder names its VM on a pill of that colour. A new
   VM gets the colour that the fewest others have; the dot in front of its name changes it or takes
   it away.
 
 ## Tabs
 
-The tabs are in the title bar, after Horda's name, in groups: a folder's, its label first,
-such as `shop`; then its code-server, `IDE`, and its terminals, each with the title its program
-set, such as `✳ Claude Code`; lazygit's shows a branch, and Claude Code's an asterisk. A new tab
+The tabs are at the left side of the window, one under the other, in groups: a folder's, its label
+first, such as `shop`; then its code-server, `IDE`, and its terminals, each with the title its program
+set, such as `✳ Claude Code`. The icon in front says what a tab is: lazygit's is a branch, and Claude
+Code's an asterisk. A new tab
 comes right after the one you opened it from. A terminal stays in the group it was opened in,
 wherever its shell goes. The groups come in the order you opened them, and a worktree's right
 after its project's, labelled with both names. Each VM's own terminals, in its home folder, and
 its Orca come last, in a group with the VM's name. The first nine tabs after Projects show the
-digit that Alt takes to them, as `1:`. The tooltip names the VM and the whole folder. The groups
-wrap onto more rows when they don't fit, so every tab stays in sight; the window's buttons stay
-beside the first row. A click on a group's label shows its first tab, and again its next.
+digit that Alt takes to them. The tooltip names the VM and the whole folder. A click on a group's
+label shows its first tab, and again its next.
 
-The title bar fades while another window has the focus, as other apps' do on GNOME.
+Up to 0.2, the tabs were in a title bar at the top. From 0.3 on there is none: drag the window by Horda's name
+above the tabs, or by any empty place beside or below them; a double click there maximizes it. The
+tabs fade while another window has the focus, as other apps' title bars do on GNOME.
+
+If there are more tabs than fit, turn the mouse wheel over them. The tab you go to comes into sight by
+itself. A bell or a question mark at the top or the bottom says that a tab further that way rang its
+[bell](#a-bell) or [waits for you](#working-waiting-or-done); a click on it scrolls there.
+
+### Collapse the tabs
+
+From 0.3 on, Alt+Q, or the button beside Horda's name, collapses the tabs to a narrow strip, for when
+the page needs the width, as with the window on half of the screen; the same again expands them. The
+strip has the icon of each tab, with its digit, and two letters for each group: `hg` for
+`horda-gateway`, `sh` for `shop`, and for a worktree those of its own name. The tooltip has the rest.
+There is no `×` in the strip: close a tab with the middle button or Ctrl+Alt+W. Horda starts again as
+you left it.
 
 ### The action menu
 
-The action menu, Alt+T, opens under the tab you are in; a right click on a tab shows that tab and
-opens the menu under it. Its keys open each kind of tab: T a terminal, in the folder of the tab you
+The action menu, Alt+T, opens beside the tab you are in; a right click on a tab shows that tab and
+opens the menu beside it. Its keys open each kind of tab: T a terminal, in the folder of the tab you
 are in, I the code-server of a terminal's project, G lazygit, C Claude Code, F [Files](files.md),
 W a [worktree](worktrees.md) and S the [skills](#skills) of the VM's coding agents. It also closes the tab or its project, deletes a worktree, goes to
-Projects and opens the preferences, each with its keys, so it reminds you of them. What the tab
+Projects, collapses the tabs and opens the preferences, each with its keys, so it reminds you of them. What the tab
 can't do is greyed out. In the menu, the last of an action's keys alone does it, with Alt held or
 without, so Alt+T twice opens a terminal, and so do Enter on a line and a click; closing the tab
 takes all of Ctrl+Alt+W, as W alone is the worktree. Any other key of Horda's closes the menu and
@@ -80,9 +95,10 @@ does what it does elsewhere. Escape closes it.
 
 ### Close a tab
 
-Close a tab with its `×`, with Ctrl+Alt+W, or click it with the middle button; a whole
-group with Close Project in the action menu. The tab before it in its project is shown then, or
-the one after it if it was the first; another project's only once its own has no tab left.
+Close a tab with its `×`, which shows on the tab you are in and on the one under the pointer, with
+Ctrl+Alt+W, or click it with the middle button; a whole group with Close Project in the action menu.
+The tab before it in its project is shown then, or the one after it if it was the first; another
+project's only once its own has no tab left.
 
 ### After a start of Horda
 

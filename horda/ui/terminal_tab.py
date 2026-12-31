@@ -204,8 +204,8 @@ class TerminalTab(QWidget):
     @property
     def tab_title(self) -> str:
         """What the tab's own tab says until the program sets a title, see `titles_change`: the
-        folder's own name; nothing for lazygit's, whose tab has its icon alone."""
-        return "" if self.program is shell.Program.LAZYGIT else self.name
+        folder's own name; for lazygit's, `lazygit`."""
+        return "lazygit" if self.program is shell.Program.LAZYGIT else self.name
 
     @property
     def tab_tooltip(self) -> str:

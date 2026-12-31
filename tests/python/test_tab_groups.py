@@ -1,6 +1,8 @@
-"""The groups that the tabs come in, and their order."""
+"""The groups that the tabs come in, their order, and the letters that stand for them."""
 
-from horda.tab_groups import Group, arranged
+import pytest
+
+from horda.tab_groups import Group, arranged, monogram
 
 WEB, PHONE = "1-web", "2-phone"
 
@@ -35,3 +37,34 @@ def test_the_worktrees_of_a_project_without_tabs_stay_together():
     holders = {one: shop, two: shop}
     assert arranged([one, api, two], holders) == [one, two, api]
     assert arranged([one, api, two, shop], holders) == [api, shop, one, two]
+
+
+@pytest.mark.parametrize(
+    ("name", "letters"),
+    [
+        ("thunderbird_desktop", "td"),
+        ("horda-gateway", "hg"),
+        ("shop", "sh"),
+        ("Fix the cart", "ft"),
+        ("Shop", "sh"),
+        (".config", "co"),
+        ("a", "a"),
+        ("-", "-"),
+        ("...", ".."),
+        (" ", "?"),
+        ("", "?"),
+        # As a reader counts: a woman with a laptop, a flag, and an e with a mark of its own.
+        ("\U0001f469\u200d\U0001f4bb-tools", "\U0001f469\u200d\U0001f4bbt"),
+        ("\U0001f1eb\U0001f1eeshop", "\U0001f1eb\U0001f1ees"),
+        ("e\u0301tude", "e\u0301t"),
+        ("x" * 4000, "xx"),
+        # A folder's name that is no UTF-8, as Python has it.
+        ("\udcffshop", "\udcffs"),
+    ],
+)
+def test_two_letters_stand_for_a_name(name, letters):
+    assert monogram(name) == letters
+
+
+def test_marks_piled_on_a_letter_are_cut():
+    assert len(monogram("a" + "\u0301" * 4000)) <= 64

@@ -27,8 +27,8 @@ from horda.gpu import Gpu
 from horda.hosts import VM, State, at
 from horda.recent import Opened
 from horda.ui import preferences, projects_tab, vm_row
+from horda.ui.tab_tree import close_icon
 from horda.ui.terminal_tab import terminal_icon
-from horda.ui.title_bar import close_icon
 from horda.ui.toasts import Toast
 from horda.ui.window import Window
 from tests.support.desktop import Desktop, wait_until
@@ -38,6 +38,7 @@ from tests.support.window import (
     button,
     click,
     close,
+    close_with_x,
     colour_dialog,
     dots,
     fetch,
@@ -121,14 +122,16 @@ def test_the_projects_stay_in_the_middle_as_wide_as_they_read_well(hosts, open_w
     hosts.vm("tower", "web", "work/shop")
     window = open_window()
     wait_until(lambda: "web" in rows(window))
-    # Room to spare, in one column.
-    assert projects_tab.WIDTH + 50 < window.width() < projects_tab.SIDE_BY_SIDE
+    # Room to spare beside the tabs, in one column.
+    room = window.tabs.width()
+    assert projects_tab.WIDTH + 50 < room < projects_tab.SIDE_BY_SIDE
+    middle = window.tabs.mapTo(window, QPoint()).x() + room / 2
     for part in (search(window), row(window, "web")):
         # Once laid out: a new row is shown a moment before.
         wait_until(lambda part=part: part.width() > 100)
         x = part.mapTo(window, QPoint()).x()
         assert projects_tab.WIDTH - 10 < part.width() <= projects_tab.WIDTH
-        assert abs(x + part.width() / 2 - window.width() / 2) <= 1
+        assert abs(x + part.width() / 2 - middle) <= 1
 
 
 def test_shows_how_busy_a_host_is(hosts, open_window):
@@ -420,7 +423,7 @@ def test_the_hosts_go_beside_the_projects_in_a_wide_window(hosts, open_window, d
     desktop.press("Escape")
     wait_until(lambda: "shelf" in rows(window))
     # Narrower, the hosts go below the projects.
-    window.resize(projects_tab.SIDE_BY_SIDE - 100, window.height())
+    window.resize(window.width() - 100, window.height())
 
     def below() -> bool:
         web, shelf = place("web"), place("shelf")
@@ -1040,7 +1043,7 @@ def test_alt_and_a_digit_show_the_tab_of_that_place_whose_digit_its_tab_shows(
     desktop.press("Alt+1")
     new_terminal(window, desktop)
     wait_until(lambda: tab_order(window) == ["Projects", "shop", "[>_ shop]", "api"])
-    wait_until(lambda: tab_keys(window) == ["0:", "1:", "2:", "3:"])
+    wait_until(lambda: tab_keys(window) == ["0", "1", "2", "3"])
     wait_until(lambda: bands(window) == ["shop | IDE [>_ shop]", "api | IDE"])
     desktop.press("Alt+3")
     wait_until(lambda: page(window) == "/home/work/api:")
@@ -1050,7 +1053,7 @@ def test_alt_and_a_digit_show_the_tab_of_that_place_whose_digit_its_tab_shows(
     wait_until(lambda: tab_order(window)[1] == "[shop]")
     desktop.press("Ctrl+Alt+w")
     wait_until(lambda: titles(window) == [">_ shop", "api"])
-    wait_until(lambda: tab_keys(window) == ["0:", "1:", "2:"])
+    wait_until(lambda: tab_keys(window) == ["0", "1", "2"])
     desktop.press("Alt+2")
     wait_until(lambda: page(window) == "/home/work/api:")
 
@@ -1062,7 +1065,7 @@ def test_the_tenth_tab_after_projects_and_those_after_it_show_no_digit(
     code_server(hosts.vm("tower", "web", *(f"work/{name}" for name in names)))
     window = open_window()
     open_tabs(window, desktop, *names)
-    wait_until(lambda: tab_keys(window) == [*(f"{digit}:" for digit in range(10)), ""])
+    wait_until(lambda: tab_keys(window) == [*"0123456789", ""])
     desktop.press("Alt+9")
     wait_until(lambda: page(window) == "/home/work/jay:")
 
@@ -1138,8 +1141,7 @@ def test_a_click_shows_a_tab_and_its_x_or_the_middle_button_closes_one(
     wait_until(lambda: page(window) == "/home/work/api:" and takes_keys(window))
     desktop.type("x")
     wait_until(lambda: page(window) == "/home/work/api:x")
-    shop = tab(window, "shop")
-    click(window, desktop, next(w for w in widgets(shop) if isinstance(w, QToolButton)))
+    close_with_x(window, desktop, "shop")
     wait_until(lambda: titles(window) == ["api", "docs"])
     click(window, desktop, tab(window, "docs"), "middle")
     wait_until(lambda: titles(window) == ["api"])
@@ -1185,39 +1187,6 @@ def test_closing_the_tab_shown_shows_another_of_its_project_and_with_its_last_th
     # The project's last tab: the tab before it, not another project's after it.
     desktop.press("Ctrl+Alt+w")
     wait_until(lambda: tab_order(window) == ["[Projects]", "api"])
-
-
-def test_the_tabs_follow_horda_in_the_title_bar_and_wrap_onto_more_rows_a_group_at_a_time(
-    hosts, open_window, desktop, code_server
-):
-    names = ("shop-storefront", "billing-payments", "user-documentation")
-    code_server(hosts.vm("tower", "web", *(f"work/{name}" for name in names)))
-    window = open_window()
-    for name in names:
-        open_folder(window, desktop, name)
-        wait_until(lambda name=name: page(window) == f"/home/work/{name}:")
-        new_terminal(window, desktop)
-        wait_until(lambda name=name: f"[>_ {name}]" in tab_order(window))
-        desktop.press("Alt+Home")
-        wait_until(lambda: "web" in rows(window))
-    window.resize(700, 500)
-    shown = [tab(window, title) for title in ["Projects", *titles(window)]]
-
-    def places() -> list[QPoint]:
-        return [shown_tab.mapTo(window, QPoint()) for shown_tab in shown]
-
-    wait_until(lambda: window.width() == 700 and len({place.y() for place in places()}) > 1)
-    name = next(w for w in widgets(window) if isinstance(w, QLabel) and w.text() == "Horda")
-    assert name.mapTo(window, QPoint()).x() < places()[0].x()
-    assert all(place.x() + t.width() <= 700 for t, place in zip(shown, places(), strict=True))
-    # A group's label and its tabs on one row.
-    for title in names:
-        tops = {label_of(window, title).mapTo(window, QPoint()).y()}
-        tops |= {tab(window, t).mapTo(window, QPoint()).y() for t in (title, f">_ {title}")}
-        assert len(tops) == 1, title
-    # Each as wide as its title needs, and no wider.
-    for shown_tab in shown:
-        assert shown_tab.width() == shown_tab.sizeHint().width()
 
 
 def test_other_keys_that_change_tabs_elsewhere_go_to_the_page(
@@ -1651,20 +1620,17 @@ def test_a_worktree_inside_a_project_gets_a_group_right_after_the_projects(
     assert name > 0.9 and 0.4 < under < 0.8, (name, under)
     new_terminal(window, desktop)
     wait_until(lambda: bands(window) == ["shop | IDE", "shop/fix | IDE [>_ fix]", "api | IDE"])
-    # Its band is deeper in the VM's colour than the project's, of the same VM. Its tabs are tinted
-    # as the project's, but for the band that shows through them faintly; the one that is shown is
-    # in the window's own colour.
+    # Its band is deeper in the VM's colour than the project's, of the same VM, and its tabs lie on
+    # it as the project's do on theirs; the one that is shown is in the window's own colour.
     assert shown_group(window) == "shop/fix"
     deeper, band = band_tinge(window, "shop/fix"), band_tinge(window, "shop")
     assert deeper > band + 0.08, (deeper, band)
     shown, other = tinge(window, "shop/fix", "IDE"), tinge(window, "shop", "IDE")
-    assert other > 0.1 and abs(shown - other) < 0.03, (shown, other)
+    assert abs(shown - deeper) < 0.02 and abs(other - band) < 0.02, (shown, other)
     assert abs(tinge(window, "shop/fix", "fix")) < 0.02
 
 
-def test_the_title_bar_fades_while_another_window_has_the_focus(
-    hosts, open_window, desktop, code_server
-):
+def test_the_tabs_fade_while_another_window_has_the_focus(hosts, open_window, desktop, code_server):
     code_server(hosts.vm("tower", "web", "work/shop", "work/api"))
     window = open_window()
     open_tabs(window, desktop, "shop", "api")
@@ -1684,7 +1650,7 @@ def test_the_title_bar_fades_while_another_window_has_the_focus(
     other.close()
     wait_until(lambda: QGuiApplication.focusWindow() is window.windowHandle())
     wait_until(lambda: abs(band_tinge(window, "api") - band) < 0.02)
-    # Alt+T's menu is Horda's own: the bar stays as it is.
+    # Alt+T's menu is Horda's own: the tabs stay as they are.
     open_menu(window, desktop)
     wait_until(lambda: QGuiApplication.focusWindow() not in (None, window.windowHandle()))
     assert abs(band_tinge(window, "api") - band) < 0.02

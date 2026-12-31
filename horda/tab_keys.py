@@ -27,6 +27,7 @@ STEPS = ("Alt+Left", "Alt+Right")
 """The keys to the tab before and after, unless the switch gives Ctrl+Tab the tabs."""
 MENU = "Alt+T"
 CLOSE = "Ctrl+Alt+W"
+COLLAPSE = "Alt+Q"
 
 
 class Do(Enum):
@@ -36,6 +37,7 @@ class Do(Enum):
     AFTER = "show the tab after"
     MENU = "open Horda's menu"
     CLOSE = "close the tab"
+    COLLAPSE = "collapse the tabs to a strip, or expand them"
 
 
 @dataclass(frozen=True)
@@ -64,7 +66,7 @@ def taken(press: Press, ctrl_tab: bool) -> int | Do | None:
         # Qt reports Shift+Tab as Backtab.
         if held == CTRL | SHIFT and press.key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
             return Do.BEFORE
-    keys = {MENU: Do.MENU, CLOSE: Do.CLOSE}
+    keys = {MENU: Do.MENU, CLOSE: Do.CLOSE, COLLAPSE: Do.COLLAPSE}
     if not ctrl_tab:
         keys |= dict(zip(STEPS, (Do.BEFORE, Do.AFTER), strict=True))
     for each, do in keys.items():

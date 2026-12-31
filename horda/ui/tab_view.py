@@ -29,9 +29,6 @@ class Page:
     rank: int = 0
     """Where it goes among its group's pages: before those of a higher rank, and among those of
     its own where `TabView.add` puts it."""
-    changing: bool = False
-    """Its subtitle changes, maybe many times a second, as a program sets it: its tab is as wide
-    whatever it says."""
     icon: QIcon | None = None
     colour: str | None = None
     closing: Callable[[Callable[[bool], None]], None] | None = None

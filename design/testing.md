@@ -257,9 +257,9 @@ test waited, in a copy of the checkout, before changing anything.
 - **No font of GNOME's for the window,** also on a GNOME desktop, as `tests/support/desktop.py` takes
   away what tells Qt of it, `XDG_CURRENT_DESKTOP` and `DESKTOP_SESSION` above all. Qt there draws it in `Sans Serif` 9, which fontconfig
   makes whatever sans font is there: Noto Sans on Ubuntu's desktop, DejaVu Sans in CI's Ubuntu.
-  `Fix the <b>cart</b>` took 109 pixels in Noto Sans and 127 in DejaVu Sans, which a terminal's
-  tab, 120 wide (`CHANGING_WIDTH`), cut short: a text that a test reads whole off the window is
-  short.
+  `Fix the <b>cart</b>` took 109 pixels in Noto Sans and 127 in DejaVu Sans, and a tab in the tree
+  leaves its title some 140, less with an icon after it: a text that a test reads whole off the
+  window is short.
 - **Root, in CI and in the container,** which Chromium's sandbox refuses: `tests/support/desktop.py`
   turns it off.
 - **Chromium's whole sandbox, wherever the tests run but natively on Fedora:** as root it is off,
@@ -276,17 +276,14 @@ test waited, in a copy of the checkout, before changing anything.
   copy. Not `tests/testbed`: it opens the code-server of this computer, and what it types lands in
   real files.
 - **A proposal:** drawn offscreen from Horda's own widgets and style sheets rather than in HTML,
-  on any computer with PySide6, as the owner picks from such sheets: today's real `TitleBar` above
-  the proposals, each bar's width in one row printed beside, as the numbers have overturned a guess.
+  on any computer with PySide6, as the owner picks from such sheets: today's real `TabTree` beside
+  the proposals, the columns and lines that each leaves a terminal printed on it, as the numbers have
+  overturned a guess.
   `QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=2 python3 -I mockup.py`, with the checkout whose code
   the picture shows first on `sys.path`; light and dark by the application's palette, one sheet
   per palette. Offscreen:
   - Qt finds no icon theme either: `QIcon.setThemeSearchPaths(["/usr/share/icons", ...])` and
     `QIcon.setThemeName("Adwaita")` before the first icon is made.
-  - A top level's `adjustSize()` doesn't apply a layout's height for width, as the title bar's
-    `_Flow` has: once the sheet is shown, give each strip of tabs
-    `flow.heightForWidth(strip.width())` as its minimum height, or the rows it wraps onto are cut
-    off.
   - `grab()` gives a pixmap at the scale factor's device pixel ratio: draw it onto a sheet into a
     target rectangle of its pixel size, or it comes out at half the size.
   - The offscreen platform's own theme ignores `styleHints().setColorScheme()` and has Qt's Sans

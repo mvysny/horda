@@ -46,7 +46,7 @@ def in_preferences(window: Window) -> bool:
     return shown is not None and focused is not None and shown.isAncestorOf(focused)
 
 
-def test_alt_t_shows_under_the_tab_what_can_be_done_there_with_its_keys(
+def test_alt_t_shows_beside_the_tab_what_can_be_done_there_with_its_keys(
     hosts, open_window, desktop, code_server
 ):
     code_server(hosts.vm("tower", "web", "work/shop"))
@@ -65,6 +65,7 @@ def test_alt_t_shows_under_the_tab_what_can_be_done_there_with_its_keys(
         "Delete Worktree… D (greyed)",
         "Go to Projects Alt+0 (greyed)",
         "Preferences ,",
+        "Collapse Tabs Alt+Q",
     ]
     assert menu_points_at(window, "Projects")
     # Escape closes it, and the search has the keys again.
@@ -86,6 +87,7 @@ def test_alt_t_shows_under_the_tab_what_can_be_done_there_with_its_keys(
         "Delete Worktree… D (greyed)",
         "Go to Projects Alt+0",
         "Preferences ,",
+        "Collapse Tabs Alt+Q",
     ]
     assert menu_points_at(window, "shop")
     # Neither Alt+T nor Escape reached the page, which has the keys again.
@@ -95,7 +97,7 @@ def test_alt_t_shows_under_the_tab_what_can_be_done_there_with_its_keys(
     wait_until(lambda: page(window) == "/home/work/shop:x")
 
 
-def test_a_right_click_shows_the_tab_and_the_menu_under_it(
+def test_a_right_click_shows_the_tab_and_the_menu_beside_it(
     hosts, open_window, desktop, code_server
 ):
     code_server(hosts.vm("tower", "web", "work/shop", "work/api", "work/docs"))

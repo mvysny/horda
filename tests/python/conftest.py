@@ -47,6 +47,7 @@ _desktop = Desktop()
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from horda.ui.projects_tab import SIDE_BY_SIDE  # noqa: E402
+from horda.ui.tab_tree import TREE_WIDTH  # noqa: E402
 from horda.ui.window import Window  # noqa: E402
 from tests.support.window import close, has_keys, seen  # noqa: E402
 
@@ -124,9 +125,9 @@ def open_window(state_path: Path, hosts: Hosts) -> Iterator[Callable[..., Window
 
     def open_with(*names: str, wide: bool = False) -> Window:
         """Opens Horda as if these hosts had been added before, or without any given, those that the
-        test made. In a window narrower than
-        SIDE_BY_SIDE, where the hosts are below the projects and a search takes their place too,
-        unless `wide`."""
+        test made. In a window whose
+        pages are narrower than SIDE_BY_SIDE, where the hosts are below the projects and a search
+        takes their place too, unless `wide`."""
         try:
             made = [at(name) for name in names or hosts.names]
             if made and state.read(state_path).hosts != made:
@@ -136,8 +137,8 @@ def open_window(state_path: Path, hosts: Hosts) -> Iterator[Callable[..., Window
             logging.getLogger(__name__).info("hosts as the state file says: %s", e)
         window = Window(state_path)
         windows.append(window)
-        if not wide:
-            window.resize(SIDE_BY_SIDE - 100, window.height())
+        page = SIDE_BY_SIDE + 20 if wide else SIDE_BY_SIDE - 100
+        window.resize(TREE_WIDTH + page, window.height())
         window.show()
         # Not isActiveWindow, which says so up to 120 ms before mutter gives the window the keys.
         wait_until(lambda: has_keys(window))

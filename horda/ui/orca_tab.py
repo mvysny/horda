@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Callable
-from functools import partial
+from functools import cache, partial
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QCloseEvent, QIcon
@@ -17,7 +17,15 @@ from horda.sandbox import Problem
 from horda.server import Server
 from horda.state import StateError
 from horda.ui.server_page import ServerPage, VmPage
+from horda.ui.tint import symbolic
 from horda.way import Way
+
+
+@cache
+def orca_icon() -> QIcon:
+    """Adwaita's web browser, a globe, among its legacy icons, as Orca's page is a site of its own
+    with all of a VM's projects; in the colour of the window's text, see `close_icon`."""
+    return symbolic(QIcon.fromTheme("web-browser-symbolic").pixmap(32, 32))
 
 
 class OrcaTab(QWidget):
@@ -87,9 +95,8 @@ class OrcaTab(QWidget):
         return f"{self.vm.label}\nOrca"
 
     @property
-    def tab_icon(self) -> QIcon | None:
-        """None: its tab says Orca."""
-        return None
+    def tab_icon(self) -> QIcon:
+        return orca_icon()
 
     def zoom(self, level: float) -> None:
         """Zooms the page, 1 for 100 %."""

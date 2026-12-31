@@ -186,7 +186,7 @@ scroll bars are gone (`R_qt_webengine`). The owner's call, 2026-12-17: the page 
 of Horda, and Qt's is better on every count.
 
 What it costs. A Qt view can't sit in a GTK window (`R_qt_webengine`), so the whole window is Qt:
-the title bar, Alt+T's menu, Projects, the preferences and the terminals. VTE, GTK's alone, gave
+the tabs, Alt+T's menu, Projects, the preferences and the terminals. VTE, GTK's alone, gave
 way to qtermwidget (`D_qtermwidget`). GLib and Gio stayed for the rest, as
 Qt's event loop on Linux is GLib's, until Qt took their place too (`D_qt_not_glib`). Python stays,
 as Fedora packages PySide6 with Qt WebEngine (`R_qt_webengine`, `D_python`). Qt has
@@ -950,7 +950,7 @@ session a tab, so the shell and the agent in it outlive the connection: a suspen
 machine, a crash of the network, Horda's own end.
 Horda makes the session first, without a terminal, and then attaches to it, at first as at every
 later connection; that way it knows a session that is gone, after a restart of the VM, from one that
-was never made, and says so instead of making another one. The tab bar lists the sessions, so tmux's
+was never made, and says so instead of making another one. Horda's tabs list the sessions, so tmux's
 status bar is off; its mouse is on, as the wheel would otherwise not scroll back at all: tmux keeps
 what scrolled off, not the terminal, see below, and the wheel scrolls back through it
 (`R_tmux_scrolling`).
@@ -992,7 +992,7 @@ Why one session a tab rather than one session for all, or one per project, with 
 tab: a session has one current window for all the clients attached to it, so every tab would show
 the same terminal; a window whose shell ends leaves its clients showing another window, so its tab
 would show another terminal instead of closing; and tmux's own keys would move between the windows
-behind the tab bar's back (`R_tmux`). A grouped session for each tab has a current window of its
+behind the back of Horda's tabs (`R_tmux`). A grouped session for each tab has a current window of its
 own, but that is a session a tab again, with a list of windows shared besides.
 Why not tmux's control mode (`-CC`), with which iTerm2 shows tmux's windows as tabs of its own: Horda
 would read what the VM prints, on the client machine, as a terminal does, which `D_terminal_escapes`
@@ -1388,7 +1388,7 @@ to, with `preferredNotifChannel` set to `terminal_bell` in the VM, which the man
 (`R_claude_code_bell`).
 
 A bell only tells, as a title does, so it may reach the window (`D_terminal_escapes`). Claude
-Code's title, shown under the tab's own (`D_title_bar`), says more, whether it works or waits, by a
+Code's title, shown in place of the tab's own (`D_tab_tree`), says more, whether it works or waits, by a
 glyph before its words; but Horda shows the VM's words and never reads them, and that glyph's
 meaning is Claude Code's to change, as it did in 2.1.228 (`R_orca_status`). A bell is any
 program's: a build that ends with one marks its tab too. Where the VM's tmux passes on what a
@@ -1483,11 +1483,12 @@ a wheel that turns (`horda.ui.wheel`), or waiting for the user, while the progra
 bell; nothing while it is idle, nor once it is done in the tab that is seen. When the connection
 ends, so does what the program said, but done and failed, which wait to be seen.
 
-The message is also on the tab, on a second line under the title, small, as a group's label has one.
+The message is also on the tab, on a second line under the title, small, as a group's label may have
+one.
 Claude Code's title is what its session is about, its message the step that it is at
-(`R_program_status`), so one can't stand in for the other. The tab stays as wide as it is, as each
-step has a new message, and the tabs after it would move: the line is cut, and the tooltip has it
-whole. The wheel takes eight steps a second, as agents work for hours, and only while it is shown:
+(`R_program_status`), so one can't stand in for the other. The line is cut, and the tooltip has it whole; the row keeps
+its room once the message is gone, or the tabs under it would move with each start and stop
+(`D_tab_tree`). In the strip only the tooltip has it. The wheel takes eight steps a second, as agents work for hours, and only while it is shown:
 each step has Qt put the whole window together anew. That took 2 to 3% of a core on Horda's own thread,
 and with no GPU, 10 to 18% in all (2026-12-28, the tests' screen of 1000 by 800).
 
@@ -1531,84 +1532,93 @@ The VM says which of its folders are projects, so a VM could call all of them pr
 above another VM's matches. Naming its folders after what the user types does as much already, and
 it still can't show a folder as another VM's.
 
-## D_title_bar — Why are the tabs in the title bar, wrapped onto more rows, rather than in `Adw.TabBar` below it?
+## D_tab_tree — Why are the tabs in a tree at the left side, which one key collapses to a strip, rather than in the title bar?
 
-The tabs are what Horda's window is for. Under a header bar that holds only Horda's name and the
-window's buttons, a row of tabs takes a header bar's height off every page for nothing; so the
-title bar is Horda's name, the tabs, and the window's buttons (`title_bar.TitleBar`).
+Screens are wide and low, and what the tabs show wants height: a terminal, an agent's chat, the
+IDE. So the tabs take a part of the width, where a row more or less costs the page nothing, and
+there is no title bar: the tree has the window's whole height at the left, with Horda's name and the
+window's buttons in its header, and the page has the whole height beside it (`tab_tree.TabTree`).
 
-Every tab stays in sight: each is as wide as its title, and they wrap onto more rows when they
-don't fit, a group at a time (`D_tab_groups`): each group is a band of its VM's colour, faint,
-its label first, and the bar breaks between bands, inside one only if it is wider than a row. The
-window's buttons stay beside the first row, so they don't move when the tabs wrap.
+Until 2026-12-31 the title bar held the tabs, and wrapped them onto more rows, a group at a time, so
+that every tab stayed in sight. A group that didn't fit in the rest of a row took a new one: 17 tabs
+in a window of 1300 pixels took four rows, half of them empty, and the widest group was the least
+width of the window. In mockups of 2026-12-31 with 19 tabs, in GNOME's fonts, a terminal had:
 
-The folder's own name, `api`, is on its group's label, once, rather than on each tab, and the VM's
-colour is on its group's band. The whole folder and the VM's name, `~/work/acme/api · web`, made
-every tab long, and the colour already says the VM; a dot of it in front said so less at a glance
-than a tint does. Two folders of the same name then look alike,
-which is rare among the projects one works on: the tooltip tells them apart. A label is the name in
-semibold; a VM's own group has a computer's icon before the VM's name, so that `web` doesn't read as
-a project of that name. A folder inside a project, as a worktree is, has its label on two lines: the
-project's name, and under it the folder's own, smaller and paler, cut at `title_bar.UNDER_WIDTH`. In
-one line, `shop › faster-terminal`, the labels made the groups take more width than the tabs had
-before them: in the mockups of 2026-12-17, nine tabs in one row took 1682 pixels in groups and 1548
-before; with the worktree's label on two lines, and the terminals' titles at 120 pixels, 1541.
+| Window | Under the title bar | Beside the tree | Beside the strip |
+|---|---|---|---|
+| 1500 by 900 | 166 columns, 42 lines | 138 columns, 50 lines | |
+| 960 wide, half a screen of 1920 | | 78 columns | 101 columns |
 
-The colour is the group's rather than each tab's (`title_bar.Band`). A group's tabs are all of one
-VM, so each tinted tab said the same, and the label, on a grey band, looked the least of them,
-though it is what names the project. So the band is in the VM's colour, and shows between the tabs
-and after the last, which wraps them; the tabs are paler than the band, which shows faintly
-through them (`title_bar.TAB_COVER`), and the one that is shown has none of it, on a line of the
-VM's colour. A VM without a colour has the text's: a grey band. Why not only the label in the
-colour, on the grey band: the band wraps the group, which a label alone doesn't. Why not the tabs as
-tinted as before: the colour drowned the label again. The owner's call, 2026-12-20, from mockups of
-a tinted label, a solid one and a band in the colour; nine tabs in one row took 1693 pixels, 36
-more than with the tabs tinted, for the labels' room on their colour.
+The tree is 250 pixels wide (`tab_tree.TREE_WIDTH`), which leaves a title some 20 characters, and in
+half a screen that takes the terminal below 80 columns. So Alt+Q collapses it to a strip of 48
+(`tab_tree.STRIP_WIDTH`), and expands it again (`D_keys`); so do the button in the header and a line in
+Alt+T's menu. Horda remembers which, for its next start. Nothing is animated: the terminal beside
+the tabs gets its new size once. The owner's calls, 2026-12-31, from the mockups.
 
-The band of the group whose tab is shown lies under a layer of its colour, 15% deep
-(`title_bar.SHOWN_TINT`): it says which project is shown, as the line says which tab. Every
-group's tabs have 15% of its colour mixed into the window's (`title_bar.TAB_TINT`), and the deeper
-band shows through the shown group's as faintly as any band does through its tabs; the tab that is
-shown, in the window's own colour, stands out among tinted ones. Why not its label solid in the
-colour, its text white, as it was: at a glance it was taken for the tab that is shown. Why not the
-tabs tinted in that group alone, as first built: the other groups' tabs looked far lighter than
-its tabs, where a tab should look the same in every group. Why not tinted in none, as built next:
-the owner wanted every group's tabs as that group's had been. A project and its worktree, two
-groups of one VM side by side, then differ by the band and what shows of it. Why not the other
-groups fainter: that fades every VM's colour, which the bands are for. The owner's calls,
-2026-12-21, from mockups at 10% and 20%, of the band alone and of the others fainter, and then from
-the window; no tab moves, as the label has no fill to make room for.
+- **Why not one row that scrolls,** as `Adw.TabBar` has (`R_adw_tab_bar`): it holds some
+  seven tabs in 1300 pixels, and the others are out of sight. The tree scrolls too, but a window 900
+  high has room for 19 tabs in six groups.
+- **Why not shorter names or folded groups in the title bar:** both hide what one looks for, the
+  agent's title or the tab itself, to save a row that the tree doesn't take.
+- **Why doesn't it collapse by itself in a narrow window:** with a key for it, that would only change
+  the layout behind the user's back. The owner's call, 2026-12-31.
+- **Why no setting that brings the title bar back:** two layouts would each have to be right in
+  every change to the tabs.
 
-While another window has the focus, the whole bar fades halfway into the window's colour
-(`title_bar.UNFOCUSED_VEIL`), as Firefox's tabs and GNOME's header bars do: Horda draws its own
-title bar, so nothing else would say that the keys go elsewhere. A dialog or a menu of Horda's
-doesn't fade it: the focus is still Horda's, as it is for the bells. Why a veil over the bar and
-not paler colours in each tab: it fades the text, the icons and the window's buttons alike, and
-rewrites no style sheet at each change of the focus.
+**A group is a block in its VM's colour** (`tab_tree.Band`), its label first, then a row for each
+tab. The folder's own name, `api`, is on the label, once, rather than on each tab, and the block's
+colour says the VM. Two folders of the same name then look alike, which is rare among the projects
+one works on: the tooltip tells them apart. The label is in semibold; a VM's own group has a
+computer's icon before the VM's name, so that `web` doesn't read as a project of that name. A folder
+inside a project, as a worktree is, has its label on two lines: the project's name, and under it the
+folder's own, smaller and paler.
 
-Each tab is one line, after the digit that Alt takes to it, if any (`D_keys`). code-server's says
-`IDE`; lazygit's is its icon alone; a terminal's is a terminal's icon, or Claude Code's
-(`D_claude`), and the title its program set, such as an agent's `✳ Claude Code`, or fish's folder,
-which fish sets as its title (`D_terminal_escapes`); its folder's name while nothing set one. Its
-title is as wide as `title_bar.CHANGING_WIDTH` whatever it says, and a longer one is cut short: a
-width that followed the text would move every tab after it at each change, and a program may change
-it many times a second, as a spinner in it would. Why not under the folder's name, on a second line,
-as the tabs had it before the groups: the label says the folder now, and a line of its own made
-every terminal's tab wider. Every tab and label is as tall as two lines need, so that the bar
-doesn't grow when a worktree's group comes: with Qt's 9 points that is a header bar button's 34
-pixels, with GNOME's 11 points about 40.
+The colour is the group's rather than each tab's: a group's tabs are all of one VM, so each tinted
+tab would say the same, and drown the label, which names the project. A VM without a colour has the
+text's: a grey block. The block of the group whose tab is shown is deeper by a layer of 15%
+(`tab_tree.SHOWN_TINT`): it says which project is shown, and the tab in the window's own colour, with
+a line of the VM's at its left edge, says which tab. A project and its worktree, two groups of one
+VM one under the other, then differ. Why not its label solid in the colour: at a glance it was taken
+for the tab that is shown. Why not the other groups fainter: that fades every VM's colour, which the
+blocks are for. The owner's calls, 2026-12-20 and 2026-12-21. The tabs have no tint of their own any
+more, which set each apart in a row beside the next: under each other, their icons do.
 
-Why not `Adw.TabBar`: it keeps its tabs on one row and scrolls them (`R_adw_tab_bar`), so a tab
-that doesn't fit is out of sight, which wrapping is there to prevent. It takes action widgets at
-its ends, and so could hold the window's buttons, but it doesn't wrap.
+**A tab is a row:** its icon, its title, what its program does, the bell, its `×`, and at the right
+end the digit that Alt takes to it (`D_keys`), where the digits stand in a column. Every kind of tab has
+an icon, as the strip has nothing else of it. code-server's says `IDE`, lazygit's `lazygit`; a
+terminal's says the title its program set, such as an agent's `✳ Claude Code`, or fish's folder
+(`D_terminal_escapes`), and its folder's name while nothing set one. What is too long is cut, and the
+tooltip has it whole.
 
-The price is a tab bar of Horda's own: the click, the `×` and the middle button, and the look of a
-tab, which follows a flat button in a header bar; and none of `Adw.TabBar`'s animations. A click on
-a group's label shows its first tab, and from one of its tabs the next. Every tab keeps its `×`: one
-shown only under the pointer would either move the tabs after it or cover the end of the title. And
-many tabs take rows off the page, where scrolled they would take one.
+**Nothing moves under the pointer.** The `×` shows on the tab that is shown and on the one under the
+pointer, and has its place in every row, or a title would be cut anew as the pointer passes. A row
+that once had a second line, what an agent is at (`D_program_status`), stays that tall while its tab is
+there, or the tabs under it would jump whenever the agent starts or stops. A new title, of which a
+program may set many a second, redoes its own row alone.
 
-A right click on a tab shows it and opens Alt+T's menu under it (`D_keys`), what can be done
+**More tabs than fit scroll,** with no scroll bar, as it would take the titles' width; the header
+stays, so there is always a place to drag the window by. The tab that is shown scrolls into sight as
+it is shown, and stays there as others come, but not once the user scrolled it out. A tab beyond an end
+that rang the bell, or that waits for the user, puts its icon at that end (`tab_tree.Mark`): the tabs
+are where one looks for that, and out of sight it would say nothing. Not one that is done or
+works, which asks for nothing.
+
+**In the strip** a tab is its icon, with its digit and what its program does small at the corners, and
+a group two letters: `hg` for `horda-gateway`, `sh` for `shop`, and a worktree's of its own folder's
+name (`tab_groups.monogram`). Two groups may have the same letters; the colour, the place and the
+tooltip, which says in full what the strip leaves out, tell them apart. It has no `×`: a click meant
+for the icon would close the tab. The middle button closes one there too.
+
+While another window has the focus, all of it fades halfway into the window's colour
+(`tab_tree.UNFOCUSED_VEIL`), as Firefox's tabs and GNOME's header bars do: Horda draws its own frame, so
+nothing else would say that the keys go elsewhere. A dialog or a menu of Horda's doesn't fade it: the
+focus is still Horda's, as it is for the bells. Why a veil and not paler colours in each tab: it fades
+the text, the icons and the window's buttons alike.
+
+The price is that Horda draws all of this itself: the click, the `×` and the middle button, and the look
+of a tab. A click on a group's label shows its first tab, and from one of its tabs the next.
+
+A right click on a tab shows it and opens Alt+T's menu beside it (`D_keys`), what can be done
 there. The window's menu, which a right click on a title bar opens, has nothing for a tab; and
 once it was closed by a click beside it, the tab took no more clicks (`R_gtk_drag`). The rest of
 the title bar opened it in GTK's Horda; on Qt nothing does: Qt's `QWindow` can start a move or a
@@ -1623,7 +1633,7 @@ call, 2026-12-17.
 
 So each tab is in a group, for good: a folder's, its code-server first, then its terminals,
 lazygit's, Claude Code's (`D_claude`) and the files (`D_files_tab`) among them
-(`title_bar.TitleBar`, `tab_view.TabView`). Or
+(`tab_tree.TabTree`, `tab_view.TabView`). Or
 a VM's own: its terminals in the home folder (`D_vm_upkeep`) and from the root, and its Orca
 (`D_orca`). A tab stays in the
 group it was opened in: a terminal opened from any tab of `shop` is in `shop`'s group, also when
@@ -1721,8 +1731,8 @@ shell, from an agent in a terminal and from whatever else runs there (`R_code_se
 `R_terminal_keys`); and GNOME keeps some for itself (`R_gnome_keys`).
 
 Alt+1 to Alt+9 show the first nine tabs after Projects, counted across the groups, and each of
-those tabs shows its digit before its title, paler, as `1:`; Projects' shows `0:` before its icon,
-and the tenth tab after it and later ones show none. What one goes to is a tab, a task: one reads
+those tabs shows its digit at its right end, paler; Projects' shows `0`, and the tenth tab after it
+and later ones show none. What one goes to is a tab, a task: one reads
 its digit and presses it. They take code-server's editors by their place, and bash's count for the
 next command. Alt+0 and Alt+Home show Projects: the tab before the first, and the browsers' key
 for the home page. Why not Alt+P: it is Claude Code's model picker, fish's pager, bash's search of
@@ -1755,7 +1765,7 @@ Ctrl+Alt+W closes the tab as its `×` does: a terminal asks first if something o
 still runs. Why not Alt+W: code-server finds whole words with it, nano the next match. "Close
 Project", P in Alt+T's menu, closes every tab of the group so, and has no key of its own.
 
-Alt+T opens a menu under the tab, the one way in to what opens a tab or acts on one: what can be
+Alt+T opens a menu beside the tab, the one way in to what opens a tab or acts on one: what can be
 done there, each with its key, as keys used once a week are forgotten. In it, T opens a terminal; I,
 for IDE, shows the code-server of a terminal's group, opening it if the group has none, or from
 Projects that of the folder whose row has the focus, as T and C open theirs there; G opens lazygit
@@ -1769,6 +1779,12 @@ dialog that Escape closes. A held key's repeats pick nothing: Alt+T held a momen
 menu alone. Alt+T takes Claude Code's extended thinking, bash's and fish's transpose words and
 code-server's Terminal menu: all are rare, and Horda's terminal stands in for code-server's.
 
+Alt+Q collapses the tabs to a strip and expands them (`D_tab_tree`), by the letter, as Alt+T goes. Of
+what runs in a tab only nano takes it (`R_terminal_keys`, `R_code_server_keys`). It has a line in the menu
+as well, where Q alone does it. Why a key of its own, where most have only a letter in the menu: one
+goes back and forth, as the window goes to half the screen or two files stand side by side in the
+IDE. The owner's call, 2026-12-31.
+
 Why one key and then a letter, rather than Alt+T for a terminal, Alt+I for code-server and Alt+A
 for the menu, as until 2026-12-17: with two ways in, which one an action needed was a choice made
 each time, Alt+A never became a habit, and each kind of tab to come would
@@ -1777,6 +1793,6 @@ Why not Alt+G for lazygit or Alt+C for Claude Code: Alt+G is code-server's Go me
 completion, Alt+C bash's, fish's and fzf's, which changes into a folder with it
 (`R_terminal_keys`).
 
-Left for keys to come, free in every tab but nano's: Alt with A, I, J, K, M or Q; Alt+A also opens
+Left for keys to come, free in every tab but nano's: Alt with A, I, J, K or M; Alt+A also opens
 code-server's own in a few of its panels. In bash and nano, a key that Horda takes can still be
 typed as Esc and then the key; in fish and Claude Code it can't.

@@ -27,7 +27,14 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QGridLayout, QRhiWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QGridLayout,
+    QHBoxLayout,
+    QRhiWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from horda import desktop_entry, flatpak, orca, process, skills, state, tab_keys, worktrees
 from horda.about import Version
@@ -61,10 +68,10 @@ from horda.ui.preferences import Preferences
 from horda.ui.projects_tab import ProjectsTab
 from horda.ui.rows import STYLE, heading, label
 from horda.ui.server_page import browser_profile
+from horda.ui.tab_tree import Label, TabTree
 from horda.ui.tab_view import Page, TabView
 from horda.ui.terminal_tab import TerminalTab
 from horda.ui.tint import symbolic
-from horda.ui.title_bar import Label, TitleBar
 from horda.ui.toasts import Toast, Toasts
 from horda.ui.watch import follow_window
 from horda.ui.worktree_dialogs import DeleteWorktree, PickWorktree
@@ -106,20 +113,21 @@ class VmTab(Protocol):
     @property
     def tab_tooltip(self) -> str: ...
     @property
-    def tab_icon(self) -> QIcon | None: ...
+    def tab_icon(self) -> QIcon: ...
     def zoom(self, level: float) -> None: ...
 
 
 class Window(QWidget):
-    """Tabs in the title bar, the projects first; or what is wrong if the saved state is unusable.
+    """Tabs in a tree at the left, the projects first, and beside it the page of the one that is
+    shown; or what is wrong if the saved state is unusable.
 
     The other tabs come in groups, each a folder's, or a VM's own, its label first: code-server's
-    tab says `IDE`, lazygit's has a branch alone, and a terminal's has a terminal's icon, or Claude
-    Code's, and the title its program set, or else its folder's name. Each group is on a band of
-    its VM's colour. See D_tab_groups. Every page and every terminal is zoomed as far as the
-    others, and every terminal has the theme and the font of the preferences. The window draws its
-    own frame, with the title bar, so that the tabs take no row of their own: dragging the bar
-    moves the window, and its edge resizes it.
+    tab says `IDE`, lazygit's `lazygit`, and a terminal's the title its program set, or else its
+    folder's name, each after its icon. Each group is on a band of its VM's colour. See
+    D_tab_groups. Every page and every terminal is zoomed as far as the others, and every terminal
+    has the theme and the font of the preferences. The window draws its own frame, with no title
+    bar, whose part the tree plays, see D_tab_tree: dragging it moves the window, whose edge
+    resizes it.
     """
 
     def __init__(self, state_path: Path) -> None:
@@ -180,20 +188,24 @@ class Window(QWidget):
         self._unsandboxed_toast: Toast | None = None
         """The toast that says a page runs without Chromium's whole sandbox, while it shows."""
         self._tabs = TabView(self._arrange)
-        self._title_bar = TitleBar(self._tabs, self._show_menu, self._describe, self._go_to)
+        self._tree = TabTree(
+            self._tabs, self._show_menu, self._describe, self._go_to, self._toggle_tabs
+        )
         self._toasts = Toasts()
         content = QGridLayout()
         content.addWidget(self._tabs, 0, 0)
         content.addWidget(
             self._toasts, 0, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter
         )
-        self._frame = QVBoxLayout(self)
+        self._frame = QHBoxLayout(self)
         self._frame.setSpacing(0)
-        self._frame.addWidget(self._title_bar)
+        self._frame.addWidget(self._tree)
         self._frame.addLayout(content, 1)
         self._fit_frame()
         try:
-            self._zoom = state.read(state_path).zoom
+            saved = state.read(state_path)
+            self._zoom = saved.zoom
+            self._tree.fold(saved.tabs_collapsed)
             self._style = TerminalStyle(state_path, self._restyle)
             self._colours = Colours(state_path, self._paint)
             self._ssh_keys = Keys(state_path.parent)
@@ -482,6 +494,7 @@ class Window(QWidget):
             tab,
             tab.tab_title,
             tooltip=tab.tab_tooltip,
+            icon=tab.tab_icon,
             group=Group.of(vm.id, folder.path),
             rank=IDE_RANK,
         )
@@ -552,6 +565,7 @@ class Window(QWidget):
             tab,
             tab.tab_title,
             tooltip=tab.tab_tooltip,
+            icon=tab.tab_icon,
             group=Group.of(vm.id, ""),
             rank=TERMINAL_RANK,
         )
@@ -911,7 +925,7 @@ class Window(QWidget):
                 self._tabs.close_page(page)
 
     def _show_menu(self) -> None:
-        """Under the tab that is shown, what can be done there, each with its keys, so that the
+        """Beside the tab that is shown, what can be done there, each with its keys, so that the
         menu reminds of them; which keys and why: D_keys. What the tab has nothing to do it to is
         greyed out, so that each action keeps its place."""
         shown = self._tabs.selected()
@@ -936,13 +950,14 @@ class Window(QWidget):
             Action("Delete Worktree…", self._delete_worktree if in_worktree else None, "D"),
             Action("Go to Projects", self._show_projects if in_vm else None, tab_keys.PROJECTS),
             Action("Preferences", self._show_preferences, ","),
+            Action(self._tree.toggles, self._toggle_tabs, tab_keys.COLLAPSE),
         ]
         if isinstance(shown.widget, OrcaTab):
             # Rare, and Orca's alone, so it takes no line, and no other's place, elsewhere.
             actions.append(Action("Pair Orca Again", shown.widget.pair_again, "R"))
         self._menu = ActionMenu(actions, self._from_menu, self._when_keys_back, self)
         self._menu.aboutToHide.connect(self._menu_closed)
-        self._title_bar.pop_up(self._menu, shown)
+        self._tree.pop_up(self._menu, shown)
 
     def _menu_closed(self) -> None:
         self._menu = None
@@ -1024,7 +1039,7 @@ class Window(QWidget):
         Its title names the folder it started in, which it keeps, and its icon says it is a
         terminal, lazygit or Claude Code, as its tooltip does too for a session made for a
         program; its subtitle, which its tab shows in place of the title, is the terminal's title,
-        see D_terminal_escapes. lazygit's tab has its icon alone. A bell rung in it marks its tab
+        see D_terminal_escapes; lazygit's says `lazygit`. A bell rung in it marks its tab
         until it is seen, see `_rang`, and what the program in it says it does shows on its tab,
         see TabView.report; the first terminal whose VM's tmux passes on nothing of it says so in
         a toast, once a run (D_program_status).
@@ -1042,7 +1057,6 @@ class Window(QWidget):
             closing=terminal.end,
             group=group,
             rank=TERMINAL_RANK,
-            changing=terminal.titles_change,
         )
         terminal.ended.connect(lambda: self._session_ended(page))
         terminal.told.connect(lambda said: self._toasts.say(said, 0))
@@ -1089,13 +1103,13 @@ class Window(QWidget):
         self.come_forward(token)
 
     def _focus_came(self, window: QWindow | None) -> None:
-        """Another window has the focus, or none: the title bar fades unless this one has it, and
+        """Another window has the focus, or none: the tabs fade unless this one has it, and
         the bells' notifications are taken back once it has, as its tabs show the bells. After a
         while elsewhere, asks the VMs for the sessions made meanwhile, see `_found`."""
         if not self._watching:
             return
         focused = self._focused()
-        self._title_bar.mark_focused(focused)
+        self._tree.mark_focused(focused)
         if focused:
             self._notices.withdraw()
             since, self._unfocused_at = self._unfocused_at, None
@@ -1160,7 +1174,8 @@ class Window(QWidget):
         Alt+1 to Alt+9 show the tab of that digit, the first to the ninth after Projects,
         Alt+0 and Alt+Home show Projects, Alt+Left and Alt+Right the tab before or after, or
         Ctrl+Shift+Tab and Ctrl+Tab if the preferences say so; Alt+T opens the menu, where T opens
-        a terminal and I the group's code-server, and Ctrl+Alt+W closes the tab.
+        a terminal and I the group's code-server, Ctrl+Alt+W closes the tab, and Alt+Q collapses the
+        tabs or expands them.
         """
         press = Press(event.key(), event.modifiers(), event.nativeScanCode())
         taken = tab_keys.taken(press, self._tab_keys.ctrl_tab)
@@ -1172,6 +1187,7 @@ class Window(QWidget):
                 Do.AFTER: self._tabs.select_next,
                 Do.MENU: self._show_menu,
                 Do.CLOSE: self._close_shown,
+                Do.COLLAPSE: self._toggle_tabs,
             }[taken]
         if event.modifiers() & HELD & ~SHIFT == CTRL:
             keypad = bool(event.modifiers() & Qt.KeyboardModifier.KeypadModifier)
@@ -1260,7 +1276,22 @@ class Window(QWidget):
             state.update(self._state_path, lambda saved: replace(saved, zoom=level))
         except (StateError, OSError) as e:
             said, seconds = f"{said}, gone once Horda ends: {e}", 0
-        # At once, instead of the toast before, which would otherwise stay.
+        self._say_instead(said, seconds)
+
+    def _toggle_tabs(self) -> None:
+        """Collapses the tabs to the strip, or expands them, and the next start has them so. The
+        focus stays where it is. If it can't be kept, says why. See D_tab_tree."""
+        collapsed = not self._tree.collapsed
+        self._tree.fold(collapsed)
+        try:
+            state.update(self._state_path, lambda saved: replace(saved, tabs_collapsed=collapsed))
+        except (StateError, OSError) as e:
+            now = "collapsed" if collapsed else "expanded"
+            self._say_instead(f"The tabs are {now} only until Horda ends: {e}", 0)
+
+    def _say_instead(self, said: str, seconds: int) -> None:
+        """At once, instead of the toast that this said before, which would otherwise stay: for
+        what a key does again and again."""
         if self._toast is not None and shiboken6.isValid(self._toast):
             self._toast.dismiss()
         self._toast = self._toasts.say(said, seconds)

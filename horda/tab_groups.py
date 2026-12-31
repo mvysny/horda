@@ -1,7 +1,11 @@
-"""The groups that the tabs come in: a folder's, or a VM's own; and the order of the groups."""
+"""The groups that the tabs come in: a folder's, or a VM's own; the order of the groups; and the two
+letters that stand for one where there is no room for its name."""
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+
+from PySide6.QtCore import QTextBoundaryFinder
 
 
 @dataclass(frozen=True)
@@ -57,3 +61,25 @@ def arranged(groups: Sequence[Group], holder: Mapping[Group, Group]) -> list[Gro
         return 0, came[group], 0, 0
 
     return sorted(groups, key=place)
+
+
+def monogram(name: str) -> str:
+    """Two letters for a name, which may be the VM's, so anything: the initials of its first two
+    words, as `hg` for `horda-gateway`, or the first two characters of its only one, lower case.
+    A character is what a reader takes for one, such as an emoji of several code points."""
+    words = [word for word in re.split(r"[-_.\s]+", name) if word]
+    if len(words) > 1:
+        return (_first(words[0], 1) + _first(words[1], 1)).lower()
+    return _first(words[0] if words else name.strip(), 2).lower() or "?"
+
+
+def _first(text: str, count: int) -> str:
+    """The first `count` characters, by Unicode's grapheme clusters; of a cluster of more than 32
+    code points, as of marks piled on a letter, no more than that."""
+    text = text[: 32 * count]
+    finder = QTextBoundaryFinder(QTextBoundaryFinder.BoundaryType.Grapheme, text)
+    ends = [finder.toNextBoundary() for _ in range(count)]
+    # Qt counts in UTF-16, and says -1 past the end.
+    units = text.encode("utf-16-le", "surrogatepass")
+    end = max(ends) * 2
+    return units[:end].decode("utf-16-le", "surrogatepass") if end > 0 else ""
