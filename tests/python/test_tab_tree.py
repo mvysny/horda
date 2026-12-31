@@ -4,11 +4,12 @@ import base64
 import time
 
 from PySide6.QtCore import QEvent, QObject, QPoint
+from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QLabel
 
 from horda import state
 from horda.ui.action_menu import ActionMenu
-from horda.ui.tab_tree import STRIP_WIDTH, TREE_WIDTH, GroupLabel, Mark
+from horda.ui.tab_tree import STRIP_WIDTH, TREE_WIDTH, GroupLabel, Mark, under_font
 from tests.python.test_terminal_tab import enter, open_shop, report, ring
 from tests.support.desktop import wait_until
 from tests.support.window import (
@@ -297,6 +298,62 @@ def test_the_window_can_be_narrow_whatever_the_names(hosts, open_window, desktop
     wait_until(lambda: window.width() == 700 and window.tabs.width() < 700 - TREE_WIDTH)
     label = label_of(window, names[0])
     assert label.width() < TREE_WIDTH and tip(label) == names[0]
+
+
+def test_what_a_program_is_at_takes_two_lines_at_the_most_and_its_row_never_shrinks(
+    hosts, open_window, desktop, code_server
+):
+    vm = hosts.vm("tower", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    shown = tab(window, ">_ shop")
+    heights = [shown.height()]
+    count = 0
+
+    def under(message: str) -> list[str]:
+        """The lines that the message takes, each no wider than its place in the row."""
+        nonlocal count
+        count += 1
+        said = base64.b64encode(message.encode()).decode()
+        report(hosts, vm, f"state=working:app=claude-code:msg={said}", count)
+        wait_until(lambda: tip(shown).endswith(f"Working: {message}"))
+        lines = shown.under.splitlines()
+        metrics, room = QFontMetrics(under_font(shown.font())), shown._titles_at()
+        assert all(metrics.horizontalAdvance(line) <= room.width() for line in lines)
+        wait_until(lambda: shown.height() >= heights[-1])
+        heights.append(shown.height())
+        return lines
+
+    assert under("Reading") == ["Reading"]
+    # At a word's end, whole if it fits.
+    lines = under("Running the tests of the shop")
+    assert len(lines) == 2 and " ".join(lines) == "Running the tests of the shop"
+    # Room for both, under the title.
+    needs = QFontMetrics(shown.font()).height()
+    needs += 2 * QFontMetrics(under_font(shown.font())).height()
+    wait_until(lambda: shown.height() >= needs)
+    tallest = shown.height()
+    assert heights[0] < heights[1] < tallest
+    # Inside a word that is longer than a line, and cut after two; also of wide characters, some
+    # of two code points.
+    for word in ("x" * 200, "\u7e41" * 200, "\U0001f44d\U0001f3fd" * 60):
+        first, second = under(word)
+        assert word.startswith(first) and len(first) > 5
+        assert second.endswith("…") and word[len(first) :].startswith(second[:-1])
+        assert shown.height() == tallest
+    # Less to say, or nothing, leaves the room empty.
+    assert under("Reading") == ["Reading"] and shown.height() == tallest
+    report(hosts, vm, "state=clear", count + 1)
+    wait_until(lambda: shown.under == "" and shown.status == "")
+    assert shown.height() == tallest
+    # Also after the strip, where every tab is as tall.
+    for width in (STRIP_WIDTH, TREE_WIDTH):
+        desktop.press("Alt+q")
+        wait_until(lambda width=width: tree(window).width() == width)
+    wait_until(lambda: shown.height() == tallest)
 
 
 def test_the_tabs_under_one_that_says_what_it_is_at_stay_where_they_are_once_it_ends(

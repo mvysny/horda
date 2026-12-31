@@ -16,6 +16,8 @@ from PySide6.QtGui import (
     QPainter,
     QPaintEvent,
     QResizeEvent,
+    QTextLayout,
+    QTextOption,
 )
 from PySide6.QtWidgets import (
     QApplication,
@@ -44,13 +46,16 @@ STRIP_WIDTH = 48
 """How wide it is collapsed, as the strip."""
 
 ROW_HEIGHT, TALL_ROW = 28, 40
-"""Of a tab or a label in the tree, with one line and with two; more if the font needs it."""
+"""Of a tab or a label in the tree, with one line and with more; more if the font needs it."""
+
+MOST_UNDER = 2
+"""The lines under a tab's title that what its program is at may take."""
 
 CELL_HEIGHT, MONOGRAM_HEIGHT = 34, 22
 """Of a tab in the strip, and of a group's two letters."""
 
 UNDER_SCALE = 0.8
-"""The size of a second line's font, to the first's."""
+"""The size of the font under the first line, to the first's."""
 
 ICON = 16
 STRIP_ICON = 20
@@ -498,9 +503,10 @@ class Tab(QWidget):
     among the tabs. A pinned page can't be closed.
 
     Under the title, smaller and paler, is the message that comes with what the program says it is,
-    such as the step that an agent is at. A row that once had one stays that tall, so that the
-    tabs under it don't move whenever an agent starts or stops; and the button, which shows on the
-    tab that is shown and on the one under the pointer, keeps its place in every row.
+    such as the step that an agent is at, on MOST_UNDER lines at the most. A row only grows, to the
+    most lines that its messages took so far, so that the tabs under it don't move with every step,
+    nor whenever an agent starts or stops; and the button, which shows on the tab that is shown and
+    on the one under the pointer, keeps its place in every row.
 
     In the strip, its icon alone, or two letters of its title should it have none, with the digit
     and what the program says it is small at its corners.
@@ -521,8 +527,8 @@ class Tab(QWidget):
         self._shown = False
         self._hovered = False
         self._collapsed = False
-        self._tall = False
-        """Whether it ever had a second line."""
+        self._room = 0
+        """The most lines that it ever had under its title."""
         self._wheel = Wheel()
         self._wheel.setParent(self)
         self._wheel.hide()
@@ -540,8 +546,8 @@ class Tab(QWidget):
 
     @property
     def under(self) -> str:
-        """What it says under its title, shortened so too; empty if nothing."""
-        return _cut(self._doing, under_font(self.font()), self._titles_at().width())
+        """What it says under its title, a line each, shortened so too; empty if nothing."""
+        return "\n".join(self._under_lines())
 
     @property
     def key(self) -> str:
@@ -579,13 +585,13 @@ class Tab(QWidget):
     def _doing(self) -> str:
         return "" if self.page.status is None else self.page.status.message
 
+    def _under_lines(self) -> list[str]:
+        return _wrapped(self._doing, under_font(self.font()), self._titles_at().width())
+
     def refresh(self) -> None:
         """Shows what the page's tab says now."""
         page = self.page
-        self._tall |= bool(self._doing)
-        self.setFixedHeight(
-            CELL_HEIGHT if self._collapsed else _row_height(self.font(), self._tall)
-        )
+        self._grow()
         self._wheel.setVisible(self.status == "working")
         lines = [*(page.tooltip or page.title).split("\n"), page.subtitle]
         if self._collapsed and self._said not in lines:
@@ -610,7 +616,18 @@ class Tab(QWidget):
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
+        self._grow()
         self._arrange()
+
+    def _grow(self) -> None:
+        """As tall as it needs to be now, and never less than before. Just expanded, it is as
+        narrow as in the strip for a moment, where no message has room."""
+        if self._collapsed:
+            self.setFixedHeight(CELL_HEIGHT)
+            return
+        if self.width() > STRIP_WIDTH:
+            self._room = max(self._room, len(self._under_lines()))
+        self.setFixedHeight(_row_height(self.font(), self._room))
 
     def enterEvent(self, event: QEnterEvent) -> None:
         self.hover(True)
@@ -698,7 +715,10 @@ class Tab(QWidget):
             _draw(painter, self._icon_at().adjusted(-3, 0, 3, 0), icon, monogram(page.title))
         else:
             icon.paint(painter, self._icon_at())
-            _draw_lines(painter, self._titles_at(), self._said, self._doing)
+            under = self._under_lines()
+            # With less to say than before, the title stays where it is, and the room is empty.
+            room = self._room if under else 0
+            _draw_lines(painter, self._titles_at(), self._said, under, room)
         if self.status and self.status != "working":
             _draw(
                 painter, self._status_at(), status_icon(self.status), STATUS_ICONS[self.status][1]
@@ -739,14 +759,14 @@ class GroupLabel(QWidget):
 
     def show_label(self, said: Label, collapsed: bool) -> None:
         self.said, self._collapsed = said, collapsed
-        height = _row_height(self.font(), bool(said.under))
+        height = _row_height(self.font(), int(bool(said.under)))
         self.setFixedHeight(MONOGRAM_HEIGHT if collapsed else height)
         self.setToolTip(tooltip(f"{said.name}\n{said.under}" if said.under else said.name))
         self.update()
 
     def lines_at(self) -> tuple[QRect, QRect]:
         """Where its first line is in the tree, and its second."""
-        return _split(self._lines_in(), self.font(), bool(self.said.under))
+        return _split(self._lines_in(), self.font(), int(bool(self.said.under)))
 
     def _lines_in(self) -> QRect:
         left = 8 + (ICON + 6 if self.said.vm and not computer_icon().isNull() else 0)
@@ -765,7 +785,8 @@ class GroupLabel(QWidget):
         else:
             if self.said.vm:
                 computer_icon().paint(painter, 8, (self.height() - ICON) // 2, ICON, ICON)
-            _draw_lines(painter, self._lines_in(), self.said.name, self.said.under)
+            under = [self.said.under] if self.said.under else []
+            _draw_lines(painter, self._lines_in(), self.said.name, under, len(under))
         painter.end()
 
 
@@ -849,11 +870,12 @@ def _missing(icon: QIcon | None) -> bool:
     return icon is None or icon.isNull()
 
 
-def _row_height(font: QFont, two_lines: bool) -> int:
+def _row_height(font: QFont, under: int) -> int:
+    """Of a row with so many lines under its first."""
     height = QFontMetrics(font).height()
-    if not two_lines:
+    if not under:
         return max(ROW_HEIGHT, height + 6)
-    return max(TALL_ROW, height + QFontMetrics(under_font(font)).height() + 4)
+    return max(TALL_ROW, height + under * QFontMetrics(under_font(font)).height() + 4)
 
 
 def _cut(text: str, font: QFont, width: int) -> str:
@@ -862,28 +884,52 @@ def _cut(text: str, font: QFont, width: int) -> str:
     return QFontMetrics(font).elidedText(text[:MOST_DRAWN], end, max(0, width))
 
 
-def _split(whole: QRect, font: QFont, two_lines: bool) -> tuple[QRect, QRect]:
-    """Where in `whole` the first line of a text goes and where its second, in the middle."""
+def _wrapped(text: str, font: QFont, width: int) -> list[str]:
+    """The text on MOST_UNDER lines at the most, the last one cut with `…` if there is more: a line
+    ends at a word's end, or inside a word that is longer than a line. None for no text."""
+    lines: list[str] = []
+    rest = text[:MOST_DRAWN].strip()
+    while rest and len(lines) < MOST_UNDER - 1:
+        layout = QTextLayout(rest, font)
+        option = QTextOption()
+        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        layout.setTextOption(option)
+        layout.beginLayout()
+        line = layout.createLine()
+        line.setLineWidth(max(1, width))
+        layout.endLayout()
+        # Qt counts in UTF-16.
+        units, end = rest.encode("utf-16-le", "surrogatepass"), line.textLength() * 2
+        lines.append(_cut(units[:end].decode("utf-16-le", "surrogatepass").strip(), font, width))
+        rest = units[end:].decode("utf-16-le", "surrogatepass").strip()
+    return [*lines, _cut(rest, font, width)] if rest else lines
+
+
+def _split(whole: QRect, font: QFont, lines: int) -> tuple[QRect, QRect]:
+    """Where in `whole` the first line of a text goes, and where so many `lines` under it, all in
+    the middle."""
     height = QFontMetrics(font).height()
-    under = QFontMetrics(under_font(font)).height() if two_lines else 0
+    under = lines * QFontMetrics(under_font(font)).height()
     top = whole.top() + (whole.height() - height - under) // 2
     first = QRect(whole.left(), top, whole.width(), height)
     return first, QRect(whole.left(), first.bottom() + 1, whole.width(), under)
 
 
-def _draw_lines(painter: QPainter, whole: QRect, text: str, under: str) -> None:
-    """A text in the painter's font, and another under it, smaller and paler, if there is one. As
-    plain text: a painter reads no markup."""
+def _draw_lines(painter: QPainter, whole: QRect, text: str, under: list[str], room: int) -> None:
+    """A text in the painter's font, and under it, smaller and paler, more lines, where there is
+    `room` for so many. As plain text: a painter reads no markup."""
     font = painter.font()
-    first, second = _split(whole, font, bool(under))
+    first, below = _split(whole, font, room)
     line = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextSingleLine
     painter.setPen(text_colour())
     painter.drawText(first, line, _cut(text, font, whole.width()))
-    if under:
-        painter.setPen(_faint(text_colour(), DIM))
-        painter.setFont(under_font(font))
-        painter.drawText(second, line, _cut(under, painter.font(), whole.width()))
-        painter.setFont(font)
+    painter.setPen(_faint(text_colour(), DIM))
+    painter.setFont(under_font(font))
+    height = below.height() // max(1, room)
+    for place, each in enumerate(under):
+        at = QRect(below.left(), below.top() + place * height, below.width(), height)
+        painter.drawText(at, line, _cut(each, painter.font(), whole.width()))
+    painter.setFont(font)
 
 
 def _draw(painter: QPainter, at: QRect, icon: QIcon, text: str) -> None:

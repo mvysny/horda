@@ -54,44 +54,45 @@ the same. A project that has tabs already shows its first one.
 ## Tabs
 
 The tabs are at the left side of the window, one under the other, in groups: a folder's, its label
-first, such as `shop`; then its code-server, `IDE`, and its terminals, each with the title its program
-set, such as `✳ Claude Code`. The icon in front says what a tab is: lazygit's is a branch, and Claude
-Code's an asterisk. A new tab
-comes right after the one you opened it from. A terminal stays in the group it was opened in,
-wherever its shell goes. The groups come in the order you opened them, and a worktree's right
-after its project's, labelled with both names. Each VM's own terminals, in its home folder, and
-its Orca come last, in a group with the VM's name. The first nine tabs after Projects show the
-digit that Alt takes to them. The tooltip names the VM and the whole folder. A click on a group's
-label shows its first tab, and again its next.
+first, such as `shop`; then its code-server, `IDE`, and its terminals, each with the title its
+program set, such as `✳ Claude Code`. The icon in front says what a tab is: lazygit's is a branch,
+and Claude Code's an asterisk. A new tab comes right after the one you opened it from. A terminal
+stays in the group it was opened in, wherever its shell goes. The groups come in the order you
+opened them, and a worktree's right after its project's, labelled with both names. Each VM's own
+terminals, in its home folder, and its Orca come last, in a group with the VM's name. The first nine
+tabs after Projects show the digit that Alt takes to them. The tooltip names the VM and the whole
+folder. A click on a group's label shows its first tab, and again its next.
 
-Up to 0.2, the tabs were in a title bar at the top. From 0.3 on there is none: drag the window by Horda's name
-above the tabs, or by any empty place beside or below them; a double click there maximizes it. The
-tabs fade while another window has the focus, as other apps' title bars do on GNOME.
+Up to 0.2, the tabs were in a title bar at the top. From 0.3 on there is none: drag the window by
+Horda's name above the tabs, or by any empty place beside or below them; a double click there
+maximizes it. The tabs fade while another window has the focus, as other apps' title bars do on
+GNOME.
 
-If there are more tabs than fit, turn the mouse wheel over them. The tab you go to comes into sight by
-itself. A bell or a question mark at the top or the bottom says that a tab further that way rang its
-[bell](#a-bell) or [waits for you](#working-waiting-or-done); a click on it scrolls there.
+If there are more tabs than fit, turn the mouse wheel over them. The tab you go to comes into sight
+by itself. A bell or a question mark at the top or the bottom says that a tab further that way rang
+its [bell](#a-bell) or [waits for you](#working-waiting-or-done); a click on it scrolls there.
 
 ### Collapse the tabs
 
-From 0.3 on, Alt+Q, or the button beside Horda's name, collapses the tabs to a narrow strip, for when
-the page needs the width, as with the window on half of the screen; the same again expands them. The
-strip has the icon of each tab, with its digit, and two letters for each group: `hg` for
-`horda-gateway`, `sh` for `shop`, and for a worktree those of its own name. The tooltip has the rest.
-There is no `×` in the strip: close a tab with the middle button or Ctrl+Alt+W. Horda starts again as
-you left it.
+From 0.3 on, Alt+Q, or the button beside Horda's name, collapses the tabs to a narrow strip, for
+when the page needs the width, as with the window on half of the screen; the same again expands
+them. The strip has the icon of each tab, with its digit, and two letters for each group: `hg` for
+`horda-gateway`, `sh` for `shop`, and for a worktree those of its own name. The tooltip has the
+rest. There is no `×` in the strip: close a tab with the middle button or Ctrl+Alt+W. Horda starts
+again as you left it.
 
 ### The action menu
 
 The action menu, Alt+T, opens beside the tab you are in; a right click on a tab shows that tab and
 opens the menu beside it. Its keys open each kind of tab: T a terminal, in the folder of the tab you
-are in, I the code-server of a terminal's project, G lazygit, C Claude Code, F [Files](files.md),
-W a [worktree](worktrees.md) and S the [skills](#skills) of the VM's coding agents. It also closes the tab or its project, deletes a worktree, goes to
-Projects, collapses the tabs and opens the preferences, each with its keys, so it reminds you of them. What the tab
-can't do is greyed out. In the menu, the last of an action's keys alone does it, with Alt held or
-without, so Alt+T twice opens a terminal, and so do Enter on a line and a click; closing the tab
-takes all of Ctrl+Alt+W, as W alone is the worktree. Any other key of Horda's closes the menu and
-does what it does elsewhere. Escape closes it.
+are in, I the code-server of a terminal's project, G lazygit, C Claude Code, F [Files](files.md), W
+a [worktree](worktrees.md) and S the [skills](#skills) of the VM's coding agents. It also closes the
+tab or its project, deletes a worktree, goes to Projects, collapses the tabs and opens the
+preferences, each with its keys, so it reminds you of them. What the tab can't do is greyed out. In
+the menu, the last of an action's keys alone does it, with Alt held or without, so Alt+T twice opens
+a terminal, and so do Enter on a line and a click; closing the tab takes all of Ctrl+Alt+W, as W
+alone is the worktree. Any other key of Horda's closes the menu and does what it does elsewhere.
+Escape closes it.
 
 ### Close a tab
 
@@ -125,7 +126,7 @@ tab too: as Horda starts, as you come back to its window from another, and as yo
 An icon after a terminal's title says what its program says it does, as Claude Code, OpenCode and
 Codex do with the Program Status Protocol, OSC 7501; its tooltip says it too, and what for. From 0.2
 on, a wheel turns while it works, and what it is at, such as Claude Code's current step, is in small
-letters under the title, cut short; the tooltip has all of it. Done
+letters under the title, on two lines at the most; the tooltip has all of it. Done
 stays until you look at the tab, as the bell does. This needs tmux 3.9 or later in the VM, which
 passes it on; with an older one, a toast says so once. With [herdr-core](herdr.md), it always works.
 

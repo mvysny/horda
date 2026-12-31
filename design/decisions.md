@@ -1483,14 +1483,15 @@ a wheel that turns (`horda.ui.wheel`), or waiting for the user, while the progra
 bell; nothing while it is idle, nor once it is done in the tab that is seen. When the connection
 ends, so does what the program said, but done and failed, which wait to be seen.
 
-The message is also on the tab, on a second line under the title, small, as a group's label may have
-one.
+The message is also on the tab, under the title, small, as a group's label may have a second line.
 Claude Code's title is what its session is about, its message the step that it is at
-(`R_program_status`), so one can't stand in for the other. The line is cut, and the tooltip has it whole; the row keeps
-its room once the message is gone, or the tabs under it would move with each start and stop
-(`D_tab_tree`). In the strip only the tooltip has it. The wheel takes eight steps a second, as agents work for hours, and only while it is shown:
-each step has Qt put the whole window together anew. That took 2 to 3% of a core on Horda's own thread,
-and with no GPU, 10 to 18% in all (2026-12-28, the tests' screen of 1000 by 800).
+(`R_program_status`), so one can't stand in for the other. It takes two lines at the most
+(`tab_tree.MOST_UNDER`), as a step seldom fits on one of some 20 characters, and what is longer is
+cut, with the tooltip to have it whole; the title keeps to one. The owner's call, 2026-12-31. The
+row keeps its room once the message is shorter or gone (`D_tab_tree`). In the strip only the tooltip
+has it. The wheel takes eight steps a second, as agents work for hours, and only while it is shown:
+each step has Qt put the whole window together anew. That took 2 to 3% of a core on Horda's own
+thread, and with no GPU, 10 to 18% in all (2026-12-28, the tests' screen of 1000 by 800).
 
 ## D_projects — Why does the list of folders stop at a project, and put projects first?
 
@@ -1592,9 +1593,10 @@ tooltip has it whole.
 
 **Nothing moves under the pointer.** The `×` shows on the tab that is shown and on the one under the
 pointer, and has its place in every row, or a title would be cut anew as the pointer passes. A row
-that once had a second line, what an agent is at (`D_program_status`), stays that tall while its tab is
-there, or the tabs under it would jump whenever the agent starts or stops. A new title, of which a
-program may set many a second, redoes its own row alone.
+only grows: what an agent is at (`D_program_status`) takes one line or two under the title, and the
+row stays as tall as the most it has needed while its tab is there, or the tabs under it would jump
+with every step, and whenever the agent starts or stops. A shorter message leaves the room empty. A
+new title, of which a program may set many a second, redoes its own row alone.
 
 **More tabs than fit scroll,** with no scroll bar, as it would take the titles' width; the header
 stays, so there is always a place to drag the window by. The tab that is shown scrolls into sight as
