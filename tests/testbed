@@ -87,6 +87,9 @@ def run(steps: list[tuple[str, str]], desktop: Desktop, folder: Path) -> None:
     state_path = folder / "state" / "state.json"
     state.update(state_path, lambda saved: replace(saved, hosts=[at("tower")]))
     window = Window(state_path)
+    # Of the tests' screen, mutter would maximize what the window's own size takes, see
+    # R_headless_keys.
+    window.resize(1280, 800)
     window.show()
     wait_until(lambda: has_keys(window))
     try:

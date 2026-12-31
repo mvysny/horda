@@ -3,13 +3,20 @@
 import base64
 import time
 
-from PySide6.QtCore import QEvent, QObject, QPoint
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QLabel
 
 from horda import state
 from horda.ui.action_menu import ActionMenu
-from horda.ui.tab_tree import STRIP_WIDTH, TREE_WIDTH, GroupLabel, Mark, under_font
+from horda.ui.tab_tree import (
+    BELL,
+    STRIP_WIDTH,
+    TREE_WIDTH,
+    GroupLabel,
+    Mark,
+    under_font,
+)
 from tests.python.test_terminal_tab import enter, open_shop, report, ring
 from tests.support.desktop import wait_until
 from tests.support.window import (
@@ -18,6 +25,8 @@ from tests.support.window import (
     click,
     close,
     close_with_x,
+    crossed,
+    drawn,
     focus,
     from_menu,
     has_keys,
@@ -31,6 +40,7 @@ from tests.support.window import (
     open_menu,
     open_tabs,
     page,
+    point_at,
     prompted,
     rows,
     shown_terminal,
@@ -66,14 +76,27 @@ def at_rest() -> None:
 class Resizes(QObject):
     """Counts how often a widget is resized."""
 
+    kind = QEvent.Type.Resize
+
     def __init__(self, widget):
         super().__init__()
         self.count = 0
         widget.installEventFilter(self)
 
     def eventFilter(self, watched, event):
-        self.count += event.type() == QEvent.Type.Resize
+        self.count += event.type() == self.kind
         return False
+
+
+class Paints(Resizes):
+    """And how often it is painted."""
+
+    kind = QEvent.Type.Paint
+
+
+def ring_later(desktop) -> None:
+    """Has the terminal that is shown ring in a moment, when another tab is shown."""
+    enter(desktop, "sleep 1; printf '\\a'")
 
 
 def test_the_empty_parts_maximize_the_window_and_a_state_that_is_unusable_leaves_its_buttons(
@@ -98,6 +121,45 @@ def test_the_empty_parts_maximize_the_window_and_a_state_that_is_unusable_leaves
     desktop.button(True)
     desktop.button(False)
     wait_until(window.isMaximized)
+
+
+def test_the_strip_has_a_place_to_drag_the_window_by_and_the_edge_s_cursor_stays_at_the_edge(
+    hosts, open_window, desktop
+):
+    hosts.vm("tower", "web")
+    window = open_window()
+    at_rest()
+    point_at(window, desktop, window, QPoint(2, 300))
+    assert window.cursor().shape() == Qt.CursorShape.SizeHorCursor
+    point_at(window, desktop, tree(window), QPoint(20, 300))
+    assert tree(window).cursor().shape() == Qt.CursorShape.ArrowCursor
+    desktop.press("Alt+q")
+    wait_until(lambda: tree(window).width() == STRIP_WIDTH)
+    # Between the button that expands the tabs and the one that closes the window. A drag starts
+    # where a double click maximizes.
+    first, last = button(window, "Expand Tabs"), button(window, "Close")
+    gap = last.y() - first.geometry().bottom() - 1
+    assert gap >= 20
+    point_at(window, desktop, tree(window), QPoint(STRIP_WIDTH // 2, last.y() - gap // 2))
+    for _ in range(2):
+        desktop.button(True)
+        desktop.button(False)
+        pause(0.05)
+    wait_until(window.isMaximized)
+
+
+def test_alt_q_held_down_collapses_the_tabs_once(hosts, open_window, desktop):
+    hosts.vm("tower", "web")
+    window = open_window()
+    resizes = Resizes(tree(window).parentWidget().tabs)
+    with desktop.holding("Alt"), desktop.holding("q"):
+        pause(1.5)
+    assert tree(window).width() == STRIP_WIDTH and resizes.count == 1
+    # From the menu too, whose key it may be that is held.
+    open_menu(window, desktop)
+    with desktop.holding("Alt"), desktop.holding("q"):
+        pause(1.5)
+    assert tree(window).width() == TREE_WIDTH and resizes.count == 2
 
 
 def test_alt_q_the_button_and_the_menu_collapse_the_tabs_and_the_next_start_has_them_so(
@@ -142,6 +204,11 @@ def test_the_tabs_collapse_also_when_it_can_not_be_kept(hosts, open_window, desk
     wait_until(lambda: len(toasts(window)) == 1)
     assert toasts(window)[0].startswith("The tabs are collapsed only until Horda ends: [Errno 21]")
     assert tree(window).width() == STRIP_WIDTH
+    # One toast at a time.
+    desktop.press("Alt+q")
+    wait_until(lambda: tree(window).width() == TREE_WIDTH)
+    wait_until(lambda: len(toasts(window)) == 1)
+    assert toasts(window)[0].startswith("The tabs are expanded only until Horda ends: [Errno 21]")
 
 
 def test_a_terminal_gets_its_new_size_once_and_keeps_the_focus(
@@ -187,7 +254,11 @@ def test_tabs_that_do_not_fit_scroll_and_the_one_shown_comes_into_sight(
     desktop.wheel(20)
     wait_until(lambda: in_sight(window, "jay") and not in_sight(window, "ant"))
     assert horda.mapTo(window, QPoint()) == at and in_sight(window, "jay")
-    # Nothing scrolls them back but the user, or showing a tab: the menu does, to open beside it.
+    # Nothing scrolls them back but the user, or showing a tab: not another height, but the menu
+    # does, to open beside it.
+    window.resize(window.width(), LOW + 20)
+    wait_until(lambda: tree(window).height() == LOW + 10)
+    assert not in_sight(window, "ant")
     open_menu(window, desktop)
     assert in_sight(window, "ant") and menu_points_at(window, "ant")
     desktop.press("Escape")
@@ -228,18 +299,21 @@ def test_a_mark_at_the_end_says_that_a_tab_out_of_sight_there_wants_the_user(
     mark = next(w for w in widgets(window) if isinstance(w, Mark))
     assert tip(mark) == "web on tower\n~/work/jay"
     assert mark.mapTo(tree(window), QPoint()).y() > tree(window).height() / 2
+    # Of both, that it waits is what it says.
+    assert mark.text() == BELL
+    asked = base64.b64encode(b"approve Bash").decode()
+    report(hosts, vm, f"state=blocked:kind=permission:app=claude-code:msg={asked}", 1)
+    wait_until(lambda: mark.text() == "?")
     at_rest()
     click(window, desktop, mark)
     wait_until(lambda: in_sight(window, ">_ jay"))
     # Only scrolled there.
     assert marks(window) == [] and tab_order(window)[0] == "[Projects]"
-    # Seen, it rings no more; and what waits for the user has a mark too, as in the strip.
+    # Seen, it rings no more, but waits for the user; also in the strip.
     desktop.press("Alt+9")
     desktop.press("Alt+Right")
     wait_until(lambda: not tab(window, ">_ jay").rings)
-    asked = base64.b64encode(b"approve Bash").decode()
-    report(hosts, vm, f"state=blocked:kind=permission:app=claude-code:msg={asked}", 1)
-    wait_until(lambda: tab(window, ">_ jay").status == "blocked")
+    assert tab(window, ">_ jay").status == "blocked"
     desktop.press("Alt+0")
     wait_until(lambda: marks(window) == [">_ jay"])
     desktop.press("Alt+q")
@@ -248,6 +322,172 @@ def test_a_mark_at_the_end_says_that_a_tab_out_of_sight_there_wants_the_user(
     # Working on, it wants nothing.
     report(hosts, vm, "state=working:app=claude-code", 2)
     wait_until(lambda: marks(window) == [])
+
+
+def test_the_tab_that_is_shown_is_under_no_mark_and_a_double_click_shows_no_other(
+    hosts, open_window, desktop, code_server
+):
+    vm = hosts.vm("tower", "web", *(f"work/{name}" for name in MANY))
+    code_server(vm)
+    window = open_window()
+    open_tabs(window, desktop, *MANY)
+    desktop.press("Alt+9")
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    ring_later(desktop)
+    desktop.press("Alt+0")
+    wait_until(lambda: tab(window, ">_ jay").rings)
+
+    def cut(title: str, by: int) -> None:
+        """Makes the window so low that this much of the tab is below the tabs' end, once the
+        first tab is shown."""
+        desktop.press("Alt+0")
+        wait_until(lambda: in_sight(window, "Projects"))
+        shown, area = tab(window, title), tree(window)._area
+        bottom = shown.mapTo(area, QPoint(0, shown.height())).y()
+        height = window.height() + bottom - by - area.height()
+        window.resize(window.width(), height)
+        wait_until(lambda: window.height() == height and marks(window) == [">_ jay"])
+
+    def covered(title: str) -> bool:
+        shown = tab(window, title)
+        found = (w for w in widgets(window) if isinstance(w, Mark))
+        at = QRect(shown.mapTo(window, QPoint()), shown.size())
+        return any(at.intersects(QRect(w.mapTo(window, QPoint()), w.size())) for w in found)
+
+    cut("hen", 0)
+    assert covered("hen")
+    desktop.press("Alt+8")
+    wait_until(lambda: tab_order(window)[8] == "[hen]")
+    assert in_sight(window, "hen") and not covered("hen")
+    for width in (STRIP_WIDTH, TREE_WIDTH):
+        desktop.press("Alt+q")
+        wait_until(lambda width=width: tree(window).width() == width)
+        assert in_sight(window, "hen") and not covered("hen")
+    # The first click scrolls it up, past the mark, and the second is where another one is then.
+    cut("hen", 10)
+    at_rest()
+    point_at(window, desktop, tab(window, "hen"), QPoint(30, 8))
+    for _ in range(2):
+        desktop.button(True)
+        desktop.button(False)
+        pause(0.1)
+    pause(0.3)
+    assert tab_order(window)[8] == "[hen]" and not window.isMaximized()
+
+
+def test_what_a_tab_shows_is_drawn_in_the_tree_and_in_the_strip(
+    hosts, open_window, desktop, code_server
+):
+    vm = hosts.vm("tower", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    desktop.press("Alt+1")
+    desktop.away()
+    ide, shell = tab(window, "shop"), tab(window, ">_ shop")
+    assert ide.page.icon is not None and ide.page.icon.isNull()
+
+    def looks() -> list[tuple[bool, bool, bool]]:
+        """In the tree and in the strip, whether the terminal's status, bell and digit are drawn;
+        and that what never changes is: the other's digit, the line at the edge of the one that is
+        shown, and in the strip a text in place of the icons, which the tests have none of."""
+        found = []
+        for width in (TREE_WIDTH, STRIP_WIDTH):
+            if tree(window).width() != width:
+                desktop.press("Alt+q")
+                wait_until(lambda width=width: tree(window).width() == width)
+            # In the strip, only what is right of the text in place of the icon.
+            left = 7 if width == STRIP_WIDTH else 0
+            parts = [
+                each.adjusted(left, 0, 0, 0) for each in (shell._status_at(), shell._bell_at())
+            ]
+            digits = [each._digit_at().adjusted(left // 2, 0, 0, 0) for each in (ide, shell)]
+            edges = [QRect(0, each.height() // 2, 8, 2) for each in (ide, shell)]
+            assert drawn(window, ide, digits[0])
+            assert drawn(window, ide, edges[0]) and not drawn(window, shell, edges[1])
+            if width == STRIP_WIDTH:
+                assert drawn(window, ide, ide._icon_at()) and drawn(window, shell, shell._icon_at())
+            found.append(
+                (
+                    drawn(window, shell, parts[0]),
+                    drawn(window, shell, parts[1]),
+                    drawn(window, shell, digits[1]),
+                )
+            )
+        return found
+
+    assert looks() == [(False, False, True)] * 2
+    ring(hosts, vm)
+    wait_until(lambda: shell.rings)
+    # Both at the same place while there is but one.
+    (_, in_tree, _), (_, in_strip, _) = looks()
+    assert in_tree and in_strip
+    report(hosts, vm, "state=blocked:kind=question:app=claude-code", 1)
+    wait_until(lambda: shell.status == "blocked")
+    assert all(status for status, _, _ in looks())
+    assert looks()[0] == (True, True, True)
+
+
+def test_a_title_that_looks_the_same_draws_nothing_anew(hosts, open_window, desktop, code_server):
+    """A program may set many a second, and each time Qt puts the whole window together."""
+    vm = hosts.vm("tower", "web", "work/shop")
+    code_server(vm)
+    window = open_window()
+    open_shop(window, desktop)
+    new_terminal(window, desktop)
+    wait_until(lambda: prompted(window))
+    desktop.away()
+    shown = tab(window, ">_ shop")
+    paints = Paints(shown)
+
+    def paints_for(title: str) -> int:
+        """How often the tab is painted for this title, whose tooltip has it whole."""
+        pause(0.3)
+        before = paints.count
+        enter(desktop, f"printf '\\033]2;{title}\\007'")
+        wait_until(lambda: tip(shown).endswith(title))
+        pause(0.3)
+        return paints.count - before
+
+    long = "a title that is longer than the tree is wide"
+    assert paints_for(f"{long} 1") > 0
+    assert paints_for(f"{long} 2") == 0
+    desktop.press("Alt+q")
+    wait_until(lambda: tree(window).width() == STRIP_WIDTH)
+    assert paints_for("another") == 0
+    # And has it once expanded.
+    desktop.press("Alt+q")
+    wait_until(lambda: tree(window).width() == TREE_WIDTH and shown.text == "another")
+    assert paints_for("a third") > 0
+
+
+def test_only_the_tab_under_the_pointer_and_the_one_shown_have_their_x(
+    hosts, open_window, desktop, code_server
+):
+    code_server(hosts.vm("tower", "web", *(f"work/{name}" for name in MANY)))
+    window = open_window()
+    open_tabs(window, desktop, *MANY)
+    window.resize(window.width(), LOW)
+    at_rest()
+    horda = next(w for w in widgets(window) if isinstance(w, QLabel) and w.text() == "Horda")
+    point_at(window, desktop, horda, QPoint(5, 5))
+    # Tabs come to lie behind the header, under the pointer.
+    for key in ("1", "9", *["Left"] * 8):
+        desktop.press(f"Alt+{key}")
+        pause(0.1)
+        shown = next(each[1:-1] for each in tab_order(window) if each.startswith("["))
+        assert crossed(window) == [shown], key
+    # Scrolled under the pointer, which then leaves the tabs at once.
+    desktop.press("Alt+0")
+    point_at(window, desktop, tab(window, "cat"))
+    wait_until(lambda: crossed(window) == ["cat"])
+    desktop.wheel(1)
+    wait_until(lambda: crossed(window) != ["cat"])
+    desktop.move(400.0, 0.0, 1)
+    wait_until(lambda: crossed(window) == [])
 
 
 def test_the_strip_has_two_letters_for_a_group_and_its_tooltips_say_the_rest(
@@ -321,23 +561,37 @@ def test_what_a_program_is_at_takes_two_lines_at_the_most_and_its_row_never_shri
         report(hosts, vm, f"state=working:app=claude-code:msg={said}", count)
         wait_until(lambda: tip(shown).endswith(f"Working: {message}"))
         lines = shown.under.splitlines()
-        metrics, room = QFontMetrics(under_font(shown.font())), shown._titles_at()
-        assert all(metrics.horizontalAdvance(line) <= room.width() for line in lines)
+        metrics = QFontMetrics(under_font(shown.font()))
+        room = shown.width() - shown._titles_at().left()
+        assert all(metrics.horizontalAdvance(line) <= room for line in lines)
         wait_until(lambda: shown.height() >= heights[-1])
         heights.append(shown.height())
         return lines
 
+    def places() -> list[int]:
+        """Where in the row its icon, title, wheel, bell, button and digit are."""
+        parts = (shown._icon_at(), shown._titles_at(), shown._status_at(), shown._bell_at())
+        return [*(part.top() for part in parts), shown._cross.y(), shown._digit_at().top()]
+
+    still = places()
     assert under("Reading") == ["Reading"]
-    # At a word's end, whole if it fits.
-    lines = under("Running the tests of the shop")
-    assert len(lines) == 2 and " ".join(lines) == "Running the tests of the shop"
+    # Expanded again, it has the room that it needs, and not what so narrow a tab would.
+    for width in (STRIP_WIDTH, TREE_WIDTH):
+        desktop.press("Alt+q")
+        wait_until(lambda width=width: tree(window).width() == width)
+    wait_until(lambda: shown.width() > STRIP_WIDTH and shown.height() == heights[1])
+    # At a word's end, whole if it fits, also under the wheel, the button and the digit.
+    said = "Running the tests of the shop and of the cart"
+    lines = under(said)
+    assert len(lines) == 2 and " ".join(lines) == said
+    widest = max(QFontMetrics(under_font(shown.font())).horizontalAdvance(line) for line in lines)
+    assert shown._titles_at().left() + widest > shown._status_at().left()
     # Room for both, under the title.
     needs = QFontMetrics(shown.font()).height()
     needs += 2 * QFontMetrics(under_font(shown.font())).height()
     wait_until(lambda: shown.height() >= needs)
     tallest = shown.height()
-    # In a small font, two lines have room in a row that is as tall for one.
-    assert heights[0] < heights[1] <= tallest
+    assert heights[0] < heights[1] < tallest
     # Inside a word that is longer than a line, and cut after two; also of wide characters, some
     # of two code points.
     for word in ("x" * 200, "\u7e41" * 200, "\U0001f44d\U0001f3fd" * 60):
@@ -350,6 +604,8 @@ def test_what_a_program_is_at_takes_two_lines_at_the_most_and_its_row_never_shri
     report(hosts, vm, "state=clear", count + 1)
     wait_until(lambda: shown.under == "" and shown.status == "")
     assert shown.height() == tallest
+    # Nothing in it moved meanwhile.
+    assert places() == still
     # Also after the strip, where every tab is as tall.
     for width in (STRIP_WIDTH, TREE_WIDTH):
         desktop.press("Alt+q")
@@ -372,10 +628,15 @@ def test_the_tabs_under_one_that_says_what_it_is_at_stay_where_they_are_once_it_
         return tab(window, "api").mapTo(window, QPoint()).y()
 
     before = place()
+    at_rest()
+    point_at(window, desktop, tab(window, "api"), QPoint(60, 3))
+    wait_until(lambda: "api" in crossed(window))
     step = base64.b64encode(b"Running the tests").decode()
     report(hosts, vm, f"state=working:app=claude-code:msg={step}", 1)
     wait_until(lambda: tab(window, ">_ shop").under and place() > before)
     taller = place()
+    # The pointer is on what came under it now.
+    assert "api" not in crossed(window)
     report(hosts, vm, "state=clear", 2)
     wait_until(lambda: "\nreported:2" in terminal(window))
     wait_until(lambda: not tab(window, ">_ shop").under)

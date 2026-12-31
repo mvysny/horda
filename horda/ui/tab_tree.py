@@ -1,5 +1,6 @@
 """The window's tabs, as a tree at its left side, which a key collapses to a strip."""
 
+import time
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from functools import cache, partial
@@ -45,8 +46,13 @@ TREE_WIDTH = 250
 STRIP_WIDTH = 48
 """How wide it is collapsed, as the strip."""
 
-ROW_HEIGHT, TALL_ROW = 28, 40
-"""Of a tab or a label in the tree, with one line and with more; more if the font needs it."""
+DRAG_GAP = 24
+"""Under the strip's first button, to drag the window by: there is hardly another place once the
+strip is full of tabs. And the button that closes the window is not right beside the one that one
+clicks to collapse and expand."""
+
+ROW_HEIGHT = 28
+"""Of a tab or a label in the tree with one line; more if the font needs it."""
 
 MOST_UNDER = 2
 """The lines under a tab's title that what its program is at may take."""
@@ -205,6 +211,8 @@ class TabTree(QWidget):
         toggle: Callable[[], None],
     ) -> None:
         super().__init__()
+        # Or it would show the window's, still the edge's as the pointer comes from there.
+        self.setCursor(Qt.CursorShape.ArrowCursor)
         self._view = view
         self._menu = menu
         self._describe = describe
@@ -216,6 +224,8 @@ class TabTree(QWidget):
         """And a group its band."""
         self._in_sight = True
         """Whether the tab that is shown is, as the user last scrolled."""
+        self._slid = 0.0
+        """When showing a tab last scrolled the others, by the monotonic clock."""
         self._name = heading("Horda")
         self._toggle = tool_button("")
         icon = symbolic(QIcon.fromTheme("sidebar-show-symbolic").pixmap(32, 32))
@@ -244,6 +254,9 @@ class TabTree(QWidget):
         self._area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._area.setWidgetResizable(True)
         self._area.setWidget(self._content)
+        # The window's shows through: theirs would stay as it is when the desktop turns dark.
+        self._area.viewport().setAutoFillBackground(False)
+        self._content.setAutoFillBackground(False)
         self._whole = QVBoxLayout(self)
         self._whole.setSpacing(BAND_SPACING)
         self._whole.addLayout(self._header)
@@ -270,6 +283,7 @@ class TabTree(QWidget):
         self._name.setVisible(not collapsed)
         # The strip's from the top: this button, and then, as from a corner, the one that closes.
         self._header.setDirection(directions.TopToBottom if collapsed else directions.LeftToRight)
+        self._header.setSpacing(DRAG_GAP if collapsed else 0)
         self._controls.setDirection(directions.BottomToTop if collapsed else directions.LeftToRight)
         for button in self._buttons:
             button.setFixedSize(*((34, 24) if collapsed else (30, 30)))
@@ -311,8 +325,19 @@ class TabTree(QWidget):
         super().mousePressEvent(event)
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
+        """On a tab or a label too, which leave it to this: as another press there, but for the one
+        after a click that scrolled the tabs, which would be on whatever came under the pointer."""
+        at = self._row_at(event.position().toPoint())
+        left = event.button() == Qt.MouseButton.LeftButton
+        if left and time.monotonic() - self._slid < QApplication.doubleClickInterval() / 1000:
+            return
+        if at is not None:
+            at.mousePressEvent(event)
+        elif left:
             self._maximize()
+
+    def leaveEvent(self, event: QEvent) -> None:
+        self._point()
 
     def _list(self) -> None:
         """A tab for each pinned page, then a band for each group, in the view's order, each with
@@ -357,7 +382,11 @@ class TabTree(QWidget):
         tab = self._tabs.get(page)
         if tab is None:
             return
+        height = tab.height()
         tab.refresh()
+        if tab.height() != height:
+            self._settle()
+            self._point()
         if not page.pinned:
             self._bands[page.group].refresh()
         if tab.wants or any(mark.tab is tab for mark in self._marks.values()):
@@ -383,7 +412,11 @@ class TabTree(QWidget):
     def _reveal(self, page: Page) -> None:
         """Scrolls until the page's tab is in sight, and not under a mark."""
         self._settle()
-        self._area.ensureWidgetVisible(self._tabs[page], 0, MARK_HEIGHT + BAND_SPACING)
+        bar = self._area.verticalScrollBar()
+        before = bar.value()
+        self._bring(self._tabs[page])
+        if bar.value() != before:
+            self._slid = time.monotonic()
         self._scrolled()
 
     def _reveal_shown(self) -> None:
@@ -399,19 +432,33 @@ class TabTree(QWidget):
 
     def _point(self) -> None:
         """The tabs moved under a pointer that didn't: Qt tells the one under it now only once it
-        does, and a click at the same place is to close the next tab, not to show it."""
-        if self.underMouse():
-            at = QCursor.pos()
-            for tab in self._tabs.values():
-                tab.hover(tab.rect().contains(tab.mapFromGlobal(at)))
+        does, and a click at the same place is to close the next tab, not to show it. And as the
+        pointer leaves, a tab that knew of it from here alone gets no word of that from Qt."""
+        at = self._row_at(self.mapFromGlobal(QCursor.pos())) if self.underMouse() else None
+        for tab in self._tabs.values():
+            tab.hover(tab is at)
+
+    def _row_at(self, at: QPoint) -> "Tab | GroupLabel | None":
+        """The tab or label that is seen there, also at its button."""
+        found: QWidget | None = self.childAt(at)
+        if found is not None and isinstance(found.parentWidget(), Tab):
+            found = found.parentWidget()
+        return found if isinstance(found, (Tab, GroupLabel)) else None
 
     def _resized(self) -> None:
         """There are more tabs, or there is less room for them: the one that is shown stays in
         sight, if it was."""
         shown = self._view.selected()
         if self._in_sight and shown in self._tabs:
-            self._area.ensureWidgetVisible(self._tabs[shown], 0, MARK_HEIGHT + BAND_SPACING)
+            self._bring(self._tabs[shown])
         self._mark()
+
+    def _bring(self, tab: "Tab") -> None:
+        """Scrolls until the tab is in sight, and not under a mark, no further than that takes."""
+        top = tab.mapTo(self._content, QPoint()).y()
+        for side, y in ((1, top + tab.height()), (-1, top)):
+            margin = MARK_HEIGHT + BAND_SPACING if self._beyond(side) else 0
+            self._area.ensureVisible(0, y, 0, margin)
 
     def _side(self, tab: "Tab") -> int:
         """Beyond which end the tab is out of sight: -1 above, 1 below; 0 in sight."""
@@ -419,12 +466,15 @@ class TabTree(QWidget):
         middle -= self._area.verticalScrollBar().value()
         return -1 if middle < 0 else int(middle >= self._area.viewport().height())
 
+    def _beyond(self, side: int) -> "list[Tab]":
+        """The tabs beyond that end, see `_side`, that want the user, in their order."""
+        found = [tab for tab in self._tabs.values() if tab.wants and self._side(tab) == side]
+        return sorted(found, key=lambda tab: tab.place)
+
     def _mark(self) -> None:
         """At each end, the nearest tab beyond it that wants the user."""
-        wanting = [tab for tab in self._tabs.values() if tab.wants]
         for side, mark in self._marks.items():
-            beyond = [tab for tab in wanting if self._side(tab) == side]
-            beyond.sort(key=lambda tab: tab.place)
+            beyond = self._beyond(side)
             mark.point_at(beyond[-1 if side < 0 else 0] if beyond else None)
             top = 0 if side < 0 else self._area.height() - mark.height()
             mark.move((self._area.width() - mark.width()) // 2, top)
@@ -477,6 +527,7 @@ class Mark(QToolButton):
     def __init__(self, area: QWidget, reveal: Callable[[Page], None]) -> None:
         super().__init__(area)
         self.tab: Tab | None = None
+        self._wants: tuple[QIcon, str] | None = None
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setFixedSize(36, MARK_HEIGHT)
         self.setStyleSheet(
@@ -489,9 +540,11 @@ class Mark(QToolButton):
     def point_at(self, tab: "Tab | None") -> None:
         self.tab = tab
         if tab is not None:
-            icon, text = tab.wants or (QIcon(), "")
-            self.setIcon(icon)
-            self.setText(text)
+            if tab.wants != self._wants:  # else a new title of the tab would draw this anew
+                self._wants = tab.wants
+                icon, text = tab.wants or (QIcon(), "")
+                self.setIcon(icon)
+                self.setText(text)
             self.setToolTip(tab.toolTip())
         self.setVisible(tab is not None)
 
@@ -502,17 +555,19 @@ class Tab(QWidget):
     button to close it, and at the right end the digit that Alt takes to it, if any, by its `place`
     among the tabs. A pinned page can't be closed.
 
-    Under the title, smaller and paler, is the message that comes with what the program says it is,
+    Under all that, smaller and paler, is the message that comes with what the program says it is,
     such as the step that an agent is at, on MOST_UNDER lines at the most. A row only grows, to the
     most lines that its messages took so far, so that the tabs under it don't move with every step,
-    nor whenever an agent starts or stops; and the button, which shows on the tab that is shown and
-    on the one under the pointer, keeps its place in every row.
+    nor whenever an agent starts or stops. In the row nothing moves either: its first line stays at
+    the top, and the button, which shows on the tab that is shown and on the one under the pointer,
+    keeps its place in it.
 
     In the strip, its icon alone, or two letters of its title should it have none, with the digit
     and what the program says it is small at its corners.
 
     It paints itself, without style sheets, and what is too long for its width is cut as it is
-    painted: a new title, of which a program may set many a second, redoes this row alone. On its
+    painted: a new title, of which a program may set many a second, redoes this row alone, and
+    nothing if what is seen of it is the same. On its
     group's band, it is in the window's own colour while it is shown, with a line of its VM's at its
     left edge. A pinned tab looks like a flat button.
     """
@@ -529,6 +584,10 @@ class Tab(QWidget):
         self._collapsed = False
         self._room = 0
         """The most lines that it ever had under its title."""
+        self._under: list[str] = []
+        """Those that it has now."""
+        self._looks: object = None
+        """What `refresh` last had it draw."""
         self._wheel = Wheel()
         self._wheel.setParent(self)
         self._wheel.hide()
@@ -547,7 +606,7 @@ class Tab(QWidget):
     @property
     def under(self) -> str:
         """What it says under its title, a line each, shortened so too; empty if nothing."""
-        return "\n".join(self._under_lines())
+        return "\n".join(self._under)
 
     @property
     def key(self) -> str:
@@ -581,13 +640,6 @@ class Tab(QWidget):
     def _said(self) -> str:
         return self.page.subtitle or self.page.title
 
-    @property
-    def _doing(self) -> str:
-        return "" if self.page.status is None else self.page.status.message
-
-    def _under_lines(self) -> list[str]:
-        return _wrapped(self._doing, under_font(self.font()), self._titles_at().width())
-
     def refresh(self) -> None:
         """Shows what the page's tab says now."""
         page = self.page
@@ -599,8 +651,13 @@ class Tab(QWidget):
         if page.status is not None:
             lines.append(said_status(page.status))
         self.setToolTip(tooltip("\n".join(line for line in lines if line)))
-        self._arrange()
-        self.update()
+        # The strip has neither its title nor its message.
+        texts = None if self._collapsed else (self.text, self._under)
+        looks = texts, page.icon, self.status, page.rang, self.key, page.colour
+        if looks != self._looks:  # each time it is drawn, Qt puts the whole window together anew
+            self._looks = looks
+            self._arrange()
+            self.update()
 
     def fold(self, collapsed: bool) -> None:
         """Its icon alone, for the strip, or all of it."""
@@ -626,7 +683,10 @@ class Tab(QWidget):
             self.setFixedHeight(CELL_HEIGHT)
             return
         if self.width() > STRIP_WIDTH:
-            self._room = max(self._room, len(self._under_lines()))
+            doing = "" if self.page.status is None else self.page.status.message
+            width = self._right - 6 - self._titles_at().left()
+            self._under = _wrapped(doing, under_font(self.font()), width)
+            self._room = max(self._room, len(self._under))
         self.setFixedHeight(_row_height(self.font(), self._room))
 
     def enterEvent(self, event: QEnterEvent) -> None:
@@ -641,6 +701,9 @@ class Tab(QWidget):
             self._hovered = hovered
             self._arrange()
             self.update()
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        event.ignore()  # the tree's
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         button = event.button()
@@ -657,7 +720,7 @@ class Tab(QWidget):
     def _arrange(self) -> None:
         """The wheel and the close button, which are widgets of their own, in their places."""
         self._wheel.setGeometry(self._status_at())
-        self._cross.move(self._right - 42, (self.height() - self._cross.height()) // 2)
+        self._cross.move(self._right - 42, self._middle(self._cross.height()))
         closes = not self.page.pinned and not self._collapsed
         self._cross.setVisible(closes and (self._shown or self._hovered))
 
@@ -666,15 +729,19 @@ class Tab(QWidget):
         """Its right edge, or where a group's tab has it, as a pinned one is as wide as a band."""
         return self.width() - (BAND_MARGIN if self.page.pinned else 0)
 
+    def _middle(self, height: int) -> int:
+        """The top of what is so tall and in the middle of the first line."""
+        return (_row_height(self.font(), 0) - height) // 2
+
     def _status_at(self) -> QRect:
         if self._collapsed:
             return QRect(self.width() // 2 + 4, self.height() - 17, 15, 15)
         left = self._right - 44 - ICON - (ICON + 2 if self.page.rang else 0)
-        return QRect(left, (self.height() - ICON) // 2, ICON, ICON)
+        return QRect(left, self._middle(ICON), ICON, ICON)
 
     def _bell_at(self) -> QRect:
         if not self._collapsed:
-            return QRect(self._right - 44 - ICON, (self.height() - ICON) // 2, ICON, ICON)
+            return QRect(self._right - 44 - ICON, self._middle(ICON), ICON, ICON)
         # The status, if any, has the corner at the right.
         left = self.width() // 2 + (-19 if self.status else 4)
         return QRect(left, self.height() - 17, 15, 15)
@@ -684,7 +751,12 @@ class Tab(QWidget):
             top = (self.height() - STRIP_ICON) // 2
             return QRect(self.width() // 2 - 13, top, STRIP_ICON, STRIP_ICON)
         left = BAND_MARGIN + 8 if self.page.pinned else 20
-        return QRect(left, (self.height() - ICON) // 2, ICON, ICON)
+        return QRect(left, self._middle(ICON), ICON, ICON)
+
+    def _digit_at(self) -> QRect:
+        if self._collapsed:
+            return QRect(self.width() // 2 + 7, 1, 12, 14)
+        return QRect(self._right - 20, 0, 14, _row_height(self.font(), 0))
 
     def _titles_at(self) -> QRect:
         left = self._icon_at().left() + (0 if _missing(self.page.icon) else ICON + 6)
@@ -715,10 +787,7 @@ class Tab(QWidget):
             _draw(painter, self._icon_at().adjusted(-3, 0, 3, 0), icon, monogram(page.title))
         else:
             icon.paint(painter, self._icon_at())
-            under = self._under_lines()
-            # With less to say than before, the title stays where it is, and the room is empty.
-            room = self._room if under else 0
-            _draw_lines(painter, self._titles_at(), self._said, under, room)
+            _draw_lines(painter, self._titles_at(), self._said, self._under)
         if self.status and self.status != "working":
             _draw(
                 painter, self._status_at(), status_icon(self.status), STATUS_ICONS[self.status][1]
@@ -728,10 +797,7 @@ class Tab(QWidget):
         painter.setPen(_faint(text, DIM))
         if self._collapsed:
             painter.setFont(under_font(self.font()))
-        digit = QRect(self.width() // 2 + 7, 1, 12, 14)
-        if not self._collapsed:
-            digit = QRect(self._right - 20, 0, 14, self.height())
-        painter.drawText(digit, Qt.AlignmentFlag.AlignCenter, self.key)
+        painter.drawText(self._digit_at(), Qt.AlignmentFlag.AlignCenter, self.key)
         painter.end()
 
 
@@ -766,11 +832,15 @@ class GroupLabel(QWidget):
 
     def lines_at(self) -> tuple[QRect, QRect]:
         """Where its first line is in the tree, and its second."""
-        return _split(self._lines_in(), self.font(), int(bool(self.said.under)))
+        first, second = _lines_at(self._lines_in(), self.font())
+        return first, second if self.said.under else QRect()
 
     def _lines_in(self) -> QRect:
         left = 8 + (ICON + 6 if self.said.vm and not computer_icon().isNull() else 0)
         return QRect(left, 0, self.width() - left - 8, self.height())
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        event.ignore()  # the tree's
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -785,8 +855,9 @@ class GroupLabel(QWidget):
         else:
             if self.said.vm:
                 computer_icon().paint(painter, 8, (self.height() - ICON) // 2, ICON, ICON)
-            under = [self.said.under] if self.said.under else []
-            _draw_lines(painter, self._lines_in(), self.said.name, under, len(under))
+            whole = self._lines_in()
+            under = _cut(self.said.under, under_font(self.font()), whole.width())
+            _draw_lines(painter, whole, self.said.name, [under])
         painter.end()
 
 
@@ -871,11 +942,12 @@ def _missing(icon: QIcon | None) -> bool:
 
 
 def _row_height(font: QFont, under: int) -> int:
-    """Of a row with so many lines under its first."""
+    """Of a row with so many lines under its first, which is where it is in a row of its own."""
     height = QFontMetrics(font).height()
+    alone = max(ROW_HEIGHT, height + 6)
     if not under:
-        return max(ROW_HEIGHT, height + 6)
-    return max(TALL_ROW, height + under * QFontMetrics(under_font(font)).height() + 4)
+        return alone
+    return (alone + height) // 2 + under * QFontMetrics(under_font(font)).height() + 4
 
 
 def _cut(text: str, font: QFont, width: int) -> str:
@@ -905,30 +977,29 @@ def _wrapped(text: str, font: QFont, width: int) -> list[str]:
     return [*lines, _cut(rest, font, width)] if rest else lines
 
 
-def _split(whole: QRect, font: QFont, lines: int) -> tuple[QRect, QRect]:
-    """Where in `whole` the first line of a text goes, and where so many `lines` under it, all in
-    the middle."""
+def _lines_at(whole: QRect, font: QFont) -> tuple[QRect, QRect]:
+    """Where in a row the first line of a text goes, `whole` being the row's part for it, and where
+    the one under it, as high as every further one."""
     height = QFontMetrics(font).height()
-    under = lines * QFontMetrics(under_font(font)).height()
-    top = whole.top() + (whole.height() - height - under) // 2
-    first = QRect(whole.left(), top, whole.width(), height)
+    first = QRect(whole.left(), (_row_height(font, 0) - height) // 2, whole.width(), height)
+    under = QFontMetrics(under_font(font)).height()
     return first, QRect(whole.left(), first.bottom() + 1, whole.width(), under)
 
 
-def _draw_lines(painter: QPainter, whole: QRect, text: str, under: list[str], room: int) -> None:
-    """A text in the painter's font, and under it, smaller and paler, more lines, where there is
-    `room` for so many. As plain text: a painter reads no markup."""
+def _draw_lines(painter: QPainter, whole: QRect, text: str, under: list[str]) -> None:
+    """A text in the painter's font, cut to `whole`'s width, and under it, smaller and paler, more
+    lines, as they are. As plain text: a painter reads no markup."""
     font = painter.font()
-    first, below = _split(whole, font, room)
+    first, below = _lines_at(whole, font)
     line = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextSingleLine
+    line |= Qt.TextFlag.TextDontClip
     painter.setPen(text_colour())
     painter.drawText(first, line, _cut(text, font, whole.width()))
     painter.setPen(_faint(text_colour(), DIM))
     painter.setFont(under_font(font))
-    height = below.height() // max(1, room)
-    for place, each in enumerate(under):
-        at = QRect(below.left(), below.top() + place * height, below.width(), height)
-        painter.drawText(at, line, _cut(each, painter.font(), whole.width()))
+    for each in under:
+        painter.drawText(below, line, each)
+        below.translate(0, below.height())
     painter.setFont(font)
 
 

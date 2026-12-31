@@ -1589,17 +1589,23 @@ end the digit that Alt takes to it (`D_keys`), where the digits stand in a colum
 an icon, as the strip has nothing else of it. code-server's says `IDE`, lazygit's `lazygit`; a
 terminal's says the title its program set, such as an agent's `✳ Claude Code`, or fish's folder
 (`D_terminal_escapes`), and its folder's name while nothing set one. What is too long is cut, and the
-tooltip has it whole.
+tooltip has it whole. What an agent is at (`D_program_status`) takes one line or two under all that,
+over the row's whole width: beside the wheel, the `×` and the digit it had some 120 pixels of 180,
+too few for most of an agent's steps.
 
 **Nothing moves under the pointer.** The `×` shows on the tab that is shown and on the one under the
 pointer, and has its place in every row, or a title would be cut anew as the pointer passes. A row
-only grows: what an agent is at (`D_program_status`) takes one line or two under the title, and the
-row stays as tall as the most it has needed while its tab is there, or the tabs under it would jump
-with every step, and whenever the agent starts or stops. A shorter message leaves the room empty. A
-new title, of which a program may set many a second, redoes its own row alone.
+only grows: it stays as tall as the most its messages have needed while its tab is there, or the
+tabs under it would jump with every step, and whenever the agent starts or stops. A shorter message
+leaves the room empty, and the first line is where it is in a row of its own, so nothing in the row
+moves either. A new title, of which a program may set many a second, redoes its own row alone, and
+nothing if it looks the same: each time, Qt puts the whole window together anew, at 50 a second half a
+core without a GPU (2026-12-31, the tests' container).
 
 **More tabs than fit scroll,** with no scroll bar, as it would take the titles' width; the header
-stays, so there is always a place to drag the window by. The tab that is shown scrolls into sight as
+stays, so there is always a place to drag the window by, in the strip a gap left for that under its
+first button (`tab_tree.DRAG_GAP`), which also keeps the button that closes the window away from the
+one that one clicks to expand the tabs. The tab that is shown scrolls into sight as
 it is shown, and stays there as others come, but not once the user scrolled it out. A tab beyond an end
 that rang the bell, or that waits for the user, puts its icon at that end (`tab_tree.Mark`): the tabs
 are where one looks for that, and out of sight it would say nothing. Not one that is done or
@@ -1625,6 +1631,21 @@ there. The window's menu, which a right click on a title bar opens, has nothing 
 once it was closed by a click beside it, the tab took no more clicks (`R_gtk_drag`). The rest of
 the title bar opened it in GTK's Horda; on Qt nothing does: Qt's `QWindow` can start a move or a
 resize of the window, but has no call that opens its menu.
+
+## D_maximized — Why does Horda start maximized, and forget the size that its window had?
+
+As an IDE's, Horda's window is better the more room it has: terminals, the IDE and an agent's chat
+all fill what they get, and the tabs beside them take 250 pixels whatever the width. So it starts
+maximized, from its first frame, rather than small for the user to maximize each time. The owner's
+call, 2026-12-31. It isn't maximized any more by its button, by a double click on an empty place, or
+by dragging it to where the desktop says so, and is then 1360 by 800: beside the tree, Projects has
+the 1100 pixels that its two columns need. A later start, or a click on a notification, brings a
+minimized window back as it was.
+
+Why isn't the size kept for the next start: whoever wants half a screen puts the window there with
+one key of the desktop's, and a size of another screen would be wrong on this one. The tests open
+the window at that normal size, smaller than their screen; mutter maximizes by itself one that takes
+more than 80% of the screen (`R_headless_keys`).
 
 ## D_tab_groups — Why do the tabs come in groups, a folder's each, in an order Horda keeps?
 

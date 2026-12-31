@@ -137,7 +137,9 @@ class Window(QWidget):
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
         self.setMouseTracking(True)
         self.setStyleSheet(STYLE)
-        self.resize(1280, 800)
+        # Once it isn't maximized, see D_maximized: beside the tree, room for Projects' two columns,
+        # see projects_tab.SIDE_BY_SIDE.
+        self.resize(1360, 800)
         self._state_path = state_path
         self._servers: dict[str, CodeServer] = {}
         self._orcas: dict[str, Server[Where]] = {}
@@ -275,7 +277,8 @@ class Window(QWidget):
             self._menu.press(event)
             return True
         run = self._keys(event)
-        if run is not None:
+        # Held down, one goes on from tab to tab, but the tabs collapse or expand once.
+        if run is not None and not (event.isAutoRepeat() and run == self._toggle_tabs):
             run()
         return run is not None
 
@@ -344,7 +347,8 @@ class Window(QWidget):
         environment, once (R_qt_webengine)."""
         if token:
             os.environ[TOKEN] = token
-        self.showNormal() if self.isMinimized() else self.show()
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()  # as large as it was, also maximized
         self.raise_()
         self.activateWindow()
 

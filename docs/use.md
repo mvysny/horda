@@ -65,7 +65,8 @@ folder. A click on a group's label shows its first tab, and again its next.
 
 Up to 0.2, the tabs were in a title bar at the top. From 0.3 on there is none: drag the window by
 Horda's name above the tabs, or by any empty place beside or below them; a double click there
-maximizes it. The tabs fade while another window has the focus, as other apps' title bars do on
+maximizes it. From 0.3 on, Horda starts maximized; the same double click, or the button above the
+tabs, makes the window smaller. It doesn't remember its size. The tabs fade while another window has the focus, as other apps' title bars do on
 GNOME.
 
 If there are more tabs than fit, turn the mouse wheel over them. The tab you go to comes into sight
@@ -78,8 +79,8 @@ From 0.3 on, Alt+Q, or the button beside Horda's name, collapses the tabs to a n
 when the page needs the width, as with the window on half of the screen; the same again expands
 them. The strip has the icon of each tab, with its digit, and two letters for each group: `hg` for
 `horda-gateway`, `sh` for `shop`, and for a worktree those of its own name. The tooltip has the
-rest. There is no `×` in the strip: close a tab with the middle button or Ctrl+Alt+W. Horda starts
-again as you left it.
+rest. There is no `×` in the strip: close a tab with the middle button or Ctrl+Alt+W. Drag the window
+by the gap under the strip's first button. Horda starts again with the tabs as you left them.
 
 ### The action menu
 
@@ -126,7 +127,7 @@ tab too: as Horda starts, as you come back to its window from another, and as yo
 An icon after a terminal's title says what its program says it does, as Claude Code, OpenCode and
 Codex do with the Program Status Protocol, OSC 7501; its tooltip says it too, and what for. From 0.2
 on, a wheel turns while it works, and what it is at, such as Claude Code's current step, is in small
-letters under the title, on two lines at the most; the tooltip has all of it. Done
+letters under the title, from 0.3 on over two lines if need be; the tooltip has all of it. Done
 stays until you look at the tab, as the bell does. This needs tmux 3.9 or later in the VM, which
 passes it on; with an older one, a toast says so once. With [herdr-core](herdr.md), it always works.
 

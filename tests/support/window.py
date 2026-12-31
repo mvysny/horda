@@ -33,7 +33,9 @@ from horda.shell import Program
 from horda.ui.about import About
 from horda.ui.action_menu import ActionMenu
 from horda.ui.code_tab import CodeTab
+from horda.ui.files_tab import FilesTab
 from horda.ui.folder_list import FolderRow
+from horda.ui.orca_tab import OrcaTab
 from horda.ui.preferences import Preferences
 from horda.ui.projects_tab import NEW_HOST
 from horda.ui.qterm_view import MARGIN, QTermView
@@ -346,6 +348,8 @@ def said(page: Page) -> str:
     if isinstance(widget, TerminalTab):
         assert page.icon is widget.tab_icon
         return f"{_SIGNS[widget.program]} {widget.name}"
+    if isinstance(widget, CodeTab | FilesTab | OrcaTab):
+        assert page.icon is widget.tab_icon
     if isinstance(widget, CodeTab):
         return widget.folder.name
     return page.title
@@ -381,10 +385,32 @@ def in_sight(window: Window, title: str) -> bool:
     return shown.visibleRegion().boundingRect() == shown.rect()
 
 
+def crossed(window: Window) -> list[str]:
+    """The tabs that show their close button, as `said` has them, in their order."""
+    return [
+        said(tab.page)
+        for tab in _tabs(window)
+        if any(isinstance(w, QToolButton) for w in widgets(tab))
+    ]
+
+
+def drawn(window: Window, tab: Tab, part: QRect) -> bool:
+    """Whether anything is drawn in this part of the tab, on what it is on, as it is on the window:
+    whether the part has more than one colour."""
+    image = window.grab().toImage()
+    ratio, at = image.devicePixelRatio(), tab.mapTo(window, part.topLeft())
+    colours = {
+        image.pixel(round((at.x() + x) * ratio), round((at.y() + y) * ratio))
+        for x in range(part.width())
+        for y in range(part.height())
+    }
+    return len(colours) > 1
+
+
 def close_with_x(window: Window, desktop: Desktop, title: str) -> None:
     """Points at the tab that says this, see `said`, and clicks the button that then shows."""
     shown = tab(window, title)
-    _point_at(window, desktop, shown)
+    point_at(window, desktop, shown)
     wait_until(lambda: any(isinstance(w, QToolButton) for w in widgets(shown)))
     click(window, desktop, next(w for w in widgets(shown) if isinstance(w, QToolButton)))
 
@@ -662,20 +688,20 @@ def text(window: Window) -> str:
 
 def click(window: Window, desktop: Desktop, widget: QWidget, button: str = "left") -> None:
     """Clicks the middle of the widget with the pointer, with a button of `desktop.BUTTONS`."""
-    _point_at(window, desktop, widget)
+    point_at(window, desktop, widget)
     desktop.button(True, button)
     desktop.button(False, button)
 
 
 def hold(window: Window, desktop: Desktop, widget: QWidget) -> None:
     """Presses the left button over the middle of the widget, and leaves it down."""
-    _point_at(window, desktop, widget)
+    point_at(window, desktop, widget)
     desktop.button(True)
 
 
 def scroll(window: Window, desktop: Desktop, widget: QWidget, pixels: int) -> None:
     """Scrolls this far down with two fingers on a touchpad, over the middle of the widget."""
-    _point_at(window, desktop, widget)
+    point_at(window, desktop, widget)
     desktop.scroll(pixels)
 
 
@@ -697,7 +723,7 @@ def point_at_text(window: Window, desktop: Desktop, text: str) -> QTermView:
     column = words.index(text) + len(text) / 2
     width, height = cell_size(shown)
     at = QPoint(int(MARGIN + column * width), int(MARGIN + (line + 0.5) * height))
-    _point_at(window, desktop, drawing(shown), at)
+    point_at(window, desktop, drawing(shown), at)
     return shown
 
 
@@ -745,9 +771,7 @@ def cell_size(shown: QTermView) -> tuple[float, float]:
     return (display.width() - 2 * MARGIN) / columns, (display.height() - 2 * MARGIN) / lines
 
 
-def _point_at(
-    window: Window, desktop: Desktop, widget: QWidget, at: QPoint | None = None
-) -> QPoint:
+def point_at(window: Window, desktop: Desktop, widget: QWidget, at: QPoint | None = None) -> QPoint:
     """Moves the pointer to the middle of the widget, or to `at` in it, and says where that is in
     the window.
 
