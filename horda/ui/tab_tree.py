@@ -673,11 +673,12 @@ class Tab(QWidget):
     among the tabs. A pinned page can't be closed.
 
     Under all that, smaller and paler, is the message that comes with what the program says it is,
-    such as the step that an agent is at, on MOST_UNDER lines at the most. A row only grows, to the
-    most lines that its messages took so far, so that the tabs under it don't move with every step,
-    nor whenever an agent starts or stops. In the row nothing moves either: its first line stays at
-    the top, and the button, which shows on the tab that is shown and on the one under the pointer,
-    keeps its place in it. Only another width of the tree makes it as tall as it needs to be then.
+    such as the step that an agent is at, on MOST_UNDER lines at the most. While the program works
+    or waits for the user, the row only grows, to the most lines that its messages took so far, so
+    that the tabs under it don't move with every step; once it does neither, or at another width of
+    the tree, the row is as tall as it needs to be then. In the row nothing moves: its first line
+    stays at the top, and the button, which shows on the tab that is shown and on the one under the
+    pointer, keeps its place in it.
 
     In the strip, its icon alone, or two letters of its title should it have none, with the digit
     and what the program says it is small at its corners.
@@ -700,7 +701,8 @@ class Tab(QWidget):
         self._hovered = False
         self._collapsed = False
         self._room = self._measured = 0
-        """The most lines that it had under its title since it is so wide, and how wide that is."""
+        """The most lines under its title since its program is busy and it is so wide, and how wide
+        that is."""
         self._under: list[str] = []
         """Those that it has now."""
         self._looks: object = None
@@ -794,8 +796,11 @@ class Tab(QWidget):
         self._arrange()
 
     def _grow(self) -> None:
-        """As tall as it needs to be now, and never less than before at this width. Just expanded,
-        it is as narrow as in the strip for a moment, where no message has room."""
+        """As tall as it needs to be now, and while its program works or waits for the user, never
+        less than before at this width. Just expanded, it is as narrow as in the strip for a moment,
+        where no message has room."""
+        if self.status not in ("working", "blocked"):
+            self._room = 0
         if self._collapsed:
             self.setFixedHeight(CELL_HEIGHT)
             return

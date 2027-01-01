@@ -48,7 +48,6 @@ from tests.support.window import (
     tab,
     tab_order,
     takes_keys,
-    terminal,
     tip,
     titles,
     toasts,
@@ -592,7 +591,7 @@ def test_the_window_can_be_narrow_whatever_the_names(hosts, open_window, desktop
     assert label.width() < TREE_WIDTH and tip(label) == names[0]
 
 
-def test_what_a_program_is_at_takes_two_lines_at_the_most_and_its_row_never_shrinks(
+def test_what_a_program_is_at_takes_two_lines_at_the_most_and_its_row_shrinks_once_it_is_done(
     hosts, open_window, desktop, code_server
 ):
     vm = hosts.vm("tower", "web", "work/shop")
@@ -651,11 +650,13 @@ def test_what_a_program_is_at_takes_two_lines_at_the_most_and_its_row_never_shri
         assert word.startswith(first) and len(first) > 5
         assert second.endswith("…") and word[len(first) :].startswith(second[:-1])
         assert shown.height() == tallest
-    # Less to say, or nothing, leaves the room empty.
+    # Less to say, or nothing, leaves the room empty while it works or waits for the user.
     assert under("Reading") == ["Reading"] and shown.height() == tallest
-    report(hosts, vm, "state=clear", count + 1)
-    wait_until(lambda: shown.under == "" and shown.status == "")
-    assert shown.height() == tallest
+    for does in ("blocked", "working"):
+        count += 1
+        report(hosts, vm, f"state={does}:app=claude-code", count)
+        wait_until(lambda does=does: shown.under == "" and shown.status == does)
+        assert shown.height() == tallest
     # Nothing in it moved meanwhile.
     assert places() == still
     # Also after the strip, where every tab is as tall.
@@ -663,9 +664,13 @@ def test_what_a_program_is_at_takes_two_lines_at_the_most_and_its_row_never_shri
         desktop.press("Alt+q")
         wait_until(lambda width=width: tree(window).width() == width)
     wait_until(lambda: shown.height() == tallest)
+    # Once it is done, it is as tall as before, and still nothing in it moved.
+    report(hosts, vm, "state=done:app=claude-code", count + 1)
+    wait_until(lambda: shown.height() == heights[0])
+    assert places() == still
 
 
-def test_the_tabs_under_one_that_says_what_it_is_at_stay_where_they_are_once_it_ends(
+def test_the_tabs_under_one_that_said_what_it_is_at_move_back_up_once_it_is_done(
     hosts, open_window, desktop, code_server
 ):
     vm = hosts.vm("tower", "web", "work/shop", "work/api")
@@ -686,13 +691,21 @@ def test_the_tabs_under_one_that_says_what_it_is_at_stay_where_they_are_once_it_
     step = base64.b64encode(b"Running the tests").decode()
     report(hosts, vm, f"state=working:app=claude-code:msg={step}", 1)
     wait_until(lambda: tab(window, ">_ shop").under and place() > before)
-    taller = place()
-    # The pointer is on what came under it now.
+    # The pointer is on what came under it now, and on the tab again as that is back.
     assert "api" not in crossed(window)
-    report(hosts, vm, "state=clear", 2)
-    wait_until(lambda: "\nreported:2" in terminal(window))
-    wait_until(lambda: not tab(window, ">_ shop").under)
-    assert place() == taller
+    report(hosts, vm, "state=done:app=claude-code", 2)
+    wait_until(lambda: not tab(window, ">_ shop").under and place() == before)
+    wait_until(lambda: "api" in crossed(window))
+    # Also where it says so while the tabs are a strip, and however else it ends.
+    for count, body in ((3, "state=idle:app=claude-code"), (5, "state=clear")):
+        report(hosts, vm, f"state=working:app=claude-code:msg={step}", count)
+        wait_until(lambda: place() > before)
+        desktop.press("Alt+q")
+        wait_until(lambda: tree(window).width() == STRIP_WIDTH)
+        report(hosts, vm, body, count + 1)
+        wait_until(lambda: tab(window, ">_ shop").status != "working")
+        desktop.press("Alt+q")
+        wait_until(lambda: tree(window).width() == TREE_WIDTH and place() == before)
 
 
 def test_the_x_shows_under_the_pointer_also_as_the_tabs_move_up_under_it(

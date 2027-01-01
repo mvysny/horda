@@ -1620,7 +1620,7 @@ def test_the_tab_shows_whether_its_program_works_or_waits_and_that_it_is_done_un
     assert tip(shown).splitlines() == ["web on tower", "~/work/shop", "Working"]
     assert shown.turns and shown.under == ""
     # What it is at, under the title, which stays; the tab is as wide as before, and tall enough for
-    # both from now on.
+    # both until it is done.
     width, height, title = shown.width(), shown.height(), shown.text
     doing = "Running <b>all</b> the tests of the shop, and then those of the cart once more"
     step = base64.b64encode(doing.encode()).decode()
@@ -1629,7 +1629,6 @@ def test_the_tab_shows_whether_its_program_works_or_waits_and_that_it_is_done_un
     assert shown.under.endswith("…") and shown.text == title
     assert tip(shown).splitlines()[-1] == f"Working: {doing}"
     wait_until(lambda: shown.width() == width and shown.height() > height)
-    height = shown.height()
     # Why it waits, and the program's own words, as text.
     asked = base64.b64encode(b"approve Bash: <b>ls</b>").decode()
     report(hosts, vm, f"state=blocked:kind=permission:app=claude-code:msg={asked}", 2)

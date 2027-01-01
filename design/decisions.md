@@ -1488,8 +1488,8 @@ Claude Code's title is what its session is about, its message the step that it i
 (`R_program_status`), so one can't stand in for the other. It takes two lines at the most
 (`tab_tree.MOST_UNDER`), as a step seldom fits on one of some 20 characters, and what is longer is
 cut, with the tooltip to have it whole; the title keeps to one. The owner's call, 2026-12-31. The
-row keeps its room once the message is shorter or gone (`D_tab_tree`). In the strip only the tooltip
-has it. The wheel takes eight steps a second, as agents work for hours, and only while it is shown:
+row keeps its room for a shorter message until the program is done (`D_tab_tree`). In the strip only
+the tooltip has it. The wheel takes eight steps a second, as agents work for hours, and only while it is shown:
 each step has Qt put the whole window together anew. That took 2 to 3% of a core on Horda's own
 thread, and with no GPU, 10 to 18% in all (2026-12-28, the tests' screen of 1000 by 800).
 
@@ -1605,12 +1605,15 @@ over the row's whole width: beside the wheel, the `×` and the digit it had some
 too few for most of an agent's steps.
 
 **Nothing moves under the pointer.** The `×` shows on the tab that is shown and on the one under the
-pointer, and has its place in every row, or a title would be cut anew as the pointer passes. A row
-only grows: it stays as tall as the most its messages have needed while its tab is there, or the
-tabs under it would jump with every step, and whenever the agent starts or stops. A shorter message
-leaves the room empty, and the first line is where it is in a row of its own, so nothing in the row
-moves either. Only at another width of the tree is a row as tall as its message needs there, and
-grows from that: the rows move then anyway. A new title, of which a program may set many a second,
+pointer, and has its place in every row, or a title would be cut anew as the pointer passes. While
+an agent works or waits for the user, its row only grows: it stays as tall as the most its messages
+have needed, or the tabs under it would jump with every step. A shorter message leaves the room
+empty, and the first line is where it is in a row of its own, so nothing in the row moves either.
+Once the agent does neither, the row is as tall as it needs to be, and the tabs under it move up,
+once a turn, as they moved down when it started. Until 2027-01-01 the row kept its room while its
+tab was there: the empty lines under a title looked like a bug. The owner's call. At another width
+of the tree, too, a row is as tall as its message needs there, and grows from that: the rows move
+then anyway. A new title, of which a program may set many a second,
 redoes its own row alone, and nothing if it looks the same: each time, Qt puts the whole window
 together anew, at 50 a second half a core without a GPU (2026-12-31, the tests' container).
 
