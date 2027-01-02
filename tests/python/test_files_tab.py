@@ -220,6 +220,34 @@ def test_walks_the_folders_and_remembers_this_computer_s(
     assert state.read(state_path).files_here == str(here / "inner")
 
 
+def test_right_goes_into_a_folder_and_left_to_the_one_above(
+    hosts, open_window, desktop, code_server, here
+):
+    vm = hosts.vm("tower", "web", "work/shop/src/deep")
+    (vm / "home/work/shop/README.md").write_text("read me")
+    code_server(vm)
+    window = open_window()
+    tab = open_shop(window, desktop)
+    put_on(tab.left, "src/")
+    desktop.press("Right")
+    wait_until(lambda: tab.left.where == "~/work/shop/src")
+    # On `..` Right does nothing, so one too many doesn't leave the folder again.
+    assert tab.left.current is None
+    desktop.press("Right")
+    desktop.press("Down")
+    wait_until(lambda: tab.left.current is not None)
+    assert tab.left.where == "~/work/shop/src"
+    desktop.press("Left")
+    wait_until(lambda: tab.left.where == "~/work/shop")
+    assert tab.left.current is not None and tab.left.current.name == b"src"
+    # A file is no folder: Right leaves it alone, where Enter would show its text.
+    put_on(tab.left, "README.md")
+    desktop.press("Right")
+    desktop.press("Up")
+    wait_until(lambda: tab.left.current is not None and tab.left.current.name == b"src")
+    assert tab.left.where == "~/work/shop" and card(window) == ""
+
+
 def test_hides_the_hidden_files_and_shows_them_again(
     hosts, open_window, desktop, code_server, here
 ):

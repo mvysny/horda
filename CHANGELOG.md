@@ -10,6 +10,7 @@ New:
 - A file's path in a terminal is underlined under the pointer while Shift is held, so that you see what a click opens. See https://horda-ai.de/use/.
 - Horda says at the bottom of Projects when a newer release is out, with a button that opens its page. For that it asks GitHub at each start and once a day; it downloads nothing, and the preferences turn it off. See https://horda-ai.de/install/#update.
 - Alt+T, then S opens the skills that your coding agents have in the VM, such as `~/.claude/skills`, as a project. Projects doesn't list that folder, as it is hidden. See https://horda-ai.de/use/.
+- In Files, Right goes into the folder under the cursor, and Left to the folder above. See https://horda-ai.de/keys/.
 
 Changed:
 

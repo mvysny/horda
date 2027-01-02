@@ -24,6 +24,7 @@ nav_order: 10
 | Alt+T, then S | a tab of a VM, or a row in Projects | opens the skills of the VM's coding agents, such as `~/.claude/skills`, as a project |
 | Escape | Projects | empties the search and goes back to the recent folders |
 | Tab, Enter, Backspace | Files | go to the other pane, into the folder or to the file's text, and to the folder above |
+| Right, Left | Files | from 0.3 on, go into the folder, and to the folder above |
 | Insert, Space, Shift+Up, Shift+Down | Files | mark the file, or take the mark away, and go on; Ctrl+A marks all, and Escape none |
 | F2, F3, F5, F6, F7, F8 | Files | rename, view, copy, move, make a folder, delete |
 | Alt+., Ctrl+R | Files | hide or show the hidden files; list both folders again |

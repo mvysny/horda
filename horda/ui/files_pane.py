@@ -122,6 +122,8 @@ class _List(QTreeView):
     bold with a `✓` after the name, which moving the cursor leaves alone."""
 
     entered = Signal()
+    went_in = Signal()
+    """Right: into a folder alone, where Enter shows a file too."""
     went_up = Signal()
     left = Signal()
     """Tab: the other pane's turn."""
@@ -181,8 +183,10 @@ class _List(QTreeView):
         up_down = {Qt.Key.Key_Up: -1, Qt.Key.Key_Down: 1}
         if held == _NO_MODIFIER and key in ENTER:
             self.entered.emit()
-        elif held == _NO_MODIFIER and key == Qt.Key.Key_Backspace:
+        elif held == _NO_MODIFIER and key in (Qt.Key.Key_Backspace, Qt.Key.Key_Left):
             self.went_up.emit()
+        elif held == _NO_MODIFIER and key == Qt.Key.Key_Right:
+            self.went_in.emit()
         elif held == _NO_MODIFIER and key in (Qt.Key.Key_Insert, Qt.Key.Key_Space):
             self._toggle(row, 1)
         elif held == _SHIFT and key in up_down:
@@ -302,6 +306,7 @@ class Pane(QWidget):
         self.setFocusProxy(self.list)
         self.setAcceptDrops(True)
         self.list.entered.connect(self._enter)
+        self.list.went_in.connect(self._go_in)
         self.list.went_up.connect(self._go_up)
         self.list.left.connect(self.left)
         self.list.focused.connect(self.focused)
@@ -431,6 +436,13 @@ class Pane(QWidget):
             self.wanted.emit(self.path(current), None)
         else:
             self.opened.emit()
+
+    def _go_in(self) -> None:
+        """Into the folder with the cursor. Not by `..`, where the cursor is in a folder just
+        entered: one Right too many would leave it again."""
+        current = self.current
+        if current is not None and current.opens:
+            self.wanted.emit(self.path(current), None)
 
     def _go_up(self) -> None:
         """To the folder that holds this one, with the cursor on the one it comes from."""
