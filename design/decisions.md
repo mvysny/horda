@@ -1483,6 +1483,11 @@ a wheel that turns (`horda.ui.wheel`), or waiting for the user, while the progra
 bell; nothing while it is idle, nor once it is done in the tab that is seen. When the connection
 ends, so does what the program said, but done and failed, which wait to be seen.
 
+Waiting is a speech bubble of Horda's own (`waiting-symbolic.svg`). Adwaita's
+`dialog-question-symbolic`, a diamond with a question mark, looked like the � of broken text. Why not
+the bell: it goes once the tab is seen, and waiting stays until the user answers; a program that does
+both would show two. The owner's call, 2027-01-02.
+
 The message is also on the tab, under the title, small, as a group's label may have a second line.
 Claude Code's title is what its session is about, its message the step that it is at
 (`R_program_status`), so one can't stand in for the other. It takes two lines at the most

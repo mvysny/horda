@@ -361,7 +361,7 @@ def test_a_mark_at_the_end_says_that_a_tab_out_of_sight_there_wants_the_user(
     assert mark.text() == BELL
     asked = base64.b64encode(b"approve Bash").decode()
     report(hosts, vm, f"state=blocked:kind=permission:app=claude-code:msg={asked}", 1)
-    wait_until(lambda: mark.text() == "?")
+    wait_until(lambda: mark.text() == "" and not mark.icon().isNull())
     at_rest()
     click(window, desktop, mark)
     wait_until(lambda: in_sight(window, ">_ jay"))

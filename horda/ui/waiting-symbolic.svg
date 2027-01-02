@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- On a tab whose program waits for the user: a speech bubble with three dots; Horda's own
+     drawing. Its edges are on whole pixels at 16 by 16, where the dots would else be a smear. The
+     window paints it in the colour of its text, see horda.ui.tab_tree.status_icon. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <path fill-rule="evenodd" d="M4 1H12A3 3 0 0 1 15 4V9A3 3 0 0 1 12 12H8L4.6 15.4A0.35 0.35 0 0 1 4 15.15V12A3 3 0 0 1 1 9V4A3 3 0 0 1 4 1Z
+    M4.5 6H5.5A0.5 0.5 0 0 1 6 6.5V7.5A0.5 0.5 0 0 1 5.5 8H4.5A0.5 0.5 0 0 1 4 7.5V6.5A0.5 0.5 0 0 1 4.5 6Z
+    M7.5 6H8.5A0.5 0.5 0 0 1 9 6.5V7.5A0.5 0.5 0 0 1 8.5 8H7.5A0.5 0.5 0 0 1 7 7.5V6.5A0.5 0.5 0 0 1 7.5 6Z
+    M10.5 6H11.5A0.5 0.5 0 0 1 12 6.5V7.5A0.5 0.5 0 0 1 11.5 8H10.5A0.5 0.5 0 0 1 10 7.5V6.5A0.5 0.5 0 0 1 10.5 6Z"/>
+</svg>

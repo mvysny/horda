@@ -4,6 +4,7 @@ import time
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from functools import cache, partial
+from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt, Signal
 from PySide6.QtGui import (
@@ -138,14 +139,15 @@ def bell_icon() -> QIcon:
     return symbolic(QIcon.fromTheme("preferences-system-notifications-symbolic").pixmap(32, 32))
 
 
+WAITING = Path(__file__).parent / "waiting-symbolic.svg"
+
 STATUS_ICONS = {
-    "blocked": ("dialog-question-symbolic", "?"),
     "done": ("object-select-symbolic", "✓"),
     "error": ("dialog-error-symbolic", "!"),
 }
 """For what the program in a tab says it is, see TabView.report: Adwaita's icon, in the colour of
 the window's text as the bell is, and the text should the icon theme have none. While it is
-`working`, a Wheel turns instead."""
+`working`, a Wheel turns instead, and while it is `blocked`, it is WAITING, Horda's own."""
 
 _WAITING = {
     "permission": "Waiting for your permission",
@@ -157,8 +159,10 @@ _SAID = {"working": "Working", "blocked": "Waiting for you", "done": "Done", "er
 
 @cache
 def status_icon(state: str) -> QIcon:
-    """The icon for one of STATUS_ICONS' states; empty should the icon theme have none."""
-    return symbolic(QIcon.fromTheme(STATUS_ICONS[state][0]).pixmap(32, 32))
+    """The icon for `blocked`, or for one of STATUS_ICONS' states; empty should the icon theme have
+    none for that."""
+    icon = QIcon(str(WAITING)) if state == "blocked" else QIcon.fromTheme(STATUS_ICONS[state][0])
+    return symbolic(icon.pixmap(32, 32))
 
 
 def said_status(status: Status) -> str:
@@ -753,7 +757,7 @@ class Tab(QWidget):
         """The icon that says it wants the user, and the text in its place should the icon theme
         have none; None if it doesn't."""
         if self.status == "blocked":
-            return status_icon("blocked"), STATUS_ICONS["blocked"][1]
+            return status_icon("blocked"), ""
         return (bell_icon(), BELL) if self.page.rang else None
 
     @property
@@ -917,9 +921,8 @@ class Tab(QWidget):
             icon.paint(painter, self._icon_at())
             _draw_lines(painter, self._titles_at(), self._said, self._under)
         if self.status and self.status != "working":
-            _draw(
-                painter, self._status_at(), status_icon(self.status), STATUS_ICONS[self.status][1]
-            )
+            _, text_instead = STATUS_ICONS.get(self.status, ("", ""))
+            _draw(painter, self._status_at(), status_icon(self.status), text_instead)
         if page.rang:
             _draw(painter, self._bell_at(), bell_icon(), BELL)
         painter.setPen(_faint(text, DIM))

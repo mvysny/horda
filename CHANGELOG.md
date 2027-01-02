@@ -17,6 +17,7 @@ Changed:
 - Horda starts maximized, as terminals and the IDE are the better the more room they have. A double click on an empty place below the tabs, or the button above them, makes the window smaller. See https://horda-ai.de/use/#tabs.
 - A click on a link in a terminal whose text is its very address opens it at once, without Shift and without a popup that says the same address again. See https://horda-ai.de/use/.
 - The tab for Orca is now marked experimental: it works with your version of Orca or it doesn't, and no more is planned for it. See https://horda-ai.de/orca/.
+- A tab whose program waits for you, such as Claude Code with a question, shows a speech bubble in place of a question mark in a diamond, which looked like a character that the font lacks. See https://horda-ai.de/use/#working-waiting-or-done.
 - The row of a VM that was just started says that it boots, with why it doesn't answer yet, and has the VM's folders within seconds of its boot, no longer up to half a minute later.
 - Start is the last button in a VM's row, where Shut down is once the VM runs, no longer in front of Terminal.
 
