@@ -87,9 +87,10 @@ From 0.3 on, Alt+Q, or the button beside Horda's name, collapses the tabs to a n
 when the page needs the width, as with the window on half of the screen; the same again expands
 them. The strip has the icon of each tab, with its digit, and two letters for each group: `hg` for
 `horda-gateway`, `sh` for `shop`, and for a worktree those of its own name. The tooltip has the
-rest. There is no `×` in the strip: close a tab with the middle button or Ctrl+Alt+W. Drag the window
-by the gap under the strip's first button. Expanded, the tabs are as wide as before. Horda starts
-again with the tabs as you left them.
+rest. There is no `×` in the strip: close a tab with the middle button or Ctrl+Alt+W. Nor are there
+the window's buttons, which leaves more room for tabs: use your desktop's keys, or expand the tabs.
+Drag the window by the gap under the strip's button; a double click there maximizes it. Expanded, the
+tabs are as wide as before. Horda starts again with the tabs as you left them.
 
 ### The action menu
 

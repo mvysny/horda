@@ -27,7 +27,7 @@ from horda.gpu import Gpu
 from horda.hosts import VM, State, at
 from horda.recent import Opened
 from horda.ui import preferences, projects_tab, vm_row
-from horda.ui.tab_tree import STRIP_WIDTH, close_icon, window_icon
+from horda.ui.tab_tree import PAPER, close_icon, window_icon
 from horda.ui.terminal_tab import terminal_icon
 from horda.ui.toasts import Toast
 from horda.ui.window import Window
@@ -82,7 +82,6 @@ from tests.support.window import (
     tip,
     titles,
     toasts,
-    tree,
     waiting,
     web_processes,
     wheeled,
@@ -1335,7 +1334,7 @@ def dark():
 
 @pytest.mark.parametrize("icons", ["adwaita", None])
 def test_the_windows_own_buttons_are_in_the_colour_of_the_text_in_a_dark_window(
-    request, dark, icons, open_window, desktop
+    request, dark, icons, open_window
 ):
     if icons is not None:
         request.getfixturevalue(icons)
@@ -1354,11 +1353,8 @@ def test_the_windows_own_buttons_are_in_the_colour_of_the_text_in_a_dark_window(
             found[name] = sum(image.pixelColor(x, y).lightnessF() > 0.95 for x, y in size)
         return found
 
-    in_tree = inked()
-    assert min(in_tree.values()) >= 8, in_tree
-    desktop.press("Alt+q")
-    wait_until(lambda: tree(window).width() == STRIP_WIDTH)
-    assert inked() == in_tree
+    found = inked()
+    assert min(found.values()) >= 8, found
 
 
 def test_each_vm_has_a_colour_of_its_own_on_its_groups(
@@ -1661,13 +1657,15 @@ def test_a_worktree_inside_a_project_gets_a_group_right_after_the_projects(
     new_terminal(window, desktop)
     wait_until(lambda: bands(window) == ["shop | IDE", "shop/fix | IDE [>_ fix]", "api | IDE"])
     # Its band is deeper in the VM's colour than the project's, of the same VM, and its tabs lie on
-    # it as the project's do on theirs; the one that is shown is in the window's own colour.
+    # it as the project's do on theirs, each paler than its band; the one that is shown is in the
+    # window's own colour.
     assert shown_group(window) == "shop/fix"
     desktop.away()
     deeper, band = band_tinge(window, "shop/fix"), band_tinge(window, "shop")
     assert deeper > band + 0.08, (deeper, band)
     shown, other = tinge(window, "shop/fix", "IDE"), tinge(window, "shop", "IDE")
-    assert abs(shown - deeper) < 0.02 and abs(other - band) < 0.02, (shown, other)
+    left = 1 - PAPER
+    assert abs(shown - deeper * left) < 0.02 and abs(other - band * left) < 0.02, (shown, other)
     assert abs(tinge(window, "shop/fix", "fix")) < 0.02
 
 

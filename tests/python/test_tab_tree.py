@@ -4,9 +4,10 @@ import base64
 import itertools
 import time
 
+import pytest
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
-from PySide6.QtGui import QFontMetrics
-from PySide6.QtWidgets import QLabel, QWidget
+from PySide6.QtGui import QColor, QFontMetrics, QPalette
+from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
 from horda import state
 from horda.ui.action_menu import ActionMenu
@@ -129,6 +130,8 @@ def test_the_empty_parts_maximize_the_window_and_a_state_that_is_unusable_leaves
     at_rest()
     click(window, desktop, button(window, "Collapse Tabs"))
     wait_until(lambda: tree(window).width() == STRIP_WIDTH)
+    click(window, desktop, button(window, "Expand Tabs"))
+    wait_until(lambda: tree(window).width() == TREE_WIDTH)
     click(window, desktop, button(window, "Maximize"))
     wait_until(window.isMaximized)
     at_rest()
@@ -143,7 +146,7 @@ def test_the_empty_parts_maximize_the_window_and_a_state_that_is_unusable_leaves
     wait_until(window.isMaximized)
 
 
-def test_the_strip_has_a_place_to_drag_the_window_by_and_the_edge_s_cursor_stays_at_the_edge(
+def test_the_strip_has_no_window_buttons_but_a_place_to_drag_the_window_by(
     hosts, open_window, desktop
 ):
     hosts.vm("tower", "web")
@@ -155,17 +158,21 @@ def test_the_strip_has_a_place_to_drag_the_window_by_and_the_edge_s_cursor_stays
     assert tree(window).cursor().shape() == Qt.CursorShape.ArrowCursor
     desktop.press("Alt+q")
     wait_until(lambda: tree(window).width() == STRIP_WIDTH)
-    # Between the button that expands the tabs and the one that closes the window. A drag starts
-    # where a double click maximizes.
-    first, last = button(window, "Expand Tabs"), button(window, "Close")
-    gap = last.y() - first.geometry().bottom() - 1
-    assert gap >= 20
-    point_at(window, desktop, tree(window), QPoint(STRIP_WIDTH // 2, last.y() - gap // 2))
+    controls = {"Minimize", "Maximize", "Close"}
+    assert not controls & {tip(each) for each in widgets(window)}
+    # Between the button that expands the tabs and the first tab. A drag starts where a double click
+    # maximizes.
+    first = tab(window, "Projects").mapTo(tree(window), QPoint()).y()
+    gap = first - button(window, "Expand Tabs").geometry().bottom() - 1
+    assert gap >= 18
+    point_at(window, desktop, tree(window), QPoint(STRIP_WIDTH // 2, first - gap // 2))
     for _ in range(2):
         desktop.button(True)
         desktop.button(False)
         pause(0.05)
     wait_until(window.isMaximized)
+    desktop.press("Alt+q")
+    wait_until(lambda: controls <= {tip(each) for each in widgets(window)})
 
 
 def test_a_double_click_on_the_button_expands_the_tabs_and_leaves_the_window_as_large_as_it_is(
@@ -480,6 +487,43 @@ def test_what_a_tab_shows_is_drawn_in_the_tree_and_in_the_strip(
     wait_until(lambda: shell.status == "blocked")
     assert all(status for status, _, _ in looks())
     assert looks()[0] == (True, True, True)
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_a_tab_that_is_not_shown_has_a_fill_on_its_band_and_more_of_it_under_the_pointer(
+    hosts, open_window, desktop, code_server, dark
+):
+    code_server(hosts.vm("tower", "web", "work/shop"))
+    window = open_window()
+    open_shop(window, desktop)
+    desktop.press("Alt+0")
+    wait_until(lambda: tab_order(window)[0] == "[Projects]")
+    at_rest()
+    before = QApplication.palette()
+    palette = QPalette(before)
+    roles = QPalette.ColorRole
+    window_is, text_is = ("#303030", "#eeeeee") if dark else ("#fafafa", "#222222")
+    palette.setColor(roles.Window, QColor(window_is))
+    palette.setColor(roles.WindowText, QColor(text_is))
+    shop = tab(window, "shop")
+    band = shop.parentWidget()
+
+    def light(y: int) -> float:
+        """Of the band at this height, where neither icon nor text is; on the window, as alone it is
+        drawn on a colour of its own palette, which stays light."""
+        at, ratio = band.mapTo(window, QPoint(12, y)), window.devicePixelRatio()
+        picture = window.grab().toImage()
+        return picture.pixelColor(round(at.x() * ratio), round(at.y() * ratio)).lightnessF()
+
+    try:
+        QApplication.setPalette(palette)
+        point_at(window, desktop, tree(window), QPoint(100, tree(window).height() - 50))
+        bare, filled = light(band.height() - 1), light(shop.geometry().center().y())
+        point_at(window, desktop, shop)
+        wait_until(lambda: light(shop.geometry().center().y()) > filled + 0.01)
+        assert filled > bare + 0.01
+    finally:
+        QApplication.setPalette(before)
 
 
 def test_a_title_that_looks_the_same_draws_nothing_anew(hosts, open_window, desktop, code_server):

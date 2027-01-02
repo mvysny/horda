@@ -1593,7 +1593,16 @@ a line of the VM's at its left edge, says which tab. A project and its worktree,
 VM one under the other, then differ. Why not its label solid in the colour: at a glance it was taken
 for the tab that is shown. Why not the other groups fainter: that fades every VM's colour, which the
 blocks are for. The owner's calls, 2026-12-20 and 2026-12-21. The tabs have no tint of their own any
-more, which set each apart in a row beside the next: under each other, their icons do.
+more, which set each apart in a row beside the next.
+
+**A tab that isn't shown has a faint fill.** Without one, an icon on the band looked like nothing that
+one could click, in the strip above all. In a light window the fill is the window's own colour
+(`tab_tree.PAPER`), a paler version of the tab that is shown; in a dark one the text's
+(`tab_tree.SHADE`), as there the window's own hardly shows on a green or a grey band, and takes the tab
+that is shown its contrast. Under the pointer there is more of the same colour: the text's over the
+window's made the tab look like the band again. Projects has the text's in both, having no band under
+it. Why not an outline: a box around every row is busy. Why not a line between the tabs: that is a
+list, not tabs. The owner's calls, 2027-01-02, from mockups of all four.
 
 **A tab is a row:** its icon, its title, what its program does, the bell, its `×`, and at the right
 end the digit that Alt takes to it (`D_keys`), where the digits stand in a column. Every kind of tab has
@@ -1619,8 +1628,7 @@ together anew, at 50 a second half a core without a GPU (2026-12-31, the tests' 
 
 **More tabs than fit scroll,** with no scroll bar, as it would take the titles' width; the header
 stays, so there is always a place to drag the window by, in the strip a gap left for that under its
-first button (`tab_tree.DRAG_GAP`), which also keeps the button that closes the window away from the
-one that one clicks to expand the tabs. The tab that is shown scrolls into sight as
+button (`tab_tree.DRAG_GAP`). The tab that is shown scrolls into sight as
 it is shown, and stays there as others come, but not once the user scrolled it out. A tab beyond an end
 that rang the bell, or that waits for the user, puts its icon at that end (`tab_tree.Mark`): the tabs
 are where one looks for that, and out of sight it would say nothing. Not one that is done or
@@ -1631,6 +1639,9 @@ a group two letters: `hg` for `horda-gateway`, `sh` for `shop`, and a worktree's
 name (`tab_groups.monogram`). Two groups may have the same letters; the colour, the place and the
 tooltip, which says in full what the strip leaves out, tell them apart. It has no `×`: a click meant
 for the icon would close the tab. The middle button closes one there too.
+
+Nor has it the window's buttons: one under the other, they pushed the tabs down by the height of two,
+and the desktop has keys for what they do; Alt+Q brings them back. The owner's call, 2027-01-02.
 
 While another window has the focus, all of it fades halfway into the window's colour
 (`tab_tree.UNFOCUSED_VEIL`), as Firefox's tabs and GNOME's header bars do: Horda draws its own frame, so

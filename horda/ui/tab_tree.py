@@ -53,10 +53,9 @@ STRIP_WIDTH = 48
 MARGIN = 6
 """Beside the tree's rows; at the right, that is where its edge is dragged."""
 
-DRAG_GAP = 24
-"""Under the strip's first button, to drag the window by: there is hardly another place once the
-strip is full of tabs. And the button that closes the window is not right beside the one that one
-clicks to collapse and expand."""
+DRAG_GAP = 12
+"""Under the strip's button, besides BAND_SPACING, to drag the window by: there is hardly another
+place once the strip is full of tabs."""
 
 ROW_HEIGHT = 28
 """Of a tab or a label in the tree with one line; more if the font needs it."""
@@ -74,8 +73,8 @@ ICON = 16
 STRIP_ICON = 20
 """An icon in the strip, where it is all that a tab has."""
 
-BAND_SPACING = 6
-"""Between two groups; their tabs are closer, see `Band`."""
+BAND_SPACING, TAB_SPACING = 6, 2
+"""Between two groups, and between the tabs of one."""
 
 BAND_TINT = 0.22
 """How deep a group's band is in its VM's colour."""
@@ -88,8 +87,13 @@ SHOWN_TINT = 0.15
 """How deep a layer of its colour lies over the band of the group whose tab is shown. See
 D_tab_tree."""
 
-HOVER, PRESSED = 0.07, 0.12
-"""How deep in the text's colour a tab is under the pointer, and Projects while it is shown."""
+PAPER, PAPER_HOVER = 0.45, 0.75
+"""How deep in the window's colour a tab that isn't shown is on its light band, so that it looks
+like a tab, and how deep under the pointer. See D_tab_tree."""
+
+SHADE, SHADE_HOVER, PRESSED = 0.07, 0.14, 0.12
+"""The same in the text's colour, on a dark band, and for Projects, which has no band, in any
+window; and Projects while it is shown."""
 
 UNFOCUSED_VEIL = 0.5
 """How much of the window's colour lies over the whole tree while another window has the focus, as
@@ -201,7 +205,8 @@ class Label:
 class TabTree(QWidget):
     """The tabs of the pinned pages, then each group of the view on a band of its own, its label
     first, one under the other; above them the header, with Horda's name and the window's buttons.
-    Collapsed, it is the strip: the tabs' icons alone, see `fold`. See D_tab_tree.
+    Collapsed, it is the strip: the tabs' icons alone, and of the header the button that expands it
+    again, see `fold`. See D_tab_tree.
 
     `describe` says what a group's label says, and `go` is what a click on it does. A click shows
     a tab's page, its close button or the middle button closes it. A right click shows the page
@@ -253,17 +258,15 @@ class TabTree(QWidget):
         icon = symbolic(QIcon.fromTheme("sidebar-show-symbolic").pixmap(32, 32))
         self._toggle.setIcon(icon)
         self._toggle.clicked.connect(toggle)
-        self._controls = QBoxLayout(QBoxLayout.Direction.LeftToRight)
-        self._controls.setSpacing(0)
-        self._buttons = [self._toggle, *self._window_buttons()]
-        for button in self._buttons[1:]:
-            self._controls.addWidget(button, 0, Qt.AlignmentFlag.AlignCenter)
+        self._controls = self._window_buttons()
         self._header = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self._header.setSpacing(0)
         self._header.addWidget(self._name)
         self._header.addStretch(1)
         self._header.addWidget(self._toggle, 0, Qt.AlignmentFlag.AlignCenter)
-        self._header.addLayout(self._controls)
+        for button in self._controls:
+            button.setFixedSize(30, 30)
+            self._header.addWidget(button, 0, Qt.AlignmentFlag.AlignCenter)
         self._content = QWidget()
         self._items = QVBoxLayout(self._content)
         self._items.setContentsMargins(0, 0, 0, 0)
@@ -298,25 +301,23 @@ class TabTree(QWidget):
         self._list()
 
     def fold(self, collapsed: bool) -> None:
-        """Collapses the tree to the strip, or expands it: the window's buttons one under the
-        other, each group's label as two letters, and each tab as its icon."""
+        """Collapses the tree to the strip, or expands it: no buttons of the window's, each group's
+        label as two letters, and each tab as its icon."""
         self.collapsed = collapsed
         self._slid = time.monotonic()
         directions = QBoxLayout.Direction
         # Expanded, no narrower than its header, as its layout says.
         self.setMinimumWidth(STRIP_WIDTH if collapsed else 0)
-        # The strip's from the top: this button, and then, as from a corner, the one that closes.
         self._header.setDirection(directions.TopToBottom if collapsed else directions.LeftToRight)
-        self._header.setSpacing(DRAG_GAP if collapsed else 0)
-        self._controls.setDirection(directions.BottomToTop if collapsed else directions.LeftToRight)
-        for button in self._buttons:
-            button.setFixedSize(*((34, 24) if collapsed else (30, 30)))
+        self._header.setContentsMargins(0, 0, 0, DRAG_GAP if collapsed else 0)
+        self._toggle.setFixedSize(*((34, 24) if collapsed else (30, 30)))
         self._toggle.setText("»" if collapsed else "«")
         self._toggle.setToolTip(tooltip(f"{self.toggles} ({tab_keys.COLLAPSE})"))
         self._whole.setContentsMargins(*((0, 4, 0, 4) if collapsed else (MARGIN, 4, MARGIN, 6)))
         # Between margins and rows, as Qt lays all out here, and a row's height goes by its width.
         self._edge.setVisible(not collapsed)
-        self._name.setVisible(not collapsed)
+        for widget in (self._name, *self._controls):
+            widget.setVisible(not collapsed)
         for band in self._bands.values():
             band.fold(collapsed)
         for tab in self._tabs.values():
@@ -687,7 +688,7 @@ class Tab(QWidget):
     painted: a new title, of which a program may set many a second, redoes this row alone, and
     nothing if what is seen of it is the same. On its
     group's band, it is in the window's own colour while it is shown, with a line of its VM's at its
-    left edge. A pinned tab looks like a flat button.
+    left edge, and else fainter, see PAPER. A pinned tab is in the text's colour, faint.
     """
 
     def __init__(self, view: TabView, page: Page, menu: Callable[[], None]) -> None:
@@ -902,8 +903,12 @@ class Tab(QWidget):
             painter.drawRoundedRect(self.rect(), radius, radius)
             painter.setBrush(text if page.colour is None else QColor(page.colour))
             painter.drawRoundedRect(QRect(0, 5, LINE, self.height() - 10), 1, 1)
-        elif self._hovered:
-            painter.setBrush(_faint(text, HOVER))
+        else:
+            if page.pinned or _dark():
+                fill = _faint(text, SHADE_HOVER if self._hovered else SHADE)
+            else:
+                fill = _faint(window_colour(), PAPER_HOVER if self._hovered else PAPER)
+            painter.setBrush(fill)
             painter.drawRoundedRect(self.rect(), radius, radius)
         icon = page.icon or QIcon()
         if self._collapsed:
@@ -996,7 +1001,7 @@ class Band(QWidget):
         self.label = GroupLabel(go)
         self._rows = QVBoxLayout(self)
         self._rows.setContentsMargins(BAND_MARGIN, 0, BAND_MARGIN, BAND_MARGIN)
-        self._rows.setSpacing(1)
+        self._rows.setSpacing(TAB_SPACING)
         self._rows.addWidget(self.label)
         self._tabs: list[Tab] = []
         self._collapsed = False
@@ -1051,6 +1056,11 @@ class Band(QWidget):
         painter.setBrush(_faint(text_colour() if self.tint is None else QColor(self.tint), depth))
         painter.drawRoundedRect(self.rect(), RADIUS, RADIUS)
         painter.end()
+
+
+def _dark() -> bool:
+    """Whether the window is dark, going by its palette, as all that is painted here does."""
+    return window_colour().lightnessF() < text_colour().lightnessF()
 
 
 def _faint(colour: QColor, alpha: float) -> QColor:
