@@ -7,6 +7,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+import PySide6
 import pytest
 from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QGuiApplication
@@ -772,8 +773,10 @@ def test_files_dropped_on_the_vm_s_pane_are_copied_and_on_this_computer_s_are_no
         data.setUrls([QUrl.fromLocalFile(str(dropped))])
         offered = Qt.DropAction.MoveAction | Qt.DropAction.CopyAction
         left, none = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
-        # As Qt sends them while another app drags something over the window.
-        entered = QDragEnterEvent(QPoint(20, 60), offered, data, left, none)
+        # As Qt sends them while another app drags something over the window. The Flatpak's Qt 6.11
+        # takes only a QPoint for the first, which 6.12 deprecates.
+        at = QPointF(20, 60) if PySide6.__version_info__ >= (6, 12) else QPoint(20, 60)
+        entered = QDragEnterEvent(at, offered, data, left, none)
         QApplication.sendEvent(pane, entered)
         assert entered.isAccepted() == pane.remote
         QApplication.sendEvent(pane, QDropEvent(QPointF(20, 60), offered, data, left, none))
