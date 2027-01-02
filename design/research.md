@@ -55,6 +55,7 @@ as they change by the week.
 - In its own terminal, Alt with a letter goes to the shell and opens no menu: `terminal.integrated.allowMnemonics` is false by default. **[src: VS Code 1.150.0, `workbench.js`]**
 - Whether the menus' letters change with the display language: **[unverified]**
 - Ctrl+Tab and Ctrl+Shift+Tab open the group's editors by when they were used, the one before first, so that a Ctrl+Tab flips back to it; on a Mac ⌃Tab and ⌃⇧Tab, the Control key's. Ctrl+T, ⌘T on a Mac, is Go to Symbol in Workspace. **[src: code-server 4.151.0, `workbench.js`]**
+- Alt+Up and Alt+Down move the line up and down in the editor, while its text has the focus (`editor.action.moveLinesUpAction`, `editor.action.moveLinesDownAction`). **[src: code-server 4.151.0 (VS Code 1.151.0), `workbench.js`]**
 - On a Mac: ⌘1 to ⌘8 focus the first to the eighth editor group, and ⌘2 to ⌘8 make it if there is none, as ⌘2 splits the editor; ⌘0 focuses the side bar. ⌘⌥← and ⌘⌥→ show the editor before or after, and so do ⌘⇧[ and ⌘⇧] as second keys, which in its terminal panel show the terminal before or after. ⌥⌘T, a Mac's alone, is Close Other Editors in Group; ⌥⌘0 lays the editor groups out the other way; ⌘⌥1 to ⌘⌥9 are free. ⌥← and ⌥→ move by a word; ⌘⌥W switches whole words in the terminal's and the chat's find. **[src: code-server 4.151.0, `workbench.js`, its keybindings' `mac` keys read by command and KeyMod]**
 
 ## R_code_server_proxy — How does code-server pass on the page of an app in its machine, and what does it ask first?

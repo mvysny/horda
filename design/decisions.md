@@ -1803,6 +1803,11 @@ by a word and code-server's between a split terminal's panes, which Horda's term
 (`R_code_server_keys`, `R_terminal_keys`). Shift+Alt with the arrows stays code-server's shrinking
 and expanding of the selection.
 
+Why not Alt+Up and Alt+Down, now that the tabs are one under the other (`D_tab_tree`): code-server's
+editor moves the line up and down with them, a key that one uses all day, while it leaves Alt+Left
+and Alt+Right alone. fish and Claude Code take them as well. Why not both pairs: every tab would lose
+four keys for what two do. The owner's call, 2027-01-02.
+
 Why not Ctrl+Tab and Ctrl+Shift+Tab, the browsers' keys for their tabs: code-server flips with them
 to the editor used before, which the owner keeps. Whoever would rather keep Alt with the arrows can
 have Ctrl+Tab all the same: the preferences give it to the tabs, in place of the arrows, not beside
